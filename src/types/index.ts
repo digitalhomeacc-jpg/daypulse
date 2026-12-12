@@ -114,6 +114,38 @@ export interface ActiveSession {
   sprintEndTs: number | null;
 }
 
+export type HistoryKind =
+  | 'floor'
+  | 'moment'
+  | 'meal'
+  | 'health'
+  | 'control'
+  | 'debrief'
+  | 'pg27'
+  | 'settings'
+  | 'other';
+
+export type HistoryAction = 'create' | 'done' | 'edit' | 'delete' | 'undone' | 'bulk';
+
+export interface HistoryEntry {
+  id: string;
+  at: string;
+  key: string;
+  kind: HistoryKind;
+  action: HistoryAction;
+  title: string;
+  stealthTitle?: string;
+  sub?: string;
+  catId?: string;
+  isPrivate?: boolean;
+  before: Record<string, string | null> | null;
+  after: Record<string, string | null> | null;
+  privateFields?: string[];
+  n?: number;
+  revertData?: unknown;
+  hasRevert?: boolean;
+}
+
 export interface DayPulsePersistedState {
   stealthMode: boolean;
   pinEnabled: boolean;
@@ -145,6 +177,7 @@ export interface DayPulsePersistedState {
   pgSyncByDate: Record<string, PgSyncRecord>;
   debriefsByDate: Record<string, NightDebrief>;
   morningLockDoneByDate: Record<string, boolean>;
+  history: HistoryEntry[];
   isDemoMode: boolean;
   updatedAt?: number;
 }
@@ -157,7 +190,8 @@ export type SheetPayload =
   | { type: 'health-sync' }
   | { type: 'pin' }
   | { type: 'manifesto' }
-  | { type: 'settings' }
+  | { type: 'settings'; recovery?: boolean }
+  | { type: 'history'; filterKey?: string }
   | {
       type: 'log';
       editLog?: MomentLog;
@@ -179,6 +213,7 @@ export interface ToastItem {
   id: string;
   message: string;
   tone: 'info' | 'success' | 'warn' | 'danger';
+  undoId?: string;
 }
 
 export interface SupabaseConfig {
