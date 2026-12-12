@@ -3,6 +3,7 @@ import { useDayPulseStore } from '../store/useDayPulseStore';
 
 export function useKeyboardShortcuts() {
   const requestToggleStealth = useDayPulseStore((s) => s.requestToggleStealth);
+  const undoLast = useDayPulseStore((s) => s.undoLast);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -11,11 +12,16 @@ export function useKeyboardShortcuts() {
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
         return;
       }
-      if (e.key === 'h' || e.key === 'H') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undoLast();
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey && (e.key === 'h' || e.key === 'H')) {
         requestToggleStealth();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [requestToggleStealth]);
+  }, [requestToggleStealth, undoLast]);
 }

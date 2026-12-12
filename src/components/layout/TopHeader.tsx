@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EyeOff, Link2, Plus, Settings, ShieldCheck } from 'lucide-react';
+import { EyeOff, History, Link2, Plus, Settings, ShieldCheck } from 'lucide-react';
 import { catDisplayName } from '../../lib/analytics';
 import { formatClockSec, todayISO } from '../../lib/dates';
 import { useDayPulseStore } from '../../store/useDayPulseStore';
@@ -31,7 +31,7 @@ export function TopHeader() {
 
   return (
     <header className="sticky top-0 z-30 bg-[#09090b]/85 backdrop-blur-xl border-b border-[#222228] pt-safe">
-      <div className="max-w-3xl mx-auto px-3.5 h-14 flex items-center justify-between gap-2">
+      <div className="max-w-3xl mx-auto px-3 sm:px-3.5 h-14 flex items-center justify-between gap-2">
         {/* Brand + Live Pill */}
         <div className="flex-1 flex items-center gap-2 min-w-0 overflow-hidden">
           <div className="w-8 h-8 rounded-xl bg-[#111114] border border-[#222228] flex items-center justify-center shrink-0">
@@ -67,12 +67,12 @@ export function TopHeader() {
         </div>
 
         {/* Compact Action Strip */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => openSheet({ type: 'pg-sync' })}
             title="Sync Duty, Study & Sleep from PG2027"
-            className="h-9 px-2.5 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-xs font-semibold text-zinc-200 flex items-center gap-1.5 spring-transition active:scale-95 cursor-pointer"
+            className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-xs font-semibold text-zinc-200 flex items-center gap-1 spring-transition active:scale-95 cursor-pointer"
           >
             <Link2 className="w-3.5 h-3.5 text-sky-400" />
             <span className="text-[11px]">PG27</span>
@@ -84,7 +84,7 @@ export function TopHeader() {
             onClick={requestToggleStealth}
             title="Toggle Stealth Mode (H)"
             aria-label="Toggle Stealth Mode"
-            className={`h-9 px-2.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1 spring-transition active:scale-95 cursor-pointer ${
+            className={`w-8 h-8 sm:w-auto sm:h-9 sm:px-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1 spring-transition active:scale-95 cursor-pointer ${
               stealthMode
                 ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300'
                 : 'bg-[#111114] border-[#222228] text-zinc-300'
@@ -99,9 +99,19 @@ export function TopHeader() {
             onClick={() => openSheet({ type: 'log', date: todayISO() })}
             title="Log a past moment"
             aria-label="Log a moment"
-            className="w-9 h-9 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-zinc-200 flex items-center justify-center spring-transition active:scale-95 cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-zinc-200 flex items-center justify-center spring-transition active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openSheet({ type: 'history' })}
+            title="Change History & Undo"
+            aria-label="Change History"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-zinc-300 flex items-center justify-center spring-transition active:scale-95 cursor-pointer"
+          >
+            <History className="w-4 h-4" />
           </button>
 
           <button
@@ -109,7 +119,7 @@ export function TopHeader() {
             onClick={() => openSheet({ type: 'settings' })}
             title="Settings & Backup"
             aria-label="Settings"
-            className="w-9 h-9 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-zinc-300 flex items-center justify-center spring-transition active:scale-95 cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-zinc-300 flex items-center justify-center spring-transition active:scale-95 cursor-pointer"
           >
             <Settings className="w-4 h-4" />
           </button>

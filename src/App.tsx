@@ -7,6 +7,7 @@ import { NowTab } from './components/now/NowTab';
 import { ConfirmSheet } from './components/sheets/ConfirmSheet';
 import { HardMomentSosSheet } from './components/sheets/HardMomentSosSheet';
 import { HealthSyncSheet } from './components/sheets/HealthSyncSheet';
+import { HistorySheet } from './components/sheets/HistorySheet';
 import { LogMomentSheet } from './components/sheets/LogMomentSheet';
 import { ManifestoSheet } from './components/sheets/ManifestoSheet';
 import { NightDebriefSheet } from './components/sheets/NightDebriefSheet';
@@ -58,7 +59,6 @@ export function App() {
       </main>
 
       <BottomTabBar />
-      <ToastStack />
 
       {/* Bottom Sheets */}
       <NightDebriefSheet />
@@ -66,10 +66,13 @@ export function App() {
       <LogMomentSheet />
       <PgSyncSheet />
       <HealthSyncSheet />
+      <HistorySheet />
       <PinPadSheet />
       <ManifestoSheet />
       <SettingsSheet />
       <ConfirmSheet />
+
+      <ToastStack />
     </div>
   );
 }

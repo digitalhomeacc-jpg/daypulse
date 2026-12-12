@@ -1,19 +1,40 @@
-import { useState } from 'react';
-import { CheckCircle2, Cloud, CloudDownload, CloudUpload, Download, Lock, Plus, RefreshCw, Shield, Trash2, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
+  Download,
+  Eye,
+  EyeOff,
+  History,
+  KeyRound,
+  Lock,
+  Plus,
+  RefreshCw,
+  Shield,
+  Trash2,
+  Undo2,
+  Upload,
+} from 'lucide-react';
 import { runFullCloudSyncNow } from '../../hooks/useCloudAutoSync';
 import { catDisplayName } from '../../lib/analytics';
 import { exportMomentsCSV, exportStateJSON } from '../../lib/export';
 import {
   clearSupabaseConfig,
+  friendlyAuthError,
+  getDetectedPg27Email,
   getSupabaseConfig,
   isEnvConfigured,
   isUsingBuiltInServer,
   pullDayPulseFromSupabase,
   pushDayPulseToSupabase,
+  resetPasswordSupabase,
   saveSupabaseConfig,
   signInSupabase,
   signOutSupabase,
   signUpSupabase,
+  updatePasswordSupabase,
 } from '../../lib/supabase';
 import { extractPersistedSlice, useDayPulseStore } from '../../store/useDayPulseStore';
 import type { CategoryGroup, DayPulsePersistedState } from '../../types';
@@ -28,7 +49,16 @@ export function SettingsSheet() {
   const [sbKey, setSbKey] = useState(() => getSupabaseConfig().anonKey);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [detectedSource, setDetectedSource] = useState<'pg27' | 'daypulse' | null>(null);
+  const [authError, setAuthError] = useState('');
+  const [authNote, setAuthNote] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
+
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [newPassword2, setNewPassword2] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatStealth, setNewCatStealth] = useState('');
@@ -38,6 +68,22 @@ export function SettingsSheet() {
   const envLocked = isEnvConfigured();
   const builtInServer = isUsingBuiltInServer();
 
+  useEffect(() => {
+    if (!open) return;
+    const detected = getDetectedPg27Email();
+    if (!email && detected.email) {
+      setEmail(detected.email);
+      setDetectedSource(detected.source);
+    }
+    if (state.sheet.type === 'settings' && state.sheet.recovery) {
+      setShowChangePw(true);
+      setAuthError('');
+      setAuthNote(
+        'Recovery link verified! Choose a new password below — it works for both DayPulse and PG27.'
+      );
+    }
+  }, [open, state.sheet]);
+
   const handleSaveSbConfig = () => {
     saveSupabaseConfig({ url: sbUrl, anonKey: sbKey });
     state.pushToast('Custom server saved locally', 'success');
@@ -45,69 +91,177 @@ export function SettingsSheet() {
 
   const handleAuth = async (mode: 'signin' | 'signup') => {
     const cleanEmail = email.trim();
-    if (!cleanEmail || !password) {
-      state.pushToast('Enter your PG27 email and password', 'warn');
+    setAuthError('');
+    setAuthNote('');
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const msg = 'Enter your PG27 email address first.';
+      setAuthError(msg);
+      state.pushToast(msg, 'warn');
       return;
     }
+    if (password.length < 6) {
+      const msg = 'Password must be at least 6 characters.';
+      setAuthError(msg);
+      state.pushToast(msg, 'warn');
+      return;
+    }
+
     setSyncBusy(true);
     try {
       if (mode === 'signin') {
         await signInSupabase(cleanEmail, password);
         state.setCloudEmail(cleanEmail);
-        state.pushToast('Signed in! Syncing PG27 & Watch data...', 'success');
         setPassword('');
-        await runFullCloudSyncNow({ interactive: true });
+        const report = await runFullCloudSyncNow({ interactive: true });
+        const summary = report ? `Connected! ${report.message}` : 'Signed in & synced!';
+        setAuthNote(summary);
+        state.pushToast(
+          report ? report.message : 'Signed in! Syncing PG27 & Watch data...',
+          report && !report.ok ? 'warn' : 'success'
+        );
       } else {
         const res = await signUpSupabase(cleanEmail, password);
+        setPassword('');
         if (res === 'confirm') {
+          const msg = `Account created for ${cleanEmail}! Check your inbox (and spam) for the confirmation link, then sign in here.`;
+          setAuthNote(msg);
           state.pushToast('Check your email to confirm account', 'success');
         } else {
           state.setCloudEmail(cleanEmail);
+          const report = await runFullCloudSyncNow({ interactive: true });
+          const summary = report
+            ? `Account created! ${report.message}`
+            : 'Account created & signed in';
+          setAuthNote(summary);
           state.pushToast('Account created & signed in', 'success');
-          await runFullCloudSyncNow({ interactive: true });
         }
-        setPassword('');
       }
     } catch (err) {
-      state.pushToast(err instanceof Error ? err.message : 'Sign-in failed', 'danger');
+      const friendly = friendlyAuthError(err instanceof Error ? err.message : 'Sign-in failed');
+      setAuthError(friendly);
+      state.pushToast(friendly, 'danger');
     } finally {
       setSyncBusy(false);
     }
   };
 
-  const handleSyncEverything = async () => {
+  const handleForgotPassword = async () => {
+    const cleanEmail = email.trim();
+    setAuthError('');
+    setAuthNote('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const msg = 'Enter your PG27 email above first, then tap Forgot password.';
+      setAuthError(msg);
+      state.pushToast(msg, 'warn');
+      return;
+    }
     setSyncBusy(true);
     try {
-      await runFullCloudSyncNow({ interactive: true });
+      await resetPasswordSupabase(cleanEmail);
+      const msg = `If an account exists for ${cleanEmail}, a password reset link is on its way. Check inbox/spam — resetting updates both PG27 and DayPulse.`;
+      setAuthNote(msg);
+      state.pushToast('Password reset email sent', 'success');
+    } catch (err) {
+      const friendly = friendlyAuthError(
+        err instanceof Error ? err.message : 'Could not send reset link'
+      );
+      setAuthError(friendly);
+      state.pushToast(friendly, 'danger');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNote('');
+    if (newPassword.length < 6) {
+      const msg = 'New password must be at least 6 characters.';
+      setAuthError(msg);
+      state.pushToast(msg, 'warn');
+      return;
+    }
+    if (newPassword !== newPassword2) {
+      const msg = "The two passwords don't match.";
+      setAuthError(msg);
+      state.pushToast(msg, 'warn');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await updatePasswordSupabase(newPassword);
+      setNewPassword('');
+      setNewPassword2('');
+      setShowChangePw(false);
+      const msg = 'Password updated! Use it for both DayPulse and PG27.';
+      setAuthNote(msg);
+      state.pushToast('Password updated', 'success');
+    } catch (err) {
+      const friendly = friendlyAuthError(
+        err instanceof Error ? err.message : 'Could not update password'
+      );
+      setAuthError(friendly);
+      state.pushToast(friendly, 'danger');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleSyncEverything = async () => {
+    setAuthError('');
+    setAuthNote('');
+    setSyncBusy(true);
+    try {
+      const report = await runFullCloudSyncNow({ interactive: true });
+      if (report) {
+        if (report.ok || report.pg27Total > 0 || report.watchSynced) {
+          setAuthNote(report.message);
+        } else {
+          setAuthError(report.message);
+        }
+      }
     } finally {
       setSyncBusy(false);
     }
   };
 
   const handleCloudPush = async () => {
+    setAuthError('');
+    setAuthNote('');
     setSyncBusy(true);
     try {
       const iso = await pushDayPulseToSupabase(extractPersistedSlice(state));
       state.setLastCloudSyncAt(iso);
+      setAuthNote('DayPulse cloud backup updated.');
       state.pushToast('DayPulse pushed to cloud', 'success');
     } catch (err) {
-      state.pushToast(err instanceof Error ? err.message : 'Push failed', 'danger');
+      const msg = err instanceof Error ? err.message : 'Push failed';
+      setAuthError(msg);
+      state.pushToast(msg, 'danger');
     } finally {
       setSyncBusy(false);
     }
   };
 
   const handleCloudPull = async () => {
+    setAuthError('');
+    setAuthNote('');
     setSyncBusy(true);
     try {
       const res = await pullDayPulseFromSupabase();
       if (!res) {
+        setAuthNote('No DayPulse cloud backup found yet.');
         state.pushToast('No DayPulse cloud backup found yet', 'info');
       } else {
         state.mergeCloudState(res.data, res.updatedAt);
+        setAuthNote('Pulled latest DayPulse cloud backup.');
       }
     } catch (err) {
-      state.pushToast(err instanceof Error ? err.message : 'Pull failed', 'danger');
+      const msg = err instanceof Error ? err.message : 'Pull failed';
+      setAuthError(msg);
+      state.pushToast(msg, 'danger');
     } finally {
       setSyncBusy(false);
     }
@@ -207,20 +361,44 @@ export function SettingsSheet() {
 
           {state.cloudEmail ? (
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-mono text-emerald-300 truncate">
-                  {state.cloudEmail}
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-mono text-emerald-300 truncate flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="truncate">{state.cloudEmail}</span>
+                  </div>
+                  {state.lastCloudSyncAt && (
+                    <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                      Synced{' '}
+                      {new Date(state.lastCloudSyncAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  )}
                 </div>
-                {state.lastCloudSyncAt && (
-                  <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                    Synced{' '}
-                    {new Date(state.lastCloudSyncAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                )}
+                <div className="text-[10px] font-mono text-emerald-200/80">
+                  ● Connected · {Object.keys(state.pgSyncByDate).length} PG27 day
+                  {Object.keys(state.pgSyncByDate).length === 1 ? '' : 's'} synced
+                </div>
               </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-[11px] text-rose-200 leading-snug"
+                >
+                  {authError}
+                </div>
+              )}
+              {!authError && authNote && (
+                <div
+                  role="status"
+                  className="p-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-[11px] text-emerald-200 leading-snug"
+                >
+                  {authNote}
+                </div>
+              )}
 
               <button
                 type="button"
@@ -263,44 +441,167 @@ export function SettingsSheet() {
                 <span>Opt in to sync Stealth / private notes to cloud</span>
               </label>
 
-              <button
-                type="button"
-                onClick={() => {
-                  signOutSupabase();
-                  state.setCloudEmail(null);
-                  state.pushToast('Signed out', 'info');
-                }}
-                className="text-[11px] text-zinc-400 hover:text-white underline cursor-pointer"
-              >
-                Sign out
-              </button>
+              {showChangePw ? (
+                <form
+                  onSubmit={handleUpdatePassword}
+                  className="p-2.5 rounded-xl bg-[#111114] border border-[#222228] space-y-2"
+                >
+                  <div className="text-[11px] font-semibold text-white flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-sky-400" />
+                    Set New Password (DayPulse &amp; PG27)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="New password (6+ chars)"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="px-2.5 py-2 rounded-xl bg-[#09090b] border border-[#222228] text-[16px] sm:text-xs text-white"
+                    />
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="Confirm password"
+                      value={newPassword2}
+                      onChange={(e) => setNewPassword2(e.target.value)}
+                      className="px-2.5 py-2 rounded-xl bg-[#09090b] border border-[#222228] text-[16px] sm:text-xs text-white"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={pwBusy}
+                      className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                      {pwBusy ? 'Saving...' : 'Save New Password'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowChangePw(false);
+                        setNewPassword('');
+                        setNewPassword2('');
+                      }}
+                      className="px-3 py-2 rounded-xl bg-[#18181d] border border-[#222228] text-xs font-semibold text-zinc-300 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+
+              <div className="flex items-center justify-between gap-3 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOutSupabase();
+                    state.setCloudEmail(null);
+                    setAuthError('');
+                    setAuthNote('');
+                    setShowChangePw(false);
+                    state.pushToast('Signed out', 'info');
+                  }}
+                  className="text-[11px] text-zinc-400 hover:text-white underline cursor-pointer"
+                >
+                  Sign out
+                </button>
+                {!showChangePw && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowChangePw(true);
+                      setAuthError('');
+                    }}
+                    className="text-[11px] text-sky-400 hover:text-sky-300 underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    Change Password
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
-            <div className="space-y-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleAuth('signin');
+              }}
+              className="space-y-2"
+            >
               <p className="text-[11px] text-zinc-400 leading-snug">
                 Sign in with the same email &amp; password you use in PG27 to sync Duty, Study, Sleep, and Apple Watch automatically.
               </p>
+
+              {detectedSource === 'pg27' && email && (
+                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/12 border border-sky-500/30 text-[10px] font-mono text-sky-300">
+                  Detected from PG27 on this browser
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 <input
+                  name="email"
                   type="email"
+                  autoComplete="username"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   placeholder="PG27 Email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (detectedSource) setDetectedSource(null);
+                  }}
                   className="px-2.5 py-2 rounded-xl bg-[#111114] border border-[#222228] text-[16px] sm:text-xs text-white"
                 />
-                <input
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="px-2.5 py-2 rounded-xl bg-[#111114] border border-[#222228] text-[16px] sm:text-xs text-white"
-                />
+                <div className="relative">
+                  <input
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full pr-16 px-2.5 py-2 rounded-xl bg-[#111114] border border-[#222228] text-[16px] sm:text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[10px] font-semibold text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                    <span>{showPassword ? 'Hide' : 'Show'}</span>
+                  </button>
+                </div>
               </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-[11px] text-rose-200 leading-snug"
+                >
+                  {authError}
+                </div>
+              )}
+              {!authError && authNote && (
+                <div
+                  role="status"
+                  className="p-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-[11px] text-emerald-200 leading-snug"
+                >
+                  {authNote}
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <button
-                  type="button"
+                  type="submit"
                   disabled={syncBusy}
-                  onClick={() => handleAuth('signin')}
                   className="flex-1 py-2.5 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
                   {syncBusy ? 'Signing in...' : 'Sign In & Sync'}
@@ -308,13 +609,27 @@ export function SettingsSheet() {
                 <button
                   type="button"
                   disabled={syncBusy}
-                  onClick={() => handleAuth('signup')}
+                  onClick={() => void handleAuth('signup')}
                   className="px-3 py-2.5 rounded-xl bg-[#18181d] border border-[#222228] text-xs font-semibold text-zinc-200 cursor-pointer disabled:opacity-60"
                 >
                   Create Account
                 </button>
               </div>
-            </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  disabled={syncBusy}
+                  onClick={() => void handleForgotPassword()}
+                  className="text-[11px] text-sky-400 hover:text-sky-300 underline cursor-pointer disabled:opacity-60"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <p className="text-[10px] text-zinc-500 leading-snug">
+                Forgot which email you used? Open PG27 → Settings to see your signed-in email.
+              </p>
+            </form>
           )}
 
           {!envLocked && (
@@ -521,6 +836,40 @@ export function SettingsSheet() {
               </button>
             </div>
           </form>
+        </section>
+
+        {/* Change History & Undo */}
+        <section className="p-3.5 rounded-2xl bg-[#09090b] border border-[#222228] flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5 text-sky-400" />
+              Change History ({state.history.length})
+            </div>
+            <div className="text-[11px] text-zinc-400 truncate">
+              {state.undoStack[0]
+                ? `Last: ${state.undoStack[0].label}`
+                : 'Before & after audit log of every change'}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {state.undoStack.length > 0 && (
+              <button
+                type="button"
+                onClick={() => state.undoLast()}
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                Undo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => state.openSheet({ type: 'history' })}
+              className="px-3 py-1.5 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-xs font-semibold text-zinc-200 cursor-pointer"
+            >
+              Open
+            </button>
+          </div>
         </section>
 
         {/* Data & Danger Zone */}

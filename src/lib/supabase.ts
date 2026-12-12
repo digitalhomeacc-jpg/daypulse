@@ -2,6 +2,7 @@ import {
   SUPABASE_AUTH_KEY,
   SUPABASE_CFG_KEY,
   SUPABASE_HEALTH_AT_KEY,
+  SUPABASE_LAST_EMAIL_KEY,
 } from '../data/constants';
 import type {
   DayPulsePersistedState,
@@ -146,6 +147,11 @@ interface AuthResponse {
 
 function storeSession(d: AuthResponse): void {
   if (!d.access_token || !d.refresh_token || !d.user) return;
+  try {
+    localStorage.setItem(SUPABASE_LAST_EMAIL_KEY, d.user.email);
+  } catch {
+    // ignore
+  }
   saveAuth({
     token: d.access_token,
     refresh: d.refresh_token,
@@ -174,6 +180,11 @@ async function ensureToken(): Promise<{ token: string; uid: string }> {
       } catch (err) {
         const status = (err as { status?: number }).status || 0;
         if (cachedAuth && cachedAuth.refresh === usedRefresh && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          try {
+            localStorage.setItem(SUPABASE_LAST_EMAIL_KEY, cachedAuth.email);
+          } catch {
+            // ignore
+          }
           saveAuth(null);
           throw new Error('Session expired — please sign in again.');
         }
@@ -211,6 +222,114 @@ export function signOutSupabase(): void {
 }
 
 /**
+ * Reads only the user's email from same-origin PG27 storage or DayPulse's own last email.
+ * Never reads or reuses pg27.auth's refresh/access tokens (refresh tokens are single-use).
+ */
+export function getDetectedPg27Email(): { email: string; source: 'pg27' | 'daypulse' | null } {
+  try {
+    const pgAuthRaw = localStorage.getItem('pg27.auth');
+    if (pgAuthRaw) {
+      const parsed = JSON.parse(pgAuthRaw) as { email?: unknown };
+      if (typeof parsed?.email === 'string' && parsed.email.trim()) {
+        return { email: parsed.email.trim(), source: 'pg27' };
+      }
+    }
+    const pgLast = localStorage.getItem('pg27.lastEmail');
+    if (pgLast && pgLast.trim()) {
+      return { email: pgLast.trim(), source: 'pg27' };
+    }
+    const dpLast = localStorage.getItem(SUPABASE_LAST_EMAIL_KEY);
+    if (dpLast && dpLast.trim()) {
+      return { email: dpLast.trim(), source: 'daypulse' };
+    }
+  } catch {
+    // ignore storage/parse failures
+  }
+  return { email: '', source: null };
+}
+
+export function friendlyAuthError(message: string): string {
+  const m = String(message || '').trim();
+  if (/invalid login credentials/i.test(m)) {
+    return 'Wrong email or password. Double-check the email you use in PG27, or tap "Forgot password?" below.';
+  }
+  if (/already registered|already exists/i.test(m)) {
+    return 'This email already has an account. Tap Sign In instead (or Forgot password?).';
+  }
+  if (/email not confirmed/i.test(m)) {
+    return 'Email not confirmed yet — open the confirmation link in your inbox, then sign in.';
+  }
+  if (/password should be at least|weak password/i.test(m)) {
+    return 'Password must be at least 6 characters.';
+  }
+  if (/rate limit|too many/i.test(m)) {
+    return 'Too many attempts — wait a minute and try again.';
+  }
+  if (/failed to fetch|network/i.test(m)) {
+    return 'No internet connection. Check your network and try again.';
+  }
+  return m || 'Sign-in failed';
+}
+
+export async function resetPasswordSupabase(email: string): Promise<void> {
+  let path = '/auth/v1/recover';
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+    const redirectTo = window.location.origin + window.location.pathname;
+    path += `?redirect_to=${encodeURIComponent(redirectTo)}`;
+  }
+  await sbFetch(path, {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export async function updatePasswordSupabase(newPassword: string): Promise<void> {
+  const { token } = await ensureToken();
+  await sbFetch('/auth/v1/user', {
+    method: 'PUT',
+    token,
+    body: { password: newPassword },
+  });
+}
+
+export async function consumeSupabaseAuthHash(): Promise<{ email: string; type: string } | null> {
+  try {
+    if (typeof window === 'undefined' || !window.location.hash) return null;
+    const rawHash = window.location.hash.replace(/^#/, '');
+    if (!rawHash.includes('access_token=')) return null;
+    const params = new URLSearchParams(rawHash);
+    const accessToken = params.get('access_token');
+    const refreshToken = params.get('refresh_token');
+    if (!accessToken || !refreshToken) return null;
+
+    const user = await sbFetch<{ id: string; email: string }>('/auth/v1/user', {
+      token: accessToken,
+    });
+    if (!user?.id || !user?.email) return null;
+
+    storeSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: Number(params.get('expires_in')) || 3600,
+      user,
+    });
+
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      // ignore
+    }
+
+    return {
+      email: user.email,
+      type: params.get('type') || 'magiclink',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Strips Stealth/private notes and PIN code from cloud payload unless explicitly opted in.
  */
 export function sanitizeStateForCloud(state: DayPulsePersistedState): DayPulsePersistedState {
@@ -226,6 +345,31 @@ export function sanitizeStateForCloud(state: DayPulsePersistedState): DayPulsePe
     for (const d of Object.values(copy.debriefsByDate)) {
       if (d) d.lesson = '';
     }
+    copy.history = (copy.history || []).map((entry) => {
+      const masked = { ...entry };
+      if (masked.isPrivate && masked.stealthTitle) {
+        masked.title = masked.stealthTitle;
+      }
+      if (masked.isPrivate || (masked.privateFields && masked.privateFields.length > 0)) {
+        delete masked.revertData;
+        masked.hasRevert = false;
+      }
+      if (masked.privateFields?.length) {
+        if (masked.before) {
+          masked.before = { ...masked.before };
+          for (const pf of masked.privateFields) {
+            if (masked.before[pf]) masked.before[pf] = null;
+          }
+        }
+        if (masked.after) {
+          masked.after = { ...masked.after };
+          for (const pf of masked.privateFields) {
+            if (masked.after[pf]) masked.after[pf] = null;
+          }
+        }
+      }
+      return masked;
+    });
   }
   return copy;
 }

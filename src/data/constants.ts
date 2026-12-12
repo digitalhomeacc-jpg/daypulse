@@ -5,6 +5,7 @@ export const PG27_STORAGE_KEY = 'pg27.v1';
 export const PG27_BRIDGE_KEY = 'daypulse_pg_bridge';
 export const SUPABASE_CFG_KEY = 'daypulse_supabase_cfg';
 export const SUPABASE_AUTH_KEY = 'daypulse.sb.auth';
+export const SUPABASE_LAST_EMAIL_KEY = 'daypulse.sb.lastEmail';
 export const SUPABASE_HEALTH_AT_KEY = 'daypulse.sb.healthAt';
 
 export const EVOLUTION_TIERS = [

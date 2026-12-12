@@ -23,6 +23,7 @@ import type {
   DayPulsePersistedState,
   FoodLog,
   FoodPreset,
+  HistoryEntry,
   MomentLog,
   NightDebrief,
   NowSubTab,
@@ -37,6 +38,12 @@ import { getCurrentTier, getWatch, logsForDate } from '../lib/analytics';
 import { playSoftChime, startAmbientMode, stopAmbientAudio } from '../lib/audio';
 import { celebrateBurst } from '../lib/confetti';
 import { nowMins, offsetDateISO, todayISO, uid } from '../lib/dates';
+import {
+  appendHistoryEntries,
+  applySingleEntryRevert,
+  diffSnapshots,
+  snapshotState,
+} from '../lib/history';
 import { buildPg27BlocksForDate, type Pg27DayEntry } from '../lib/pg27Bridge';
 import { getSupabaseAccount } from '../lib/supabase';
 
@@ -72,6 +79,7 @@ function createDefaultPersistedState(): DayPulsePersistedState {
     pgSyncByDate: {},
     debriefsByDate: {},
     morningLockDoneByDate: {},
+    history: [],
     isDemoMode: false,
   };
 }
@@ -126,6 +134,7 @@ function loadInitialState(): DayPulsePersistedState {
       debriefsByDate: parsed.debriefsByDate || {},
       morningLockDoneByDate: parsed.morningLockDoneByDate || {},
       dailyCheckins: parsed.dailyCheckins || {},
+      history: Array.isArray(parsed.history) ? (parsed.history as HistoryEntry[]) : [],
       syncPrivateNotes: Boolean(parsed.syncPrivateNotes),
     };
     return merged;
@@ -193,9 +202,71 @@ export function extractPersistedSlice(state: DayPulsePersistedState): DayPulsePe
     pgSyncByDate: state.pgSyncByDate,
     debriefsByDate: state.debriefsByDate,
     morningLockDoneByDate: state.morningLockDoneByDate,
+    history: state.history,
     isDemoMode: state.isDemoMode,
     updatedAt: state.updatedAt,
   };
+}
+
+type UndoSlice = Pick<
+  DayPulsePersistedState,
+  | 'logs'
+  | 'urges'
+  | 'dailyCheckins'
+  | 'foodLogs'
+  | 'customFoodPresets'
+  | 'waterByDate'
+  | 'watchByDate'
+  | 'weightByDate'
+  | 'pgSyncByDate'
+  | 'debriefsByDate'
+  | 'morningLockDoneByDate'
+  | 'categories'
+  | 'xpTotal'
+  | 'manifesto'
+  | 'proteinGoal'
+  | 'calorieGoal'
+  | 'moveGoal'
+  | 'unitCostInr'
+  | 'targetWeightKg'
+  | 'pinEnabled'
+  | 'dayMode'
+  | 'isDemoMode'
+>;
+
+export interface UndoStackEntry {
+  id: string;
+  label: string;
+  snap: UndoSlice;
+}
+
+function captureUndoSlice(s: DayPulsePersistedState): UndoSlice {
+  return JSON.parse(
+    JSON.stringify({
+      logs: s.logs,
+      urges: s.urges,
+      dailyCheckins: s.dailyCheckins,
+      foodLogs: s.foodLogs,
+      customFoodPresets: s.customFoodPresets,
+      waterByDate: s.waterByDate,
+      watchByDate: s.watchByDate,
+      weightByDate: s.weightByDate,
+      pgSyncByDate: s.pgSyncByDate,
+      debriefsByDate: s.debriefsByDate,
+      morningLockDoneByDate: s.morningLockDoneByDate,
+      categories: s.categories,
+      xpTotal: s.xpTotal,
+      manifesto: s.manifesto,
+      proteinGoal: s.proteinGoal,
+      calorieGoal: s.calorieGoal,
+      moveGoal: s.moveGoal,
+      unitCostInr: s.unitCostInr,
+      targetWeightKg: s.targetWeightKg,
+      pinEnabled: s.pinEnabled,
+      dayMode: s.dayMode,
+      isDemoMode: s.isDemoMode,
+    })
+  ) as UndoSlice;
 }
 
 interface DayPulseStore extends DayPulsePersistedState {
@@ -208,6 +279,7 @@ interface DayPulseStore extends DayPulsePersistedState {
   rescueStartedAt: number | null;
   lastCloudSyncAt: string | null;
   cloudEmail: string | null;
+  undoStack: UndoStackEntry[];
 
   // Navigation & Sheets
   setTab: (tab: TabId) => void;
@@ -273,7 +345,7 @@ interface DayPulseStore extends DayPulsePersistedState {
   updateCategory: (catId: string, patch: Partial<Category>) => void;
   toggleCategoryPrivate: (catId: string) => void;
 
-  // Bridges & Data
+  // Bridges, History, Undo & Data
   applyPg27Days: (rows: Pg27DayEntry[], sourceLabel?: string, opts?: { silent?: boolean }) => number;
   loadSampleWeek: () => void;
   clearDemoData: () => void;
@@ -282,11 +354,60 @@ interface DayPulseStore extends DayPulsePersistedState {
   mergeCloudState: (remote: Partial<DayPulsePersistedState>, syncIso: string) => void;
   setLastCloudSyncAt: (iso: string) => void;
   setCloudEmail: (email: string | null) => void;
+  undoLast: () => boolean;
+  undoById: (undoId: string) => boolean;
+  revertHistoryEntry: (entryId: string) => boolean;
 }
 
 const initial = loadInitialState();
+let prevSnap = snapshotState(initial);
+let skipAutoUndo = false;
 
-export const useDayPulseStore = create<DayPulseStore>((set, get) => {
+export const useDayPulseStore = create<DayPulseStore>((rawSet, get) => {
+  const set: typeof rawSet = (partial, replace) => {
+    if (replace) {
+      rawSet(partial as DayPulseStore, true);
+      return;
+    }
+    const prev = get();
+    const patch = typeof partial === 'function' ? partial(prev) : partial;
+    if (patch === prev) return;
+
+    const candidate = { ...prev, ...(patch as Partial<DayPulseStore>) };
+    const nextSnap = snapshotState(extractPersistedSlice(candidate));
+    const events = diffSnapshots(prevSnap, nextSnap);
+
+    if (events.length === 0) {
+      rawSet(patch as Partial<DayPulseStore>);
+      return;
+    }
+
+    prevSnap = nextSnap;
+    const nextHistory = appendHistoryEntries(candidate.history || [], events);
+    let nextUndoStack = prev.undoStack;
+    let nextToasts = (patch as Partial<DayPulseStore>).toasts ?? prev.toasts;
+
+    if (!skipAutoUndo) {
+      const undoId = uid();
+      const first = events[0];
+      const label = first.isPrivate && first.stealthTitle ? first.stealthTitle : first.title;
+      nextUndoStack = [{ id: undoId, label, snap: captureUndoSlice(prev) }, ...prev.undoStack].slice(0, 40);
+
+      const prevLastId = prev.toasts[prev.toasts.length - 1]?.id;
+      const newLast = nextToasts[nextToasts.length - 1];
+      if (newLast && newLast.id !== prevLastId && !newLast.undoId) {
+        nextToasts = [...nextToasts.slice(0, -1), { ...newLast, undoId }];
+      }
+    }
+
+    rawSet({
+      ...(patch as Partial<DayPulseStore>),
+      history: nextHistory,
+      undoStack: nextUndoStack,
+      toasts: nextToasts,
+    });
+  };
+
   const awardXpInState = (
     curXp: number,
     amount: number,
@@ -316,6 +437,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
     rescueStartedAt: null,
     lastCloudSyncAt: null,
     cloudEmail: getSupabaseAccount()?.email || null,
+    undoStack: [],
 
     setTab: (tab) => set({ activeTab: tab }),
     setNowSubTab: (sub) => set({ nowSubTab: sub }),
@@ -356,6 +478,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
           }
         } else if (wasDone && item) {
           xpTotal = Math.max(0, xpTotal - item.xp);
+          toasts = [...toasts.slice(-2), { id: uid(), message: `Unchecked ${item.tag}`, tone: 'info' }];
         }
         return {
           dailyCheckins: { ...s.dailyCheckins, [today]: c },
@@ -414,6 +537,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
           if (PERSONALITY_ITEMS.every((x) => c.presence[x.id])) celebrateBurst();
         } else if (wasDone && item) {
           xpTotal = Math.max(0, xpTotal - item.xp);
+          toasts = [...toasts.slice(-2), { id: uid(), message: `Unchecked ${item.tag}`, tone: 'info' }];
         }
         return {
           dailyCheckins: { ...s.dailyCheckins, [today]: c },
@@ -438,6 +562,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
           if (CORE_HABITS.every((x) => c.core[x.id])) celebrateBurst();
         } else if (wasDone && item) {
           xpTotal = Math.max(0, xpTotal - item.xp);
+          toasts = [...toasts.slice(-2), { id: uid(), message: `Unchecked ${item.tag}`, tone: 'info' }];
         }
         return {
           dailyCheckins: { ...s.dailyCheckins, [today]: c },
@@ -913,12 +1038,18 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
         const today = todayISO();
         const cur = s.waterByDate[today] || 0;
         const next = Math.max(0, Math.min(20, cur + delta));
+        if (next === cur) return s;
         let xpTotal = s.xpTotal;
         let toasts = s.toasts;
         if (cur < 8 && next >= 8) {
           const awarded = awardXpInState(xpTotal, 15, 'Hydration target hit (2L+)', toasts);
           xpTotal = awarded.xpTotal;
           toasts = awarded.toasts;
+        } else {
+          toasts = [
+            ...toasts.slice(-2),
+            { id: uid(), message: `Water: ${(next * 0.25).toFixed(2)}L`, tone: 'info' },
+          ];
         }
         return {
           waterByDate: { ...s.waterByDate, [today]: next },
@@ -1128,80 +1259,85 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
       const silent = Boolean(opts?.silent);
       let appliedCount = 0;
 
-      set((s) => {
-        const effectiveRows = silent
-          ? rows.filter((row) => {
-              const prev = s.pgSyncByDate[row.date];
-              const curWatch = getWatch(s, row.date);
-              const pgChanged =
-                !prev ||
-                prev.dutyHrs !== row.dutyHrs ||
-                prev.studyHrs !== row.studyHrs ||
-                prev.sleepHrs !== row.sleepHrs;
-              const watchChanged =
-                (row.hrv !== undefined && curWatch.hrv !== row.hrv) ||
-                (row.rhr !== undefined && curWatch.rhr !== row.rhr) ||
-                (row.steps !== undefined && curWatch.steps !== row.steps);
-              return pgChanged || watchChanged;
-            })
-          : rows;
+      skipAutoUndo = silent;
+      try {
+        set((s) => {
+          const effectiveRows = silent
+            ? rows.filter((row) => {
+                const prev = s.pgSyncByDate[row.date];
+                const curWatch = getWatch(s, row.date);
+                const pgChanged =
+                  !prev ||
+                  prev.dutyHrs !== row.dutyHrs ||
+                  prev.studyHrs !== row.studyHrs ||
+                  prev.sleepHrs !== row.sleepHrs;
+                const watchChanged =
+                  (row.hrv !== undefined && curWatch.hrv !== row.hrv) ||
+                  (row.rhr !== undefined && curWatch.rhr !== row.rhr) ||
+                  (row.steps !== undefined && curWatch.steps !== row.steps);
+                return pgChanged || watchChanged;
+              })
+            : rows;
 
-        if (effectiveRows.length === 0) return s;
-        appliedCount = effectiveRows.length;
+          if (effectiveRows.length === 0) return s;
+          appliedCount = effectiveRows.length;
 
-        const targetDates = new Set(effectiveRows.map((r) => r.date));
-        let nextLogs = s.logs.filter((l) => !(targetDates.has(l.date) && l.source === 'pg27'));
-        const nextWatch = { ...s.watchByDate };
-        const nextCheckins = { ...s.dailyCheckins };
-        const nextPgSync: Record<string, PgSyncRecord> = { ...s.pgSyncByDate };
+          const targetDates = new Set(effectiveRows.map((r) => r.date));
+          let nextLogs = s.logs.filter((l) => !(targetDates.has(l.date) && l.source === 'pg27'));
+          const nextWatch = { ...s.watchByDate };
+          const nextCheckins = { ...s.dailyCheckins };
+          const nextPgSync: Record<string, PgSyncRecord> = { ...s.pgSyncByDate };
 
-        for (const row of effectiveRows) {
-          const built = buildPg27BlocksForDate(row);
-          nextLogs = [...nextLogs, ...built.logs];
-          const curWatch = getWatch({ watchByDate: nextWatch }, row.date);
-          nextWatch[row.date] = {
-            ...curWatch,
-            ...built.watchPatch,
-            sleep: curWatch.sleep || built.watchPatch.sleep || '',
-            source: curWatch.source || `${sourceLabel} Sync`,
-          };
-          if (built.markAnkiDone) {
-            const chk = ensureCheckin(nextCheckins, row.date);
-            chk.core.anki_done = true;
-            nextCheckins[row.date] = chk;
+          for (const row of effectiveRows) {
+            const built = buildPg27BlocksForDate(row);
+            nextLogs = [...nextLogs, ...built.logs];
+            const curWatch = getWatch({ watchByDate: nextWatch }, row.date);
+            nextWatch[row.date] = {
+              ...curWatch,
+              ...built.watchPatch,
+              sleep: curWatch.sleep || built.watchPatch.sleep || '',
+              source: curWatch.source || `${sourceLabel} Sync`,
+            };
+            if (built.markAnkiDone) {
+              const chk = ensureCheckin(nextCheckins, row.date);
+              chk.core.anki_done = true;
+              nextCheckins[row.date] = chk;
+            }
+            nextPgSync[row.date] = {
+              dutyHrs: row.dutyHrs,
+              studyHrs: row.studyHrs,
+              sleepHrs: row.sleepHrs,
+              syncedAt: Date.now(),
+            };
           }
-          nextPgSync[row.date] = {
-            dutyHrs: row.dutyHrs,
-            studyHrs: row.studyHrs,
-            sleepHrs: row.sleepHrs,
-            syncedAt: Date.now(),
-          };
-        }
 
-        if (silent) {
+          if (silent) {
+            return {
+              logs: nextLogs,
+              watchByDate: nextWatch,
+              dailyCheckins: nextCheckins,
+              pgSyncByDate: nextPgSync,
+            };
+          }
+
+          const awarded = awardXpInState(
+            s.xpTotal,
+            Math.min(75, effectiveRows.length * 25),
+            `Synced ${effectiveRows.length} day${effectiveRows.length > 1 ? 's' : ''} from ${sourceLabel}`,
+            s.toasts
+          );
           return {
             logs: nextLogs,
             watchByDate: nextWatch,
             dailyCheckins: nextCheckins,
             pgSyncByDate: nextPgSync,
+            xpTotal: awarded.xpTotal,
+            toasts: awarded.toasts,
           };
-        }
-
-        const awarded = awardXpInState(
-          s.xpTotal,
-          Math.min(75, effectiveRows.length * 25),
-          `Synced ${effectiveRows.length} day${effectiveRows.length > 1 ? 's' : ''} from ${sourceLabel}`,
-          s.toasts
-        );
-        return {
-          logs: nextLogs,
-          watchByDate: nextWatch,
-          dailyCheckins: nextCheckins,
-          pgSyncByDate: nextPgSync,
-          xpTotal: awarded.xpTotal,
-          toasts: awarded.toasts,
-        };
-      });
+        });
+      } finally {
+        skipAutoUndo = false;
+      }
       return appliedCount;
     },
 
@@ -1364,6 +1500,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
       set((s) => ({
         ...createDefaultPersistedState(),
         categories: s.categories,
+        history: s.history,
         ambientMode: 'off',
         rescueRunning: false,
         rescueStartedAt: null,
@@ -1376,6 +1513,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
       set((s) => ({
         ...s,
         ...parsed,
+        history: Array.isArray(parsed.history) ? parsed.history : s.history,
         selectedDate: todayISO(),
         sheet: { type: 'none' },
         toasts: [
@@ -1384,17 +1522,71 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
         ],
       })),
 
-    mergeCloudState: (remote, syncIso) =>
-      set((s) => ({
-        ...s,
-        ...remote,
-        selectedDate: todayISO(),
-        lastCloudSyncAt: syncIso,
-        toasts: [...s.toasts.slice(-2), { id: uid(), message: 'Cloud state synced', tone: 'success' }],
-      })),
+    mergeCloudState: (remote, syncIso) => {
+      skipAutoUndo = true;
+      try {
+        set((s) => ({
+          ...s,
+          ...remote,
+          history: Array.isArray(remote.history) && remote.history.length > 0 ? remote.history : s.history,
+          selectedDate: todayISO(),
+          lastCloudSyncAt: syncIso,
+          toasts: [...s.toasts.slice(-2), { id: uid(), message: 'Cloud state synced', tone: 'success' }],
+        }));
+      } finally {
+        skipAutoUndo = false;
+      }
+    },
 
     setLastCloudSyncAt: (iso) => set({ lastCloudSyncAt: iso }),
     setCloudEmail: (email) => set({ cloudEmail: email }),
+
+    undoLast: () => {
+      const top = get().undoStack[0];
+      if (!top) return false;
+      return get().undoById(top.id);
+    },
+
+    undoById: (undoId) => {
+      const s = get();
+      const idx = s.undoStack.findIndex((u) => u.id === undoId);
+      if (idx < 0) return false;
+      const target = s.undoStack[idx];
+      const restoredSnap = JSON.parse(JSON.stringify(target.snap)) as UndoSlice;
+      const candidate: DayPulseStore = { ...s, ...restoredSnap };
+      const nextSnap = snapshotState(extractPersistedSlice(candidate));
+      const events = diffSnapshots(prevSnap, nextSnap);
+      prevSnap = nextSnap;
+      const nextHistory = appendHistoryEntries(s.history, events);
+      const nextUndoStack = s.undoStack.slice(idx + 1);
+      rawSet({
+        ...restoredSnap,
+        history: nextHistory,
+        undoStack: nextUndoStack,
+        toasts: [
+          ...s.toasts.filter((t) => t.undoId !== undoId).slice(-2),
+          { id: uid(), message: `Undid: ${target.label}`, tone: 'info' },
+        ],
+      });
+      return true;
+    },
+
+    revertHistoryEntry: (entryId) => {
+      const s = get();
+      const entry = s.history.find((h) => h.id === entryId);
+      if (!entry || !entry.hasRevert) return false;
+      const patch = applySingleEntryRevert(extractPersistedSlice(s), entry);
+      if (!patch) return false;
+      const label = entry.isPrivate && entry.stealthTitle ? entry.stealthTitle : entry.title;
+      set((cur) => ({
+        ...patch,
+        toasts: [
+          ...cur.toasts.slice(-2),
+          { id: uid(), message: `Restored: ${label}`, tone: 'info' },
+        ],
+      }));
+      return true;
+    },
   };
 });
 
