@@ -15,6 +15,7 @@ import { PinPadSheet } from './components/sheets/PinPadSheet';
 import { SettingsSheet } from './components/sheets/SettingsSheet';
 import { TodayTab } from './components/today/TodayTab';
 import { ToastStack } from './components/ui/ToastStack';
+import { useCloudAutoSync } from './hooks/useCloudAutoSync';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useUrlIngest } from './hooks/useUrlIngest';
 import { useDayPulseStore } from './store/useDayPulseStore';
@@ -27,6 +28,7 @@ export function App() {
   const activeTab = useDayPulseStore((s) => s.activeTab);
 
   useUrlIngest();
+  useCloudAutoSync();
   useKeyboardShortcuts();
 
   useEffect(() => {

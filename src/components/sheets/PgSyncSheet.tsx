@@ -6,7 +6,7 @@ import {
   parsePg27TextPayload,
   scanSameOriginPg27,
 } from '../../lib/pg27Bridge';
-import { getSupabaseAccount, isSupabaseConfigured, pullPg27FromSupabase } from '../../lib/supabase';
+import { pullPg27FromSupabase } from '../../lib/supabase';
 import { useDayPulseStore } from '../../store/useDayPulseStore';
 import { BottomSheet } from '../ui/BottomSheet';
 
@@ -14,6 +14,7 @@ export function PgSyncSheet() {
   const sheet = useDayPulseStore((s) => s.sheet);
   const closeSheet = useDayPulseStore((s) => s.closeSheet);
   const openSheet = useDayPulseStore((s) => s.openSheet);
+  const cloudEmail = useDayPulseStore((s) => s.cloudEmail);
   const pgSyncByDate = useDayPulseStore((s) => s.pgSyncByDate);
   const applyPg27Days = useDayPulseStore((s) => s.applyPg27Days);
   const pushToast = useDayPulseStore((s) => s.pushToast);
@@ -28,8 +29,6 @@ export function PgSyncSheet() {
   const [busySupabase, setBusySupabase] = useState(false);
 
   const open = sheet.type === 'pg-sync';
-  const account = getSupabaseAccount();
-  const sbConfigured = isSupabaseConfigured();
 
   const copySafe = (txt: string, msg: string) => {
     navigator.clipboard?.writeText(txt).then(
@@ -113,11 +112,11 @@ export function PgSyncSheet() {
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-400">
               1 · Shared Supabase Sync (Primary)
             </span>
-            <span className="text-[10px] font-mono text-zinc-400">
-              {account ? account.email : sbConfigured ? 'Not signed in' : 'Offline Mode'}
+            <span className="text-[10px] font-mono text-zinc-400 truncate max-w-[150px]">
+              {cloudEmail || 'Not signed in'}
             </span>
           </div>
-          {account ? (
+          {cloudEmail ? (
             <button
               type="button"
               disabled={busySupabase}
@@ -133,7 +132,7 @@ export function PgSyncSheet() {
               onClick={() => openSheet({ type: 'settings' })}
               className="w-full py-2 rounded-xl bg-[#111114] hover:bg-[#18181d] border border-[#222228] text-xs font-semibold text-sky-300 cursor-pointer"
             >
-              Connect Supabase Account in Settings →
+              Sign In with PG27 Account in Settings →
             </button>
           )}
         </div>

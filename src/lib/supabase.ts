@@ -12,6 +12,10 @@ import type {
 import { parseHealthPayload } from './healthImport';
 import { parsePg27StateObject, type Pg27DayEntry } from './pg27Bridge';
 
+// Same publishable Supabase project as neetpg-2027 (safe to ship; RLS isolates each user's row).
+const DEFAULT_SUPABASE_URL = 'https://fudagzfmlmnajbjxhxni.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable__xFfVdvWbrb8oGRQxMVpWw_tIOx4gBZ';
+
 const ENV_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+(rest|auth)\/v1\/?$/, '').replace(/\/$/, '');
 const ENV_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
@@ -23,24 +27,35 @@ export function getSupabaseConfig(): SupabaseConfig {
     const raw = localStorage.getItem(SUPABASE_CFG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SupabaseConfig>;
-      return {
-        url: String(parsed.url || '').trim().replace(/\/+(rest|auth)\/v1\/?$/, '').replace(/\/$/, ''),
-        anonKey: String(parsed.anonKey || '').trim(),
-      };
+      const customUrl = String(parsed.url || '').trim().replace(/\/+(rest|auth)\/v1\/?$/, '').replace(/\/$/, '');
+      const customKey = String(parsed.anonKey || '').trim();
+      if (customUrl && customKey) {
+        return { url: customUrl, anonKey: customKey };
+      }
     }
   } catch {
     // ignore
   }
-  return { url: '', anonKey: '' };
+  return { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_ANON_KEY };
 }
 
 export function isEnvConfigured(): boolean {
   return Boolean(ENV_URL && ENV_KEY);
 }
 
+export function isUsingBuiltInServer(): boolean {
+  const c = getSupabaseConfig();
+  return c.url === DEFAULT_SUPABASE_URL;
+}
+
 export function isSupabaseConfigured(): boolean {
   const c = getSupabaseConfig();
   return Boolean(c.url && c.anonKey);
+}
+
+export function getHealthWebhookUrl(): string {
+  const { url, anonKey } = getSupabaseConfig();
+  return `${url}/rest/v1/rpc/daypulse_health_push?apikey=${encodeURIComponent(anonKey)}`;
 }
 
 export function saveSupabaseConfig(cfg: SupabaseConfig): void {
@@ -308,11 +323,26 @@ export async function rotateHealthWebhookKey(): Promise<string> {
   return key;
 }
 
-export async function pullHealthWebhookInbox(): Promise<{
+export async function fetchHealthWebhookInfo(): Promise<{
+  key: string | null;
+  updatedAt: string | null;
+}> {
+  const { token, uid } = await ensureToken();
+  const rows = await sbFetch<Array<{ key: string; data: unknown; updated_at: string }>>(
+    `/rest/v1/daypulse_health?user_id=eq.${uid}&select=key,data,updated_at`,
+    { token }
+  );
+  const row = rows?.[0];
+  if (!row) return { key: null, updatedAt: null };
+  return { key: row.key || null, updatedAt: row.data ? row.updated_at : null };
+}
+
+export async function pullHealthWebhookInbox(opts?: { force?: boolean }): Promise<{
   key: string | null;
   date: string;
   updates: Partial<WatchMetrics>;
   updatedAt: string;
+  isNew: boolean;
 } | null> {
   const { token, uid } = await ensureToken();
   const rows = await sbFetch<Array<{ key: string; data: unknown; updated_at: string }>>(
@@ -322,7 +352,8 @@ export async function pullHealthWebhookInbox(): Promise<{
   const row = rows?.[0];
   if (!row || !row.data) return null;
   const seen = localStorage.getItem(SUPABASE_HEALTH_AT_KEY);
-  if (seen === row.updated_at) return null;
+  const isNew = seen !== row.updated_at;
+  if (!isNew && !opts?.force) return null;
 
   const parsed = parseHealthPayload(JSON.stringify(row.data), 'iPhone Shortcut Webhook');
   if (!parsed) return null;
@@ -332,5 +363,6 @@ export async function pullHealthWebhookInbox(): Promise<{
     date: parsed.date,
     updates: parsed.updates,
     updatedAt: row.updated_at,
+    isNew,
   };
 }

@@ -38,6 +38,7 @@ import { playSoftChime, startAmbientMode, stopAmbientAudio } from '../lib/audio'
 import { celebrateBurst } from '../lib/confetti';
 import { nowMins, offsetDateISO, todayISO, uid } from '../lib/dates';
 import { buildPg27BlocksForDate, type Pg27DayEntry } from '../lib/pg27Bridge';
+import { getSupabaseAccount } from '../lib/supabase';
 
 function createDefaultPersistedState(): DayPulsePersistedState {
   return {
@@ -206,6 +207,7 @@ interface DayPulseStore extends DayPulsePersistedState {
   rescueRunning: boolean;
   rescueStartedAt: number | null;
   lastCloudSyncAt: string | null;
+  cloudEmail: string | null;
 
   // Navigation & Sheets
   setTab: (tab: TabId) => void;
@@ -272,13 +274,14 @@ interface DayPulseStore extends DayPulsePersistedState {
   toggleCategoryPrivate: (catId: string) => void;
 
   // Bridges & Data
-  applyPg27Days: (rows: Pg27DayEntry[], sourceLabel?: string) => number;
+  applyPg27Days: (rows: Pg27DayEntry[], sourceLabel?: string, opts?: { silent?: boolean }) => number;
   loadSampleWeek: () => void;
   clearDemoData: () => void;
   resetAllData: () => void;
   importBackupState: (parsed: DayPulsePersistedState) => void;
   mergeCloudState: (remote: Partial<DayPulsePersistedState>, syncIso: string) => void;
   setLastCloudSyncAt: (iso: string) => void;
+  setCloudEmail: (email: string | null) => void;
 }
 
 const initial = loadInitialState();
@@ -312,6 +315,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
     rescueRunning: false,
     rescueStartedAt: null,
     lastCloudSyncAt: null,
+    cloudEmail: getSupabaseAccount()?.email || null,
 
     setTab: (tab) => set({ activeTab: tab }),
     setNowSubTab: (sub) => set({ nowSubTab: sub }),
@@ -1119,16 +1123,39 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
         categories: s.categories.map((c) => (c.id === catId ? { ...c, isPrivate: !c.isPrivate } : c)),
       })),
 
-    applyPg27Days: (rows, sourceLabel = 'PG2027') => {
+    applyPg27Days: (rows, sourceLabel = 'PG2027', opts) => {
       if (rows.length === 0) return 0;
+      const silent = Boolean(opts?.silent);
+      let appliedCount = 0;
+
       set((s) => {
-        const targetDates = new Set(rows.map((r) => r.date));
+        const effectiveRows = silent
+          ? rows.filter((row) => {
+              const prev = s.pgSyncByDate[row.date];
+              const curWatch = getWatch(s, row.date);
+              const pgChanged =
+                !prev ||
+                prev.dutyHrs !== row.dutyHrs ||
+                prev.studyHrs !== row.studyHrs ||
+                prev.sleepHrs !== row.sleepHrs;
+              const watchChanged =
+                (row.hrv !== undefined && curWatch.hrv !== row.hrv) ||
+                (row.rhr !== undefined && curWatch.rhr !== row.rhr) ||
+                (row.steps !== undefined && curWatch.steps !== row.steps);
+              return pgChanged || watchChanged;
+            })
+          : rows;
+
+        if (effectiveRows.length === 0) return s;
+        appliedCount = effectiveRows.length;
+
+        const targetDates = new Set(effectiveRows.map((r) => r.date));
         let nextLogs = s.logs.filter((l) => !(targetDates.has(l.date) && l.source === 'pg27'));
         const nextWatch = { ...s.watchByDate };
         const nextCheckins = { ...s.dailyCheckins };
         const nextPgSync: Record<string, PgSyncRecord> = { ...s.pgSyncByDate };
 
-        for (const row of rows) {
+        for (const row of effectiveRows) {
           const built = buildPg27BlocksForDate(row);
           nextLogs = [...nextLogs, ...built.logs];
           const curWatch = getWatch({ watchByDate: nextWatch }, row.date);
@@ -1151,10 +1178,19 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
           };
         }
 
+        if (silent) {
+          return {
+            logs: nextLogs,
+            watchByDate: nextWatch,
+            dailyCheckins: nextCheckins,
+            pgSyncByDate: nextPgSync,
+          };
+        }
+
         const awarded = awardXpInState(
           s.xpTotal,
-          Math.min(75, rows.length * 25),
-          `Synced ${rows.length} day${rows.length > 1 ? 's' : ''} from ${sourceLabel}`,
+          Math.min(75, effectiveRows.length * 25),
+          `Synced ${effectiveRows.length} day${effectiveRows.length > 1 ? 's' : ''} from ${sourceLabel}`,
           s.toasts
         );
         return {
@@ -1166,7 +1202,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
           toasts: awarded.toasts,
         };
       });
-      return rows.length;
+      return appliedCount;
     },
 
     loadSampleWeek: () =>
@@ -1358,6 +1394,7 @@ export const useDayPulseStore = create<DayPulseStore>((set, get) => {
       })),
 
     setLastCloudSyncAt: (iso) => set({ lastCloudSyncAt: iso }),
+    setCloudEmail: (email) => set({ cloudEmail: email }),
   };
 });
 

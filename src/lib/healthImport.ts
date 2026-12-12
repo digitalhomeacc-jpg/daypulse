@@ -8,12 +8,55 @@ export interface ParsedHealthResult {
   count: number;
 }
 
+function parseLooseNumber(val: unknown): number | undefined {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : undefined;
+  if (typeof val !== 'string') return undefined;
+  const cleaned = val.replace(/,/g, '').trim();
+  if (!cleaned) return undefined;
+  const direct = Number(cleaned);
+  if (Number.isFinite(direct)) return direct;
+  const match = cleaned.match(/-?\d+(?:\.\d+)?/);
+  if (!match) return undefined;
+  const n = Number(match[0]);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function parseDurationHours(val: unknown): number | undefined {
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase();
+    const hm = s.match(/(\d+(?:\.\d+)?)\s*h(?:r|rs|our|ours)?\s*(?:(\d+(?:\.\d+)?)\s*m)?/);
+    if (hm) {
+      return Number(hm[1]) + (hm[2] ? Number(hm[2]) / 60 : 0);
+    }
+    const colon = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (colon) {
+      return Number(colon[1]) + Number(colon[2]) / 60;
+    }
+    if (/\b(min|mins|minute|minutes)\b/.test(s)) {
+      const n = parseLooseNumber(s);
+      return n !== undefined ? n / 60 : undefined;
+    }
+  }
+  return parseLooseNumber(val);
+}
+
 function mapNumericKeys(obj: Record<string, unknown>, keys: string[]): number | undefined {
   for (const k of keys) {
     const val = obj[k];
     if (val !== undefined && val !== null && val !== '') {
-      const n = Number(val);
-      if (Number.isFinite(n)) return n;
+      const n = parseLooseNumber(val);
+      if (n !== undefined) return n;
+    }
+  }
+  return undefined;
+}
+
+function mapSleepKeys(obj: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const k of keys) {
+    const val = obj[k];
+    if (val !== undefined && val !== null && val !== '') {
+      const n = parseDurationHours(val);
+      if (n !== undefined) return n;
     }
   }
   return undefined;
@@ -30,7 +73,7 @@ function applyFlatObject(obj: Record<string, unknown>): Partial<WatchMetrics> {
   const ex = mapNumericKeys(obj, ['exercise', 'exerciseMinutes', 'exercise_time', 'activeMinutes']);
   const st = mapNumericKeys(obj, ['stand', 'standHours', 'stand_hours']);
   const sp = mapNumericKeys(obj, ['steps', 'stepCount', 'step_count']);
-  const sl = mapNumericKeys(obj, ['sleep', 'sleepHours', 'sleep_hours', 'sleepDuration']);
+  const sl = mapSleepKeys(obj, ['sleep', 'sleepHours', 'sleep_hours', 'sleepDuration']);
   const rh = mapNumericKeys(obj, ['rhr', 'restingHeartRate', 'resting_hr', 'restingHR']);
   const hv = mapNumericKeys(obj, ['hrv', 'heartRateVariability', 'hrvMs']);
   const v2 = mapNumericKeys(obj, ['vo2', 'vo2Max', 'vo2_max']);
