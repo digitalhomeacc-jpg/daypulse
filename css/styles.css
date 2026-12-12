@@ -1,0 +1,73 @@
+/* DayPulse — Matte Obsidian Design System & iOS Safe-Area Styles */
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #09090b;
+  color: #f4f4f5;
+  overflow-x: hidden;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #27272a; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); opacity: 0.75; }
+  70% { transform: scale(1.25); opacity: 0; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+.live-dot::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+.panel {
+  background-color: #111114;
+  border: 1px solid #222228;
+}
+.tab-btn[data-active="true"] {
+  background-color: #f4f4f5;
+  color: #09090b;
+  border-color: #f4f4f5;
+}
+.tile-active {
+  box-shadow: 0 0 0 2px var(--tile-color);
+  background-color: #1a1a20;
+}
+.breath-circle {
+  transition: transform 4s ease-in-out;
+}
+.check-item[data-done="true"] {
+  background: rgba(16, 185, 129, 0.09);
+  border-color: rgba(16, 185, 129, 0.38);
+}
+.ring-progress {
+  transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mood-pill[data-selected="true"] {
+  background-color: #27272f;
+  border-color: #e4e4e7;
+  color: #ffffff;
+}
+.mode-pill[data-selected="true"] {
+  background-color: #f4f4f5;
+  color: #09090b;
+}
+.amb-pill[data-active="true"] {
+  background-color: #10b981;
+  color: #09090b;
+  border-color: #34d399;
+}
+.heat-cell {
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.heat-cell:hover {
+  transform: scale(1.18);
+  z-index: 5;
+}
