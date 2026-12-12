@@ -1,36 +1,38 @@
-# DayPulse — Personal OS (GitHub Pages iPhone PWA)
+# DayPulse — Personal Habit, 24h Mapper & Health PWA
 
-Clean, zero-build-step multi-folder Progressive Web App ready for GitHub Pages and iPhone Home Screen installation.
+A native-feeling, offline-first iPhone web app built with **Vite + React + TypeScript + compiled Tailwind CSS v4 + Zustand + Chart.js + `vite-plugin-pwa`**.
 
-## Project Structure
+## Architecture
 
-```text
-├── index.html          # Standalone PWA entry point + iOS safe-area headers
-├── manifest.json       # Web App Manifest (standalone dark mode + Home Screen icon)
-├── sw.js               # Service Worker for fast app-shell caching
-├── .nojekyll           # Disables Jekyll processing on GitHub Pages
-├── css/
-│   └── styles.css      # Matte obsidian theme, iOS safe-area insets & animations
-├── icons/
-│   ├── icon-192.png    # iPhone apple-touch-icon
-│   ├── icon-512.png    # High-res PWA icon
-│   └── icon.svg        # Vector icon
-└── js/
-    ├── config.js       # Evolution tiers, The Floor, Room/Skin micro-steps, Food staples, Categories
-    ├── store.js        # LocalStorage state store, date/time utils, XP & modal helpers
-    ├── engines.js      # 5-axis scoring, Readiness, Streaks, Proof Locker, Patterns, Web Audio & Timers
-    ├── sync.js         # PG2027 Sync Bridge (Quick, Batch & Same-Origin Auto-Scan), Apple/Google Health parser
-    ├── views.js        # All 6 tab renderers & modal renderers
-    └── app.js          # Stealth/PIN vault, event wiring, keyboard shortcuts & bootstrap
+- **Thumb-First 5-Tab Mobile Shell:** `Today`, `Now` (Live Mapper + 24h Timeline via segmented pill), `Health`, `Control`, and lazy-mounted `Insights`.
+- **Zero-Jank Rendering:** Compiled Tailwind CSS (zero CDN scripts), fine-grained Zustand selectors, in-place Chart.js updates (`chart.update('none')`), and slide-up iOS bottom sheets with safe-area insets.
+- **Low-Battery vs. Full-Build Mode:** Defaults to Low-Battery (`The Floor` 7-item baseline + 5-Minute Get-Up Reset + 60-Second Night Debrief), with Personality Edge, 5-axis Radar, 30-day Consistency Heatmap, and Proof Badges in Full-Build.
+- **Stealth-First Control:** Stealth Mode ON by default with optional 4-digit PIN lock, 90s Urge Shield, Hard Moment SOS (Physiological Sigh + Replacement Roulette), `-1 Cap` taper, and 24-hour Vulnerability Radar.
+
+## Integrations
+
+### 1. `neetpg-2027` (PG27) Companion Sync
+- **Primary (Supabase):** Run [`supabase/daypulse.sql`](./supabase/daypulse.sql) once in your Supabase project, sign in inside **Settings → Supabase Cloud Sync**, and tap **PG27 → Pull Last 14 Days** to import Duty Hours, Study Hours, and Sleep directly from `pg27_state`.
+- **Zero-Setup Same-Origin / Deep-Link Fallback:** Scans same-origin `localStorage` (`pg27.v1` and `daypulse_pg_bridge`) or ingests URL parameters:
+  `?pg_date=YYYY-MM-DD&duty=6&study=3.5&sleep=7`
+
+### 2. iPhone / Apple Watch Health Sync
+- **Automated iPhone Shortcuts:**
+  - *URL Automation:* `?health_sync=1&date=YYYY-MM-DD&move=680&exercise=45&stand=12&steps=9800&sleep=7.3&rhr=57&hrv=62&spo2=99`
+  - *Silent Webhook:* Generate a private webhook key in **Health → iPhone Shortcut Guide** and POST to `POST <SUPABASE_URL>/rest/v1/rpc/daypulse_health_push` with `{"k":"<key>","payload":{...}}`.
+- **File Import:** Supports Apple Health `export.xml`, Health Auto Export JSON, Google Health Connect JSON, and CSV.
+
+## Local Development
+
+```bash
+npm install
+npm run dev
+npm run typecheck
+npm run build
 ```
 
-## Deploy to iPhone via GitHub Pages (2 Minutes)
+## GitHub Pages Deployment
 
-1. Unzip this archive and upload all files & folders (`index.html`, `manifest.json`, `sw.js`, `.nojekyll`, `css/`, `js/`, `icons/`) into your GitHub repository root (either drag-and-drop into GitHub **Add file → Upload files**, or `git add . && git commit -m "Deploy DayPulse PWA" && git push`).
-2. In GitHub repo **Settings → Pages**, make sure **Branch** is `main` and folder is `/ (root)`.
-3. Open `https://<your-username>.github.io/<repo-name>/` in **iPhone Safari**.
-4. Tap **Share → Add to Home Screen → Add**.
-
-## Same-Origin PG2027 Sync Tip
-
-If this repo is hosted under the same GitHub account as your `neetpg-2027` app, both run under `https://<your-username>.github.io/` and share browser storage—tap **PG2027 Sync → Auto-Scan PG2027** to pull compatible local logs directly.
+1. Merge into `main`.
+2. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions** (the workflow in `.github/workflows/deploy.yml` builds and publishes `./dist`).
+3. *(Optional)* Add repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Settings → Secrets and variables → Actions → Variables** if you want Supabase credentials baked into builds automatically (or configure them directly in the app's Settings sheet).
