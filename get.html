@@ -31,6 +31,8 @@
     .tip { display: none; margin: 12px 8px 0; text-align: center; color: var(--muted); font-size: 15px; }
     .tip.on { display: block; }
     .tip b { color: var(--text); }
+    .warn { margin: 0; padding: 4px 16px 14px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+    [hidden] { display: none !important; }
     .alt { color: var(--muted); font-size: 13px; text-align: center; margin: 22px 10px 0; line-height: 1.45; }
     .alt a { color: var(--accent); text-decoration: none; }
   </style>
@@ -42,25 +44,35 @@
     <h1 id="name">Shortcut</h1>
     <p class="sub">A Shortcut for DayPulse</p>
   </div>
+  <button id="share" class="btn primary" type="button" hidden>Add to Shortcuts</button>
   <a id="dl" class="btn primary" href="#">Download</a>
+  <div class="card" id="howShare" hidden>
+    <h2>Add to Shortcuts</h2>
+    <ol>
+      <li>Tap <b>Add to Shortcuts</b>. The share sheet opens.</li>
+      <li>Tap <b>Shortcuts</b> in the row of apps. Not there? Swipe the row to the end and tap <b>More</b>.</li>
+      <li>Tap <b>Add Shortcut</b>, then <b>◀</b> at the top left to come back.</li>
+    </ol>
+  </div>
   <div class="card" id="how">
-    <h2>Four steps</h2>
+    <h2 id="howT">Four steps</h2>
     <ol>
       <li>Tap <b>Download</b>. If it asks, tap <b>Download</b> again.</li>
       <li>Tap the <b>download arrow</b> by the address, then the file. Or open Files → Downloads.</li>
       <li>Shortcuts opens. Tap <b>Add Shortcut</b>.</li>
       <li>Tap <b>◀</b> at the top left to come back here, then <b>Back to DayPulse</b>.</li>
     </ol>
+    <p class="warn">Inside the DayPulse app, a downloaded file can open on a page with no way back. Tap <b>Open in “Shortcuts”</b> there, then swipe DayPulse away in the app switcher and open it again.</p>
   </div>
   <button id="back" class="btn second back" type="button">Back to DayPulse</button>
   <p class="tip" id="tip">Tap <b>Done</b> at the top left of this page to go back to DayPulse.</p>
   <p class="alt" id="alt">Not working? <a id="pg" href="#" rel="noopener">Make it in the Cherri Playground</a>: tap the hammer, then the share icon → Sign Shortcut → Download Shortcut.</p>
 </main>
 <script>
-  // Opened from an Add button: ?f=<Shortcut name>&code=<its Cherri code>. The file is a Shortcut signed
-  // ahead of time (shortcuts/<name>.shortcut). It downloads like the Cherri Playground does, through a link
-  // with the download attribute: iOS imports a Shortcut file only once it's downloaded and opened
-  // (shortcuts://import-shortcut takes iCloud links only).
+  // ?f=<Shortcut name>&code=<its Cherri code>. The file is a Shortcut signed ahead of time
+  // (shortcuts/<name>.shortcut). Best: the share sheet (Web Share with the file), which never leaves this
+  // page. Otherwise it downloads like the Cherri Playground does, through a link with the download
+  // attribute. (shortcuts://import-shortcut takes iCloud links only.)
   const q = new URLSearchParams(location.search), f = q.get('f') || '', code = q.get('code') || '';
   const $ = id => document.getElementById(id);
   if (/^[A-Za-z0-9 _-]{1,40}$/.test(f)) {
@@ -69,9 +81,16 @@
     document.title = f + ' · DayPulse';
     $('dl').href = file;
     $('dl').setAttribute('download', f + '.shortcut');
+    if (navigator.share && navigator.canShare) fetch(file).then(r => r.ok ? r.blob() : Promise.reject()).then(b => {
+      const fl = new File([b], f + '.shortcut', { type: 'application/octet-stream' });
+      if (!navigator.canShare({ files: [fl] })) return;
+      $('share').hidden = false; $('howShare').hidden = false;
+      $('dl').className = 'btn second'; $('howT').textContent = 'Or download it';
+      $('share').addEventListener('click', () => navigator.share({ files: [fl] }).catch(() => {}));
+    }).catch(() => {});
   } else {
     $('name').textContent = 'Shortcut not found';
-    $('dl').remove(); $('how').remove();
+    $('dl').remove(); $('how').remove(); $('share').remove(); $('howShare').remove();
   }
   if (code) $('pg').href = 'https://playground.cherrilang.org/?code=' + encodeURIComponent(code);
   else $('alt').remove();
