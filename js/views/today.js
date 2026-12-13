@@ -6,6 +6,7 @@ import * as sync from '../sync.js';
 import { openReset, openDebrief, openShield } from './flows.js';
 import { openSettings } from './settings.js';
 import { openEditor } from './editor.js';
+import { nowCard } from './now.js';
 
 const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 const COACH = {
@@ -22,8 +23,6 @@ export const topBar = (title, sub, extra = '') => `<header class="top"><h1>${tit
 ACT.stealth = () => { S.settings.stealth = !S.settings.stealth; touch('settings'); haptic(); commit(); toast(S.settings.stealth ? 'Stealth on: private names hidden' : 'Stealth off'); };
 ACT.settings = () => openSettings();
 
-// Yesterday's debrief pins today's first 10-minute move to the top.
-const pinFor = d => peekDay(addDays(d, -1))?.debrief?.first || peekDay(d)?.pinSelf || '';
 const edgeFor = d => { const e = active('edge'); if (!e.length) return null; const off = peekDay(d)?.edgeShift || 0; return e[(Math.floor(parseD(d).getTime() / 864e5) + off) % e.length]; };
 
 function floorRow(d, f) {
@@ -37,13 +36,12 @@ function floorRow(d, f) {
 }
 export function render() {
   const d = today(), rec = peekDay(d), mode = modeOf(d), pct = dayPct(d), T = tier(), xpToday = dayXp(d);
-  const pin = pinFor(d), mood = rec?.mood, edge = edgeFor(d), hour = new Date().getHours();
+  const mood = rec?.mood, edge = edgeFor(d), hour = new Date().getHours();
   const floor = active('floor'), reps = active('reps'), fp = floorPct(d);
   const coach = mood ? COACH[mood] : null, urges = sumOn(d, 'urge_resisted');
   const wins = Math.round(pct * 100) >= 100;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`)}
-  ${pin ? `<div class="card glow" data-key="pin"><button class="pin" style="width:100%;text-align:left" data-act="pin-done">
-      <span class="chk${chk(d, 'pin') ? ' on' : ''}">${CHECK}</span><span class="grow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">FIRST 10-MIN MOVE</div><div style="font-weight:600;margin-top:2px">${h(pin)}</div></span></button></div>` : ''}
+  ${nowCard()}
   <div class="card hero" data-key="hero">
     <div style="margin-bottom:14px">${seg('mode', mode, [['low', '🔋 Low-Battery day'], ['full', '⚡ Full-Build day']])}</div>
     <div class="heroline">${ring(pct, `${Math.round(pct * 100)}%`, mode === 'low' ? 'Floor' : 'Full day', 108)}

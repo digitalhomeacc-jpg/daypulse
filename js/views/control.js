@@ -8,6 +8,8 @@ import { topBar } from './today.js';
 import { openShield, openSOS, unlockVault, openPin } from './flows.js';
 import { openEditor } from './editor.js';
 import { openStudio } from './settings.js';
+import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf } from '../coach.js';
+import { askTrigger, openTagger } from './tag.js';
 
 function habitCard(hb, d) {
   const n = countOn(d, hb.id), cap = +hb.cap || 0, over = n > cap, streak = capStreak(hb), last = lastSlip(hb.id);
@@ -27,36 +29,24 @@ function habitCard(hb, d) {
 }
 // When slips happen: 24 wedges over the last 30 days.
 function radar() {
-  const hours = new Array(24).fill(0), from = Date.now() - 30 * 864e5;
-  for (const e of S.events) if (e.at >= from && habit(e.k) && habit(e.k).unit !== 'min') hours[new Date(e.at).getHours()] += +e.v || 1;
+  const w = riskWindow(null, 30), hours = w.hours;
   const max = Math.max(1, ...hours), C = 150, R0 = 34, R1 = 132;
   const wedge = (i, v) => {
     const a0 = (i / 24) * 2 * Math.PI - Math.PI / 2 + 0.02, a1 = ((i + 1) / 24) * 2 * Math.PI - Math.PI / 2 - 0.02, r = R0 + (R1 - R0) * (v / max);
     const p = (a, rr) => `${(C + rr * Math.cos(a)).toFixed(1)},${(C + rr * Math.sin(a)).toFixed(1)}`;
     return `<path d="M${p(a0, R0)}L${p(a0, r)}A${r},${r} 0 0 1 ${p(a1, r)}L${p(a1, R0)}A${R0},${R0} 0 0 0 ${p(a0, R0)}Z" fill="${v ? `rgba(240,115,115,${(0.25 + 0.75 * v / max).toFixed(2)})` : 'rgba(148,170,190,.12)'}"/>`;
   };
-  const top = hours.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).filter(x => x[0]).slice(0, 2);
   const lab = i => `${i % 12 || 12}${i < 12 ? 'a' : 'p'}`;
   return { svg: `<svg class="radar" viewBox="-14 -14 328 328">${hours.map((v, i) => wedge(i, v)).join('')}
     ${[0, 6, 12, 18].map(i => { const a = (i / 24) * 2 * Math.PI - Math.PI / 2; return `<text x="${(C + 146 * Math.cos(a)).toFixed(0)}" y="${(C + 146 * Math.sin(a) + 4).toFixed(0)}" fill="rgba(214,226,236,.4)" font-size="11" text-anchor="middle">${lab(i)}</text>`; }).join('')}
     <circle cx="${C}" cy="${C}" r="${R0 - 6}" fill="#121820"/><text x="${C}" y="${C + 5}" fill="#eef3f7" font-size="13" font-weight="600" text-anchor="middle">30 days</text></svg>`,
-    line: top.length ? `Most slips land around <b>${top.map(([, i]) => `${lab(i)}–${lab((i + 1) % 24)}`).join('</b> and <b>')}</b>. Plan something for that hour: gym, the gang, a walk, the guitar.` : 'No slips logged in 30 days. Keep it that way.' };
-}
-// Reclaimed vs. your baseline (Settings → Goals): money and hours not spent on the habit.
-export function reclaimed(days = 7) {
-  let money = 0, mins = 0, n = 0;
-  for (let i = 0; i < days; i++) {
-    const d = addDays(today(), -i); if (d < S.settings.start) break; n++;
-    for (const hb of active('habits')) {
-      const base = +S.settings.baseline?.[hb.id] || 0, got = countOn(d, hb.id), saved = Math.max(0, base - got);
-      if (hb.unit === 'min') mins += saved;
-      else { money += Math.max(0, base * typicalCost(hb) - spentOn(d, hb.id)); mins += saved * (+hb.mins || 0); }
-    }
-  }
-  return { money, mins, days: n };
+    line: !w.total ? 'No slips logged in 30 days.'
+      : w.from != null ? `<b>${w.n} of your ${w.total}</b> logs in 30 days landed <b>${winLabel(w)}</b>. Today's NOW card brings it up 45 minutes before, with your plan.`
+      : w.need ? `${w.total} ${w.total === 1 ? 'log' : 'logs'} in 30 days. A danger window needs at least 5 to be real.`
+      : `${w.total} logs, spread across the day: no single danger window yet.` };
 }
 export function render() {
-  const d = today(), R = radar(), rc = reclaimed(7), urges = sumOn(d, 'urge_resisted'), sc = screenMins(d), np = audio.playing();
+  const d = today(), R = radar(), urges = sumOn(d, 'urge_resisted'), sc = screenMins(d), np = audio.playing();
   return `${topBar('Control', S.settings.stealth ? 'Stealth on · private names hidden' : 'Stealth off')}
   <button class="sosbtn" data-key="sos" data-act="c-shield"><span class="em">🛡️</span><span class="grow"><b>Beat an urge · 90 s</b><small>${urges ? `${urges} beaten today. ` : ''}Breathe, play the tape forward, swap it.</small></span>${ICON.chev}</button>
   <button class="sosbtn" data-key="sos2" style="background:linear-gradient(135deg,rgba(240,115,115,.14),rgba(167,139,250,.10));border-color:rgba(240,115,115,.3)" data-act="c-sos"><span class="em">🆘</span><span class="grow"><b>Hard moment</b><small>Heavy evening, want to send that text, can't stop scrolling</small></span>${ICON.chev}</button>
@@ -70,15 +60,36 @@ export function render() {
     : `<p class="hint" style="margin:0">Apple doesn't let any web app read Screen Time, but an iPhone/iPad automation can tell DayPulse each time you open and close Instagram, YouTube and the rest. Sessions then count here and as time wasted automatically.</p>`}
     <div class="hstack" style="margin-top:10px"><button class="btn sm" data-act="c-screen-total" data-v="1">Type iPhone total</button><button class="btn sm" data-act="c-screen-total" data-v="2">Type iPad total</button></div></div>
   <div class="card" data-key="radar"><h2>Vulnerability radar</h2>${R.svg}<p class="hint">${R.line}</p></div>
-  <div class="card" data-key="recl"><h2>Reclaimed · last ${rc.days} days</h2>
-    <div class="hstack" style="gap:24px"><div><div class="big num good-t">${rupee(rc.money)}</div><div class="small muted">kept in pocket</div></div><div><div class="big num good-t">${dur(rc.mins)}</div><div class="small muted">of life back</div></div></div>
-    <p class="hint">Against your old baseline (Settings → Goals). Every log under it counts.</p></div>
+  ${triggersCard()}
+  ${moneyCard()}
   <div class="card" data-key="noise"><h2>Focus & sleep sound · offline</h2>
     <div class="noise"><button class="btn${np === 'brown' ? ' primary' : ''}" data-act="noise" data-v="brown">Brown</button><button class="btn${np === 'rain' ? ' primary' : ''}" data-act="noise" data-v="rain">Rain</button><button class="btn" data-act="c-noise-off">Off</button></div>
     <input type="range" min="0" max="1" step="0.05" value="${S.settings.noiseVol}" data-in="c-vol" aria-label="Volume" style="margin-top:14px"></div>`;
 }
 
+// What sets it off: tagged logs only, with how many are tagged so the bars can be trusted.
+function triggersCard() {
+  const tc = triggerCounts(null, 30), max = Math.max(1, ...tc.list.map(x => x.n)), ut = untagged(7).length;
+  return `<div class="card" data-key="trig"><h2>What sets it off · 30 days <span class="end"><button class="link" data-act="c-trig-edit">Plans</button></span></h2>
+    ${tc.list.length ? `<div class="bars">${tc.list.slice(0, 6).map(x => `<div class="r"><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / max).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></div>`).join('')}</div>
+      <p class="hint">${tc.tagged} of ${tc.total} logs tagged.${tc.list[0]?.t?.plan ? ` Your plan for the top one: <b>${h(tc.list[0].t.plan)}</b>` : ''}</p>`
+      : `<p class="hint" style="margin:0">${tc.total ? `${tc.total} logs, none tagged yet.` : 'Nothing logged yet.'} After each log, tap what set it off. A week of that shows which situations to plan for.</p>`}
+    ${ut ? `<button class="btn sm" style="margin-top:10px" data-act="tg-open">Tag ${ut} recent ${ut === 1 ? 'log' : 'logs'}</button>` : ''}</div>`;
+}
+// Money and time: what was actually spent (a fact), and vs. your own measured first week.
+function moneyCard() {
+  const sp = spent(30), rc = reclaimed(30), c = calib();
+  const total = sp.reduce((a, x) => a + x.money, 0);
+  return `<div class="card" data-key="money"><h2>Money & time · 30 days</h2>
+    ${sp.length ? `<div class="hstack" style="gap:18px;align-items:flex-end"><div><div class="big num">${rupee(total)}</div><div class="small muted">spent</div></div><div class="grow small muted">${sp.map(x => `${h(x.hb.icon)} ${h(showName(x.hb))}: ${x.n} · ${rupee(x.money)}${x.mins ? ` · ~${dur(x.mins)}` : ''}`).join('<br>')}</div></div>` : '<p class="hint" style="margin:0">Nothing spent on logged habits in 30 days.</p>'}
+    <div class="divider"></div>
+    ${rc.calibrating ? `<div class="small"><b>Calibration week: day ${rc.have} of 7.</b> <span class="muted">Your first 7 tracked days become your baseline. From then on, every rupee and hour below your own average is counted here. Nothing is estimated.</span></div>${bar(rc.have / 7)}`
+      : `<div class="hstack" style="gap:22px"><div><div class="big num ${rc.money < 0 ? 'bad-t' : 'good-t'}">${rupee(Math.abs(Math.round(rc.money)))}</div><div class="small muted">${rc.money < 0 ? 'spent above' : 'saved vs.'} your week 1</div></div><div><div class="big num ${rc.mins < 0 ? 'bad-t' : 'good-t'}">${dur(Math.abs(rc.mins))}</div><div class="small muted">${rc.mins < 0 ? 'more time on habits' : 'time freed'}</div></div></div>
+        <p class="hint">${rc.days} complete days since your calibration week (${active('habits').map(hb => `${h(showName(hb))} ${hb.unit === 'min' ? dur(baselineOf(hb, c)) : (Math.round(baselineOf(hb, c) * 10) / 10)}/day`).join(' · ')}). Minutes per log are set per habit in Customize.</p>`}</div>`;
+}
+
 /* ---------- actions ---------- */
+ACT['c-trig-edit'] = () => openEditor('triggers');
 ACT['c-shield'] = () => openShield();
 ACT['c-sos'] = () => openSOS();
 ACT['c-edit'] = () => openEditor('habits');
@@ -90,6 +101,7 @@ ACT['hb-plus'] = el => {
   haptic(); commit();
   const n = countOn(today(), hb.id);
   toast(`${showName(hb)} · ${hb.unit === 'min' ? dur(n) : n}${cost != null ? ` · ₹${cost}` : ''}${n > (+hb.cap || 0) ? ' (over cap)' : ''}`, () => { removeEvent(e.id); commit(); });
+  if (hb.unit !== 'min') askTrigger(e, `${showName(hb)}: what set it off?`);
 };
 ACT['hb-minus'] = el => { const last = eventsOn(today(), el.dataset.id).pop(); if (!last) return toast('Nothing logged today'); removeEvent(last.id); haptic(); commit(); };
 INPUT['c-vol'] = el => { S.settings.noiseVol = +el.value; audio.setVol(+el.value); touch('settings'); clearTimeout(INPUT._vt); INPUT._vt = setTimeout(() => commit(), 500); };

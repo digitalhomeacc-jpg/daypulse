@@ -15,6 +15,7 @@ export const LISTS = {
   habits: ['Watchlist habits', [['icon', '', 'emoji'], ['name', 'Real name'], ['alias', 'Stealth alias'], ['color', 'Colour', 'color'], ['cap', 'Daily cap', 'num'], ['unit', 'Unit (stick / min / ×)'], ['step', '+1 adds', 'num'], ['xp', 'XP if under cap', 'num'], ['cost', 'Default ₹ per unit', 'num'], ['prices', 'Prices ₹ (e.g. 10, 25: one button each)', 'list'], ['mins', 'Minutes per unit', 'num'], ['backTap', 'Back Tap', 'bool'], ['action', 'Action Button menu', 'bool'], ['vault', 'Vault (PIN, hidden name)', 'bool']]],
   foods: ['Foods', [['icon', '', 'emoji'], ['name', 'Food'], ['p', 'Protein g', 'num'], ['kcal', 'kcal', 'num'], ['meal', 'Counts as a real meal', 'bool']]],
   edge: ['Daily edge prompts', [['name', 'Prompt']]],
+  triggers: ['Triggers & your if-then plans', [['icon', '', 'emoji'], ['name', 'Trigger'], ['plan', 'When this hits, I will…']]],
   swaps: ['Urge replacements', [['name', 'Replacement']]],
   reset: ['Get-Up Reset (1 a minute)', [['name', 'Prompt'], ['sub', 'Detail']]],
 };

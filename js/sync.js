@@ -72,8 +72,15 @@ async function session() {
 const LOCAL = ['ui', 'sync'];
 const appUrl = () => location.href.split('#')[0].split('?')[0];
 const ROUTE = { reset: 'reset', sos: 'sos', debrief: 'debrief', urge_resisted: 'sos' };
+// Extra read-only snapshots for the server (widget numbers, nudge texts), set by main.js.
+let extrasFn = null;
+export const setExtras = fn => { extrasFn = fn; };
+const XSIG = 'daypulse.xsig';
+const extras = () => { try { return extrasFn ? extrasFn() : {}; } catch (e) { console.warn(e); return {}; } };
+const sigOf = x => JSON.stringify(x, (k, v) => k === 'at' ? undefined : v);
 function strip(st) {
   const o = { ...st }; for (const k of LOCAL) delete o[k];
+  Object.assign(o, extras());
   // Open-the-app menu items carry their URL so the Shortcut can open it straight away.
   o.actionMap = (st.actionMap || []).map(a => a.open ? { ...a, url: `${appUrl()}#${ROUTE[a.kind] || 'today'}` } : a);
   // Screen Time per day, iPhone + iPad added together: PG27 reads this (read only) for "Wasted".
@@ -129,6 +136,9 @@ async function syncState(tk, uid) {
     const rows = await call(`/rest/v1/daypulse_state?user_id=eq.${uid}&select=data,updated_at`, { token: tk });
     status.needSql = '';
     const remote = rows?.[0], sy = S.sync || { lastPulled: null, dirty: true };
+    // The widget / nudge snapshot changed (a new NOW move, a new danger window): push it.
+    const xs = sigOf(extras());
+    if (xs !== localStorage.getItem(XSIG)) sy.dirty = true;
     let next = S;
     const legacy = remote && remote.data?.app !== 'daypulse';
     if (legacy) { try { localStorage.setItem('daypulse.legacyCloud', JSON.stringify(remote.data)); } catch { /* ignore */ } }
@@ -141,6 +151,7 @@ async function syncState(tk, uid) {
     }
     if (remote && !legacy && !sy.dirty && remote.updated_at === sy.lastPulled) return;
     const at = new Date().toISOString(), data = strip(next);
+    try { localStorage.setItem(XSIG, sigOf({ nudges: data.nudges, widget: data.widget })); } catch { /* ignore */ }
     if (!remote) await call('/rest/v1/daypulse_state', { method: 'POST', token: tk, headers: { Prefer: 'return=minimal' }, body: { user_id: uid, data, updated_at: at } });
     else {
       const done = await call(`/rest/v1/daypulse_state?user_id=eq.${uid}&updated_at=eq.${encodeURIComponent(remote.updated_at)}`, { method: 'PATCH', token: tk, headers: { Prefer: 'return=representation' }, body: { data, updated_at: at } });

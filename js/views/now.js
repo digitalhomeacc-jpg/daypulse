@@ -1,0 +1,145 @@
+// NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
+// danger hours, the last slip), with the reason shown and a button that does it.
+import { S, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, screenMins, dur, hm, clock, clamp, plural } from '../core.js';
+import { pgDay, sleepHours, sleepSegs, pgLinked } from '../pg27.js';
+import { paint } from '../ledger.js';
+import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus } from '../coach.js';
+import { haptic, toast, ICON } from '../ui.js';
+import { ACT, app, commit } from '../act.js';
+import * as audio from '../audio.js';
+import { openShield, openReset, openDebrief } from './flows.js';
+import { askTrigger, openTagger } from './tag.js';
+
+const REG = new Map();
+const tickFloor = id => ACT.floor?.({ dataset: { id } });
+const logWater = () => ACT.water?.();
+const startStudy = () => { const m = moment('study'); if (!m) return; startMoment('study'); commit(); haptic(2); toast(`${showName(m)} started. 25 minutes, phone in the other room.`); };
+const sleepNow = () => { audio.play('brown', +S.settings.noiseVol || 0.5); if (moment('sleep')) startMoment('sleep'); commit(); haptic(2); toast('Brown noise on. Sleep is being mapped. Good night.'); };
+function wakeMin(d) {
+  const segs = sleepSegs(d) || [];
+  const ends = segs.filter(([a]) => a < 720).map(([, b]) => b);
+  return ends.length ? Math.max(...ends) : 7 * 60;
+}
+let studyCache = { key: '', v: 0 };
+function studyAvg(d) {
+  const key = `${d}|${S.blocks.length}`;
+  if (studyCache.key !== key) { let s = 0; for (let i = 1; i <= 7; i++) s += paint(addDays(d, -i)).totals.study || 0; studyCache = { key, v: s / 7 }; }
+  return studyCache.v;
+}
+
+export function moves(now = new Date()) {
+  const d = today(), H = now.getHours(), M = H * 60 + now.getMinutes(), out = [];
+  const add = m => out.push(m);
+  const floor = active('floor'), fd = f => floorDone(d, f), nDone = floor.filter(fd).length;
+  const onDuty = (pgDay(d)?.duty?.segs || []).some(([a, b]) => a <= M && b > M);
+
+  // A slip in the last 30 minutes: the next ten decide whether it's one or three.
+  const lastS = slipEvents(1).sort((a, b) => b.at - a.at)[0];
+  if (lastS && Date.now() - lastS.at < 30 * 6e4) {
+    const hb = habit(lastS.k), cr = chainRate(), t = trig(lastS.tr);
+    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right now', title: 'Keep it to one',
+      why: `${cr ? `${cr.chained} of your last ${cr.of} slips were followed by another within 2 hours. ` : `${showName(hb)} logged at ${clock(lastS.at)}. `}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : ''}`,
+      go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['Tag what set it off', () => askTrigger(lastS)],
+      alt: ['+250 ml water', logWater] });
+  }
+  // Your own danger window, from 45 minutes before it opens.
+  for (const w of windows()) {
+    const m = minsToWindow(w, now); if (m > 45) continue;
+    const wt = windowTrigger(w, [w.hb.id]);
+    add({ k: `win-${w.hb.id}-${d}`, pri: 90, icon: '⚠️', tag: m ? `Opens in ${m} min` : 'Danger window', title: `${showName(w.hb)} · ${winLabel(w)}`,
+      why: `${w.n} of your ${w.total} logs in 3 weeks landed in this window.${wt?.t ? ` Most came "${wt.t.name.toLowerCase()}". Your plan: ${wt.t.plan}` : ' Tag your logs to see what sets it off here.'}`,
+      go: ['90-s Shield', () => openShield(w.hb.id)], alt: ['Study block', startStudy] });
+    break;
+  }
+  // PG27 duty within 2 hours and you're not ready.
+  const duty = (pgDay(d)?.duty?.segs || []).find(([a]) => a > M && a - M <= 120);
+  if (duty) {
+    const todo = ['shower', 'am'].map(id => floor.find(f => f.id === id)).filter(f => f && !fd(f));
+    if (todo.length) add({ k: `duty-${d}-${duty[0]}`, pri: 85, icon: '🩺', tag: `Duty in ${dur(duty[0] - M)}`, title: `${todo[0].name}, before duty`,
+      why: `PG27 has you on duty at ${hm(duty[0])}.${todo[1] ? ` Then ${todo[1].name}.` : ''}`, go: [`Done: ${todo[0].name}`, () => tickFloor(todo[0].id)] });
+  }
+  // Late night: every minute up now comes out of tomorrow.
+  if (H < 4 && !onDuty && running()?.c !== 'sleep') {
+    const next = (pgDay(d)?.duty?.segs || []).find(([a]) => a > M);
+    add({ k: `late-${d}`, pri: 75, icon: '😴', tag: `It's ${clock(Date.now())}`, title: 'Phone down. Bed.',
+      why: next ? `PG27 has duty at ${hm(next[0])}: bed now still leaves at most ${dur(next[0] - M - 20)} of sleep.` : `Your sleep goal is ${S.settings.sleepGoal} h. Brown noise helps you drop off.`,
+      go: ['Brown noise + map Sleep', sleepNow], alt: peekDay(addDays(d, -1))?.debrief?.at ? null : ['Night Debrief first', openDebrief] });
+  }
+  // The move you pinned last night.
+  const pin = peekDay(addDays(d, -1))?.debrief?.first;
+  if (pin && !chk(d, 'pin') && H >= 4 && H < 13) add({ k: `pin-${d}`, pri: 80, icon: '📌', tag: 'You pinned this', title: pin, why: 'Chosen in last night\'s debrief. Do it before the phone gets a vote.', go: ['Done', () => ACT['pin-done']?.()] });
+  // Get up.
+  const up = floor.find(f => f.id === 'up');
+  if (up && !fd(up) && !onDuty && H >= 4 && H < 14) {
+    const sl = sleepHours(d), short = sl && sl.h < (+S.settings.sleepGoal || 7.5) - 1;
+    add({ k: `up-${d}`, pri: 78, icon: '🌅', tag: 'Start here', title: '5-Min Get-Up Reset',
+      why: sl ? `Last night: ${dur(sl.h * 60)} of sleep (${sl.src}).${short ? ' Short night: today is a Low-Battery day. Floor only.' : ''}` : 'One prompt a minute for five minutes. Out of bed is ticked when it ends.',
+      go: ['Start the Reset', openReset] });
+  }
+  // Night Debrief.
+  const dd = H < 5 ? addDays(d, -1) : d;
+  if ((H >= 21 || H < 3) && !peekDay(dd)?.debrief?.at) {
+    let n = 0; for (let i = 1; i <= 7; i++) if (peekDay(addDays(dd, -i))?.debrief?.at) n++;
+    add({ k: `debrief-${dd}`, pri: 65, icon: '🌙', tag: 'Tonight', title: '60-second Night Debrief', why: `It pins tomorrow's first move to the top of Today. Done ${n} of the last 7 nights.`, go: ['Start', openDebrief] });
+  }
+  // Drift over your cap (Screen Time included).
+  const dh = habit('drift');
+  if (dh && !dh.archived && +dh.cap) {
+    const n = countOn(d, 'drift');
+    if (n > +dh.cap) { const sc = screenMins(d); add({ k: `drift-${d}`, pri: 70, icon: '⏳', tag: 'Over your cap', title: `${showName(dh)} ${dur(n)} (cap ${dur(+dh.cap)})`, why: sc.total ? `Screens ${dur(sc.total)}: iPhone ${dur(sc.iphone)} + iPad ${dur(sc.ipad)}.` : 'All of it logged by you today.', go: ['Start a 25-min study block', startStudy] }); }
+  }
+  // No real meal by the afternoon.
+  if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
+    const f = active('foods'), mess = f.find(x => x.meal) || f[0];
+    add({ k: `meal-${d}`, pri: 60, icon: '🍛', tag: 'Fuel', title: 'No real meal logged yet', why: `Protein ${protein(d)} of ${S.settings.proteinGoal} g so far.`, go: mess ? [`Log ${mess.name}`, () => ACT['h-food']?.({ dataset: { id: mess.id } })] : null, alt: ['Other food', () => app.go('health')] });
+  }
+  // Water behind pace (from when you woke).
+  if (H >= 9 && H < 22) {
+    const goal = +S.settings.waterGoal || 3000, w = water(d), wk = wakeMin(d), pace = goal * clamp((M - wk) / (22 * 60 - wk), 0, 1);
+    if (pace - w >= 500) add({ k: `water-${d}-${H}`, pri: 55, icon: '💧', tag: 'Behind pace', title: `Drink ${S.settings.glass} ml now`, why: `${(w / 1000).toFixed(2)} L so far. On pace for ${(goal / 1000).toFixed(1)} L by 10pm would be ${(pace / 1000).toFixed(1)} L by now.`, go: [`+${S.settings.glass} ml`, logWater] });
+  }
+  // Next Floor item that fits the time of day.
+  const nf = floor.filter(f => !fd(f) && f.id !== 'up' && f.auto !== 'fuel').find(f => f.id === 'pm' ? H >= 19 || H < 3 : f.id === 'am' ? H < 15 : true);
+  if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tag: `Floor ${nDone}/${floor.length}`, title: nf.name, why: nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`, go: ['Done', () => tickFloor(nf.id)] });
+  // Study (PG27 + DayPulse), evenings when duty is over.
+  if (pgLinked() && H >= 17 && H < 23 && !(pgDay(d)?.duty?.segs || []).some(([, b]) => b > M) && running()?.c !== 'study') {
+    const st = paint(d).totals.study || 0;
+    if (st < 60) add({ k: `study-${d}`, pri: 45, icon: '📚', tag: 'NEET PG', title: st ? `${dur(st)} studied today` : 'No study logged today', why: `Your last 7 days averaged ${dur(studyAvg(d))} a day (PG27 + DayPulse).`, go: ['Start a 25-min block', startStudy] });
+  }
+  // Logs from Back Tap / widgets waiting for a trigger.
+  const ut = untagged(3);
+  if (ut.length) add({ k: `tag-${ut[0].id}`, pri: 40, icon: '🏷️', tag: '10 seconds', title: `Tag ${plural(ut.length, 'log')}`, why: 'What set them off? A week of tags shows which situations to plan for.', go: ['Tag them', openTagger] });
+  // An experiment, once the data points to one.
+  if (!S.exp) { const sx = suggestExp(); if (sx) add({ k: `exp-${sx.hb.id}-${sx.t.id}`, pri: 35, icon: '🧪', tag: '7-day experiment', title: sx.t.plan, why: `${sx.n} of your ${showName(sx.hb)} logs in 2 weeks came "${sx.t.name.toLowerCase()}". Do this every time it happens, and DayPulse measures the result.`, go: ['Start the 7 days', () => { startExp(sx.hb.id, sx.t.id); commit(); haptic(2); toast('Experiment on. Day 1 of 7.'); }] }); }
+
+  const snooze = S.ui.snooze || {}, t = Date.now();
+  const list = out.filter(m => !(snooze[m.k] > t)).sort((a, b) => b.pri - a.pri);
+  if (!list.length) {
+    const fp = floorPct(d), nw = windows()[0];
+    list.push({ k: 'clear', pri: 0, icon: fp >= 1 ? '🏁' : '✅', tag: 'All clear', title: fp >= 1 ? 'The Floor is won today' : 'Nothing urgent right now',
+      why: nw ? `Your next danger window: ${winLabel(nw)} (${showName(nw.hb)}). DayPulse will bring it up 45 minutes before.` : 'Log as things happen. The patterns build from your own data.',
+      go: ['Beat an urge · 90 s', () => openShield()] });
+  }
+  return list;
+}
+
+export function nowCard() {
+  const list = moves(); REG.clear();
+  for (const m of list) REG.set(m.k, m);
+  const [top, ...rest] = list, r = running(), x = expStatus();
+  const btn = (m, w, cls) => m[w] ? `<button class="btn ${cls}" data-act="mv" data-k="${h(m.k)}" data-w="${w}">${h(m[w][0])}</button>` : '';
+  const live = r ? (() => { const mo = moment(r.c); return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(showName(mo))}</b><small class="num" data-since="${r.a}"></small></span><button class="btn sm" data-act="mv-stop">Stop</button></div>`; })() : '';
+  return `${live}<div class="card now" data-key="now">
+    <div class="kick"><span>NOW</span><span class="dotsep">·</span><span>${h(top.tag)}</span>${top.k !== 'clear' ? `<button class="link small end" data-act="mv-later" data-k="${h(top.k)}">Later</button>` : ''}</div>
+    <div class="now-t"><span class="em">${h(top.icon)}</span><span>${h(top.title)}</span></div>
+    ${top.why ? `<p class="now-why">${h(top.why)}</p>` : ''}
+    <div class="btns">${btn(top, 'go', 'primary')}${btn(top, 'alt', '')}</div>
+    ${rest.length ? `<div class="then">${rest.slice(0, 2).map(m => `<button class="row" data-act="mv" data-k="${h(m.k)}" data-w="go"><span class="em">${h(m.icon)}</span><span class="grow"><div class="t">${h(m.title)}</div><div class="s">${h(m.tag)}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}</div>` : ''}
+    ${x ? `<div class="expline"><span>🧪</span><span class="grow">Experiment day ${Math.min(7, x.day)}/7: ${h(x.t?.name?.toLowerCase() || '')} → ${h(S.exp.plan)}</span></div>` : ''}
+  </div>`;
+}
+export const topMoveTitle = () => { try { const m = moves()[0]; return m ? `${m.icon} ${m.title}` : null; } catch { return null; } };
+
+ACT.mv = el => { const m = REG.get(el.dataset.k); const a = m?.[el.dataset.w || 'go']; if (!a) return; haptic(); a[1](); };
+ACT['mv-later'] = el => { S.ui.snooze = { ...(S.ui.snooze || {}), [el.dataset.k]: Date.now() + 45 * 6e4 }; for (const [k, v] of Object.entries(S.ui.snooze)) if (v < Date.now()) delete S.ui.snooze[k]; haptic(); commit(); toast('Hidden for 45 minutes'); };
+ACT['mv-stop'] = () => { const r = stopMoment(); if (r) r.u = Date.now(); haptic(); commit(); if (r) toast(`${showName(moment(r.c))} · ${dur((r.b - r.a) / 6e4)} mapped`); };

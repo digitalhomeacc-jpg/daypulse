@@ -18,16 +18,17 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
   const [hk, price] = kind.split(':'), hb = habit(hk);
   if (hb && (price == null || /^\d+(\.\d+)?$/.test(price))) {
     kind = hk;
-    if (hb.unit === 'min' && v === 1) v = +hb.step || 15;
-    const cost = price != null ? +price : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
+    // For a minutes habit (drift) the number after ":" is minutes; otherwise it's the price.
+    if (hb.unit === 'min') { if (price != null) v = +price; else if (v === 1) v = +hb.step || 15; }
+    const cost = hb.unit === 'min' ? null : price != null ? +price : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
     const e = addEvent(kind, v, cost != null ? { ...opt, cost } : opt); if (!e) return null;
     if (note && note !== 'test') { if (S.settings.privLocal) { P[e.id] = note; savePriv(); } else e.n = note; }
     return `${showName(hb)} +${hb.unit === 'min' ? `${v}m` : v}${e.cost != null ? ` · ₹${e.cost}` : ''} · ${clock(at)}`;
   }
   const d = dayOf(at);
-  if (kind === 'water') { const ml = v === 1 ? +S.settings.glass || 250 : v; return addEvent('water', ml, opt) ? `+${ml} ml water` : null; }
-  if (kind === 'urge_resisted') return addEvent('urge_resisted', 1, opt) ? 'Urge beaten. +10 XP' : null;
   const [verb, arg] = kind.split(':');
+  if (verb === 'water') { const ml = /^\d+$/.test(arg || '') ? +arg : v === 1 ? +S.settings.glass || 250 : v; return addEvent('water', ml, opt) ? `+${ml} ml water` : null; }
+  if (kind === 'urge_resisted') return addEvent('urge_resisted', 1, opt) ? 'Urge beaten. +10 XP' : null;
   if (verb === 'toggle' || verb === 'start' || verb === 'stop') {
     if (!addEvent(kind, 1, opt)) return null;
     const m = moment(arg);
@@ -43,9 +44,9 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     return addEvent('meal', 1, { ...opt, f: f.id, name: f.name, p: +f.p || 0, kcal: +f.kcal || 0, meal: !!f.meal }) ? `${f.name} · ${f.p}g protein` : null;
   }
   if (verb === 'floor') { if (!addEvent(kind, 1, opt)) return null; day(d).c[`f:${arg}`] = 1; stampDay(d); return 'Floor item ticked'; }
-  if (kind === 'app_open' || kind === 'app_close') {
-    const dev = v === 2 ? 2 : 1;
-    return addEvent(kind, dev, { ...opt, app: note.slice(0, 40) || 'App' }) ? null : null; // silent: no toast per app switch
+  if (verb === 'app_open' || verb === 'app_close') { // "app_open:2" = on the iPad
+    const dev = arg === '2' || v === 2 ? 2 : 1;
+    addEvent(verb, dev, { ...opt, app: note.slice(0, 40) || 'App' }); return null; // silent: no toast per app switch
   }
   if (kind === 'screen_total') { // typed total for a device: note "ipad" or val > 0 minutes
     const dev = /ipad/i.test(note) ? 2 : 1;

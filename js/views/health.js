@@ -13,19 +13,21 @@ import { openStudio } from './settings.js';
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 function baseline(d, f) { const v = []; for (let i = 1; i <= 14; i++) { const x = f(addDays(d, -i)); if (x != null) v.push(x); } return v.length >= 3 ? avg(v) : null; }
 export function readiness(d = today()) {
-  const parts = [], goal = +S.settings.sleepGoal || 7.5;
+  // A score only when last night's sleep is known, and HRV / resting HR count only once there are
+  // 3+ days to compare them against. Missing parts are listed, never filled with a guess.
+  const parts = [], wait = [], goal = +S.settings.sleepGoal || 7.5;
   const sl = sleepHours(d);
-  if (sl) parts.push(['Sleep', 0.4, Math.max(0, Math.min(100, (sl.h - 4) / (goal - 4) * 100)), `${dur(sl.h * 60)} · ${sl.src}`]);
   const { hrv, rhr } = hrvRhr(d);
   const bh = baseline(d, x => hrvRhr(x).hrv), br = baseline(d, x => hrvRhr(x).rhr);
-  if (hrv != null) parts.push(['HRV', 0.25, bh ? Math.max(0, Math.min(100, 60 + (hrv / bh - 1) * 250)) : 65, `${hrv} ms${bh ? ` · base ${Math.round(bh)}` : ''}`]);
-  if (rhr != null) parts.push(['Resting HR', 0.15, br ? Math.max(0, Math.min(100, 75 - (rhr - br) * 8)) : 65, `${rhr} bpm${br ? ` · base ${Math.round(br)}` : ''}`]);
-  if (pgLinked()) { const dm = dutyMins(addDays(d, -1)); parts.push(['Duty load', 0.1, Math.max(10, Math.min(100, 100 - dm / 60 * 3.75)), dm ? `${dur(dm)} yesterday` : 'Off yesterday']); }
+  if (hrv != null) { if (bh) parts.push(['HRV', 0.25, Math.max(0, Math.min(100, 60 + (hrv / bh - 1) * 250)), `${hrv} ms · your base ${Math.round(bh)}`]); else wait.push(`HRV ${hrv} ms (needs 3 days for a baseline)`); }
+  if (rhr != null) { if (br) parts.push(['Resting HR', 0.15, Math.max(0, Math.min(100, 75 - (rhr - br) * 8)), `${rhr} bpm · your base ${Math.round(br)}`]); else wait.push(`Resting HR ${rhr} bpm (needs 3 days for a baseline)`); }
+  if (pgLinked()) { const dm = dutyMins(addDays(d, -1)); parts.push(['Duty load', 0.1, Math.max(10, Math.min(100, 100 - dm / 60 * 3.75)), dm ? `${dur(dm)} yesterday (PG27)` : 'Off yesterday (PG27)']); }
   const y = addDays(d, -1); if (peekDay(y)) parts.push(['Yesterday\'s Floor', 0.1, floorPct(y) * 100, `${Math.round(floorPct(y) * 100)}%`]);
-  if (!parts.length) return null;
+  if (!sl) return null;
+  parts.unshift(['Sleep', 0.4, Math.max(0, Math.min(100, (sl.h - 4) / (goal - 4) * 100)), `${dur(sl.h * 60)} · ${sl.src}`]);
   const w = parts.reduce((a, p) => a + p[1], 0), score = Math.round(parts.reduce((a, p) => a + p[1] * p[2], 0) / w);
   const label = score >= 80 ? ['Ready', 'Train heavy, take the hard study block.'] : score >= 62 ? ['Steady', 'Normal day. Lift if planned, keep the evening easy.'] : score >= 45 ? ['Go easy', 'Low-Battery day. Floor first, light movement, early night.'] : ['Recover', 'Protect sleep tonight. Hydrate, eat protein, no heroics.'];
-  return { score, parts, label };
+  return { score, parts, label, wait };
 }
 
 /* ---------- view ---------- */
@@ -54,8 +56,9 @@ export function render() {
   return `${topBar('Health', 'Recovery · fuel · body')}
   <div class="card hero" data-key="ready">${R ? `<div class="heroline">${ring(R.score / 100, R.score, 'Readiness', 112, R.score < 45 ? 'bad' : R.score < 62 ? 'warn' : '')}
       <div class="grow"><div class="mid">${R.label[0]}</div><p class="hint" style="margin-top:4px">${R.label[1]}</p></div></div>
-      <div class="comp" style="margin-top:14px">${R.parts.map(p => `<span class="muted">${p[0]}</span>${bar(p[2] / 100, p[2] < 45 ? 'bad' : p[2] < 62 ? 'warn' : '')}<span class="small num">${h(p[3])}</span>`).join('')}</div>`
-    : `<div class="mid">Readiness</div><p class="hint">Needs last night's sleep: from PG27 (Settings → Cloud & PG27) or the Apple Watch Shortcut (Shortcuts Studio).</p>`}</div>
+      <div class="comp" style="margin-top:14px">${R.parts.map(p => `<span class="muted">${p[0]}</span>${bar(p[2] / 100, p[2] < 45 ? 'bad' : p[2] < 62 ? 'warn' : '')}<span class="small num">${h(p[3])}</span>`).join('')}</div>
+      <p class="hint">Weighted from ${R.parts.map(p => p[0].toLowerCase()).join(', ')}.${R.wait.length ? ` Not counted yet: ${h(R.wait.join('; '))}.` : ''}</p>`
+    : `<div class="mid">Readiness · waiting for sleep</div><p class="hint">No score without last night's sleep: it comes from PG27 (Settings → Cloud & PG27) or the Watch Health Shortcut. DayPulse won't guess it.</p>`}</div>
   <div class="card" data-key="watch"><h2>Apple Watch · today <span class="end"><button class="link" data-act="h-import">Import</button></span></h2>
     <div class="metrics">${M.map(([k, l, u]) => { const v = metric(d, k); return `<div class="metric${v == null ? ' none' : ''}"><small>${l}</small><b>${v == null ? '—' : `${v}${u ? `<i>${u}</i>` : ''}`}</b></div>`; }).join('')}</div>
     <p class="hint">${last ? `Last Watch delivery ${clock(last)}.` : 'No Watch delivery yet.'} <button class="link small" data-act="h-studio">Set up the silent Health automation</button></p></div>

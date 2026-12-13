@@ -7,6 +7,9 @@ import { pgCache } from '../pg27.js';
 import { openEditor, LISTS } from './editor.js';
 import { openPin } from './flows.js';
 import { APP_VERSION } from '../version.js';
+import { widgetsSec, nudgeSec, menuCode, silentCode, extraGet } from './widgets.js';
+import { playLink } from '../shortcuts.js';
+import { calib, baselineOf } from '../coach.js';
 
 const back = fn => `<button class="iconbtn" data-act="${fn}" aria-label="Back">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button>`;
 const appUrl = () => location.href.split('#')[0].split('?')[0];
@@ -19,10 +22,10 @@ function mainView() {
   return `<div class="shead"><h3>Settings</h3><button class="btn sm" data-act="sheet-close">Done</button></div>
   <div class="card flush">
     ${navRow('s-cloud', '☁️', 'Cloud & PG27', a ? `${h(a.email)}${a.own ? '' : ' · via PG27'} · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}` : 'Not signed in')}
-    ${navRow('s-studio', '⚡', 'Shortcuts Studio', 'Back Tap · Action Button · Health · Screen Time')}
+    ${navRow('s-studio', '⚡', 'Widgets & Shortcuts', 'Home Screen widgets · Back Tap · Action Button · nudges')}
     ${navRow('s-privacy', '🔒', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
     ${navRow('s-custom', '🎛️', 'Customize', 'Floor, zones, skincare, reps, moments, habits, foods…')}
-    ${navRow('s-goals', '🎯', 'Goals & baselines', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
+    ${navRow('s-goals', '🎯', 'Goals & baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
     ${navRow('s-data', '💾', 'Data & backup', 'Export, import, health files')}
   </div>
   <p class="hint" style="text-align:center">DayPulse v${APP_VERSION.v} · companion to PG 2027</p>`;
@@ -70,7 +73,7 @@ ACT['s-sync'] = async () => { haptic(); await sync.syncNow(); refreshSheet(); to
 ACT['s-signout'] = () => { sync.signOut(); refreshSheet(); toast('Signed out'); };
 
 /* ---------- Shortcuts Studio ---------- */
-let SEC = 'tap', keyShown = false;
+let SEC = 'widgets', keyShown = false;
 export function openStudio(sec) { if (sec) SEC = sec; keyShown = false; openSheet(studioView, { cls: 'tall' }); if (sync.account() && !sync.status.key) sync.ensureKey().then(refreshSheet).catch(() => {}); }
 const KINDS = () => [
   ...active('habits').flatMap(hb => pricesOf(hb).length > 1 ? pricesOf(hb).map(p => [`${hb.id}:${p}`, `${hb.icon} ${showName(hb)} · ₹${p}`]) : [[hb.id, `${hb.icon} ${showName(hb)}`]]),
@@ -86,10 +89,15 @@ function studioView() {
   const c = sync.syncConf(), key = sync.status.key, a = sync.account();
   const U = fn => `${c.url}/rest/v1/rpc/${fn}?apikey=${c.key}`;
   const cp = (v, label = 'Copy') => `<button class="btn sm" data-act="s-copy" data-v="${h(v)}">${ICON.copy} ${label}</button>`;
-  const tabs = [['tap', 'Back Tap'], ['action', 'Action'], ['health', 'Health'], ['screen', 'Screen'], ['links', 'Links']];
+  const tabs = [['widgets', 'Widgets'], ['tap', 'Back Tap'], ['action', 'Action Button'], ['nudge', 'Nudges'], ['screen', 'Screen Time'], ['health', 'Health'], ['links', 'Links']];
+  const getL = (code, label) => `<a class="btn sm primary" href="${h(playLink(code))}" target="_blank" rel="noopener">${label}</a>`;
   const bt2 = S.settings.backTap2 || 'cigs:10';
   let sec = '';
-  if (SEC === 'tap') sec = `<div class="card"><h2>Double Tap · instant silent log</h2>
+  if (SEC === 'widgets') sec = widgetsSec();
+  if (SEC === 'nudge') sec = nudgeSec();
+  if (SEC === 'tap') sec = `<div class="card"><h2>Easiest: use a DP button</h2><p class="hint" style="margin:0 0 10px">Got DP Core and the buttons from the Widgets tab? Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → pick any DP shortcut, e.g. <b>DP Air Break · C ₹10</b>. For a log with only a vibration (no notification):</p>
+      <div class="btns">${getL(silentCode(S.settings.backTap2 || 'cigs:10'), 'Get DP Silent Tap')}</div><p class="hint">Logs whatever is picked below, with a vibration only. Re-get it after changing the pick.</p></div>
+    <div class="card"><h2>Double Tap · instant silent log</h2>
       <label class="field"><span>What a double tap logs</span><select class="in" data-ch="s-bt2">${KINDS().filter(k => !OPENERS.includes(k[0])).map(([k, l]) => `<option value="${k}" ${k === bt2 ? 'selected' : ''}>${h(l)}</option>`).join('')}</select></label>
       <div class="field"><span>URL</span><code>${h(U('daypulse_quick_log'))}</code></div><div class="field"><span>JSON body</span><code>${h(body(bt2))}</code></div>
       <div class="btns">${cp(U('daypulse_quick_log'), 'URL')}${cp(body(bt2), 'Body')}</div>
@@ -98,7 +106,9 @@ function studioView() {
     <div class="card"><h2>Triple Tap · beat an urge</h2>${seg('s-bt3', S.settings.backTap3 || 'sos', [['sos', 'Open SOS'], ['urge_resisted', 'Silent log']])}
       ${(S.settings.backTap3 || 'sos') === 'sos' ? `<div class="field" style="margin-top:12px"><span>Open URLs</span><code>${h(appUrl())}#sos</code></div>${cp(`${appUrl()}#sos`)}<ol class="steps"><li>New shortcut <b>DP SOS</b> → <b>Open URLs</b> → paste.</li><li>Back Tap → <b>Triple Tap</b> → DP SOS. Opens straight into the 90-second shield.</li></ol>`
         : `<div class="field" style="margin-top:12px"><span>JSON body (same URL as above)</span><code>${h(body('urge_resisted'))}</code></div>${cp(body('urge_resisted'), 'Body')}`}</div>`;
-  if (SEC === 'action') sec = `<div class="card"><h2>Action Button menu</h2><p class="hint" style="margin:0 0 10px">Edit, rename or reorder here: the iPhone menu updates itself, no Shortcut rebuild.</p>
+  if (SEC === 'action') sec = `<div class="card"><h2>Get it ready-made</h2><p class="hint" style="margin:0 0 10px">A menu Shortcut built from the list below (needs DP Core from the Widgets tab). Settings → <b>Action Button</b> → Shortcut → <b>DP Menu</b>. Edit the list, then get it again.</p>
+      <div class="btns">${getL(menuCode(), 'Get DP Menu')}</div><p class="hint">Items that open DayPulse open it in Safari: iOS doesn't let anything open a Home Screen web app directly.</p></div>
+    <div class="card"><h2>Action Button menu</h2><p class="hint" style="margin:0 0 10px">Edit, rename or reorder here. The hand-built version below reads it live; the ready-made one needs a re-get.</p>
       ${S.actionMap.map((x, i) => `<div class="ed" data-key="am-${x.id}"><input class="in sm grow" data-in="s-am" data-i="${i}" data-f="label" value="${h(x.label)}"><select class="in sm" style="width:42%" data-ch="s-amk" data-i="${i}">${KINDS().map(([k, l]) => `<option value="${k}" ${k === x.kind ? 'selected' : ''}>${h(l)}</option>`).join('')}</select>
         <div class="mv"><button data-act="s-am-mv" data-i="${i}" data-v="-1">${ICON.up}</button><button data-act="s-am-mv" data-i="${i}" data-v="1">${ICON.down}</button></div><button class="minus" data-act="s-am-del" data-i="${i}">${ICON.x}</button></div>`).join('')}
       <button class="btn block sm" style="margin-top:10px" data-act="s-am-add">${ICON.plus} Add item</button></div>
@@ -120,7 +130,10 @@ function studioView() {
         <li><b>Dictionary</b> with the keys above → <b>Get Contents of URL</b>: POST, JSON, <b>k</b> = key, <b>payload</b> = Dictionary.</li></ol>
       <p class="hint">Sleep, HRV and RHR in this push are also written to PG27's health row in PG27's own format, so this one automation replaces PG27's separate Health Shortcut. Any field can be left out.</p></div>`;
   }
-  if (SEC === 'screen') sec = `<div class="card"><h2>Screen Time → time wasted</h2>
+  if (SEC === 'screen') sec = `<div class="card"><h2>Ready-made</h2><p class="hint" style="margin:0 0 10px">Needs DP Core. On the iPad too: DP Core notices it's an iPad, and both devices are added together.</p>
+      <div class="btns">${extraGet(0)}${extraGet(1)}</div>
+      <ol class="steps"><li>Shortcuts → <b>Automation → + → App</b> → pick Instagram, YouTube, X, Reddit… → <b>Is Opened</b> → <b>Run Immediately</b> → Run Shortcut <b>DP App Opened</b>.</li><li>Again with <b>Is Closed</b> → <b>DP App Closed</b>.</li><li>Past half your daily limit, opening one of those apps shows how much screen time you've had today.</li></ol></div>
+    <div class="card"><h2>Screen Time → time wasted</h2>
       <p class="hint" style="margin:0 0 10px">iOS never shares Screen Time with web apps or Shortcuts. What works automatically: an automation that fires when a time-sink app opens and closes. DayPulse times every session, adds them up for iPhone and iPad, paints them on the 24h map and counts them as Idle / Drift.</p>
       <div class="field"><span>URL (both automations)</span><code>${h(U('daypulse_quick_log'))}</code></div>${cp(U('daypulse_quick_log'), 'URL')}
       <div class="field" style="margin-top:12px"><span>Opened · body (iPhone)</span><code>${h(body('app_open', 1, ',"note":"Social"'))}</code></div>
@@ -136,13 +149,13 @@ function studioView() {
   if (SEC === 'links') sec = `<div class="card"><h2>Deep links · work offline</h2><p class="hint" style="margin:0 0 10px">For Shortcuts "Open URLs", widgets or the Home Screen. Logged on this phone instantly, synced later.</p>
       ${[['cigs:10', 1], ['cigs:25', 1], ['urge_resisted', 1], ['water', 250], ['toggle:study', 1], ['toggle:gang', 1], ['reset', 1]].map(([k, v]) => { const u = `${appUrl()}#quick?kind=${encodeURIComponent(k)}&val=${v}`; return `<div class="field"><span>${h(kindLabel(k))}</span><div class="hstack"><code class="grow">${h(u)}</code>${cp(u, '')}</div></div>`; }).join('')}
       <p class="hint">Also: <b>#sos</b>, <b>#reset</b>, <b>#debrief</b>, <b>#map</b>, <b>#health</b>.</p></div>`;
-  return `<div class="shead">${back('s-main')}<h3>Shortcuts Studio</h3></div>
+  return `<div class="shead">${back('s-main')}<h3>Widgets & Shortcuts</h3></div>
     <div class="card"><h2>Your private Shortcut key</h2>
       ${!a ? '<p class="hint" style="margin:0">Sign in first (Cloud & PG27). The key comes from your PG27 account.</p>'
         : key ? `<code class="${keyShown ? '' : 'mask'}">${keyShown ? h(key) : '••••••••••••••••••••••••'}</code><div class="btns" style="margin-top:8px"><button class="btn sm" data-act="s-key-show">${keyShown ? 'Hide' : 'Show'}</button>${cp(key, 'Copy key')}<button class="btn sm" data-act="s-test">Test</button></div>
           <p class="hint">Same key as PG27's Health Shortcut: one secret for both apps. <button class="link small" data-act="s-key-rotate">Replace key</button></p>`
         : '<button class="btn primary block" data-act="s-key-make">Get my key</button>'}</div>
-    <div style="margin-bottom:12px">${seg('s-sec', SEC, tabs)}</div>${sec}`;
+    <div class="tabsx" role="tablist">${tabs.map(([v, l]) => `<button class="chip${v === SEC ? ' on' : ''}" data-act="s-sec" data-v="${v}" aria-pressed="${v === SEC}">${l}</button>`).join('')}</div>${sec}`;
 }
 ACT['s-sec'] = el => { SEC = el.dataset.v; haptic(); refreshSheet(); };
 ACT['s-copy'] = el => copy(el.dataset.v);
@@ -180,15 +193,14 @@ for (const k of Object.keys(LISTS)) ACT[`s-ed-${k}`] = () => openEditor(k);
 /* ---------- Goals ---------- */
 const NUMS = [['waterGoal', 'Water goal (ml)'], ['glass', 'One glass (ml)'], ['proteinGoal', 'Protein goal (g)'], ['sleepGoal', 'Sleep goal (h)'], ['weightGoal', 'Goal weight (kg)']];
 function goalsView() {
-  return `<div class="shead">${back('s-main')}<h3>Goals & baselines</h3></div>
+  return `<div class="shead">${back('s-main')}<h3>Goals & baseline</h3></div>
   <div class="card"><h2>Default day</h2>${seg('s-mode', S.settings.mode, [['low', '🔋 Low-Battery'], ['full', '⚡ Full-Build']])}</div>
   <div class="card">${NUMS.map(([k, l]) => `<label class="field"><span>${l}</span><input class="in sm" type="number" step="any" inputmode="decimal" data-in="s-num" data-k="${k}" value="${S.settings[k] ?? ''}"></label>`).join('')}</div>
-  <div class="card"><h2>Old daily baseline (for "reclaimed")</h2>${active('habits').map(hb => `<label class="field"><span>${h(hb.icon)} ${h(showName(hb))} · per day (${h(hb.unit || '')})</span><input class="in sm" type="number" data-in="s-base" data-k="${hb.id}" value="${S.settings.baseline?.[hb.id] ?? 0}"></label>`).join('')}
+  <div class="card"><h2>Your baseline (measured)</h2>${(() => { const c = calib(); return c.done ? active('habits').map(hb => `<div class="hstack small" style="padding:5px 0"><span style="width:26px">${h(hb.icon)}</span><span class="grow">${h(showName(hb))}</span><span class="num">${hb.unit === 'min' ? dur(baselineOf(hb, c)) : (Math.round(baselineOf(hb, c) * 10) / 10)} a day</span></div>`).join('') + `<p class="hint">The average of your first 7 tracked days. "Reclaimed" compares every day after it with this.</p>` : `<p class="hint" style="margin:0">Calibration: ${c.days.length} of 7 tracked days. Your baseline is measured from your own logs, never typed in or estimated.</p>`; })()}
     <label class="field"><span>Tracking since</span><input class="in sm" type="date" data-in="s-start" value="${S.settings.start}"></label></div>`;
 }
 ACT['s-mode'] = el => { S.settings.mode = el.dataset.v; touch('settings'); haptic(); commit(); };
 INPUT['s-num'] = el => { S.settings[el.dataset.k] = el.value === '' ? null : +el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); };
-INPUT['s-base'] = el => { S.settings.baseline = { ...S.settings.baseline, [el.dataset.k]: +el.value || 0 }; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); };
 INPUT['s-start'] = el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) { S.settings.start = el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); } };
 
 /* ---------- Data ---------- */

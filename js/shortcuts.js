@@ -1,0 +1,133 @@
+// Shortcut sources in Cherri (an open-source language that compiles to real Shortcuts). The
+// Cherri Playground opens with this code filled in and signs the Shortcut so iOS will import it.
+// Only "DP Core" holds your key (asked once, on import); every button just runs DP Core.
+// Pure functions, no DOM: the build test compiles every one of these with the Cherri compiler.
+
+const q = s => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+export const PLAYGROUND = 'https://playground.cherrilang.org/?code=';
+export const playLink = code => PLAYGROUND + encodeURIComponent(code);
+
+// DP Core: input "cigs:10" (log), "cigs:10~" (log, vibrate only), "nudge" / "nudge:wake".
+export function dpCore({ url, apikey }) {
+  const rpc = fn => `${url}/rest/v1/rpc/${fn}?apikey=${apikey}`;
+  return `#define name DP Core
+#define color teal
+#define glyph heart
+#include 'actions/web'
+#include 'actions/device'
+#include 'actions/text'
+
+// Your private key, asked once when you add this Shortcut.
+#question key "Paste your DayPulse key (DayPulse → Settings → Widgets & Shortcuts → Copy key)" ""
+const keyText = text(key)
+
+@kind = "{ShortcutInput}"
+@quiet = "no"
+if @kind contains "~" {
+    @quiet = "yes"
+    const plain = replaceText("~", "", @kind)
+    @kind = "{plain}"
+}
+
+if @kind contains "nudge" {
+    @slot = ""
+    if @kind contains "wake" {
+        @slot = "wake"
+    }
+    const nudge = jsonRequest("${q(rpc('daypulse_nudge'))}", "POST", {"k": "{keyText}", "slot": "{@slot}"})
+    const nudgeText = text("{nudge}")
+    if nudgeText {
+        showNotification(nudgeText, "DayPulse", true)
+    }
+} else {
+    // iPad Screen Time counts separately, then both devices are added together.
+    const modelItem = getDeviceDetail("Device Model")
+    const model = text("{modelItem}")
+    if model contains "iPad" {
+        if @kind contains "app_" {
+            @kind = "{@kind}:2"
+        }
+    }
+    const reply = jsonRequest("${q(rpc('daypulse_quick_log'))}", "POST", {"k": "{keyText}", "kind": "{@kind}", "val": 1, "note": ""})
+    const msg = text("{reply}")
+    if msg contains "https://" {
+        openURL(msg)
+    } else {
+        if @quiet == "yes" {
+            vibrate()
+        } else {
+            if msg {
+                showNotification(msg, "DayPulse", false)
+            }
+        }
+    }
+}
+`;
+}
+
+// One widget button: runs DP Core with its kind.
+// Shortcut names become file names: no slashes, kept short enough for a widget.
+export const safeName = n => String(n).replace(/[\/\\:]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 40);
+export function button({ name, kind, color = 'teal', glyph = 'heart' }) {
+  return `#define name ${safeName(name)}
+#define color ${color}
+#define glyph ${glyph}
+
+@kind = "${q(kind)}"
+run("DP Core", @kind)
+`;
+}
+
+// The Action Button: a menu built from your Action Button list in DayPulse.
+export function actionMenu(items, appUrl) {
+  const body = items.map(it => `    item "${q(it.label)}":
+${it.open ? `        openURL("${q(`${appUrl}#${it.route}`)}")` : `        @k = "${q(it.kind)}"
+        run("DP Core", @k)`}`).join('\n');
+  return `#define name DP Menu
+#define color teal
+#define glyph checklist
+#include 'actions/web'
+
+menu "DayPulse" {
+${body}
+}
+`;
+}
+
+// The widget layout: two Home Screens. Each group becomes a Shortcuts folder; a large Shortcuts
+// widget shows 8 buttons, a medium one 4.
+const GLYPH = { cigs: 'fire', joints: 'cloud', restz: 'shield', drift: 'hourglass', urge_resisted: 'handSlash', water: 'waterDrop', study: 'bookshelf', gym: 'personLifting', gang: 'chatBubble', sleep: 'bed', craft: 'musicNote', routine: 'shower', poker: 'sparkles', duty: 'bandage', up: 'sun', brush: 'sparkles', shower: 'shower', room: 'trashcan', am: 'eyedropper', pm: 'moon', fuel: 'utensils' };
+const COLOR = { cigs: 'red', joints: 'darkorange', restz: 'purple', drift: 'yellow', urge_resisted: 'teal', water: 'lightblue' };
+export function layout({ habits, moments, floor, foods, glass = 250 }) {
+  const log = [];
+  for (const hb of habits) {
+    if (hb.unit === 'min') continue;
+    const prices = (Array.isArray(hb.prices) ? hb.prices : []).map(Number).filter(x => x > 0);
+    if (prices.length > 1) for (const p of prices) log.push({ name: `DP ${hb.alias || hb.name} ₹${p}`, kind: `${hb.id}:${p}`, id: hb.id });
+    else log.push({ name: `DP ${hb.alias || hb.name}`, kind: hb.id, id: hb.id });
+  }
+  log.push({ name: 'DP Beat an urge', kind: 'urge_resisted', id: 'urge_resisted' });
+  const drift = habits.find(hb => hb.unit === 'min');
+  if (drift) log.push({ name: `DP ${drift.alias || drift.name} +${+drift.step || 15}m`, kind: `${drift.id}:${+drift.step || 15}`, id: drift.id });
+  log.push({ name: `DP Water ${glass}`, kind: `water:${glass}`, id: 'water' }, { name: `DP Water ${glass * 2}`, kind: `water:${glass * 2}`, id: 'water', glyph: 'waterBottle' });
+  const pref = ['study', 'gym', 'gang', 'sleep', 'craft', 'routine'];
+  const mom = pref.map(id => moments.find(m => m.id === id)).filter(Boolean).slice(0, 4)
+    .map(m => ({ name: `DP ${m.alias || m.name} ⏯`, kind: `toggle:${m.id}`, id: m.id, color: 'blue' }));
+  const SHORT = { up: 'Out of bed', brush: 'Brushed', shower: 'Showered', room: 'Room reset', am: 'AM skincare', pm: 'PM skincare' };
+  const fl = floor.filter(f => f.auto !== 'fuel').slice(0, 6).map(f => ({ name: `DP ✓ ${SHORT[f.id] || String(f.name).slice(0, 18)}`, kind: `floor:${f.id}`, id: f.id, color: 'green' }));
+  const meal = foods.find(f => f.meal) || foods[0], snack = foods.find(f => f !== meal && (+f.p || 0) >= 20);
+  const food = [meal, snack].filter(Boolean).map(f => ({ name: `DP ${f.name}`, kind: `meal:${f.id}`, id: 'fuel', color: 'orange' }));
+  const fix = b => ({ ...b, name: safeName(b.name), glyph: b.glyph || GLYPH[b.id] || 'heart', color: b.color || COLOR[b.id] || 'teal' });
+  return [
+    { screen: 1, folder: 'DP Log', size: 'Large', items: log.slice(0, 8).map(fix) },
+    { screen: 1, folder: 'DP Moments', size: 'Medium', items: mom.map(fix) },
+    { screen: 2, folder: 'DP Floor & Fuel', size: 'Large', items: [...fl, ...food].slice(0, 8).map(fix) },
+  ];
+}
+// Helpers that aren't widget buttons: Screen Time automations and the timed nudges.
+export const extras = [
+  { name: 'DP App Opened', kind: 'app_open', glyph: 'phone', color: 'pink', why: 'Automation → App → Is Opened → this' },
+  { name: 'DP App Closed', kind: 'app_close', glyph: 'phone', color: 'gray', why: 'Automation → App → Is Closed → this' },
+  { name: 'DP Nudge', kind: 'nudge', glyph: 'bell', color: 'yellow', why: 'Automation → Time of Day (your danger hour) → this' },
+  { name: 'DP Wake Brief', kind: 'nudge:wake', glyph: 'alarmClock', color: 'orange', why: 'Automation → Alarm → Is Stopped → this' },
+];

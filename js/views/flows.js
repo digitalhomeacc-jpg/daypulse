@@ -4,6 +4,8 @@ import { S, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addE
 import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
+import { askTrigger } from './tag.js';
+import { triggerCounts } from '../coach.js';
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
@@ -103,7 +105,8 @@ function shieldView() {
     <div class="card glow"><b>If you ride it out:</b><p class="hint">The wave is already falling. You get to log a win, keep the streak, and go to bed as the person you're building.</p></div>
     <div class="sec" style="margin-top:6px">Which urge was it? (optional)</div><div class="chips" style="padding:0 0 14px">${habitChips(U.kind)}</div>
     <button class="btn primary block" data-act="sh-roulette">Give me a replacement</button>`;
-  return `<h3>Replacement</h3><p class="lead">Do this instead, right now. Tap to spin again.</p>
+  const top = U.kind ? triggerCounts([U.kind], 30).list[0] : null;
+  return `<h3>Replacement</h3>${top?.t?.plan ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">YOUR PLAN · ${h(top.t.name.toUpperCase())} (${top.n} of your logs)</div><div style="font-weight:600;margin-top:4px">${h(top.t.plan)}</div></div>` : ''}<p class="lead">Or do this instead, right now. Tap to spin again.</p>
     <button class="card glow tap" style="width:100%;text-align:left;font:650 18px/1.4 var(--round);padding:20px" data-act="sh-roulette">🎲 ${h(swaps.length ? swaps[U.spin ?? 0].name : 'Add swaps in Customize')}</button>
     <div class="vstack"><button class="btn primary block" data-act="sh-won">I beat it (+10 XP)</button>
     <button class="btn block" data-act="sh-slip">I slipped. Log it, no drama.</button>
@@ -112,11 +115,12 @@ function shieldView() {
 ACT['sh-skip'] = () => { stopTimer(); U.stage = 'tape'; refreshSheet(); };
 ACT['sh-kind'] = el => { U.kind = U.kind === el.dataset.id ? null : el.dataset.id; haptic(); refreshSheet(); };
 ACT['sh-roulette'] = () => { const n = active('swaps').length || 1; let x; do { x = Math.floor(Math.random() * n); } while (n > 1 && x === U.spin); U.spin = x; U.stage = 'swap'; haptic(); refreshSheet(); };
-ACT['sh-won'] = () => { addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); };
+ACT['sh-won'] = () => { const e = addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
 ACT['sh-slip'] = () => {
   const hb = habit(U.kind) || active('habits')[0]; if (!hb) return closeSheet();
-  addEvent(hb.id, hb.unit === 'min' ? +hb.step || 15 : 1); commit(); closeSheet();
+  const e = addEvent(hb.id, hb.unit === 'min' ? +hb.step || 15 : 1); commit(); closeSheet();
   toast(`${showName(hb)} logged. The next hour is a fresh hour.`);
+  if (hb.unit !== 'min') setTimeout(() => askTrigger(e, 'Logged. What set it off?'), 400);
 };
 ACT['edit-swaps'] = () => import('./editor.js').then(m => m.openEditor('swaps'));
 ACT.noise = el => { const k = el.dataset.v; if (audio.playing() === k) audio.stop(); else audio.play(k, S.settings.noiseVol); haptic(); app.render(); refreshSheet(); };

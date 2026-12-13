@@ -91,6 +91,18 @@ function defaultLists() {
       { name: 'Flatten the bed, line up shoes and clothes.', sub: 'Make it look like someone who respects himself lives here.' },
       { name: 'Straight into the shower, then AM skincare.', sub: 'Five minutes from now you are a different person.' },
     ]),
+    // What set it off. Each has your if-then plan: it's shown the moment that trigger hits.
+    triggers: [
+      { id: 'meal', name: 'After a meal / chai', icon: '🍽️', plan: 'Brush teeth straight after eating, then walk to the gate and back.' },
+      { id: 'stress', name: 'Stress / pressure', icon: '😤', plan: 'Five slow sighs, cold water on the face, then one tiny task.' },
+      { id: 'bored', name: 'Bored / avoiding work', icon: '🥱', plan: 'Start a 25-minute study block. Phone in the other room.' },
+      { id: 'friends', name: 'With friends', icon: '👥', plan: 'Hold a chai instead. Say "cutting down" once, no explaining.' },
+      { id: 'bed', name: 'In bed with the phone', icon: '🛏️', plan: 'Phone on the charger across the room. Brown noise on.' },
+      { id: 'duty', name: 'After duty', icon: '🏥', plan: 'Shower first. Decide after the shower.' },
+      { id: 'missing', name: 'Missing someone', icon: '💔', plan: 'Write the unsent message in SOS. Do not send it. Then 20 pushups.' },
+      { id: 'tired', name: 'Tired / low battery', icon: '😴', plan: '20-minute nap with an alarm, or 10 minutes outside.' },
+      { id: 'night', name: 'Late night, alone', icon: '🌙', plan: 'Leave the room for 3 minutes, then straight to bed.' },
+    ],
     swaps: L('w', [
       { name: 'Ice-cold water on face and wrists, 20 seconds' },
       { name: '20 slow pushups, right now' },
@@ -121,13 +133,15 @@ function defaults() {
     settings: {
       stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
       weightGoal: null, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(),
-      baseline: { cigs: 8, joints: 1, drift: 120, restz: 1 }, backTap2: 'cigs:10',
+      backTap2: 'cigs:10', tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; } })(),
     },
     lists: defaultLists(),
     actionMap: defaultActions(),
     t: { settings: now, lists: now, actionMap: now },
-    days: {},     // date -> { t, mode, c: {checks}, mood, weight, edge, debrief: { win, hard, first } }
-    events: [],   // { id, k: kind, at, v, src, f?, p?, kcal? }  habit logs, urges, water, meals
+    days: {},     // date -> { t, seen, mode, c: {checks}, mood, weight, edge, debrief: { win, hard, first } }
+    events: [],   // { id, k: kind, at, v, src, tr?: trigger, cost?, f?, p?, kcal? }  habit logs, urges, water, meals
+    exp: null,    // the one running experiment: { id, hb, tr, plan, start }
+    exps: [],     // finished experiments and their measured result
     blocks: [],   // { id, c: moment id, a: start ms, b: end ms | null, note }
     health: {},   // date -> { move, exercise, stand, steps, sleep, hrv, rhr, vo2, spo2, weight, workouts, at, src }
     gone: {},     // deleted ids -> ms (so a deletion survives the merge with another device)
@@ -144,7 +158,12 @@ export function mergeState(raw) {
   const lists = { ...base.lists, ...raw.lists };
   // Lists added in later versions appear for existing users too.
   for (const m of base.lists.moments) if (!lists.moments.some(x => x.id === m.id)) lists.moments = [...lists.moments, m];
-  return { ...base, ...raw, settings: { ...base.settings, ...raw.settings, baseline: { ...base.settings.baseline, ...raw.settings?.baseline } }, lists, t: { ...base.t, ...raw.t }, ui: { ...base.ui, ...raw.ui } };
+  if (!Array.isArray(lists.triggers)) lists.triggers = base.lists.triggers;
+  const settings = { ...base.settings, ...raw.settings };
+  // v5 shipped a made-up baseline (8 a day…) that "reclaimed" was counted against. Drop it:
+  // the baseline is now measured from your own first week of logs.
+  delete settings.baseline;
+  return { ...base, ...raw, settings, lists, t: { ...base.t, ...raw.t }, ui: { ...base.ui, ...raw.ui } };
 }
 function load() { try { return mergeState(JSON.parse(localStorage.getItem(KEY))); } catch { return defaults(); } }
 export let S = load();
@@ -166,6 +185,10 @@ export const day = (d = today()) => S.days[d] || (S.days[d] = { t: Date.now(), m
 export const peekDay = d => S.days[d] || null;
 export const stampDay = d => { day(d).t = Date.now(); };
 export const modeOf = d => peekDay(d)?.mode || S.settings.mode;
+// A tracked day: on or after your start, and DayPulse was opened or something was logged.
+// Days with no data are "no data", never "zero".
+export const tracked = d => d >= S.settings.start && d <= today() && (!!peekDay(d)?.seen || eventsOn(d).length > 0);
+export function markSeen() { const d = today(); if (!peekDay(d)?.seen) { day(d).seen = 1; stampDay(d); return true; } return false; }
 export const active = k => (S.lists[k] || []).filter(x => !x.archived);
 
 /* ---------- names under Stealth ---------- */

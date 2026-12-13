@@ -1,5 +1,8 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
-import { S, save, today, vault, dur } from './core.js';
+import { S, save, today, vault, dur, markSeen } from './core.js';
+import { serverExtras } from './coach.js';
+import { topMoveTitle } from './views/now.js';
+import { hideBar } from './views/tag.js';
 import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen } from './ui.js';
 import { ACT, INPUT, CHANGE, app } from './act.js';
 import * as sync from './sync.js';
@@ -55,14 +58,14 @@ const clockText = ms => { const s = Math.max(0, Math.floor(ms / 1000)), H = Math
 function tick() {
   const now = Date.now();
   for (const el of document.querySelectorAll('[data-since]')) { const t = clockText(now - +el.dataset.since); if (el.textContent !== t) el.textContent = t; }
-  for (const el of document.querySelectorAll('[data-ago]')) { const m = (now - +el.dataset.ago) / 6e4, t = m < 1 ? 'just now' : `${dur(m)} ago`; if (el.textContent !== t) el.textContent = t; }
+  for (const el of document.querySelectorAll('[data-ago]')) { const m = (now - +el.dataset.ago) / 6e4, t = m < 1 ? 'just now' : m >= 2880 ? `${Math.floor(m / 1440)}d ago` : `${dur(m)} ago`; if (el.textContent !== t) el.textContent = t; }
 }
 let lastMinute = new Date().getMinutes(), lastDay = today();
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
   tick();
   const m = new Date().getMinutes();
-  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) lastDay = today(); app.render(); }
+  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen()) save(); } app.render(); }
 }, 1000);
 
 /* ---------- deep links: #today #map #sos #reset #debrief #quick?kind=cigs&val=1 ---------- */
@@ -92,7 +95,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     if (vault.open) { vault.open = false; }
     if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
-  } else app.render();
+    hideBar();
+  } else { if (markSeen()) save(); app.render(); }
 });
 
 /* ---------- sync events ---------- */
@@ -101,6 +105,8 @@ document.addEventListener('dp:sync', () => app.render());
 document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n) { haptic(); toast(msgs.length === 1 ? msgs[0] : `${n} Shortcut ${n === 1 ? 'event' : 'events'} merged`); } });
 
 /* ---------- boot ---------- */
+sync.setExtras(() => serverExtras(topMoveTitle()));
+if (markSeen()) save({ quiet: true });
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 render();
 route();
