@@ -1,7 +1,7 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
 import { S, save, today, vault, dur, markSeen } from './core.js';
 import { serverExtras } from './coach.js';
-import { topMoveTitle } from './views/now.js';
+import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
 import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen } from './ui.js';
 import { ACT, INPUT, CHANGE, app } from './act.js';
@@ -107,7 +107,9 @@ document.addEventListener('dp:sync', () => app.render());
 document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n) { haptic(); toast(msgs.length === 1 ? msgs[0] : `${n} Shortcut ${n === 1 ? 'event' : 'events'} merged`); } });
 
 /* ---------- boot ---------- */
-sync.setExtras(() => serverExtras(topMoveTitle()));
+// What the server hands to widgets and nudges shows on the Home and Lock Screens: Stealth names
+// always, whatever the in-app setting.
+sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true; try { return serverExtras(topMoves(4)); } finally { S.settings.stealth = st; } });
 if (markSeen()) save({ quiet: true });
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 render();

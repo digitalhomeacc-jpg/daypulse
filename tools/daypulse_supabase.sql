@@ -296,7 +296,7 @@ grant execute on function public.daypulse_health_push(text, jsonb) to anon, auth
 create or replace function public.daypulse_widget(k text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare uid uuid; st jsonb; upd timestamptz; z text; d text; hs jsonb := '[]'::jsonb; h jsonb; n numeric;
-        scr numeric; fdone int := 0; ftotal int := 0; snap jsonb;
+        scr numeric; fdone int := 0; ftotal int := 0; snap jsonb; fids jsonb;
 begin
   if k is null or length(k) < 20 then return jsonb_build_object('error', 'missing key'); end if;
   select user_id into uid from public.pg27_health where key = k;
@@ -316,12 +316,13 @@ begin
   -- The Floor: what DayPulse last synced for today, plus items ticked from a widget since.
   snap := st->'widget';
   select count(*) into ftotal from jsonb_array_elements(coalesce(st->'lists'->'floor', '[]'::jsonb)) f where coalesce(f->>'archived', 'false') <> 'true';
-  select count(*) into fdone from jsonb_array_elements(coalesce(st->'lists'->'floor', '[]'::jsonb)) f
+  select coalesce(jsonb_agg(f->>'id'), '[]'::jsonb) into fids from jsonb_array_elements(coalesce(st->'lists'->'floor', '[]'::jsonb)) f
    where coalesce(f->>'archived', 'false') <> 'true' and (
          (snap->>'d' = d and coalesce(snap->'floorDone', '[]'::jsonb) ? (f->>'id'))
       or coalesce(st->'days'->d->'c', '{}'::jsonb) ? ('f:' || (f->>'id'))
       or exists (select 1 from public.daypulse_inbox i where i.user_id = uid and i.kind = 'floor:' || (f->>'id')
                    and i.created_at >= (date_trunc('day', now() at time zone z) at time zone z)));
+  fdone := jsonb_array_length(fids);
   return jsonb_build_object(
     'day', d, 'habits', hs,
     'water', (select coalesce(sum(e.val), 0) from public.daypulse_today_events(uid) e where e.kind = 'water'),
@@ -331,6 +332,10 @@ begin
     'floor', jsonb_build_object('done', fdone, 'total', ftotal),
     'next', case when snap->>'d' = d and coalesce(snap->>'at', '') ~ '^\d+$'
                   and (snap->>'at')::bigint > (extract(epoch from now()) - 3 * 3600) * 1000 then snap->>'next' end,
+    'floorIds', fids,
+    -- The full-page widget: today as DayPulse last synced it (the Floor list, next moves, the 24h
+    -- bar, sleep, study, shutdown). Stealth names only; the private habit is never in it.
+    'snap', case when snap->>'d' = d then snap end,
     'synced', upd);
 end $$;
 revoke all on function public.daypulse_widget(text) from public;

@@ -6,7 +6,7 @@ import { ACT, INPUT, app } from '../act.js';
 import * as sync from '../sync.js';
 import { button, extras } from '../shortcuts.js';
 import { setup, persist, addBtn, isAdded, isWorking, tile } from '../install.js';
-import { groups, buttonCode, coreCode, silentCode, menuCode, scriptableScript, phone } from './widgets.js';
+import { groups, buttonCode, coreCode, silentCode, menuCode, scriptableScript, phone, sqlBtn, serverState, sqlLink } from './widgets.js';
 import { windows, shutdownMin } from '../coach.js';
 
 const at12 = m => `${(Math.floor(m / 60) % 12) || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'am' : 'pm'}`;
@@ -144,14 +144,20 @@ function home() {
 }
 
 function live() {
-  return `<h1 class="sa-t">Live Today widget</h1>
-    <p class="sa-p">Today's counts, water, screen time and your next move, on the Home Screen and Lock Screen. It uses the free Scriptable app.</p>
+  const srvOk = serverState() === 'ok';
+  return `<h1 class="sa-t">Live widgets</h1>
+    <p class="sa-p">A full Home Screen page of today: two Large widgets, <b>Now</b> on top and <b>Your day</b> below. Counts update from your taps, with a 24-hour bar and a live shutdown countdown.</p>
     <div class="grouped">
       <a class="g-row g-btn" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">${ICON.download}<span>Get Scriptable</span></a>
       <button class="g-row g-btn" data-act="sa-script">${ICON.copy}<span>Copy Widget Script</span></button></div>
+    <div class="g-h">Once: update the server</div>
+    <div class="grouped">${srvOk ? `<div class="g-row"><span class="g-ok">${ICON.check}</span><span class="grow g-t">Server is up to date</span></div>`
+      : `${sqlBtn('Copy Server Update', 'g-row g-btn')}<a class="g-row g-btn" href="${sqlLink()}" target="_blank" rel="noopener">${ICON.cloud}<span>Open Supabase SQL Editor</span></a>`}</div>
+    ${srvOk ? '' : '<p class="sa-note">In the SQL Editor: paste, then tap <b>Run</b>. It only updates the widget\'s reply; nothing else changes.</p>'}
     <ol class="sa-steps plain">
-      <li>Open Scriptable → <b>+</b> → paste → name it <b>DayPulse</b>.</li>
-      <li>Add a <b>Scriptable</b> widget (medium) → tap it → Script: <b>DayPulse</b>.</li>
+      <li>Scriptable → <b>+</b> → paste → name it <b>DayPulse</b>. Already have it? Open it, select all, paste over.</li>
+      <li>On an empty Home Screen page: touch and hold → <b>Edit</b> → <b>Add Widget</b> → <b>Scriptable</b> → <b>Large</b>. Add it twice.</li>
+      <li>Touch and hold each → <b>Edit Widget</b> → Script <b>DayPulse</b>. On the bottom one, Parameter: <b>day</b>.</li>
     </ol>${foot('Done', skip())}`;
 }
 ACT['sa-script'] = () => { copy(scriptableScript(sync.status.key), 'Script copied'); };

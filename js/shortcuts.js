@@ -9,6 +9,9 @@ import { SIGNED } from './signed.js';
 export const PLAYGROUND = 'https://playground.cherrilang.org/?code=';
 export const playLink = code => PLAYGROUND + encodeURIComponent(code);
 // FNV-1a over the exact code: names a Shortcut that was signed ahead of time.
+// Short Floor names, for buttons and widgets.
+const SHORT = { up: 'Out of bed', brush: 'Brushed', shower: 'Showered', room: 'Room reset', am: 'AM skincare', pm: 'PM skincare', fuel: 'Water + meal' };
+export const floorShort = f => SHORT[f.id] || String(f.name).slice(0, 18);
 export const codeHash = code => { let x = 0x811c9dc5; for (const ch of String(code)) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, '0'); };
 // A ready-signed file from this app when the code matches one, otherwise the Playground link.
 export const signedFile = code => SIGNED[codeHash(code)] || null;
@@ -156,8 +159,7 @@ export function layout({ habits, moments, floor, foods, swaps = [], glass = 250 
   const mom = pref.map(id => moments.find(m => m.id === id)).filter(Boolean).slice(0, 3)
     .map(m => ({ name: `DP ${m.alias || m.name}`, kind: `toggle:${m.id}`, id: m.id, color: 'blue' }));
   mom.push({ name: 'DP Shutdown', kind: 'shutdown', id: 'shutdown', glyph: 'moon', color: 'darkblue', code: shutdownCode() });
-  const SHORT = { up: 'Out of bed', brush: 'Brushed', shower: 'Showered', room: 'Room reset', am: 'AM skincare', pm: 'PM skincare' };
-  const fl = floor.filter(f => f.auto !== 'fuel').slice(0, 6).map(f => ({ name: `DP ${SHORT[f.id] || String(f.name).slice(0, 18)}`, kind: `floor:${f.id}`, id: f.id, color: 'green' }));
+  const fl = floor.filter(f => f.auto !== 'fuel').slice(0, 6).map(f => ({ name: `DP ${floorShort(f)}`, kind: `floor:${f.id}`, id: f.id, color: 'green' }));
   const meal = foods.find(f => f.meal) || foods[0], snack = foods.find(f => f !== meal && (+f.p || 0) >= 20);
   const food = [meal, snack].filter(Boolean).map(f => ({ name: `DP ${f.name}`, kind: `meal:${f.id}`, id: 'fuel', color: 'orange' }));
   const fix = b => ({ ...b, name: safeName(b.name), glyph: b.glyph || GLYPH[b.id] || 'heart', color: b.color || COLOR[b.id] || 'teal' });

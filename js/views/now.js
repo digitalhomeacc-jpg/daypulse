@@ -160,6 +160,8 @@ export function nowCard() {
   </div>`;
 }
 export const topMoveTitle = () => { try { const m = moves()[0]; return m ? `${m.icon} ${m.title}` : null; } catch { return null; } };
+// The first few moves for the widget: title, tag ("Right now", "Opens in 20 min") and why.
+export const topMoves = (n = 4) => { try { return moves().slice(0, n).map(m => ({ t: `${m.icon} ${m.title}`, tag: m.tag || '', why: m.why || '' })); } catch { return []; } };
 
 ACT['rv-open'] = () => openReview(mondayOf(today()));
 ACT.mv = el => { const m = REG.get(el.dataset.k); const a = m?.[el.dataset.w || 'go']; if (!a) return; haptic(); a[1](); };

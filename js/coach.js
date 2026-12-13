@@ -1,8 +1,9 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
-import { S, today, addDays, active, habit, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, uid as newId } from './core.js';
-import { pgDay, pgLinked, pgCache } from './pg27.js';
+import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId } from './core.js';
+import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
+import { floorShort } from './shortcuts.js';
 
 /* ---------- which logs are "slips" ---------- */
 // Counted habits (cigarettes, J's, Rest · Z). Minutes of drift are a different kind of thing.
@@ -249,7 +250,9 @@ export function measureFocus(f, mon) {
 
 /* ---------- what the Shortcuts and widgets show (synced; read by the server) ---------- */
 // Hour → nudge for your danger windows, plus the wake-up brief. Built from real logs only.
-export function serverExtras(topMove) {
+// top: the NOW moves, best first ({ t: title, tag, why }). Called with Stealth forced on (main.js).
+export function serverExtras(top = []) {
+  if (!Array.isArray(top)) top = top ? [{ t: String(top) }] : []; // older callers pass one title
   const hours = {};
   for (const w of windows().slice(0, 3)) {
     const name = showName(w.hb), wt = windowTrigger(w, [w.hb.id]);
@@ -283,7 +286,29 @@ export function serverExtras(topMove) {
   const t = today();
   return {
     nudges: { hours, wake, at: Date.now() },
-    widget: { d: t, floorDone: active('floor').filter(f => floorDone(t, f)).map(f => f.id), next: topMove || null, at: Date.now() },
+    widget: widgetSnap(t, top),
   };
 }
 export const _c = { chk };
+
+// Today for the full-page Scriptable widget. It changes only when something real does: the 24h bar is
+// painted to the last 10-minute mark, and the widget itself draws up to the minute.
+function widgetSnap(t, top) {
+  const q = Math.floor(Date.now() / 6e5) * 6e5, P = paint(t, q), d0 = dayStart(t), run = running(), rm = run && moment(run.c);
+  const T = shutdownMin(), tr = tier(), sl = sleepHours(t);
+  return {
+    v: 2, d: t, at: Date.now(),
+    floorDone: active('floor').filter(f => floorDone(t, f)).map(f => f.id),
+    floor: active('floor').map(f => ({ id: f.id, i: f.icon || '', n: floorShort(f) })),
+    next: top[0]?.t || null, tag: top[0]?.tag || '', why: clip(top[0]?.why, 150), then: top.slice(1, 4).map(m => m.t),
+    runs: P.runs.filter(r => r.cat && !r.cat.vault).map(r => [r.a, r.b, r.cat.color || '#64748b', r.future ? 1 : 0]),
+    tot: Object.entries(P.totals).map(([id, m]) => [moment(id), m]).filter(([mo, m]) => mo && !mo.vault && m >= 5)
+      .sort((a, b) => b[1] - a[1]).slice(0, 4).map(([mo, m]) => [mo.icon || '', showName(mo), Math.round(m), mo.color || '#64748b']),
+    run: rm && !rm.vault ? { i: rm.icon || '', n: showName(rm), c: rm.color || '#4cc9c0', since: Math.max(run.a, d0 - 864e5) } : null,
+    study: Math.round(P.totals.study || 0), sleep: sl ? Math.round(sl.h * 10) / 10 : null,
+    shut: T, shutDone: T != null && !!shutdownEv(tonight()),
+    spent: active('habits').filter(hb => !hb.vault).reduce((a, hb) => a + spentOn(t, hb.id), 0),
+    lvl: `Lv ${tr.level} ${tr.name}`, mood: peekDay(t)?.mood ?? null,
+  };
+}
+const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1).replace(/[\s,.;:]+\S*$/, '')}…` : s; };
