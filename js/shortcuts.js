@@ -76,6 +76,7 @@ export function button({ name, kind, color = 'teal', glyph = 'heart' }) {
   return `#define name ${safeName(name)}
 #define color ${color}
 #define glyph ${glyph}
+#include 'actions/shortcuts'
 
 @kind = "${q(kind)}"
 run("DP Core", @kind)
@@ -91,6 +92,7 @@ export function shutdownCode() {
 #define glyph moon
 #include 'actions/settings'
 #include 'actions/text'
+#include 'actions/shortcuts'
 
 @kind = "shutdown~"
 run("DP Core", @kind)
@@ -112,6 +114,7 @@ ${it.open ? `        openURL("${q(`${appUrl}#${it.route}`)}")` : `        @k = "
 #define color teal
 #define glyph checklist
 #include 'actions/web'
+#include 'actions/shortcuts'
 
 menu "DayPulse" {
 ${body}
