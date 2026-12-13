@@ -79,8 +79,22 @@ function build(st, rt) {
 }
 export async function ingestPg27State(st, stamp, src = 'cloud') {
   const rt = await runtimes();
-  C = { ...(C || {}), at: Date.now(), stamp, src, days: build(st, rt) };
+  C = { ...(C || {}), at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st) };
   store();
+}
+// A focus session (Anki, Q-bank, PYQs, notes) or a video timer running in PG27 right now. Paused
+// ones aren't live; their minutes arrive with the saved session.
+const KINDS = { anki: 'Anki', qbank: 'Q-bank', pyq: 'PYQs', notes: 'Notes', other: 'Focus' };
+function liveOf(st) {
+  const f = st.focus, w = st.watch;
+  if (f?.running && f.startedAt) return { from: f.startedAt - (+f.elapsed || 0) * 1000, label: KINDS[f.kind] || 'Focus', goal: +f.goal || null };
+  if (w?.phase === 'run' && w.running && w.startedAt) return { from: w.startedAt - (+w.elapsed || 0) * 1000, label: 'Video' };
+  return null;
+}
+// Studying in PG27 now: { from, label }. Four hours at most, in case PG27 was left running.
+export function pgLive(now = Date.now()) {
+  const l = C?.live; if (!l?.from || l.from > now || now - l.from > 4 * 36e5) return null;
+  return l;
 }
 // pg27_health: the raw delivery from the Health Shortcut. HRV/RHR always; sleep segments too,
 // so the map shows last night even if PG27 hasn't been opened to process it yet.

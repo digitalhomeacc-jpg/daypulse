@@ -41,6 +41,14 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
 - **The 24-hour rule.** A message written in SOS stays on this phone only; a day later DayPulse asks
   once more, and every one let go is counted.
 
+## Simpler (8.8)
+- **Study once, in PG27.** A Focus session or video timer running in PG27 shows on DayPulse's NOW
+  card, Map and NEET PG card within seconds. DayPulse stops asking you to start study, and a Study
+  block you started here ends by itself when PG27 takes over.
+- **Calm Today.** NOW, NEET PG and the Floor. Each Floor row shows its streak; tap it for that
+  habit's steps, streaks, Strength and last 12 weeks. A habit you just missed once gets a "don't
+  miss twice" nudge. The mode is one pill; Daily edge shows on Full-Build days.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

@@ -193,12 +193,13 @@ async function drainInbox(tk, uid) {
 
 /* ---------- PG27, read only ---------- */
 const PG_STAMP = 'daypulse.pg27stamp';
-async function pullPg27(tk, uid) {
+async function pullPg27(tk, uid, light = false) {
   try {
     const head = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=updated_at`, { token: tk });
     const stamp = head?.[0]?.updated_at;
+    if (light && (!stamp || stamp === localStorage.getItem(PG_STAMP))) return;
     if (stamp && stamp !== localStorage.getItem(PG_STAMP)) {
-      const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos`, { token: tk });
+      const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch`, { token: tk });
       if (rows?.[0]) { await ingestPg27State(rows[0], stamp); try { localStorage.setItem(PG_STAMP, stamp); } catch { /* ignore */ } }
     }
     const hr = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=key,data,updated_at`, { token: tk });
@@ -247,7 +248,8 @@ async function pollInbox() {
   if (busy || document.visibilityState !== 'visible') return;
   let ses; try { ses = await session(); } catch { return; }
   busy = true;
-  try { await drainInbox(ses.tk, ses.uid); status.inboxAt = new Date(); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
+  // ...and at PG27, so a study session started there shows up here within seconds.
+  try { await drainInbox(ses.tk, ses.uid); status.inboxAt = new Date(); await pullPg27(ses.tk, ses.uid, true); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
 }
 export function startSync() {
   const poke = () => { if (Date.now() - lastFocus > 4000) { lastFocus = Date.now(); syncNow(); } };

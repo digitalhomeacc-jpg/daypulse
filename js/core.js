@@ -260,6 +260,28 @@ export function floorDone(d, f) {
 }
 // Built habits: a Floor item done 21 days running can leave the Floor (f.grad = the day it did).
 // From that day it no longer counts toward the Floor's %; earlier days stay as they were.
+// One Floor item over time. Untracked days (app not opened, nothing logged) break a streak but
+// don't weaken Strength: you may well have done it.
+export function streakOf(f, d = today()) {
+  let n = 0, x = floorDone(d, f) ? d : addDays(d, -1);
+  while (x >= S.settings.start && floorDone(x, f) && n < 400) { n++; x = addDays(x, -1); }
+  return n;
+}
+// Don't miss twice: done the day before yesterday, missed yesterday, so today would be the second.
+export const missedYesterday = (f, d = today()) => { const y = addDays(d, -1), z = addDays(d, -2); return z >= S.settings.start && tracked(y) && !(f.grad && y >= f.grad) && !floorDone(y, f) && floorDone(z, f); };
+// Strength (0–1): every done day pulls it up, every missed day lets it slip a little, so one bad
+// day never wipes out a month. Half-life about two weeks.
+export function floorStats(f, d = today()) {
+  const m = Math.pow(0.5, 1 / 13), from = [S.settings.start, addDays(d, -180)].sort().pop(), d30 = addDays(d, -30);
+  let best = 0, run = 0, str = 0, n30 = 0, t30 = 0;
+  for (let y = from; y <= d; y = addDays(y, 1)) {
+    const ok = floorDone(y, f), isT = y === d;
+    if (ok) best = Math.max(best, ++run); else if (!isT) run = 0;
+    if (ok) str = str * m + (1 - m); else if (!isT && tracked(y)) str *= m;
+    if (!isT && y > d30) { t30++; if (ok) n30++; }
+  }
+  return { cur: streakOf(f, d), best, strength: str, pct30: t30 ? n30 / t30 : null, n30, t30, missed: missedYesterday(f, d) };
+}
 export const floorOn = (d = today()) => active('floor').filter(f => !f.grad || d < f.grad);
 export const builtOn = (d = today()) => active('floor').filter(f => f.grad && d >= f.grad);
 export function floorPct(d) { const f = floorOn(d); return f.length ? f.filter(x => floorDone(d, x)).length / f.length : 0; }

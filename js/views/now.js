@@ -1,7 +1,7 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
-import { pgDay, sleepHours, sleepSegs, pgLinked } from '../pg27.js';
+import { S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
+import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
@@ -17,7 +17,9 @@ import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGues
 const REG = new Map();
 const tickFloor = id => ACT.floor?.({ dataset: { id } });
 const logWater = () => ACT.water?.();
-const startStudy = () => { const m = moment('study'); if (!m) return; startMoment('study'); commit(); haptic(2); toast(`${showName(m)} started. 25 minutes, phone in the other room.`); };
+const startStudy = () => { if (pgLive()) return toast('Already studying in PG27. It counts here by itself.'); const m = moment('study'); if (!m) return; startMoment('study'); commit(); haptic(2); toast(`${showName(m)} started. 25 minutes, phone in the other room.${pgLinked() ? ' Start PG27 too and this one ends by itself.' : ''}`); };
+// With PG27 linked, study starts there (a Focus session or a video) and shows up here live.
+const IN_PG = 'Hit Start on a Focus session or a video in PG27: it shows up here by itself, nothing to log.';
 const sleepNow = () => { audio.play('brown', +S.settings.noiseVol || 0.5); if (moment('sleep')) startMoment('sleep'); commit(); haptic(2); toast('Brown noise on. Sleep is being mapped. Good night.'); };
 // Nicotine gum in place of this habit, if it's on your swap list.
 const gumFor = hid => { const g = active('swaps').find(x => x.id === 'nrt'); return g && (g.on || 'cigs') === hid ? g : null; };
@@ -124,7 +126,7 @@ export function moves(now = new Date()) {
   const dh = habit('drift');
   if (dh && !dh.archived && +dh.cap) {
     const n = countOn(d, 'drift');
-    if (n > +dh.cap) { const sc = screenMins(d); add({ k: `drift-${d}`, pri: 70, icon: '⏳', tag: 'Over your cap', title: `${showName(dh)}: ${dur(n)} today, cap ${dur(+dh.cap)}`, why: `${sc.total ? `Screens ${dur(sc.total)}: iPhone ${dur(sc.iphone)} + iPad ${dur(sc.ipad)}. ` : ''}The fastest way back: one 25-minute block of something real, phone in the other room.`, go: ['Start a 25-min study block', startStudy] }); }
+    if (n > +dh.cap && !pgLive()) { const sc = screenMins(d); add({ k: `drift-${d}`, pri: 70, icon: '⏳', tag: 'Over your cap', title: `${showName(dh)}: ${dur(n)} today, cap ${dur(+dh.cap)}`, why: `${sc.total ? `Screens ${dur(sc.total)}: iPhone ${dur(sc.iphone)} + iPad ${dur(sc.ipad)}. ` : ''}The fastest way back: one 25-minute block of something real, phone in the other room.${pgLinked() ? ` ${IN_PG}` : ''}`, ...(pgLinked() ? { go: null, alt: ['Time it here instead', startStudy] } : { go: ['Start a 25-min study block', startStudy] }) }); }
   }
   // No real meal by the afternoon.
   if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
@@ -137,12 +139,16 @@ export function moves(now = new Date()) {
     if (pace - w >= 500) add({ k: `water-${d}-${H}`, pri: 55, icon: '💧', tag: 'Behind pace', title: `Drink ${S.settings.glass} ml now`, why: `${(w / 1000).toFixed(2)} L so far. On pace for ${(goal / 1000).toFixed(1)} L by 10pm would be ${(pace / 1000).toFixed(1)} L by now.`, go: [`+${S.settings.glass} ml`, logWater] });
   }
   // Next Floor item that fits the time of day.
-  const nf = floor.filter(f => !fd(f) && f.id !== 'up' && f.auto !== 'fuel').find(f => f.id === 'pm' ? H >= 19 || H < 3 : f.id === 'am' ? H < 15 : true);
+  const timeOk = f => f.id === 'pm' ? H >= 19 || H < 3 : f.id === 'am' ? H < 15 : true;
+  // Don't miss twice: a Floor item missed yesterday comes before the rest of the Floor.
+  const tw = floor.find(f => !fd(f) && f.id !== 'up' && f.auto !== 'fuel' && timeOk(f) && missedYesterday(f, d));
+  if (tw) add({ k: `twice-${tw.id}-${d}`, pri: 53, icon: tw.icon || '•', tag: "Don't miss twice", title: tw.name, why: 'Missed yesterday. One miss is nothing; two in a row is how habits fade. The smallest version counts.', go: ['Done', () => tickFloor(tw.id)] });
+  const nf = floor.filter(f => f !== tw && !fd(f) && f.id !== 'up' && f.auto !== 'fuel').find(timeOk);
   if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tag: `Floor ${nDone}/${floor.length}`, title: nf.name, why: nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`, go: ['Done', () => tickFloor(nf.id)] });
   // Study (PG27 + DayPulse), evenings when duty is over.
-  if (pgLinked() && H >= 17 && H < 23 && !(pgDay(d)?.duty?.segs || []).some(([, b]) => b > M) && running()?.c !== 'study') {
+  if (pgLinked() && H >= 17 && H < 23 && !(pgDay(d)?.duty?.segs || []).some(([, b]) => b > M) && running()?.c !== 'study' && !pgLive()) {
     const st = paint(d).totals.study || 0;
-    if (st < 60) add({ k: `study-${d}`, pri: 45, icon: '📚', tag: 'NEET PG', title: st ? `${dur(st)} studied today` : 'No study logged today', why: `Your last 7 days averaged ${dur(studyAvg(d))} a day (PG27 + DayPulse).`, go: ['Start a 25-min block', startStudy] });
+    if (st < 60) add({ k: `study-${d}`, pri: 45, icon: '📚', tag: 'NEET PG', title: st ? `${dur(st)} studied today` : 'No study logged today', why: `Your last 7 days averaged ${dur(studyAvg(d))} a day (PG27 + DayPulse). ${IN_PG}`, go: null, alt: ['Time it here instead', startStudy] });
   }
   // The unmapped hours, filled from your usual day in one tap. Yesterday's first, in the morning.
   const yd = addDays(d, -1), yg = H < 12 ? dayGuesses(yd) : [], ym = guessedMins(yg);
@@ -188,7 +194,9 @@ export function nowCard() {
   for (const m of list) REG.set(m.k, m);
   const [top, ...rest] = list, r = running(), x = expStatus(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
   const btn = (m, w, cls) => m[w] ? `<button class="btn ${cls}" data-act="mv" data-k="${h(m.k)}" data-w="${w}">${h(m[w][0])}</button>` : '';
-  const live = r ? (() => { const mo = moment(r.c); return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(showName(mo))}</b><small class="num" data-since="${r.a}"></small></span><button class="btn sm" data-act="mv-stop">Stop</button></div>`; })() : '';
+  const lv = pgLive(), sm = moment('study');
+  const live = r ? (() => { const mo = moment(r.c); return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(showName(mo))}</b><small class="num" data-since="${r.a}"></small></span><button class="btn sm" data-act="mv-stop">Stop</button></div>`; })()
+    : lv ? `<div class="card live" data-key="live" style="--c:${sm?.color || 'var(--accent)'}"><span class="em">${h(sm?.icon || '📚')}</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><small><span class="num" data-since="${lv.from}"></span> · counts here by itself</small></span></div>` : '';
   return `${live}<div class="card now" data-key="now">
     <div class="kick"><span>NOW</span><span class="dotsep">·</span><span>${h(top.tag)}</span>${top.k !== 'clear' ? `<button class="link small end" data-act="mv-later" data-k="${h(top.k)}">Later</button>` : ''}</div>
     <div class="now-t"><span class="em">${h(top.icon)}</span><span>${h(top.title)}</span></div>

@@ -1,7 +1,7 @@
 // The 24-hour map: 1,440 minutes painted in order. PG27 first (sleep, study, duty — exactly PG27's
 // order), then the moments you mapped in DayPulse fill what's left. Unmapped = still yours to name.
 import { S, today, dayStart, addDays, moment, active, screenSessions } from './core.js';
-import { sleepSegs, pgDay } from './pg27.js';
+import { sleepSegs, pgDay, pgLive } from './pg27.js';
 
 export function paint(d, now = Date.now()) {
   const t = today(), upTo = d === t ? Math.floor((now - dayStart(d)) / 6e4) : d > t ? 0 : 1440;
@@ -14,6 +14,9 @@ export function paint(d, now = Date.now()) {
   const p = pgDay(d);
   put(sleepSegs(d) || [], 'sleep', 1, upTo);
   put(p?.study?.blocks || [], 'study', 1, upTo);
+  // A session running in PG27 right now counts as study as it happens: nothing to log here.
+  const lv = d === t ? pgLive(now) : null;
+  if (lv) put([[Math.max(0, (lv.from - dayStart(d)) / 6e4), upTo]], 'study', 1, upTo);
   put(p?.duty?.segs || [], 'duty', 1); // planned duty shows ahead, faded
   const d0 = dayStart(d), d1 = dayStart(addDays(d, 1));
   for (const b of S.blocks) {

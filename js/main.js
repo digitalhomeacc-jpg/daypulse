@@ -1,12 +1,12 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
-import { S, save, today, vault, dur, markSeen, screenSeen } from './core.js';
+import { S, save, today, vault, dur, markSeen, screenSeen, running } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
 import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen } from './ui.js';
 import { ACT, INPUT, CHANGE, app } from './act.js';
 import * as sync from './sync.js';
-import { ingestLocal } from './pg27.js';
+import { ingestLocal, pgLive } from './pg27.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import * as todayV from './views/today.js';
 import * as mapV from './views/map.js';
@@ -103,7 +103,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- sync events ---------- */
-document.addEventListener('dp:render', () => app.render());
+// PG27 took over: a DayPulse Study block still running ends where the PG27 session began.
+function handoff() {
+  const lv = pgLive(), r = running();
+  if (!lv || r?.c !== 'study') return false;
+  r.b = Math.max(r.a + 6e4, Math.min(lv.from, Date.now())); r.u = Date.now(); return true;
+}
+document.addEventListener('dp:render', () => { if (handoff()) save(); app.render(); });
 document.addEventListener('dp:sync', () => app.render());
 document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n) { if (autoTag()) save(); haptic(); toast(msgs.length === 1 ? msgs[0] : `${n} Shortcut ${n === 1 ? 'event' : 'events'} merged`); } });
 
