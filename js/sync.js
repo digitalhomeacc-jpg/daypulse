@@ -233,7 +233,7 @@ export async function testLog(kind, val = 1) {
 }
 
 /* ---------- wiring ---------- */
-const schedule = (ms = 2500) => { clearTimeout(timer); timer = setTimeout(syncNow, ms); };
+const schedule = (ms = 1200) => { clearTimeout(timer); timer = setTimeout(() => { timer = null; syncNow(); }, ms); };
 onSave(() => {
   if (quiet) return;
   edits++;
@@ -241,9 +241,22 @@ onSave(() => {
   if (auth || borrowed()) schedule();
 });
 let lastFocus = 0;
+// Shortcut taps (Back Tap, widgets, the Action Button) land in the inbox: while DayPulse is on
+// screen it looks every 15 seconds, so a tap shows up here without reopening anything.
+async function pollInbox() {
+  if (busy || document.visibilityState !== 'visible') return;
+  let ses; try { ses = await session(); } catch { return; }
+  busy = true;
+  try { await drainInbox(ses.tk, ses.uid); status.inboxAt = new Date(); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
+}
 export function startSync() {
   const poke = () => { if (Date.now() - lastFocus > 4000) { lastFocus = Date.now(); syncNow(); } };
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poke(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') poke();
+    // Put away right after a change: send it now, so widgets and Shortcuts see it straight away.
+    else if (timer) { clearTimeout(timer); timer = null; syncNow(); }
+  });
+  setInterval(pollInbox, 15000);
   window.addEventListener('focus', poke);
   window.addEventListener('online', syncNow);
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 5 * 60 * 1000);

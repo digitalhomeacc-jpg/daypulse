@@ -6,6 +6,7 @@ import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from 
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { askTrigger } from './tag.js';
+import { tagGuess, debriefDrafts } from '../guess.js';
 import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight } from '../coach.js';
 
 let timer = null;
@@ -54,18 +55,33 @@ ACT['reset-room'] = () => { closeSheet(); setTimeout(() => document.querySelecto
 const FIRSTS = ['Feet on floor → cold water → Get-Up Reset, before the phone', 'Shower and AM skincare straight away', '15 min Anki before breakfast', '4 boiled eggs + water, then study block'];
 const debriefDay = () => { const n = new Date(); return n.getHours() < 5 ? addDays(today(), -1) : today(); };
 export function openDebrief() { openSheet(debriefView); }
+// Drafted from the day's numbers: tap a line instead of typing it. Tapping again takes it out.
+let DR = null;
 function debriefView() {
   const d = debriefDay(), x = peekDay(d)?.debrief || {};
-  return `<h3>Night Debrief</h3><p class="lead">60 seconds. Honest, not perfect.</p>
+  DR = debriefDrafts(d);
+  const firsts = [...new Set([...DR.first, ...FIRSTS])].slice(0, 5);
+  DR.firsts = firsts;
+  const has = (f, t) => String(x[f] || '').split(/;\s*/).includes(t);
+  const drafts = f => DR[f].length ? `<div class="chips draft" style="padding:0 0 12px">${DR[f].map((t, i) => `<button class="chip${has(f, t) ? ' on' : ''}" data-act="db-draft" data-f="${f}" data-i="${i}">${h(t)}</button>`).join('')}</div>` : '';
+  return `<h3>Night Debrief</h3><p class="lead">${DR.win.length || DR.hard.length ? 'Drafted from your day. Tap the lines that are true, add anything else.' : '60 seconds. Honest, not perfect.'}</p>
     <label class="field"><span>One win today (even small)</span><textarea class="in" data-in="db" data-f="win" rows="2" placeholder="Showered after duty. Didn't text.">${h(x.win || '')}</textarea></label>
+    ${drafts('win')}
     <label class="field"><span>What was hard</span><textarea class="in" data-in="db" data-f="hard" rows="2" placeholder="Evening after duty felt heavy.">${h(x.hard || '')}</textarea></label>
+    ${drafts('hard')}
     <label class="field"><span>Tomorrow's first 10-minute move (pins to the top of Today)</span><input class="in" data-in="db" data-f="first" value="${h(x.first || '')}" placeholder="Feet on floor, cold water, Reset"></label>
-    <div class="chips" style="padding:0 0 14px">${FIRSTS.map((f, i) => `<button class="chip" data-act="db-first" data-i="${i}">${h(f)}</button>`).join('')}</div>
+    <div class="chips draft" style="padding:0 0 14px">${firsts.map((f, i) => `<button class="chip${x.first === f ? ' on' : ''}" data-act="db-first" data-i="${i}">${h(f)}</button>`).join('')}</div>
     <button class="btn primary block" data-act="db-save">Save & sleep</button>`;
 }
+ACT['db-draft'] = el => {
+  const d = debriefDay(), r = day(d), f = el.dataset.f, t = DR?.[f]?.[+el.dataset.i]; if (!t) return;
+  const parts = String(r.debrief?.[f] || '').split(/;\s*/).map(s => s.trim()).filter(Boolean);
+  const i = parts.indexOf(t); if (i >= 0) parts.splice(i, 1); else parts.push(t);
+  r.debrief = { ...(r.debrief || {}), [f]: parts.join('; ').slice(0, 400) }; stampDay(d); haptic(); commit(); refreshSheet();
+};
 INPUT.db = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), [el.dataset.f]: el.value.slice(0, 400) }; stampDay(d); saveSoon(); };
 let st = null; const saveSoon = () => { clearTimeout(st); st = setTimeout(() => commit(), 600); };
-ACT['db-first'] = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), first: FIRSTS[+el.dataset.i] }; stampDay(d); haptic(); commit(); };
+ACT['db-first'] = el => { const d = debriefDay(), r = day(d), f = (DR?.firsts || FIRSTS)[+el.dataset.i]; if (!f) return; r.debrief = { ...(r.debrief || {}), first: f }; stampDay(d); haptic(); commit(); refreshSheet(); };
 ACT['db-save'] = () => {
   const d = debriefDay(); day(d).debrief = { ...(day(d).debrief || {}), at: Date.now() }; stampDay(d); commit(); closeSheet(); haptic(2);
   // At night the debrief leads straight into the shutdown.
@@ -128,16 +144,16 @@ function shieldView() {
 ACT['sh-skip'] = () => { stopTimer(); U.stage = 'tape'; refreshSheet(); };
 ACT['sh-kind'] = el => { U.kind = U.kind === el.dataset.id ? null : el.dataset.id; haptic(); refreshSheet(); };
 ACT['sh-roulette'] = () => { const n = spinList().length || 1; let x; do { x = Math.floor(Math.random() * n); } while (n > 1 && x === U.spin); U.spin = x; U.stage = 'swap'; haptic(); refreshSheet(); };
-ACT['sh-won'] = () => { const e = addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
+ACT['sh-won'] = () => { const e = addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); tagGuess(e); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
 ACT['sh-nrt'] = () => {
   const g = active('swaps').find(x => x.id === 'nrt'), on = g?.on || 'cigs', hb = habit(on), price = hb ? typicalCost(hb) : 0;
-  const e = addEvent('urge_resisted', 1, { on, sw: 'nrt' }); commit(); closeSheet(); haptic(2);
+  const e = addEvent('urge_resisted', 1, { on, sw: 'nrt' }); tagGuess(e); commit(); closeSheet(); haptic(2);
   toast(`Gum instead. That's a win${price ? `, and ${rupee(price)} not spent` : ''}.`);
   setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400);
 };
 ACT['sh-slip'] = () => {
   const hb = habit(U.kind) || active('habits')[0]; if (!hb) return closeSheet();
-  const e = addEvent(hb.id, hb.unit === 'min' ? +hb.step || 15 : 1); commit(); closeSheet();
+  const e = addEvent(hb.id, hb.unit === 'min' ? +hb.step || 15 : 1); if (hb.unit !== 'min') tagGuess(e); commit(); closeSheet();
   toast(`${showName(hb)} logged. The next hour is a fresh hour.`);
   if (hb.unit !== 'min') setTimeout(() => askTrigger(e, 'Logged. What set it off?'), 400);
 };

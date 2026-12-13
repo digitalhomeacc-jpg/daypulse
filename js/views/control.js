@@ -10,6 +10,7 @@ import { openEditor } from './editor.js';
 import { openStudio } from './settings.js';
 import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf } from '../coach.js';
 import { askTrigger, openTagger } from './tag.js';
+import { tagGuess, guessedTags } from '../guess.js';
 
 function habitCard(hb, d) {
   const n = countOn(d, hb.id), cap = +hb.cap || 0, over = n > cap, streak = capStreak(hb), last = lastSlip(hb.id);
@@ -69,12 +70,12 @@ export function render() {
 
 // What sets it off: tagged logs only, with how many are tagged so the bars can be trusted.
 function triggersCard() {
-  const tc = triggerCounts(null, 30), max = Math.max(1, ...tc.list.map(x => x.n)), ut = untagged(7).length;
+  const tc = triggerCounts(null, 30), max = Math.max(1, ...tc.list.map(x => x.n)), ut = untagged(7).length, gt = guessedTags(30).length;
   return `<div class="card" data-key="trig"><h2>What sets it off · 30 days <span class="end"><button class="link" data-act="c-trig-edit">Plans</button></span></h2>
     ${tc.list.length ? `<div class="bars">${tc.list.slice(0, 6).map(x => `<div class="r"><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / max).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></div>`).join('')}</div>
-      <p class="hint">${tc.tagged} of ${tc.total} logs tagged.${tc.list[0]?.t?.plan ? ` Your plan for the top one: <b>${h(tc.list[0].t.plan)}</b>` : ''}</p>`
+      <p class="hint">${tc.tagged} of ${tc.total} logs tagged${gt ? ` (${gt} from context)` : ''}.${tc.list[0]?.t?.plan ? ` Your plan for the top one: <b>${h(tc.list[0].t.plan)}</b>` : ''}</p>`
       : `<p class="hint" style="margin:0">${tc.total ? `${tc.total} logs, none tagged yet.` : 'Nothing logged yet.'} After each log, tap what set it off. A week of that shows which situations to plan for.</p>`}
-    ${ut ? `<button class="btn sm" style="margin-top:10px" data-act="tg-open">Tag ${ut} recent ${ut === 1 ? 'log' : 'logs'}</button>` : ''}</div>`;
+    ${ut ? `<button class="btn sm" style="margin-top:10px" data-act="tg-open">Tag ${ut} recent ${ut === 1 ? 'log' : 'logs'}</button>` : guessedTags(7).length ? `<button class="btn sm" style="margin-top:10px" data-act="tg-open">Check ${guessedTags(7).length} guessed</button>` : ''}</div>`;
 }
 // Money and time: what was actually spent (a fact), and vs. your own measured first week.
 function moneyCard() {
@@ -98,6 +99,7 @@ ACT['hb-plus'] = el => {
   const hb = habit(el.dataset.id), v = hb.unit === 'min' ? +hb.step || 15 : 1;
   const cost = el.dataset.p ? +el.dataset.p : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
   const e = addEvent(hb.id, v, cost != null ? { cost } : {});
+  if (e && hb.unit !== 'min') tagGuess(e);
   haptic(); commit();
   const n = countOn(today(), hb.id);
   toast(`${showName(hb)} · ${hb.unit === 'min' ? dur(n) : n}${cost != null ? ` · ₹${cost}` : ''}${n > (+hb.cap || 0) ? ' (over cap)' : ''}`, () => { removeEvent(e.id); commit(); });

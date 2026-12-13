@@ -248,8 +248,12 @@ export const kcal = d => meals(d).reduce((a, e) => a + (+e.kcal || 0), 0);
 
 /* ---------- The Floor & day score ---------- */
 export const chk = (d, key) => !!peekDay(d)?.c?.[key];
+// Floor items the day itself can prove (guess.js fills these in): "Out of bed" once you're up.
+export const evidence = { up: null };
+export const floorWhy = (d, f) => (f.id === 'up' || f.auto === 'up') && !chk(d, `f:${f.id}`) && !peekDay(d)?.c?.[`x:${f.id}`] ? evidence.up?.(d) || null : null;
 export function floorDone(d, f) {
   if (chk(d, `f:${f.id}`)) return true;
+  if (floorWhy(d, f)) return true;
   if (f.sub) { const subs = active(f.sub); return subs.length > 0 && subs.every(s => chk(d, `${f.sub}:${s.id}`)); }
   if (f.auto === 'fuel') return water(d) >= 1000 && meals(d).some(m => m.meal || (+m.kcal || 0) >= 350);
   return false;

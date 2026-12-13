@@ -2,6 +2,7 @@
 // (#quick?kind=cigs&val=1, works offline), or the Shortcut inbox (Back Tap / Action Button).
 import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf } from './core.js';
 import { num, hours, sleepDays } from './hparse.js';
+import { tagGuess } from './guess.js';
 
 const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift', gum: 'urge_resisted:nrt', nrt: 'urge_resisted:nrt' };
 export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'app' }) {
@@ -22,6 +23,8 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     if (hb.unit === 'min') { if (price != null) v = +price; else if (v === 1) v = +hb.step || 15; }
     const cost = hb.unit === 'min' ? null : price != null ? +price : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
     const e = addEvent(kind, v, cost != null ? { ...opt, cost } : opt); if (!e) return null;
+    // What set it off, from what was happening (after a meal, with the gang, late night…).
+    if (hb.unit !== 'min') tagGuess(e);
     if (note && note !== 'test') { if (S.settings.privLocal) { P[e.id] = note; savePriv(); } else e.n = note; }
     return `${showName(hb)} +${hb.unit === 'min' ? `${v}m` : v}${e.cost != null ? ` · ₹${e.cost}` : ''} · ${clock(at)}`;
   }

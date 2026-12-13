@@ -1,5 +1,5 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
-import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, active, chk, floorDone, floorPct, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
+import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, active, chk, floorDone, floorWhy, floorPct, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { ACT, app, commit } from '../act.js';
 import * as sync from '../sync.js';
@@ -29,11 +29,12 @@ const edgeFor = d => { const e = active('edge'); if (!e.length) return null; con
 function floorRow(d, f) {
   const done = floorDone(d, f), subs = f.sub ? active(f.sub) : [];
   const nSub = subs.filter(s => chk(d, `${f.sub}:${s.id}`)).length;
-  const hint = f.sub ? `${nSub}/${subs.length}` : f.auto === 'fuel' ? `${water(d)} ml · ${meals(d).length} ${meals(d).length === 1 ? 'meal' : 'meals'}` : '';
+  const why = floorWhy(d, f);
+  const hint = why ? `Ticked from your day · ${h(why)}` : f.sub ? `${nSub}/${subs.length}` : f.auto === 'fuel' ? `${water(d)} ml · ${meals(d).length} ${meals(d).length === 1 ? 'meal' : 'meals'}` : '';
   return `<div data-key="f-${f.id}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-id="${f.id}">
       <span class="chk">${CHECK}</span><span class="em">${h(f.icon || '•')}</span>
       <span class="grow"><div class="t">${h(f.name)}</div>${hint ? `<div class="s">${hint}</div>` : ''}</span><span class="faint small num">+${+f.xp || 0}</span></button>
-    ${subs.length ? `<div class="chips">${subs.map(s => `<button class="chip${chk(d, `${f.sub}:${s.id}`) ? ' on' : ''}" data-key="${f.sub}-${s.id}" data-act="sub" data-l="${f.sub}" data-id="${s.id}">${h(s.name)}</button>`).join('')}</div>` : ''}</div>`;
+    ${subs.length && !done ? `<div class="chips">${subs.map(s => `<button class="chip${chk(d, `${f.sub}:${s.id}`) ? ' on' : ''}" data-key="${f.sub}-${s.id}" data-act="sub" data-l="${f.sub}" data-id="${s.id}">${h(s.name)}</button>`).join('')}</div>` : ''}</div>`;
 }
 export function render() {
   const d = today(), rec = peekDay(d), mode = modeOf(d), pct = dayPct(d), T = tier(), xpToday = dayXp(d);
@@ -60,6 +61,7 @@ export function render() {
     <button class="qa" data-act="shield"><span class="em">🛡️</span><span><b>Beat an urge</b><small>90-second shield</small></span></button>
   </div>
   <div class="sec" data-key="floor-h">The Floor <span class="end num">${floor.filter(f => floorDone(d, f)).length}/${floor.length} · ${Math.round(fp * 100)}%</span></div>
+  ${morningLeft(d).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d).length}</span></button>` : ''}
   <div class="card flush" data-key="floor">${floor.map(f => floorRow(d, f)).join('')}
     <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button></div>
   ${mode === 'full' ? `<div class="sec" data-key="reps-h">Personality reps <span class="end num">${Math.round(repsPct(d) * 100)}%</span></div>
@@ -73,11 +75,25 @@ export function render() {
     ${coach ? `<p class="hint"><b style="color:var(--text)">${coach[0]}.</b> ${coach[1]}</p>` : ''}</div>`;
 }
 
+// The morning items still open, for one "Morning routine done" tap.
+const MORNING = ['up', 'brush', 'shower', 'am'];
+const morningLeft = d => active('floor').filter(f => MORNING.includes(f.id) && !floorDone(d, f));
+
 /* ---------- actions ---------- */
+ACT['floor-morning'] = () => {
+  const d = today(), r = day(d), left = morningLeft(d), keys = [];
+  for (const f of left) { keys.push(`f:${f.id}`); if (f.sub) for (const s of active(f.sub)) keys.push(`${f.sub}:${s.id}`); }
+  const set = keys.filter(k => !r.c[k]); for (const k of set) r.c[k] = 1; delete r.c['x:up'];
+  stampDay(d); haptic(2); commit();
+  toast(floorPct(d) >= 1 ? 'Morning done. The Floor is won.' : `Morning done · ${left.length} ticked`, () => { for (const k of set) delete day(d).c[k]; stampDay(d); commit(); });
+};
 ACT.mode = el => { const d = today(); day(d).mode = el.dataset.v; stampDay(d); haptic(); commit(); };
 ACT.floor = el => {
   const d = today(), f = active('floor').find(x => x.id === el.dataset.id); if (!f) return;
   const r = day(d), was = floorDone(d, f);
+  // Ticked from evidence ("Out of bed" from a duty start): unticking it keeps it off today.
+  if (was && floorWhy(d, f)) { r.c[`x:${f.id}`] = 1; stampDay(d); haptic(); commit(); return; }
+  if (!was) delete r.c[`x:${f.id}`];
   if (f.sub) { for (const s of active(f.sub)) { if (was) delete r.c[`${f.sub}:${s.id}`]; else r.c[`${f.sub}:${s.id}`] = 1; } }
   if (was) delete r.c[`f:${f.id}`]; else r.c[`f:${f.id}`] = 1;
   if (was && f.auto === 'fuel' && floorDone(d, f)) { toast('Ticked automatically: water ≥ 1 L and a real meal'); }

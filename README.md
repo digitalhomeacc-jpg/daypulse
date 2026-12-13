@@ -18,6 +18,14 @@ step, no frameworks: open `index.html` from GitHub Pages and it runs, offline in
   (iPhone + iPad added together), offline brown noise / rain.
 - **Insights**: 30-day consistency heatmap, hours by moment, and correlations from your own data.
 
+## Less logging (8.5)
+DayPulse learns your usual day from the last four weeks and fills in what it can, so most of a day
+is confirming rather than logging: unmapped hours come pre-filled from your usual days (one tap,
+undo in the toast), each log gets its trigger from what was happening (a meal, the gang, after
+duty, late night; fix any guess with a tap), "Out of bed" ticks itself once the day shows you're
+up, a moment left running far past its usual length offers to end at its usual time, and the Night
+Debrief is drafted from the day's numbers. New versions install themselves at the next quiet moment.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

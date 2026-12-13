@@ -17,6 +17,7 @@ import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';
 import { openSetup } from './views/setup.js';
+import { autoTag } from './guess.js';
 import { APP_VERSION } from './version.js';
 
 const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
@@ -98,19 +99,19 @@ document.addEventListener('visibilitychange', () => {
     if (vault.open) { vault.open = false; }
     if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
     hideBar();
-  } else { if (markSeen()) save(); app.render(); }
+  } else { if (markSeen() | autoTag()) save(); app.render(); }
 });
 
 /* ---------- sync events ---------- */
 document.addEventListener('dp:render', () => app.render());
 document.addEventListener('dp:sync', () => app.render());
-document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n) { haptic(); toast(msgs.length === 1 ? msgs[0] : `${n} Shortcut ${n === 1 ? 'event' : 'events'} merged`); } });
+document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n) { if (autoTag()) save(); haptic(); toast(msgs.length === 1 ? msgs[0] : `${n} Shortcut ${n === 1 ? 'event' : 'events'} merged`); } });
 
 /* ---------- boot ---------- */
 // What the server hands to widgets and nudges shows on the Home and Lock Screens: Stealth names
 // always, whatever the in-app setting.
 sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true; try { return serverExtras(topMoves(4)); } finally { S.settings.stealth = st; } });
-if (markSeen()) save({ quiet: true });
+{ const seen = markSeen(), tagged = autoTag(); if (seen || tagged) save({ quiet: !tagged }); }
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 render();
 route();
@@ -118,11 +119,17 @@ sync.startSync();
 if (!sync.account()) ingestLocal().then(ok => ok && app.render());
 window.__dp = { version: APP_VERSION.v };
 
+// Updates install themselves: DayPulse checks each time it comes to the front, and a new version
+// takes over at the first quiet moment (no sheet open, not typing), right where you were.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker?.register('sw.js').then(reg => {
-    reg.addEventListener('updatefound', () => {
-      const w = reg.installing;
-      w?.addEventListener('statechange', () => { if (w.state === 'activated' && navigator.serviceWorker.controller) toast('DayPulse updated. Reopen to use the new version.'); });
-    });
+  const hadController = !!navigator.serviceWorker.controller;
+  let pending = false, lastCheck = 0;
+  const quietNow = () => !sheetOpen() && !document.querySelector('input:focus, textarea:focus') && !document.querySelector('.tagbar.on');
+  const apply = () => { if (!pending) return; if (document.visibilityState === 'visible' && !quietNow()) return; pending = false; try { sessionStorage.setItem('dp.updated', String(APP_VERSION.v)); } catch { /* ignore */ } location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController) return; pending = true; apply(); });
+  setInterval(apply, 3000);
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg.update().catch(() => {}); } });
   }).catch(() => {});
 }
+try { const was = sessionStorage.getItem('dp.updated'); if (was) { sessionStorage.removeItem('dp.updated'); if (String(APP_VERSION.v) !== was) setTimeout(() => toast(`Updated to DayPulse ${APP_VERSION.v}`), 600); } } catch { /* ignore */ }

@@ -1,6 +1,6 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { S, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
+import { S, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
@@ -10,6 +10,7 @@ import * as audio from '../audio.js';
 import { openShield, openReset, openDebrief, openShutdown } from './flows.js';
 import { openReview } from './review.js';
 import { askTrigger, openTagger } from './tag.js';
+import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess } from '../guess.js';
 
 const REG = new Map();
 const tickFloor = id => ACT.floor?.({ dataset: { id } });
@@ -18,7 +19,14 @@ const startStudy = () => { const m = moment('study'); if (!m) return; startMomen
 const sleepNow = () => { audio.play('brown', +S.settings.noiseVol || 0.5); if (moment('sleep')) startMoment('sleep'); commit(); haptic(2); toast('Brown noise on. Sleep is being mapped. Good night.'); };
 // Nicotine gum in place of this habit, if it's on your swap list.
 const gumFor = hid => { const g = active('swaps').find(x => x.id === 'nrt'); return g && (g.on || 'cigs') === hid ? g : null; };
-const gumWin = hid => { const e = addEvent('urge_resisted', 1, { on: hid, sw: 'nrt' }); commit(); haptic(2); toast('Gum instead. That counts as a win.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
+const gumWin = hid => { const e = addEvent('urge_resisted', 1, { on: hid, sw: 'nrt' }); tagGuess(e); commit(); haptic(2); toast('Gum instead. That counts as a win.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
+// One tap fills a day's unmapped hours from your usual day; the toast undoes it.
+export function fillNow(d) {
+  const gs = dayGuesses(d); if (!gs.length) return toast('Nothing left to fill');
+  const ids = fillDay(d, gs); commit(); haptic(2);
+  toast(`${dur(guessedMins(gs))} filled from your usual day`, () => { for (const id of ids) removeBlock(id); commit(); });
+}
+const endAt = (o, at) => { o.r.b = Math.max(o.r.a + 6e4, Math.min(Date.now(), at)); o.r.u = Date.now(); commit(); haptic(2); toast(`${showName(o.m)} ended at ${clock(o.r.b)} · ${dur((o.r.b - o.r.a) / 6e4)}`); };
 // "Days with it: next-day study 50m vs 2h 10m without." Only when the cost is clear.
 const costLine = hid => { const r = studyCost(hid); return r ? ` ${r.next ? 'Next-day study' : 'Study'} ${r.mode === 'any' ? 'after days with it' : 'after over-cap days'}: ${dur(r.a)}, vs ${dur(r.b)} ${r.mode === 'any' ? 'without' : 'within cap'}.` : ''; };
 function wakeMin(d) {
@@ -48,6 +56,12 @@ export function moves(now = new Date()) {
       go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['Tag what set it off', () => askTrigger(lastS)],
       alt: gumFor(lastS.k) ? ['Gum for the next one', () => gumWin(lastS.k)] : ['+250 ml water', logWater] });
   }
+  // A moment left running far past its usual length: probably forgot to stop it.
+  const ov = overrun();
+  if (ov) add({ k: `over-${ov.r.id}`, pri: 92, icon: '⏱️', tag: `Running ${dur(ov.el)}`, title: `Still on ${showName(ov.m)}?`,
+    why: ov.end ? `Started ${clock(ov.r.a)}. It usually lasts about ${dur(ov.med)}, so it may have been left running.` : `Started ${clock(ov.r.a)}. That's a long stretch: it may have been left running.`,
+    go: ov.end ? [`End it at ${clock(ov.end)}`, () => endAt(ov, ov.end)] : ['Stop it now', () => endAt(ov, Date.now())],
+    alt: ['Still going', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`over-${ov.r.id}`]: Date.now() + 3 * 36e5 }; commit(); toast('OK. Asking again in 3 hours.'); }] });
   // Your own danger window, from 45 minutes before it opens.
   for (const w of windows()) {
     const m = minsToWindow(w, now); if (m > 45) continue;
@@ -106,7 +120,7 @@ export function moves(now = new Date()) {
   const dh = habit('drift');
   if (dh && !dh.archived && +dh.cap) {
     const n = countOn(d, 'drift');
-    if (n > +dh.cap) { const sc = screenMins(d); add({ k: `drift-${d}`, pri: 70, icon: '⏳', tag: 'Over your cap', title: `${showName(dh)} ${dur(n)} (cap ${dur(+dh.cap)})`, why: sc.total ? `Screens ${dur(sc.total)}: iPhone ${dur(sc.iphone)} + iPad ${dur(sc.ipad)}.` : 'All of it logged by you today.', go: ['Start a 25-min study block', startStudy] }); }
+    if (n > +dh.cap) { const sc = screenMins(d); add({ k: `drift-${d}`, pri: 70, icon: '⏳', tag: 'Over your cap', title: `${showName(dh)}: ${dur(n)} today, cap ${dur(+dh.cap)}`, why: `${sc.total ? `Screens ${dur(sc.total)}: iPhone ${dur(sc.iphone)} + iPad ${dur(sc.ipad)}. ` : ''}The fastest way back: one 25-minute block of something real, phone in the other room.`, go: ['Start a 25-min study block', startStudy] }); }
   }
   // No real meal by the afternoon.
   if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
@@ -126,6 +140,14 @@ export function moves(now = new Date()) {
     const st = paint(d).totals.study || 0;
     if (st < 60) add({ k: `study-${d}`, pri: 45, icon: '📚', tag: 'NEET PG', title: st ? `${dur(st)} studied today` : 'No study logged today', why: `Your last 7 days averaged ${dur(studyAvg(d))} a day (PG27 + DayPulse).`, go: ['Start a 25-min block', startStudy] });
   }
+  // The unmapped hours, filled from your usual day in one tap. Yesterday's first, in the morning.
+  const yd = addDays(d, -1), yg = H < 12 ? dayGuesses(yd) : [], ym = guessedMins(yg);
+  if (ym >= 60) add({ k: `fill-${yd}`, pri: 58, icon: '🪄', tag: 'Yesterday · one tap', title: `Fill ${dur(ym)} of yesterday`, why: `From your usual days: ${guessLine(yg)}.`, go: ['Fill it in', () => fillNow(yd)], alt: ['Check first', () => { S.ui.map = 'day'; S.ui.mapDay = yd; app.go('map'); }] });
+  const tg = dayGuesses(d), tm = guessedMins(tg);
+  if (tm >= 60) add({ k: `fill-${d}-${Math.floor(M / 120)}`, pri: H >= 17 && tm >= 120 ? 64 : 48, icon: '🪄', tag: 'One tap', title: `Fill ${dur(tm)} from your usual day`, why: `${guessLine(tg)}. Fix any on the Map.`, go: ['Fill it in', () => fillNow(d)], alt: ['Check first', () => { S.ui.map = 'day'; S.ui.mapDay = null; app.go('map'); }] });
+  // The moment you're usually in right now, if nothing is running.
+  const un = usualNow(now);
+  if (un) add({ k: `usual-${un.c}-${d}-${H}`, pri: 44, icon: un.m.icon || '•', tag: 'Usual now', title: `${showName(un.m)} now?`, why: `You're usually on ${showName(un.m)} at this time. One tap maps it from here.`, go: [`Start ${showName(un.m)}`, () => { startMoment(un.c); commit(); haptic(2); toast(`${showName(un.m)} started`); }] });
   // Logs from Back Tap / widgets waiting for a trigger.
   const ut = untagged(3);
   if (ut.length) add({ k: `tag-${ut[0].id}`, pri: 40, icon: '🏷️', tag: '10 seconds', title: `Tag ${plural(ut.length, 'log')}`, why: 'What set them off? A week of tags shows which situations to plan for.', go: ['Tag them', openTagger] });
@@ -143,8 +165,11 @@ export function moves(now = new Date()) {
   return list;
 }
 
+// A tapped "then" row comes to the top with its own buttons: a row never acts by itself.
+let pick = null;
 export function nowCard() {
-  const list = moves(); REG.clear();
+  let list = moves(); REG.clear();
+  if (pick && Date.now() - pick.at < 3 * 6e4) { const i = list.findIndex(m => m.k === pick.k); if (i > 0) list = [list[i], ...list.slice(0, i), ...list.slice(i + 1)]; else if (i < 0) pick = null; } else pick = null;
   for (const m of list) REG.set(m.k, m);
   const [top, ...rest] = list, r = running(), x = expStatus(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
   const btn = (m, w, cls) => m[w] ? `<button class="btn ${cls}" data-act="mv" data-k="${h(m.k)}" data-w="${w}">${h(m[w][0])}</button>` : '';
@@ -154,7 +179,7 @@ export function nowCard() {
     <div class="now-t"><span class="em">${h(top.icon)}</span><span>${h(top.title)}</span></div>
     ${top.why ? `<p class="now-why">${h(top.why)}</p>` : ''}
     <div class="btns">${btn(top, 'go', 'primary')}${btn(top, 'alt', '')}</div>
-    ${rest.length ? `<div class="then">${rest.slice(0, 2).map(m => `<button class="row" data-act="mv" data-k="${h(m.k)}" data-w="go"><span class="em">${h(m.icon)}</span><span class="grow"><div class="t">${h(m.title)}</div><div class="s">${h(m.tag)}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}</div>` : ''}
+    ${rest.length ? `<div class="then">${rest.slice(0, 2).map(m => `<button class="row" data-act="mv-pick" data-k="${h(m.k)}"><span class="em">${h(m.icon)}</span><span class="grow"><div class="t">${h(m.title)}</div><div class="s">${h(m.tag)}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}</div>` : ''}
     ${wf ? `<div class="expline" data-act="rv-open"><span>🎯</span><span class="grow">This week: ${h(wf.text)}${fm ? ` · <b>${fm.got}/${fm.need}</b> so far` : ''}</span></div>` : ''}
     ${x ? `<div class="expline"><span>🧪</span><span class="grow">Experiment day ${Math.min(7, x.day)}/7: ${h(x.t?.name?.toLowerCase() || '')} → ${h(S.exp.plan)}</span></div>` : ''}
   </div>`;
@@ -164,6 +189,7 @@ export const topMoveTitle = () => { try { const m = moves()[0]; return m ? `${m.
 export const topMoves = (n = 4) => { try { return moves().slice(0, n).map(m => ({ t: `${m.icon} ${m.title}`, tag: m.tag || '', why: m.why || '' })); } catch { return []; } };
 
 ACT['rv-open'] = () => openReview(mondayOf(today()));
-ACT.mv = el => { const m = REG.get(el.dataset.k); const a = m?.[el.dataset.w || 'go']; if (!a) return; haptic(); a[1](); };
+ACT.mv = el => { const m = REG.get(el.dataset.k); const a = m?.[el.dataset.w || 'go']; if (!a) return; if (pick?.k === m.k) pick = null; haptic(); a[1](); };
+ACT['mv-pick'] = el => { if (!REG.has(el.dataset.k)) return; pick = { k: el.dataset.k, at: Date.now() }; haptic(); app.render(); requestAnimationFrame(() => document.querySelector('[data-key="now"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); };
 ACT['mv-later'] = el => { S.ui.snooze = { ...(S.ui.snooze || {}), [el.dataset.k]: Date.now() + 45 * 6e4 }; for (const [k, v] of Object.entries(S.ui.snooze)) if (v < Date.now()) delete S.ui.snooze[k]; haptic(); commit(); toast('Hidden for 45 minutes'); };
 ACT['mv-stop'] = () => { const r = stopMoment(); if (r) r.u = Date.now(); haptic(); commit(); if (r) toast(`${showName(moment(r.c))} · ${dur((r.b - r.a) / 6e4)} mapped`); };
