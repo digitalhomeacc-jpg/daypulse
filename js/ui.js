@@ -72,7 +72,7 @@ export function toast(msg, undo, ms = 3200) {
 }
 
 /* ---------- bottom sheet: spring in, drag down to dismiss ---------- */
-let root, panel, body, current = null, onClose = null;
+let root, panel, body, current = null, curOpts = {}, onClose = null;
 function build() {
   root = document.createElement('div'); root.className = 'sheet-root';
   root.innerHTML = '<div class="scrim" data-act="sheet-close"></div><section class="sheet" role="dialog" aria-modal="true"><div class="grab"><i></i></div><div class="sheet-body"></div></section>';
@@ -104,10 +104,11 @@ function build() {
   panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
 }
 export const sheetOpen = () => !!current;
+export const currentSheet = () => current ? { render: current, opts: curOpts } : null;
 export function openSheet(render, opts = {}) {
   if (!root) build();
   const was = !!current;
-  current = render; onClose = opts.onClose || null;
+  current = render; curOpts = opts; onClose = opts.onClose || null;
   panel.className = `sheet ${opts.cls || ''}`;
   morph(body, render());
   if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('shown'))); document.documentElement.classList.add('locked'); }
@@ -158,6 +159,20 @@ export const ICON = {
   wave: sv('<path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>'),
   copy: sv('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>'),
   bolt: sv('<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>'),
+  check: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  person: sv('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'),
+  key: sv('<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l2.5 2.5M14 8l2 2"/>'),
+  grid: sv('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+  phone: sv('<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/>'),
+  bell: sv('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+  hand: sv('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6.5 7-2.6 0-4.2-1.4-5.5-3.5L3.5 14a1.5 1.5 0 0 1 2.5-1.6L8 15"/>'),
+  cloud: sv('<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.5 4.5 0 0 1-.5 9z"/>'),
+  sliders: sv('<path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+  target: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'),
+  box: sv('<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'),
+  sparkle: sv('<path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
+  download: sv('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>'),
+  back: sv('<path d="M15 6l-6 6 6 6"/>'),
 };
 // A progress ring (SVG). Same markup every time, so morph only moves the dash offset.
 export function ring(frac, big, small, size = 112, cls = '') {

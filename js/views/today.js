@@ -7,6 +7,7 @@ import { openReset, openDebrief, openShield } from './flows.js';
 import { openSettings } from './settings.js';
 import { openEditor } from './editor.js';
 import { nowCard } from './now.js';
+import { setupCard } from './setup.js';
 
 const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 const COACH = {
@@ -41,6 +42,7 @@ export function render() {
   const coach = mood ? COACH[mood] : null, urges = sumOn(d, 'urge_resisted');
   const wins = Math.round(pct * 100) >= 100;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`)}
+  ${setupCard()}
   ${nowCard()}
   <div class="card hero" data-key="hero">
     <div style="margin-bottom:14px">${seg('mode', mode, [['low', '🔋 Low-Battery day'], ['full', '⚡ Full-Build day']])}</div>

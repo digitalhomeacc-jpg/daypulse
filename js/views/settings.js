@@ -8,28 +8,36 @@ import { openEditor, LISTS } from './editor.js';
 import { openPin } from './flows.js';
 import { APP_VERSION } from '../version.js';
 import { widgetsSec, nudgeSec, menuCode, silentCode, extraGet, get } from './widgets.js';
-
+import { openSetup, setupProgress } from './setup.js';
+import { tile } from '../install.js';
 import { calib, baselineOf } from '../coach.js';
 
-const back = fn => `<button class="iconbtn" data-act="${fn}" aria-label="Back">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button>`;
+const back = fn => `<button class="navback" data-act="${fn}">${ICON.back}<span>Settings</span></button>`;
 const appUrl = () => location.href.split('#')[0].split('?')[0];
-const navRow = (act, em, t, s = '') => `<button class="row" data-act="${act}"><span class="em">${em}</span><span class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</span><span class="faint">${ICON.chev}</span></button>`;
+const navRow = (act, ic, c, t, s = '') => `<button class="g-row g-nav" data-act="${act}">${tile(ic, c)}<span class="grow"><div class="g-t">${t}</div>${s ? `<div class="g-s">${s}</div>` : ''}</span><span class="g-chev">${ICON.chev}</span></button>`;
 
 /* ---------- main ---------- */
 export function openSettings() { openSheet(mainView); }
 function mainView() {
-  const a = sync.account(), st = sync.status;
-  return `<div class="shead"><h3>Settings</h3><button class="btn sm" data-act="sheet-close">Done</button></div>
-  <div class="card flush">
-    ${navRow('s-cloud', '☁️', 'Cloud & PG27', a ? `${h(a.email)}${a.own ? '' : ' · via PG27'} · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}` : 'Not signed in')}
-    ${navRow('s-studio', '⚡', 'Widgets & Shortcuts', 'Home Screen widgets · Back Tap · Action Button · nudges')}
-    ${navRow('s-privacy', '🔒', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
-    ${navRow('s-custom', '🎛️', 'Customize', 'Floor, zones, skincare, reps, moments, habits, foods…')}
-    ${navRow('s-goals', '🎯', 'Goals & baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
-    ${navRow('s-data', '💾', 'Data & backup', 'Export, import, health files')}
+  const a = sync.account(), st = sync.status, p = setupProgress();
+  return `<div class="shead"><h3>Settings</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
+  ${a ? `<button class="grouped g-acct" data-act="s-cloud"><span class="g-av">${h((a.email || '?')[0].toUpperCase())}</span><span class="grow"><div class="g-t">${h(a.email)}</div><div class="g-s">PG27 account · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}</div></span><span class="g-chev">${ICON.chev}</span></button>` : ''}
+  <div class="grouped">
+    ${navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`)}
+    ${a ? '' : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study')}
   </div>
-  <p class="hint" style="text-align:center">DayPulse v${APP_VERSION.v} · companion to PG 2027</p>`;
+  <div class="grouped">
+    ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
+    ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
+  </div>
+  <div class="grouped">
+    ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, moments, foods')}
+    ${navRow('s-goals', ICON.target, '#ff453a', 'Goals & Baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
+    ${navRow('s-data', ICON.box, '#30d158', 'Data & Backup', 'Export, import, health files')}
+  </div>
+  <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;
 }
+ACT['s-setup'] = () => openSetup();
 ACT['s-main'] = () => openSheet(mainView);
 ACT['s-cloud'] = () => openCloud();
 ACT['s-studio'] = () => openStudio();
@@ -150,6 +158,7 @@ function studioView() {
       ${[['cigs:10', 1], ['cigs:25', 1], ['urge_resisted', 1], ['water', 250], ['toggle:study', 1], ['toggle:gang', 1], ['reset', 1]].map(([k, v]) => { const u = `${appUrl()}#quick?kind=${encodeURIComponent(k)}&val=${v}`; return `<div class="field"><span>${h(kindLabel(k))}</span><div class="hstack"><code class="grow">${h(u)}</code>${cp(u, '')}</div></div>`; }).join('')}
       <p class="hint">Also: <b>#sos</b>, <b>#reset</b>, <b>#debrief</b>, <b>#map</b>, <b>#health</b>.</p></div>`;
   return `<div class="shead">${back('s-main')}<h3>Widgets & Shortcuts</h3></div>
+    <div class="grouped">${navRow('s-setup', ICON.sparkle, '#30b0c7', 'Setup Assistant', 'The easy way: adds DP Core and every button, step by step')}</div>
     <div class="card"><h2>Your private Shortcut key</h2>
       ${!a ? '<p class="hint" style="margin:0">Sign in first (Cloud & PG27). The key comes from your PG27 account.</p>'
         : key ? `<code class="${keyShown ? '' : 'mask'}">${keyShown ? h(key) : '••••••••••••••••••••••••'}</code><div class="btns" style="margin-top:8px"><button class="btn sm" data-act="s-key-show">${keyShown ? 'Hide' : 'Show'}</button>${cp(key, 'Copy key')}<button class="btn sm" data-act="s-test">Test</button></div>
@@ -186,7 +195,7 @@ ACT['s-pin-off'] = () => openPin('remove');
 
 /* ---------- Customize ---------- */
 function customView() {
-  return `<div class="shead">${back('s-main')}<h3>Customize</h3></div><div class="card flush">${Object.entries(LISTS).map(([k, [t]]) => navRow(`s-ed-${k}`, '›', t, `${(S.lists[k] || []).filter(x => !x.archived).length} items`)).join('')}</div>`;
+  return `<div class="shead">${back('s-main')}<h3>Customize</h3></div><div class="grouped">${Object.entries(LISTS).map(([k, [t]]) => `<button class="g-row g-nav" data-act="s-ed-${k}"><span class="grow g-t">${t}</span><span class="g-v">${(S.lists[k] || []).filter(x => !x.archived).length}</span><span class="g-chev">${ICON.chev}</span></button>`).join('')}</div>`;
 }
 for (const k of Object.keys(LISTS)) ACT[`s-ed-${k}`] = () => openEditor(k);
 

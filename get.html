@@ -7,50 +7,83 @@
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <style>
-    :root { --bg: #090c10; --surface: #121820; --line: rgba(148, 170, 190, .14); --text: #eef3f7; --muted: rgba(214, 226, 236, .62); --accent: #4cc9c0; --on-accent: #03201d; }
+    :root { --bg: #000; --surface: #1c1c1e; --fill: rgba(118, 118, 128, .24); --line: rgba(84, 84, 88, .6); --text: #fff; --muted: rgba(235, 235, 245, .6); --accent: #4cc9c0; --on-accent: #00201d; }
+    * { box-sizing: border-box; }
     html { background: var(--bg); -webkit-text-size-adjust: 100%; }
-    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, system-ui, sans-serif; }
-    main { max-width: 460px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 22px 40px; }
-    .kick { color: var(--accent); font-weight: 700; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 6px; }
-    h1 { font-size: 26px; line-height: 1.2; margin: 0 0 22px; word-break: break-word; }
-    .btn { display: block; text-align: center; text-decoration: none; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 18px; padding: 16px; border-radius: 16px; }
-    .btn:active { opacity: .8; }
-    ol { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; margin: 22px 0; padding: 16px 16px 16px 38px; }
-    li { margin: 6px 0; }
-    .alt { color: var(--muted); font-size: 14px; }
-    .alt a { color: var(--accent); }
-    .err { color: #f07373; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 17px/1.4 -apple-system, system-ui, sans-serif; letter-spacing: -.02em; -webkit-font-smoothing: antialiased; }
+    main { max-width: 460px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 20px calc(30px + env(safe-area-inset-bottom)); }
+    .hero { text-align: center; margin: 18px 0 26px; }
+    .ic { width: 84px; height: 84px; border-radius: 20px; margin: 0 auto 16px; display: grid; place-items: center; background: linear-gradient(160deg, #5ad8cf, #2a8fa0); box-shadow: 0 12px 30px -10px rgba(76, 201, 192, .7); }
+    .ic svg { width: 46px; height: 46px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    h1 { font: 700 28px/1.2 -apple-system, "SF Pro Display", system-ui; letter-spacing: .01em; margin: 0 0 6px; word-break: break-word; }
+    .sub { color: var(--muted); font-size: 15px; margin: 0; }
+    .btn { display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 999px; text-decoration: none; font-weight: 600; font-size: 17px; border: 0; width: 100%; font-family: inherit; cursor: pointer; }
+    .btn.primary { background: var(--accent); color: var(--on-accent); }
+    .btn.second { background: var(--fill); color: var(--accent); margin-top: 10px; }
+    .btn:active { opacity: .7; }
+    .card { background: var(--surface); border-radius: 18px; margin: 24px 0 0; padding: 4px 0; }
+    .card h2 { font-size: 13px; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; margin: 0; padding: 12px 16px 6px; }
+    ol { list-style: none; counter-reset: s; margin: 0; padding: 0; }
+    li { counter-increment: s; position: relative; padding: 11px 16px 11px 58px; font-size: 16px; line-height: 1.35; }
+    li::before { content: counter(s); position: absolute; left: 16px; top: 9px; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+    li + li::after { content: ""; position: absolute; top: 0; left: 58px; right: 0; border-top: .5px solid var(--line); }
+    .back { margin-top: 24px; }
+    .tip { display: none; margin: 12px 8px 0; text-align: center; color: var(--muted); font-size: 15px; }
+    .tip.on { display: block; }
+    .tip b { color: var(--text); }
+    .alt { color: var(--muted); font-size: 13px; text-align: center; margin: 22px 10px 0; line-height: 1.45; }
+    .alt a { color: var(--accent); text-decoration: none; }
   </style>
 </head>
 <body>
 <main>
-  <p class="kick">DayPulse · add a Shortcut</p>
-  <h1 id="name">Shortcut</h1>
-  <a id="dl" class="btn" href="#">Download</a>
-  <ol>
-    <li>Tap <b>Download</b>. If Safari asks, tap <b>Download</b> again.</li>
-    <li>Tap the <b>download arrow</b> next to the address, then the file. (Or Files → Downloads.)</li>
-    <li>Shortcuts opens: tap <b>Add Shortcut</b>. Then close this page with <b>✕</b>.</li>
-  </ol>
-  <p class="alt" id="alt">Didn't work? <a id="pg" href="#" rel="noopener">Build it in the Cherri Playground instead</a>: tap the hammer, then the share icon → Sign Shortcut → Download Shortcut.</p>
+  <div class="hero">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg></div>
+    <h1 id="name">Shortcut</h1>
+    <p class="sub">A Shortcut for DayPulse</p>
+  </div>
+  <a id="add" class="btn primary" href="#">Add to Shortcuts</a>
+  <a id="dl" class="btn second" href="#">Download</a>
+  <div class="card" id="how">
+    <h2>If you download it</h2>
+    <ol>
+      <li>Tap <b>Download</b>. If Safari asks, tap <b>Download</b> again.</li>
+      <li>Tap the <b>download arrow</b> by the address, then the file. Or open Files → Downloads.</li>
+      <li>Shortcuts opens. Tap <b>Add Shortcut</b>.</li>
+      <li>Come back here and tap <b>Back to DayPulse</b>.</li>
+    </ol>
+  </div>
+  <button id="back" class="btn second back" type="button">Back to DayPulse</button>
+  <p class="tip" id="tip">Tap <b>Done</b> at the top left of this page to go back to DayPulse.</p>
+  <p class="alt" id="alt">Not working? <a id="pg" href="#" rel="noopener">Make it in the Cherri Playground</a>: tap the hammer, then the share icon → Sign Shortcut → Download Shortcut.</p>
 </main>
 <script>
-  // Opened from a Get button: ?f=<Shortcut name>&code=<its Cherri code>. The file is a Shortcut signed
-  // ahead of time (shortcuts/<name>.shortcut). Like the Playground, it downloads through a link with
-  // the download attribute: opened directly, the in-app browser only shows a blank page.
+  // Opened from an Add button: ?f=<Shortcut name>&code=<its Cherri code>[&m=d]. The file is a Shortcut signed
+  // ahead of time (shortcuts/<name>.shortcut). "Add to Shortcuts" hands it straight to the Shortcuts app;
+  // "Download" works like the Cherri Playground, through a link with the download attribute.
+  // m=d: this iPhone already said the direct add doesn't work, so only the download is offered.
   const q = new URLSearchParams(location.search), f = q.get('f') || '', code = q.get('code') || '';
-  const dl = document.getElementById('dl'), pg = document.getElementById('pg');
+  const $ = id => document.getElementById(id);
   if (/^[A-Za-z0-9 _-]{1,40}$/.test(f)) {
-    document.getElementById('name').textContent = f;
+    const file = 'shortcuts/' + encodeURIComponent(f + '.shortcut');
+    $('name').textContent = f;
     document.title = f + ' · DayPulse';
-    dl.href = 'shortcuts/' + encodeURIComponent(f + '.shortcut');
-    dl.setAttribute('download', f + '.shortcut');
+    $('dl').href = file;
+    $('dl').setAttribute('download', f + '.shortcut');
+    $('add').href = 'shortcuts://import-shortcut?url=' + encodeURIComponent(new URL(file, location.href).href) + '&name=' + encodeURIComponent(f);
+    if (q.get('m') === 'd') { $('add').remove(); $('dl').className = 'btn primary'; }
   } else {
-    document.getElementById('name').textContent = 'Shortcut not found';
-    dl.style.display = 'none';
+    $('name').textContent = 'Shortcut not found';
+    $('add').remove(); $('dl').remove(); $('how').remove();
   }
-  if (code) pg.href = 'https://playground.cherrilang.org/?code=' + encodeURIComponent(code);
-  else document.getElementById('alt').style.display = 'none';
+  if (code) $('pg').href = 'https://playground.cherrilang.org/?code=' + encodeURIComponent(code);
+  else $('alt').remove();
+  // DayPulse opened this page in a browser window over the app: closing it is the way back.
+  $('back').addEventListener('click', () => {
+    if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) { history.back(); return; }
+    window.close();
+    setTimeout(() => $('tip').classList.add('on'), 300);
+  });
 </script>
 </body>
 </html>

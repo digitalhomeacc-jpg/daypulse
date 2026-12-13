@@ -5,25 +5,24 @@ import { S, h, active, showName, dur, hm, touch } from '../core.js';
 import { copy, toast, haptic } from '../ui.js';
 import { ACT, CHANGE, commit } from '../act.js';
 import * as sync from '../sync.js';
-import { dpCore, button, actionMenu, layout, extras, getLink, signedFile, safeName, shutdownCode } from '../shortcuts.js';
+import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode } from '../shortcuts.js';
+import { addBtn } from '../install.js';
 import { windows, winLabel, shutdownMin, shutdownStats } from '../coach.js';
 
 const appUrl = () => location.href.split('#')[0].split('?')[0];
 const conf = () => { const c = sync.syncConf(); return { url: c.url, apikey: c.key }; };
 const ROUTE = { reset: 'reset', sos: 'sos', debrief: 'debrief' };
 export const groups = () => layout({ habits: active('habits'), moments: active('moments'), floor: active('floor'), foods: active('foods'), swaps: S.lists.swaps || [], glass: +S.settings.glass || 250 });
-// A Shortcut signed ahead of time opens get.html, which downloads it the way the Playground does
-// (a link with the download attribute; the bare file only shows a blank page in the in-app browser).
-// Anything else opens the Playground, which compiles and signs it on the spot.
-const getPage = (f, code) => `get.html?f=${encodeURIComponent(decodeURIComponent(f.replace(/^shortcuts\//, '').replace(/\.shortcut$/, '')))}&code=${encodeURIComponent(code)}`;
-export const get = (code, label = 'Get') => { const f = signedFile(code); return `<a class="btn sm primary" href="${h(f ? getPage(f, code) : getLink(code))}" target="_blank" rel="noopener"${f ? ` data-signed="1"` : ''}>${label}</a>`; };
-export const coreLink = () => getLink(dpCore(conf()));
+// Every Get goes through install.js: straight into the Shortcuts app's Add screen, the download page
+// if that doesn't work on this iPhone, or the Playground for anything not signed ahead of time.
+export const get = (code, label = 'Get') => addBtn(code, label);
+export const coreCode = () => dpCore(conf());
 export const menuCode = () => actionMenu(S.actionMap.map(a => ({ ...a, route: ROUTE[a.kind] || 'today' })), appUrl());
 export const silentCode = kind => button({ name: 'DP Silent Tap', kind: `${kind}~`, color: 'gray', glyph: 'handTap' });
 export const buttonCode = b => b.code || button(b);
 
 // A picture of the two screens, so you know exactly what you're building.
-function phone(n, blocks) {
+export function phone(n, blocks) {
   return `<div class="phone"><div class="ph-h">Screen ${n}</div><div class="ph-g">${blocks.map(b => `<div class="wg ${b.size === 'Large' ? 'lg' : 'md'}"><div class="wg-t">${h(b.title)}</div><div class="wg-i">${b.items.map(x => `<span>${h(x)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
 }
 const short = n => n.replace(/^DP\s*/, '');

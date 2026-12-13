@@ -16,6 +16,7 @@ import * as insightsV from './views/insights.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';
+import { openSetup } from './views/setup.js';
 import { APP_VERSION } from './version.js';
 
 const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
@@ -86,7 +87,7 @@ function route() {
   }
   if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { toast(applyHealthPayload(Object.fromEntries(q))); save(); app.go('health'); return; }
   if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
-  const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
+  const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
   if (open[name]) open[name]();
 }
 window.addEventListener('hashchange', route);

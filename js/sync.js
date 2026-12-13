@@ -187,7 +187,7 @@ async function drainInbox(tk, uid) {
   }
   status.inboxN = rows.length;
   if (Math.random() < 0.1) call(`/rest/v1/daypulse_inbox?user_id=eq.${uid}&consumed=eq.true&created_at=lt.${new Date(Date.now() - 30 * 864e5).toISOString()}`, { method: 'DELETE', token: tk }).catch(() => {});
-  document.dispatchEvent(new CustomEvent('dp:inbox', { detail: { n: rows.length, msgs } }));
+  document.dispatchEvent(new CustomEvent('dp:inbox', { detail: { n: rows.length, msgs, kinds: rows.map(r => r.kind) } }));
   document.dispatchEvent(new Event('dp:render'));
 }
 

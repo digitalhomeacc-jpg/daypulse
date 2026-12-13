@@ -34,7 +34,7 @@ function view() {
   if (!K) return '';
   const [title, fields] = LISTS[K], list = S.lists[K] || [];
   const nameF = fields.find(f => f[0] === 'name'), emojiF = fields.find(f => f[2] === 'emoji'), more = fields.filter(f => f !== nameF && f !== emojiF);
-  return `<div class="shead"><h3>${title}</h3><button class="btn sm primary" data-act="ed-done">Done</button></div>
+  return `<div class="shead"><h3>${title}</h3><button class="navbtn" data-act="ed-done">Done</button></div>
     <p class="lead">Changes save as you type and sync to your other devices.</p>
     <div>${list.map((it, i) => `<div data-key="ed-${it.id}"><div class="ed${it.archived ? ' arch' : ''}">
         ${emojiF ? `<input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="ed" data-i="${i}" data-p="icon" value="${h(it.icon || '')}" aria-label="Icon">` : ''}
