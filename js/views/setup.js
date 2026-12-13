@@ -99,7 +99,9 @@ function core() {
     <p class="sa-p">The engine every button runs, and the only Shortcut that holds your key.</p>
     <ol class="sa-steps">
       <li><span>Copy your key.</span>${k ? `<button class="btn sm" data-act="sa-copy">${ICON.copy}<span>Copy</span></button>` : ''}</li>
-      <li><span>Add DP Core. When Shortcuts asks for the key, paste it.</span>${addBtn(c)}</li>
+      <li><span>Tap <b>Add</b>. On the page that opens, tap <b>Download</b>, then the download arrow by the address, then the file.</span>${addBtn(c)}</li>
+      <li><span>In Shortcuts, tap <b>Add Shortcut</b>. Paste your key when it asks.</span></li>
+      <li><span>Tap <b>◀</b> at the top left, then <b>Back to DayPulse</b>.</span></li>
     </ol>
     ${isWorking(c) ? status(true, 'Working: a button has already logged through it.') : '<p class="sa-note">Already added DP Core earlier today? Keep it. You don\'t need it twice.</p>'}
     ${foot()}`;
@@ -111,7 +113,7 @@ function buttons() {
     <p class="sa-p">${C.added} of ${C.n} added${C.working ? ` · ${C.working} working` : ''}. Each one logs with a single tap from a Home Screen widget.</p>
     ${G.map(g => `<div class="g-h">${h(g.folder)}<span>${g.size} widget · Screen ${g.screen}</span></div>
       <div class="grouped">${g.items.map(b => { const code = buttonCode(b); return `<div class="g-row" data-key="sb-${h(b.kind)}"><span class="g-dot" style="--c:${dot(b.color)}"></span><div class="grow"><div class="g-t">${h(b.name.replace(/^DP /, ''))}</div><div class="g-s">${what(b)}</div></div>${addBtn(code)}</div>`; }).join('')}</div>`).join('')}
-    <p class="sa-note">Tap each new button once from the Shortcuts app or your Home Screen. When its log arrives, it turns to <b>Working</b>.</p>
+    <p class="sa-note">Every <b>Add</b> works like DP Core's: <b>Download</b> → the file → <b>Add Shortcut</b> → <b>◀</b> → <b>Back to DayPulse</b>. No key this time. Tap each new button once from the Shortcuts app or your Home Screen: when its log arrives, it turns to <b>Working</b>.</p>
     ${foot(C.added >= C.n ? 'Continue' : 'Continue Anyway')}`;
 }
 const DOT = { red: '#ff453a', darkorange: '#ff9f0a', orange: '#ff9f0a', yellow: '#ffd60a', green: GREEN, teal: TEAL, lightblue: '#64d2ff', blue: BLUE, darkblue: INDIGO, violet: PURPLE, purple: PURPLE, pink: PINK, gray: GRAY, darkgray: GRAY };
