@@ -87,7 +87,9 @@ if (!KEY && !config.runsInWidget) {
   KEY = a.textFieldValue(0).trim(); if (KEY) Keychain.set("daypulse_key", KEY);
 }
 const dur = m => { m = Math.max(0, Math.round(m)); const H = Math.floor(m / 60), M = m % 60; return H ? H + "h " + String(M).padStart(2, "0") + "m" : M + "m"; };
-const C = { bg: new Color("#090c10"), card: new Color("#121820"), text: new Color("#eef3f7"), muted: new Color("#9aa7b3"), accent: new Color("#4cc9c0"), bad: new Color("#f07373"), warn: new Color("#f0b04a") };
+// Colours keep working when the Home Screen is set to Clear or Tinted: iOS then paints everything in
+// one colour and keeps only its opacity, so fills are see-through (a solid fill turns into a white block).
+const C = { bg: new Color("#1c1c1e"), card: new Color("#ffffff", 0.1), text: Color.white(), muted: new Color("#ebebf5", 0.6), accent: new Color("#4cc9c0"), bad: new Color("#ff453a"), warn: new Color("#ff9f0a") };
 let d = null, err = "";
 try {
   const r = new Request(URL); r.method = "POST"; r.headers = { "Content-Type": "application/json" }; r.body = JSON.stringify({ k: KEY });
@@ -114,7 +116,7 @@ if (!d) {
     w.addSpacer(8);
     const row = w.addStack(); row.spacing = 6;
     for (const x of hs.slice(0, fam === "small" ? 2 : 4)) {
-      const s = row.addStack(); s.layoutVertically(); s.backgroundColor = C.card; s.cornerRadius = 10; s.setPadding(6, 8, 6, 8);
+      const s = row.addStack(); s.layoutVertically(); s.backgroundColor = C.card; s.cornerRadius = 12; s.setPadding(6, 8, 6, 8);
       txt(s, x.icon + " " + val(x), 15, over(x) ? C.bad : C.text, true);
       txt(s, x.name + " · cap " + (x.unit === "min" ? dur(x.cap) : x.cap), 9, C.muted);
     }
