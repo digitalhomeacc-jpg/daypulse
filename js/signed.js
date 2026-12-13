@@ -1,0 +1,31 @@
+// Shortcuts signed ahead of time for the default lists, by the exact hash of their code
+// (codeHash in shortcuts.js). Generated; a Shortcut whose code changed falls back to the Playground.
+export const SIGNED = {
+ "2d46b3fe": "shortcuts/DP%20Core.shortcut",
+ "71b5018e": "shortcuts/DP%20Air%20Break%20-%20C%20Rs10.shortcut",
+ "9d103b9a": "shortcuts/DP%20Air%20Break%20-%20C%20Rs25.shortcut",
+ "0f503259": "shortcuts/DP%20Evening%20Break%20-%20J.shortcut",
+ "5a5df6f7": "shortcuts/DP%20Rest%20-%20Z.shortcut",
+ "4b2c3374": "shortcuts/DP%20Beat%20an%20urge.shortcut",
+ "f21d67ef": "shortcuts/DP%20Idle%20-%20Drift%2015m.shortcut",
+ "ef78e953": "shortcuts/DP%20Water%20250.shortcut",
+ "09330b7f": "shortcuts/DP%20Gum%20instead.shortcut",
+ "9f9251d6": "shortcuts/DP%20Study%20Focus.shortcut",
+ "cb4e9797": "shortcuts/DP%20Strength.shortcut",
+ "f8fa7877": "shortcuts/DP%20Social.shortcut",
+ "dd832689": "shortcuts/DP%20Shutdown.shortcut",
+ "e0f2feed": "shortcuts/DP%20Out%20of%20bed.shortcut",
+ "15b09bea": "shortcuts/DP%20Brushed.shortcut",
+ "17a6fe61": "shortcuts/DP%20Showered.shortcut",
+ "54d7a093": "shortcuts/DP%20Room%20reset.shortcut",
+ "c14ec4bb": "shortcuts/DP%20AM%20skincare.shortcut",
+ "1c9b2389": "shortcuts/DP%20PM%20skincare.shortcut",
+ "e03675c3": "shortcuts/DP%20Hostel%20Mess%20Meal.shortcut",
+ "e1574ce8": "shortcuts/DP%20Signature%20Power%20Shake.shortcut",
+ "940531c9": "shortcuts/DP%20App%20Opened.shortcut",
+ "93df7c6d": "shortcuts/DP%20App%20Closed.shortcut",
+ "138fcb02": "shortcuts/DP%20Nudge.shortcut",
+ "ae35f67f": "shortcuts/DP%20Wake%20Brief.shortcut",
+ "e03b8731": "shortcuts/DP%20Silent%20Tap.shortcut",
+ "b7279a3f": "shortcuts/DP%20Menu.shortcut"
+};

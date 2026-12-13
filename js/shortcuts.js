@@ -4,8 +4,16 @@
 // Pure functions, no DOM: the build test compiles every one of these with the Cherri compiler.
 
 const q = s => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+import { SIGNED } from './signed.js';
+
 export const PLAYGROUND = 'https://playground.cherrilang.org/?code=';
 export const playLink = code => PLAYGROUND + encodeURIComponent(code);
+// FNV-1a over the exact code: names a Shortcut that was signed ahead of time.
+export const codeHash = code => { let x = 0x811c9dc5; for (const ch of String(code)) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, '0'); };
+// The Get link: a ready-signed file from this app when the code matches one (one tap, no
+// Playground), otherwise the Playground, which compiles and signs it on the spot.
+export const signedFile = code => SIGNED[codeHash(code)] || null;
+export const getLink = code => signedFile(code) || playLink(code);
 
 // DP Core: input "cigs:10" (log), "cigs:10~" (log, vibrate only), "nudge" / "nudge:wake".
 // The wake brief also ends the Sleep moment (only Sleep: nothing else is stopped).
@@ -70,8 +78,12 @@ if @kind contains "nudge" {
 }
 
 // One widget button: runs DP Core with its kind.
-// Shortcut names become file names: no slashes, kept short enough for a widget.
-export const safeName = n => String(n).replace(/[\/\\:]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 40);
+// Shortcut names become file names, kept short enough for a widget. Only letters, digits, spaces,
+// "-" and "_": the Cherri Playground drops every action from a Shortcut whose name has anything
+// else (·, ₹, ⏯, ✓, +, &, ', (, ., an emoji…), so those are spelled out or left out.
+const ASCII = { '·': '-', '•': '-', '₹': 'Rs', '–': '-', '—': '-', '/': '-', '\\': '-', ':': '-', '&': ' and ', '+': ' ', '×': 'x' };
+export const safeName = n => String(n).replace(/[·•₹–—\/\\:&+×]/g, c => ASCII[c]).normalize('NFKD').replace(/[^A-Za-z0-9 _-]/g, '')
+  .replace(/\s+/g, ' ').replace(/(\s*-\s*){2,}/g, ' - ').trim().slice(0, 40).trim() || 'DP Button';
 export function button({ name, kind, color = 'teal', glyph = 'heart' }) {
   return `#define name ${safeName(name)}
 #define color ${color}
@@ -143,10 +155,10 @@ export function layout({ habits, moments, floor, foods, swaps = [], glass = 250 
   log.push(gum ? { name: 'DP Gum instead', kind: 'urge_resisted:nrt', id: 'nrt', glyph: 'pill', color: 'green' } : { name: `DP Water ${glass * 2}`, kind: `water:${glass * 2}`, id: 'water', glyph: 'waterBottle' });
   const pref = ['study', 'gym', 'gang', 'craft', 'routine'];
   const mom = pref.map(id => moments.find(m => m.id === id)).filter(Boolean).slice(0, 3)
-    .map(m => ({ name: `DP ${m.alias || m.name} ⏯`, kind: `toggle:${m.id}`, id: m.id, color: 'blue' }));
+    .map(m => ({ name: `DP ${m.alias || m.name}`, kind: `toggle:${m.id}`, id: m.id, color: 'blue' }));
   mom.push({ name: 'DP Shutdown', kind: 'shutdown', id: 'shutdown', glyph: 'moon', color: 'darkblue', code: shutdownCode() });
   const SHORT = { up: 'Out of bed', brush: 'Brushed', shower: 'Showered', room: 'Room reset', am: 'AM skincare', pm: 'PM skincare' };
-  const fl = floor.filter(f => f.auto !== 'fuel').slice(0, 6).map(f => ({ name: `DP ✓ ${SHORT[f.id] || String(f.name).slice(0, 18)}`, kind: `floor:${f.id}`, id: f.id, color: 'green' }));
+  const fl = floor.filter(f => f.auto !== 'fuel').slice(0, 6).map(f => ({ name: `DP ${SHORT[f.id] || String(f.name).slice(0, 18)}`, kind: `floor:${f.id}`, id: f.id, color: 'green' }));
   const meal = foods.find(f => f.meal) || foods[0], snack = foods.find(f => f !== meal && (+f.p || 0) >= 20);
   const food = [meal, snack].filter(Boolean).map(f => ({ name: `DP ${f.name}`, kind: `meal:${f.id}`, id: 'fuel', color: 'orange' }));
   const fix = b => ({ ...b, name: safeName(b.name), glyph: b.glyph || GLYPH[b.id] || 'heart', color: b.color || COLOR[b.id] || 'teal' });

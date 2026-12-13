@@ -5,15 +5,16 @@ import { S, h, active, showName, dur, hm, touch } from '../core.js';
 import { copy, toast, haptic } from '../ui.js';
 import { ACT, CHANGE, commit } from '../act.js';
 import * as sync from '../sync.js';
-import { dpCore, button, actionMenu, layout, extras, playLink, safeName, shutdownCode } from '../shortcuts.js';
+import { dpCore, button, actionMenu, layout, extras, getLink, signedFile, safeName, shutdownCode } from '../shortcuts.js';
 import { windows, winLabel, shutdownMin, shutdownStats } from '../coach.js';
 
 const appUrl = () => location.href.split('#')[0].split('?')[0];
 const conf = () => { const c = sync.syncConf(); return { url: c.url, apikey: c.key }; };
 const ROUTE = { reset: 'reset', sos: 'sos', debrief: 'debrief' };
 export const groups = () => layout({ habits: active('habits'), moments: active('moments'), floor: active('floor'), foods: active('foods'), swaps: S.lists.swaps || [], glass: +S.settings.glass || 250 });
-const get = (code, label = 'Get') => `<a class="btn sm primary" href="${h(playLink(code))}" target="_blank" rel="noopener">${label}</a>`;
-export const coreLink = () => playLink(dpCore(conf()));
+// A signed file downloads straight into Shortcuts; otherwise the Playground compiles and signs it.
+export const get = (code, label = 'Get') => { const f = signedFile(code); return `<a class="btn sm primary" href="${h(f || getLink(code))}" target="_blank" rel="noopener"${f ? ` data-signed="1"` : ''}>${label}</a>`; };
+export const coreLink = () => getLink(dpCore(conf()));
 export const menuCode = () => actionMenu(S.actionMap.map(a => ({ ...a, route: ROUTE[a.kind] || 'today' })), appUrl());
 export const silentCode = kind => button({ name: 'DP Silent Tap', kind: `${kind}~`, color: 'gray', glyph: 'handTap' });
 export const buttonCode = b => b.code || button(b);
@@ -22,7 +23,7 @@ export const buttonCode = b => b.code || button(b);
 function phone(n, blocks) {
   return `<div class="phone"><div class="ph-h">Screen ${n}</div><div class="ph-g">${blocks.map(b => `<div class="wg ${b.size === 'Large' ? 'lg' : 'md'}"><div class="wg-t">${h(b.title)}</div><div class="wg-i">${b.items.map(x => `<span>${h(x)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
 }
-const short = n => n.replace(/^DP\s*/, '').replace(/^✓\s*/, '✓ ');
+const short = n => n.replace(/^DP\s*/, '');
 export function widgetsSec() {
   const G = groups(), key = sync.status.key;
   const s1 = G.filter(g => g.screen === 1).map(g => ({ size: g.size, title: g.folder, items: g.items.map(b => short(b.name)) }));

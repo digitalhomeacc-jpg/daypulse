@@ -7,8 +7,8 @@ import { pgCache } from '../pg27.js';
 import { openEditor, LISTS } from './editor.js';
 import { openPin } from './flows.js';
 import { APP_VERSION } from '../version.js';
-import { widgetsSec, nudgeSec, menuCode, silentCode, extraGet } from './widgets.js';
-import { playLink } from '../shortcuts.js';
+import { widgetsSec, nudgeSec, menuCode, silentCode, extraGet, get } from './widgets.js';
+
 import { calib, baselineOf } from '../coach.js';
 
 const back = fn => `<button class="iconbtn" data-act="${fn}" aria-label="Back">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button>`;
@@ -90,12 +90,12 @@ function studioView() {
   const U = fn => `${c.url}/rest/v1/rpc/${fn}?apikey=${c.key}`;
   const cp = (v, label = 'Copy') => `<button class="btn sm" data-act="s-copy" data-v="${h(v)}">${ICON.copy} ${label}</button>`;
   const tabs = [['widgets', 'Widgets'], ['tap', 'Back Tap'], ['action', 'Action Button'], ['nudge', 'Nudges'], ['screen', 'Screen Time'], ['health', 'Health'], ['links', 'Links']];
-  const getL = (code, label) => `<a class="btn sm primary" href="${h(playLink(code))}" target="_blank" rel="noopener">${label}</a>`;
+  const getL = (code, label) => get(code, label);
   const bt2 = S.settings.backTap2 || 'cigs:10';
   let sec = '';
   if (SEC === 'widgets') sec = widgetsSec();
   if (SEC === 'nudge') sec = nudgeSec();
-  if (SEC === 'tap') sec = `<div class="card"><h2>Easiest: use a DP button</h2><p class="hint" style="margin:0 0 10px">Got DP Core and the buttons from the Widgets tab? Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → pick any DP shortcut, e.g. <b>DP Air Break · C ₹10</b>. For a log with only a vibration (no notification):</p>
+  if (SEC === 'tap') sec = `<div class="card"><h2>Easiest: use a DP button</h2><p class="hint" style="margin:0 0 10px">Got DP Core and the buttons from the Widgets tab? Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → pick any DP shortcut, e.g. <b>DP Air Break - C Rs10</b>. For a log with only a vibration (no notification):</p>
       <div class="btns">${getL(silentCode(S.settings.backTap2 || 'cigs:10'), 'Get DP Silent Tap')}</div><p class="hint">Logs whatever is picked below, with a vibration only. Re-get it after changing the pick.</p></div>
     <div class="card"><h2>Double Tap · instant silent log</h2>
       <label class="field"><span>What a double tap logs</span><select class="in" data-ch="s-bt2">${KINDS().filter(k => !OPENERS.includes(k[0])).map(([k, l]) => `<option value="${k}" ${k === bt2 ? 'selected' : ''}>${h(l)}</option>`).join('')}</select></label>
