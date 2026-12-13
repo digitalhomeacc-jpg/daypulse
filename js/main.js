@@ -15,6 +15,7 @@ import * as controlV from './views/control.js';
 import * as insightsV from './views/insights.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
+import { openReview } from './views/review.js';
 import { APP_VERSION } from './version.js';
 
 const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
@@ -68,7 +69,7 @@ setInterval(() => {
   if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen()) save(); } app.render(); }
 }, 1000);
 
-/* ---------- deep links: #today #map #sos #reset #debrief #quick?kind=cigs&val=1 ---------- */
+/* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
 const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];
 function route() {
   const q0 = new URLSearchParams(location.search);
@@ -85,7 +86,7 @@ function route() {
   }
   if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { toast(applyHealthPayload(Object.fromEntries(q))); save(); app.go('health'); return; }
   if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
-  const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
+  const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
   if (open[name]) open[name]();
 }
 window.addEventListener('hashchange', route);

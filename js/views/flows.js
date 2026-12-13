@@ -1,11 +1,12 @@
 // The guided moments: 5-Min Get-Up Reset, 60-second Night Debrief, 90-second Urge Shield,
-// Hard Moment SOS, and the 4-digit PIN for the vault.
-import { S, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, habit, showName, vault, touch, clock } from '../core.js';
+// Hard Moment SOS, Shutdown, and the 4-digit PIN for the vault.
+import { S, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, habit, showName, vault, touch, clock, hm, running, stopMoment, typicalCost, rupee } from '../core.js';
+import { applyQuick } from '../quick.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { askTrigger } from './tag.js';
-import { triggerCounts } from '../coach.js';
+import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight } from '../coach.js';
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
@@ -14,6 +15,8 @@ const stopTimer = () => { clearInterval(timer); timer = null; };
 let R = null;
 export function openReset() {
   stopTimer();
+  // Getting up ends the night: Sleep stops if it's still running.
+  if (running()?.c === 'sleep') { const r = stopMoment(); if (r) r.u = Date.now(); commit(); }
   R = { i: 0, left: 60, done: false };
   openSheet(resetView, { onClose: stopTimer });
   timer = setInterval(() => {
@@ -63,7 +66,13 @@ function debriefView() {
 INPUT.db = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), [el.dataset.f]: el.value.slice(0, 400) }; stampDay(d); saveSoon(); };
 let st = null; const saveSoon = () => { clearTimeout(st); st = setTimeout(() => commit(), 600); };
 ACT['db-first'] = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), first: FIRSTS[+el.dataset.i] }; stampDay(d); haptic(); commit(); };
-ACT['db-save'] = () => { const d = debriefDay(); day(d).debrief = { ...(day(d).debrief || {}), at: Date.now() }; stampDay(d); commit(); closeSheet(); haptic(2); toast('Saved. Tomorrow starts with that move.'); };
+ACT['db-save'] = () => {
+  const d = debriefDay(); day(d).debrief = { ...(day(d).debrief || {}), at: Date.now() }; stampDay(d); commit(); closeSheet(); haptic(2);
+  // At night the debrief leads straight into the shutdown.
+  const H = new Date().getHours();
+  if ((H >= 20 || H < 5) && shutdownMin() != null && !shutdownEv(tonight())) setTimeout(openShutdown, 380);
+  else toast('Saved. Tomorrow starts with that move.');
+};
 
 /* ---------- 90-second Urge Shield: physiological sigh x10 ---------- */
 // Two inhales through the nose (the second a short top-up), one long slow exhale. ~9 s a cycle.
@@ -92,10 +101,13 @@ function runBreath() {
     paint();
   }, 250);
 }
+// Nicotine gum, when it's on your swap list and the urge is for its habit (or not picked yet).
+const gum = () => { const g = active('swaps').find(x => x.id === 'nrt'); return g && (!U?.kind || U.kind === (g.on || 'cigs')) ? g : null; };
+const spinList = () => active('swaps').filter(x => x.id !== 'nrt');
 const habitChips = sel => active('habits').map(hb => `<button class="chip${sel === hb.id ? ' on' : ''}" data-act="sh-kind" data-id="${hb.id}">${h(hb.icon)} ${h(showName(hb))}</button>`).join('');
 function shieldView() {
   if (!U) return '';
-  const swaps = active('swaps');
+  const swaps = spinList(), g = gum();
   if (U.stage === 'breathe') return `<h3>Urge Shield</h3><p class="lead">Urges peak and pass in about 90 seconds. Ride this one out with me.</p>
     <div class="timer"><div class="orb ph-in" id="orb"><div><b class="num" id="orb-s">90</b><small id="orb-l">Inhale</small></div></div></div>
     <p class="hint" style="text-align:center">Two breaths in through the nose, the second a small top-up. Then a long, slow breath out through the mouth.</p>
@@ -107,15 +119,22 @@ function shieldView() {
     <button class="btn primary block" data-act="sh-roulette">Give me a replacement</button>`;
   const top = U.kind ? triggerCounts([U.kind], 30).list[0] : null;
   return `<h3>Replacement</h3>${top?.t?.plan ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">YOUR PLAN · ${h(top.t.name.toUpperCase())} (${top.n} of your logs)</div><div style="font-weight:600;margin-top:4px">${h(top.t.plan)}</div></div>` : ''}<p class="lead">Or do this instead, right now. Tap to spin again.</p>
-    <button class="card glow tap" style="width:100%;text-align:left;font:650 18px/1.4 var(--round);padding:20px" data-act="sh-roulette">🎲 ${h(swaps.length ? swaps[U.spin ?? 0].name : 'Add swaps in Customize')}</button>
+    <button class="card glow tap" style="width:100%;text-align:left;font:650 18px/1.4 var(--round);padding:20px" data-act="sh-roulette">🎲 ${h(swaps.length ? (swaps[U.spin ?? 0] || swaps[0]).name : 'Add swaps in Customize')}</button>
+    ${g ? `<button class="card tap" style="width:100%;text-align:left;padding:16px 18px" data-act="sh-nrt"><b>🟩 Gum instead: counts as a win</b><div class="small muted" style="margin-top:4px;line-height:1.45">${h(g.sub || g.name)}</div></button>` : ''}
     <div class="vstack"><button class="btn primary block" data-act="sh-won">I beat it (+10 XP)</button>
     <button class="btn block" data-act="sh-slip">I slipped. Log it, no drama.</button>
     <button class="link" style="margin-top:6px" data-act="edit-swaps">Edit replacements</button></div>`;
 }
 ACT['sh-skip'] = () => { stopTimer(); U.stage = 'tape'; refreshSheet(); };
 ACT['sh-kind'] = el => { U.kind = U.kind === el.dataset.id ? null : el.dataset.id; haptic(); refreshSheet(); };
-ACT['sh-roulette'] = () => { const n = active('swaps').length || 1; let x; do { x = Math.floor(Math.random() * n); } while (n > 1 && x === U.spin); U.spin = x; U.stage = 'swap'; haptic(); refreshSheet(); };
+ACT['sh-roulette'] = () => { const n = spinList().length || 1; let x; do { x = Math.floor(Math.random() * n); } while (n > 1 && x === U.spin); U.spin = x; U.stage = 'swap'; haptic(); refreshSheet(); };
 ACT['sh-won'] = () => { const e = addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
+ACT['sh-nrt'] = () => {
+  const g = active('swaps').find(x => x.id === 'nrt'), on = g?.on || 'cigs', hb = habit(on), price = hb ? typicalCost(hb) : 0;
+  const e = addEvent('urge_resisted', 1, { on, sw: 'nrt' }); commit(); closeSheet(); haptic(2);
+  toast(`Gum instead. That's a win${price ? `, and ${rupee(price)} not spent` : ''}.`);
+  setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400);
+};
 ACT['sh-slip'] = () => {
   const hb = habit(U.kind) || active('habits')[0]; if (!hb) return closeSheet();
   const e = addEvent(hb.id, hb.unit === 'min' ? +hb.step || 15 : 1); commit(); closeSheet();
@@ -141,6 +160,27 @@ function sosView() {
 ACT['sos-shield'] = () => openShield();
 INPUT['sos-draft'] = el => { P.sosDraft = el.value.slice(0, 4000); savePriv(); };
 ACT['sos-clear'] = () => { delete P.sosDraft; savePriv(); refreshSheet(); };
+
+/* ---------- Shutdown: the phone goes on the charger ---------- */
+export function openShutdown() { openSheet(shutdownView); }
+function shutdownView() {
+  const T = shutdownMin(), ss = shutdownStats(7), done = shutdownEv(tonight());
+  const pin = peekDay(new Date().getHours() < 5 ? addDays(today(), -1) : today())?.debrief;
+  if (done) return `<h3>Shut down at ${clock(done.at)}</h3><p class="lead">That's tonight done. The phone stays on the charger until morning.</p>
+    <div class="btns"><button class="btn" data-act="noise" data-v="brown">${audio.playing() ? 'Noise on' : 'Brown noise'}</button><button class="btn primary" data-act="sheet-close">Good night</button></div>`;
+  return `<h3>Shutdown${T != null ? ` · ${hm(T)}` : ''}</h3><p class="lead">Two minutes, then the phone is off-limits until morning.${ss.nights ? ` ${ss.ok} of your last ${ss.nights} nights on time.` : ''}</p>
+    <ol class="steps"><li><b>Alarm set</b> for the morning.</li><li><b>Phone on the charger, across the room.</b> Not on the bed, not within reach.</li><li><b>Lights down.</b> Brown noise if it helps you drop off.</li></ol>
+    ${pin?.first ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">TOMORROW'S FIRST MOVE</div><div style="font-weight:600;margin-top:4px">${h(pin.first)}</div></div>` : ''}
+    <div class="vstack"><button class="btn primary block" data-act="sd-go">Shut down now</button>
+    <button class="btn block" data-act="sd-go" data-noise="1">Shut down + brown noise</button>
+    ${pin?.at ? '' : '<button class="btn block" data-act="sd-debrief">Night Debrief first (60 s)</button>'}</div>
+    <p class="hint">The DP Shutdown widget does the same from the Home Screen and also turns on Sleep Focus.</p>`;
+}
+ACT['sd-go'] = el => {
+  const msg = applyQuick({ kind: 'shutdown' }); if (el.dataset.noise) audio.play('brown', +S.settings.noiseVol || 0.5);
+  commit(); haptic(2); closeSheet(); toast(msg ? `${msg} Good night.` : 'Good night.');
+};
+ACT['sd-debrief'] = () => { closeSheet(); setTimeout(openDebrief, 380); };
 
 /* ---------- PIN ---------- */
 async function hashPin(pin) {

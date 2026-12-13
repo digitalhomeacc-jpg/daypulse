@@ -1,7 +1,8 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
-import { S, today, addDays, active, habit, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, hm, pad, uid as newId } from './core.js';
-import { pgDay } from './pg27.js';
+import { S, today, addDays, active, habit, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, uid as newId } from './core.js';
+import { pgDay, pgLinked, pgCache } from './pg27.js';
+import { paint } from './ledger.js';
 
 /* ---------- which logs are "slips" ---------- */
 // Counted habits (cigarettes, J's, Rest · Z). Minutes of drift are a different kind of thing.
@@ -155,6 +156,97 @@ export function endExp(keep) {
   S.exp = null;
 }
 
+/* ---------- habits vs NEET PG study ---------- */
+// Does a habit cost you study? Study time (PG27 + Study moments) after days with it vs without:
+// the NEXT day for counted habits (a J tonight, study tomorrow), the SAME day for minutes of drift.
+// Needs a study source and 3+ complete tracked days on each side. Nothing is estimated.
+export const studySource = () => pgLinked() || S.blocks.some(b => b.c === 'study');
+let slCache = { key: '', v: null };
+export function studyLink() {
+  const key = `${today()}|${S.events.length}|${S.blocks.length}|${pgCache()?.at || 0}|${S.settings.start}`;
+  if (slCache.key === key) return slCache.v;
+  const t = today(), D = [], st = {};
+  for (let i = 1; i <= 45; i++) { const d = addDays(t, -i); if (d >= S.settings.start && tracked(d)) D.push(d); }
+  const src = studySource();
+  if (src) for (const d of D) st[d] = paint(d).totals.study || 0;
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const rows = [];
+  for (const hb of active('habits')) {
+    const same = hb.unit === 'min', cap = +hb.cap || 0, pairs = [];
+    for (const d of D) { const n = same ? d : addDays(d, 1); if (st[n] != null) pairs.push([countOn(d, hb.id), st[n]]); }
+    const split = (f, mode) => { const A = pairs.filter(([c]) => f(c)).map(p => p[1]), B = pairs.filter(([c]) => !f(c)).map(p => p[1]); return { A, B, mode }; };
+    let sp = same ? split(c => c > cap, 'over') : split(c => c > 0, 'any');
+    if (!same && cap > 0 && (sp.A.length < 3 || sp.B.length < 3)) { const o = split(c => c > cap, 'over'); if (o.A.length >= 3 && o.B.length >= 3) sp = o; }
+    const ok = sp.A.length >= 3 && sp.B.length >= 3;
+    rows.push({ hb, mode: sp.mode, next: !same, na: sp.A.length, nb: sp.B.length, ok, a: ok ? avg(sp.A) : null, b: ok ? avg(sp.B) : null, diff: ok ? avg(sp.A) - avg(sp.B) : null });
+  }
+  slCache = { key, v: { src, rows, days: D.length } };
+  return slCache.v;
+}
+// Only a clear cost (20+ minutes less study) is worth saying in the moment.
+export function studyCost(hid) {
+  const r = studyLink().rows.find(x => x.hb.id === hid);
+  return r?.ok && r.diff <= -20 ? r : null;
+}
+export function studyLine(r) {
+  const name = showName(r.hb);
+  const when = r.mode === 'any' ? `after days with ${name}` : r.next ? `after over-cap ${name} days` : `on days ${name} went over cap`;
+  const other = r.mode === 'any' ? 'without' : 'within cap';
+  return `${r.next ? 'Next-day study' : 'Study'} ${when}: ${dur(r.a)} (${r.na} days), vs ${dur(r.b)} ${other} (${r.nb} days).`;
+}
+
+/* ---------- Shutdown: one fixed time the phone goes on the charger ---------- */
+const hhmm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1] % 24) * 60 + +m[2] : null; };
+export const shutdownMin = () => hhmm(S.settings.shutdown); // minutes after midnight; null = off
+// A night runs noon to noon, so 11:30 pm comes before 12:30 am.
+export const sinceNoon = m => (m - 720 + 1440) % 1440;
+export const nightOf = ms => { const x = new Date(ms); return x.getHours() < 12 ? addDays(dayOf(ms), -1) : dayOf(ms); };
+export const tonight = () => nightOf(Date.now());
+export function shutdownEv(night) {
+  const ev = [...eventsOn(night, 'shutdown'), ...eventsOn(addDays(night, 1), 'shutdown')].filter(e => nightOf(e.at) === night);
+  return ev.sort((a, b) => a.at - b.at)[0] || null;
+}
+export const onTime = e => { const T = shutdownMin(); return T != null && !!e && sinceNoon(minOfDay(e.at)) <= sinceNoon(T) + 15; };
+// The last n finished nights you were tracking: how many had a shutdown, how many on time.
+export function shutdownStats(n = 7) {
+  const last = addDays(today(), new Date().getHours() < 6 ? -2 : -1);
+  let nights = 0, done = 0, ok = 0, sum = 0;
+  for (let i = 0; i < n; i++) {
+    const N = addDays(last, -i);
+    if (!tracked(N) && !tracked(addDays(N, 1))) continue;
+    nights++;
+    const e = shutdownEv(N); if (!e) continue;
+    done++; if (onTime(e)) ok++; sum += sinceNoon(minOfDay(e.at));
+  }
+  return { nights, done, ok, avg: done ? (Math.round(sum / done) + 720) % 1440 : null };
+}
+
+/* ---------- the Sunday review: weeks run Monday to Sunday ---------- */
+export const mondayOf = d => addDays(d, -((parseD(d).getDay() + 6) % 7));
+// The change you chose in last week's review, for the week that starts on this Monday.
+export const focusFor = (mon = mondayOf(today())) => S.weeks?.[addDays(mon, -7)]?.focus || null;
+// Which week is waiting for its review: Sunday from 5 pm and all of Monday.
+export function reviewDue(now = new Date()) {
+  const t = today(), wd = now.getDay();
+  const wk = wd === 0 && now.getHours() >= 17 ? mondayOf(t) : wd === 1 ? addDays(mondayOf(t), -7) : null;
+  if (!wk || S.weeks?.[wk]?.done) return null;
+  const days = [...Array(7)].map((_, i) => addDays(wk, i)).filter(d => d <= t && tracked(d));
+  return days.length >= 3 ? wk : null;
+}
+
+// Progress on the week's change, counted from your logs where it can be (finished days only).
+export function measureFocus(f, mon) {
+  if (!f) return null;
+  const t = today(), D = [...Array(7)].map((_, i) => addDays(mon, i)).filter(d => d < t && tracked(d)), need = f.target || 5;
+  let got;
+  if (f.kind === 'shutdown') got = D.filter(d => onTime(shutdownEv(d))).length;
+  else if (f.kind === 'cap' && habit(f.hb)) got = D.filter(d => countOn(d, f.hb) <= (+habit(f.hb).cap || 0)).length;
+  else if (f.kind === 'none' && habit(f.hb)) got = D.filter(d => countOn(d, f.hb) === 0).length;
+  else if (f.kind === 'floor') got = D.filter(d => floorPct(d) >= 0.999).length;
+  else return null;
+  return { got, of: D.length, need, ok: got >= need };
+}
+
 /* ---------- what the Shortcuts and widgets show (synced; read by the server) ---------- */
 // Hour → nudge for your danger windows, plus the wake-up brief. Built from real logs only.
 export function serverExtras(topMove) {
@@ -163,16 +255,31 @@ export function serverExtras(topMove) {
     const name = showName(w.hb), wt = windowTrigger(w, [w.hb.id]);
     const plan = wt?.t?.plan ? ` Plan (${wt.t.name.toLowerCase()}): ${wt.t.plan}` : '';
     const msg = `${name}: your danger window ${winLabel(w)} (${w.n} of your ${w.total} logs in 3 weeks).${plan}`;
-    for (const hr of [(w.from + 23) % 24, w.from, (w.from + 1) % 24]) if (!hours[hr]) hours[hr] = { t: hr === (w.from + 23) % 24 ? `Starts in under an hour. ${msg}` : msg, k: w.hb.id };
+    // Two windows in the same hour: both messages, the first one's count after them.
+    for (const hr of [(w.from + 23) % 24, w.from, (w.from + 1) % 24]) {
+      const t = hr === (w.from + 23) % 24 ? `Starts in under an hour. ${msg}` : msg;
+      hours[hr] = hours[hr] ? { ...hours[hr], t: `${hours[hr].t}\n${t}` } : { t, k: w.hb.id };
+    }
+  }
+  // Shutdown: 10 minutes before your time, unless tonight's is already done.
+  const T = shutdownMin();
+  if (T != null && !shutdownEv(tonight())) {
+    const hr = Math.floor(((T - 10 + 1440) % 1440) / 60), ss = shutdownStats(7);
+    const msg = `Shutdown at ${hm(T)}: phone on the charger across the room, Sleep Focus on. Tap DP Shutdown.${ss.nights ? ` ${ss.ok} of the last ${ss.nights} nights on time.` : ''}`;
+    hours[hr] = hours[hr] ? { ...hours[hr], t: `${msg}\n${hours[hr].t}` } : { t: msg, k: '' };
   }
   // Wake-up brief for the coming morning: the move you pinned last night and the duty ahead.
   const now = new Date(), d = now.getHours() >= 14 ? addDays(today(), 1) : today();
   const pin = peekDay(addDays(d, -1))?.debrief?.first;
   const duty = pgDay(d)?.duty?.segs?.[0];
   const yFloor = active('floor').filter(f => floorDone(addDays(d, -1), f)).length;
+  const sd = T != null ? shutdownEv(addDays(d, -1)) : null, wf = focusFor(mondayOf(d));
   const wake = [pin ? `First move: ${pin}.` : 'First move: feet on the floor, cold water, then the Get-Up Reset.',
     duty ? `Duty ${hm(duty[0])}–${hm(duty[1])}.` : '',
-    peekDay(addDays(d, -1)) ? `Floor yesterday ${yFloor}/${active('floor').length}.` : ''].filter(Boolean).join(' ');
+    sd ? `Shutdown last night ${hm(minOfDay(sd.at))}${onTime(sd) ? ', on time' : ` (target ${hm(T)})`}.` : '',
+    peekDay(addDays(d, -1)) ? `Floor yesterday ${yFloor}/${active('floor').length}.` : '',
+    wf ? `This week: ${wf.text.replace(/[.\s]+$/, "")}.` : '',
+    parseD(d).getDay() === 0 ? 'Tonight: your 5-minute week review.' : ''].filter(Boolean).join(' ');
   const t = today();
   return {
     nudges: { hours, wake, at: Date.now() },

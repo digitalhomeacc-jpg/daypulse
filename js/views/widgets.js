@@ -1,22 +1,22 @@
 // Widgets: two Home Screens of one-tap buttons (Shortcuts widgets run them in the background, no
 // app opens), plus a live "Today" widget through the free Scriptable app. Every Shortcut has a
 // "Get" link that opens the Cherri Playground with its code filled in; it signs it so iOS imports it.
-import { S, h, active, showName, dur } from '../core.js';
+import { S, h, active, showName, dur, hm, touch } from '../core.js';
 import { copy, toast, haptic } from '../ui.js';
-import { ACT } from '../act.js';
+import { ACT, CHANGE, commit } from '../act.js';
 import * as sync from '../sync.js';
-import { dpCore, button, actionMenu, layout, extras, playLink, safeName } from '../shortcuts.js';
-import { windows, winLabel } from '../coach.js';
+import { dpCore, button, actionMenu, layout, extras, playLink, safeName, shutdownCode } from '../shortcuts.js';
+import { windows, winLabel, shutdownMin, shutdownStats } from '../coach.js';
 
 const appUrl = () => location.href.split('#')[0].split('?')[0];
 const conf = () => { const c = sync.syncConf(); return { url: c.url, apikey: c.key }; };
 const ROUTE = { reset: 'reset', sos: 'sos', debrief: 'debrief' };
-export const groups = () => layout({ habits: active('habits'), moments: active('moments'), floor: active('floor'), foods: active('foods'), glass: +S.settings.glass || 250 });
+export const groups = () => layout({ habits: active('habits'), moments: active('moments'), floor: active('floor'), foods: active('foods'), swaps: S.lists.swaps || [], glass: +S.settings.glass || 250 });
 const get = (code, label = 'Get') => `<a class="btn sm primary" href="${h(playLink(code))}" target="_blank" rel="noopener">${label}</a>`;
 export const coreLink = () => playLink(dpCore(conf()));
 export const menuCode = () => actionMenu(S.actionMap.map(a => ({ ...a, route: ROUTE[a.kind] || 'today' })), appUrl());
 export const silentCode = kind => button({ name: 'DP Silent Tap', kind: `${kind}~`, color: 'gray', glyph: 'handTap' });
-export const buttonCode = b => button(b);
+export const buttonCode = b => b.code || button(b);
 
 // A picture of the two screens, so you know exactly what you're building.
 function phone(n, blocks) {
@@ -35,7 +35,7 @@ export function widgetsSec() {
     <div class="btns">${key ? `<button class="btn sm" data-act="s-copy" data-v="${h(key)}">Copy key</button>` : ''}${get(dpCore(conf()), 'Get DP Core')}</div>
     <ol class="steps"><li><b>Get</b> opens the Cherri Playground (free and open source) with the code already in.</li><li>Tap its <b>Share / Export</b> button: it signs the Shortcut, the one thing iOS requires before adding a Shortcut file.</li><li><b>Add Shortcut</b> → paste your key when asked.</li></ol></div>
   ${G.map(g => `<div class="card"><h2>${g.screen + 1} · ${h(g.folder)} <span class="end small muted">${g.size} widget · screen ${g.screen}</span></h2>
-    <div class="card flush" style="margin:0">${g.items.map(b => `<div class="row" data-key="wb-${h(b.kind)}"><span class="grow"><div class="t">${h(b.name)}</div><div class="s">logs ${h(b.kind)}</div></span>${get(buttonCode(b))}</div>`).join('')}</div></div>`).join('')}
+    <div class="card flush" style="margin:0">${g.items.map(b => `<div class="row" data-key="wb-${h(b.kind)}"><span class="grow"><div class="t">${h(b.name)}</div><div class="s">${b.id === 'shutdown' ? 'logs the time, starts Sleep, turns on Sleep Focus' : b.id === 'nrt' ? 'gum instead of a cigarette: counts as a beaten urge' : `logs ${h(b.kind)}`}</div></span>${get(buttonCode(b))}</div>`).join('')}</div></div>`).join('')}
   <div class="card"><h2>5 · Put them on the Home Screens</h2><ol class="steps">
     <li>Shortcuts app → <b>Shortcuts</b> → <b>New Folder</b>: <b>DP Log</b>, <b>DP Moments</b>, <b>DP Floor & Fuel</b>. Long-press each DP shortcut → <b>Move</b> into its folder.</li>
     <li>Home Screen → long-press empty space → <b>Edit → Add Widget → Shortcuts</b> → the <b>large</b> size → tap the new widget → Folder <b>DP Log</b>.</li>
@@ -52,8 +52,16 @@ export function widgetsSec() {
 }
 
 export function nudgeSec() {
-  const ws = windows();
-  return `<div class="card"><h2>Nudges at your danger hours</h2>
+  const ws = windows(), T = shutdownMin(), ss = shutdownStats(7), pre = T == null ? null : (T - 10 + 1440) % 1440;
+  const at12 = m => `${(Math.floor(m / 60) % 12) || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'am' : 'pm'}`;
+  return `<div class="card" data-key="shut"><h2>🌙 Shutdown</h2>
+    <p class="hint" style="margin:0 0 10px">One fixed time the phone goes on the charger, across the room. Most of your evening slips happen with the phone in reach: this cuts that off at the source.${ss.nights ? ` Last 7 nights: ${ss.ok} of ${ss.nights} on time.` : ''}</p>
+    <label class="field" style="margin:0"><span>Shutdown time</span><input class="in" type="time" data-ch="w-shut" value="${h(S.settings.shutdown || '')}"></label>
+    <div class="btns" style="margin-top:10px">${get(shutdownCode(), 'Get DP Shutdown')}</div>
+    <ol class="steps"><li>It's already in the <b>DP Moments</b> widget. Tap it: logs the time, starts Sleep, turns on <b>Sleep Focus</b>.</li>
+      ${pre != null ? `<li>Reminder: <b>Automation → + → Time of Day</b> → <b>${at12(pre)}</b>, Daily → Run Immediately → <b>DP Nudge</b>. Ten minutes before, it reminds you, with how many of the last 7 nights you made it.</li>` : ''}
+      <li>In the morning, <b>DP Wake Brief</b> (below) ends Sleep and tells you how last night's shutdown went.</li></ol></div>
+  <div class="card"><h2>Nudges at your danger hours</h2>
     <p class="hint" style="margin:0 0 10px">DayPulse finds the 2-hour windows your own logs cluster in. A Time of Day automation asks for the nudge text; outside a window the reply is empty and nothing shows.</p>
     ${ws.length ? ws.map(w => `<div class="hstack small" style="padding:6px 0"><span>${h(w.hb.icon)}</span><span class="grow"><b>${h(showName(w.hb))}</b> · ${winLabel(w)} <span class="muted">(${w.n} of ${w.total} logs)</span></span><span class="pill warn">set ${h(`${((w.from + 23) % 24) % 12 || 12}:15${(w.from + 23) % 24 < 12 ? ' am' : ' pm'}`)}</span></div>`).join('')
       : `<p class="small muted" style="margin:0 0 6px">No danger window yet: that needs 5+ logs in 3 weeks with 30% inside one 2-hour window. Make the automation anyway at 9:15 pm; it stays silent until the data says something real.</p>`}
@@ -116,5 +124,6 @@ if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium();
 Script.complete();
 `;
 }
+CHANGE['w-shut'] = el => { S.settings.shutdown = /^\d{2}:\d{2}$/.test(el.value) ? el.value : ''; touch('settings'); haptic(); commit(); toast(S.settings.shutdown ? `Shutdown at ${hm(shutdownMin())}` : 'Shutdown off'); };
 ACT['w-copy-script'] = () => { copy(scriptableScript(sync.status.key)); haptic(); };
 export const _w = { dur, toast, safeName };

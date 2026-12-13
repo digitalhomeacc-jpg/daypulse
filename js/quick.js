@@ -1,9 +1,9 @@
 // One place that applies a quick event, wherever it came from: a tap in the app, a deep link
 // (#quick?kind=cigs&val=1, works offline), or the Shortcut inbox (Back Tap / Action Button).
-import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf } from './core.js';
+import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf } from './core.js';
 import { num, hours, sleepDays } from './hparse.js';
 
-const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift' };
+const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift', gum: 'urge_resisted:nrt', nrt: 'urge_resisted:nrt' };
 export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'app' }) {
   kind = String(kind || '').toLowerCase().trim();
   kind = ALIAS[kind] || kind;
@@ -28,8 +28,22 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
   const d = dayOf(at);
   const [verb, arg] = kind.split(':');
   if (verb === 'water') { const ml = /^\d+$/.test(arg || '') ? +arg : v === 1 ? +S.settings.glass || 250 : v; return addEvent('water', ml, opt) ? `+${ml} ml water` : null; }
-  if (kind === 'urge_resisted') return addEvent('urge_resisted', 1, opt) ? 'Urge beaten. +10 XP' : null;
+  if (verb === 'urge_resisted') {
+    // "urge_resisted:nrt" = nicotine gum instead of a cigarette; "urge_resisted:cigs" = an urge for that habit.
+    const sw = arg === 'nrt' ? (S.lists.swaps || []).find(x => x.id === 'nrt') : null;
+    const on = sw ? sw.on || 'cigs' : habit(arg) ? arg : null;
+    if (!addEvent('urge_resisted', 1, { ...opt, ...(on ? { on } : {}), ...(arg === 'nrt' ? { sw: 'nrt' } : {}) })) return null;
+    return arg === 'nrt' ? 'Gum instead of a cigarette. That counts as a win.' : 'Urge beaten. +10 XP';
+  }
+  // Shutdown: the phone goes on the charger. Logs the time and starts mapping Sleep.
+  if (kind === 'shutdown') {
+    if (!addEvent('shutdown', 1, opt)) return null;
+    if (moment('sleep')) { const r = startMoment('sleep', at); if (r) r.u = Date.now(); }
+    return `Shutdown · ${clock(at)}. Phone on the charger, across the room.`;
+  }
   if (verb === 'toggle' || verb === 'start' || verb === 'stop') {
+    // "stop:sleep" only stops Sleep: never whatever else happens to be running.
+    if (verb === 'stop' && arg && running()?.c !== arg) return null;
     if (!addEvent(kind, 1, opt)) return null;
     const m = moment(arg);
     if (verb === 'stop' || (verb === 'toggle' && !m)) { const r = stopMoment(at); if (r) r.u = Date.now(); return r ? `Stopped ${showName(moment(r.c))}` : 'Nothing was running'; }

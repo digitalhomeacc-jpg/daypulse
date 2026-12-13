@@ -27,6 +27,8 @@ export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many
 /* ---------- defaults: everything here is editable in the app ---------- */
 // The private habit's real name is never shown unless Stealth is off AND the vault is unlocked.
 const VAULT_NAME = atob('TWFzdHVyYmF0aW9u');
+// Nicotine gum or lozenge in place of a cigarette: logged as a beaten urge, not a slip.
+const NRT = { id: 'nrt', name: 'Nicotine gum or lozenge (2 mg) instead of the cigarette', on: 'cigs', sub: 'Chew slowly until it tastes peppery, then park it between cheek and gum. Repeat for about 30 minutes.' };
 const L = (prefix, rows) => rows.map((r, i) => ({ id: `${prefix}${i + 1}`, ...r }));
 function defaultLists() {
   return {
@@ -103,7 +105,7 @@ function defaultLists() {
       { id: 'tired', name: 'Tired / low battery', icon: '😴', plan: '20-minute nap with an alarm, or 10 minutes outside.' },
       { id: 'night', name: 'Late night, alone', icon: '🌙', plan: 'Leave the room for 3 minutes, then straight to bed.' },
     ],
-    swaps: L('w', [
+    swaps: [NRT, ...L('w', [
       { name: 'Ice-cold water on face and wrists, 20 seconds' },
       { name: '20 slow pushups, right now' },
       { name: 'Phone face-down across the room, guitar for 3 minutes' },
@@ -111,7 +113,7 @@ function defaultLists() {
       { name: '3 minutes in the corridor or terrace, no phone' },
       { name: 'One full glass of water, then one honest sentence in the debrief' },
       { name: 'Text the gang "chai?" and walk out' },
-    ]),
+    ])],
   };
 }
 // The Action Button menu. Labels are what the iPhone shows; edit them in Shortcuts Studio.
@@ -132,7 +134,7 @@ function defaults() {
     app: 'daypulse', v: 5,
     settings: {
       stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
-      weightGoal: null, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(),
+      weightGoal: null, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
       backTap2: 'cigs:10', tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; } })(),
     },
     lists: defaultLists(),
@@ -142,6 +144,7 @@ function defaults() {
     events: [],   // { id, k: kind, at, v, src, tr?: trigger, cost?, f?, p?, kcal? }  habit logs, urges, water, meals
     exp: null,    // the one running experiment: { id, hb, tr, plan, start }
     exps: [],     // finished experiments and their measured result
+    weeks: {},    // Monday's date -> { t, done, focus, kept } from the Sunday review
     blocks: [],   // { id, c: moment id, a: start ms, b: end ms | null, note }
     health: {},   // date -> { move, exercise, stand, steps, sleep, hrv, rhr, vo2, spo2, weight, workouts, at, src }
     gone: {},     // deleted ids -> ms (so a deletion survives the merge with another device)
@@ -163,7 +166,13 @@ export function mergeState(raw) {
   // v5 shipped a made-up baseline (8 a day…) that "reclaimed" was counted against. Drop it:
   // the baseline is now measured from your own first week of logs.
   delete settings.baseline;
-  return { ...base, ...raw, settings, lists, t: { ...base.t, ...raw.t }, ui: { ...base.ui, ...raw.ui } };
+  // v7: nicotine gum as a swap, added once (deleting it afterwards keeps it deleted).
+  const t = { ...base.t, ...raw.t };
+  if (!raw.settings?.nrtSeeded) {
+    if (!(lists.swaps || []).some(x => x.id === 'nrt')) lists.swaps = [{ ...NRT }, ...(lists.swaps || [])];
+    settings.nrtSeeded = true; t.lists = t.settings = Date.now();
+  }
+  return { ...base, ...raw, settings, lists, t, weeks: raw.weeks && typeof raw.weeks === 'object' ? raw.weeks : {}, ui: { ...base.ui, ...raw.ui } };
 }
 function load() { try { return mergeState(JSON.parse(localStorage.getItem(KEY))); } catch { return defaults(); } }
 export let S = load();

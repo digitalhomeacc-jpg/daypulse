@@ -8,6 +8,7 @@ export const PLAYGROUND = 'https://playground.cherrilang.org/?code=';
 export const playLink = code => PLAYGROUND + encodeURIComponent(code);
 
 // DP Core: input "cigs:10" (log), "cigs:10~" (log, vibrate only), "nudge" / "nudge:wake".
+// The wake brief also ends the Sleep moment (only Sleep: nothing else is stopped).
 export function dpCore({ url, apikey }) {
   const rpc = fn => `${url}/rest/v1/rpc/${fn}?apikey=${apikey}`;
   return `#define name DP Core
@@ -38,6 +39,9 @@ if @kind contains "nudge" {
     const nudgeText = text("{nudge}")
     if nudgeText {
         showNotification(nudgeText, "DayPulse", true)
+    }
+    if @slot == "wake" {
+        const woke = jsonRequest("${q(rpc('daypulse_quick_log'))}", "POST", {"k": "{keyText}", "kind": "stop:sleep", "val": 1, "note": ""})
     }
 } else {
     // iPad Screen Time counts separately, then both devices are added together.
@@ -78,6 +82,27 @@ run("DP Core", @kind)
 `;
 }
 
+// Shutdown: logs the time (silently) and starts Sleep through DP Core, then turns on Sleep Focus.
+// The log goes first, so a Focus that can't be set never costs the log. Focus is toggled only when
+// Sleep isn't already on, so a second tap never turns it off.
+export function shutdownCode() {
+  return `#define name DP Shutdown
+#define color darkblue
+#define glyph moon
+#include 'actions/settings'
+#include 'actions/text'
+
+@kind = "shutdown~"
+run("DP Core", @kind)
+const focusNow = getFocusMode()
+const focusName = text("{focusNow}")
+if focusName !contains "Sleep" {
+    toggleFocusMode("Sleep")
+}
+showNotification("Phone on the charger, across the room. Sleep Focus is on. Good night.", "Shutdown", false)
+`;
+}
+
 // The Action Button: a menu built from your Action Button list in DayPulse.
 export function actionMenu(items, appUrl) {
   const body = items.map(it => `    item "${q(it.label)}":
@@ -98,7 +123,7 @@ ${body}
 // widget shows 8 buttons, a medium one 4.
 const GLYPH = { cigs: 'fire', joints: 'cloud', restz: 'shield', drift: 'hourglass', urge_resisted: 'handSlash', water: 'waterDrop', study: 'bookshelf', gym: 'personLifting', gang: 'chatBubble', sleep: 'bed', craft: 'musicNote', routine: 'shower', poker: 'sparkles', duty: 'bandage', up: 'sun', brush: 'sparkles', shower: 'shower', room: 'trashcan', am: 'eyedropper', pm: 'moon', fuel: 'utensils' };
 const COLOR = { cigs: 'red', joints: 'darkorange', restz: 'purple', drift: 'yellow', urge_resisted: 'teal', water: 'lightblue' };
-export function layout({ habits, moments, floor, foods, glass = 250 }) {
+export function layout({ habits, moments, floor, foods, swaps = [], glass = 250 }) {
   const log = [];
   for (const hb of habits) {
     if (hb.unit === 'min') continue;
@@ -109,10 +134,14 @@ export function layout({ habits, moments, floor, foods, glass = 250 }) {
   log.push({ name: 'DP Beat an urge', kind: 'urge_resisted', id: 'urge_resisted' });
   const drift = habits.find(hb => hb.unit === 'min');
   if (drift) log.push({ name: `DP ${drift.alias || drift.name} +${+drift.step || 15}m`, kind: `${drift.id}:${+drift.step || 15}`, id: drift.id });
-  log.push({ name: `DP Water ${glass}`, kind: `water:${glass}`, id: 'water' }, { name: `DP Water ${glass * 2}`, kind: `water:${glass * 2}`, id: 'water', glyph: 'waterBottle' });
-  const pref = ['study', 'gym', 'gang', 'sleep', 'craft', 'routine'];
-  const mom = pref.map(id => moments.find(m => m.id === id)).filter(Boolean).slice(0, 4)
+  log.push({ name: `DP Water ${glass}`, kind: `water:${glass}`, id: 'water' });
+  // Nicotine gum in place of a cigarette (when it's on your swap list), else a second water size.
+  const gum = swaps.find(x => x.id === 'nrt' && !x.archived);
+  log.push(gum ? { name: 'DP Gum instead', kind: 'urge_resisted:nrt', id: 'nrt', glyph: 'pill', color: 'green' } : { name: `DP Water ${glass * 2}`, kind: `water:${glass * 2}`, id: 'water', glyph: 'waterBottle' });
+  const pref = ['study', 'gym', 'gang', 'craft', 'routine'];
+  const mom = pref.map(id => moments.find(m => m.id === id)).filter(Boolean).slice(0, 3)
     .map(m => ({ name: `DP ${m.alias || m.name} ⏯`, kind: `toggle:${m.id}`, id: m.id, color: 'blue' }));
+  mom.push({ name: 'DP Shutdown', kind: 'shutdown', id: 'shutdown', glyph: 'moon', color: 'darkblue', code: shutdownCode() });
   const SHORT = { up: 'Out of bed', brush: 'Brushed', shower: 'Showered', room: 'Room reset', am: 'AM skincare', pm: 'PM skincare' };
   const fl = floor.filter(f => f.auto !== 'fuel').slice(0, 6).map(f => ({ name: `DP ✓ ${SHORT[f.id] || String(f.name).slice(0, 18)}`, kind: `floor:${f.id}`, id: f.id, color: 'green' }));
   const meal = foods.find(f => f.meal) || foods[0], snack = foods.find(f => f !== meal && (+f.p || 0) >= 20);

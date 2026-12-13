@@ -101,7 +101,7 @@ export function merge(a, b) {
   return {
     ...b, ...a, gone,
     events: byId(a.events, b.events), blocks: byId(a.blocks, b.blocks),
-    days: dict(a.days, b.days, 't'), health: dict(a.health, b.health, 'at'),
+    days: dict(a.days, b.days, 't'), health: dict(a.health, b.health, 'at'), weeks: dict(a.weeks, b.weeks, 't'),
     settings: newer('settings'), lists: newer('lists'), actionMap: newer('actionMap'),
     t: { settings: Math.max(a.t?.settings || 0, b.t?.settings || 0), lists: Math.max(a.t?.lists || 0, b.t?.lists || 0), actionMap: Math.max(a.t?.actionMap || 0, b.t?.actionMap || 0) },
   };

@@ -1,8 +1,8 @@
 // Offline cache. Bump VERSION (and js/version.js) whenever any file changes.
-const VERSION = 'daypulse-v6';
+const VERSION = 'daypulse-v7';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/core.js', 'js/ui.js', 'js/act.js', 'js/sync.js', 'js/config.js', 'js/version.js', 'js/pg27.js', 'js/quick.js', 'js/hparse.js', 'js/ledger.js', 'js/audio.js', 'js/coach.js', 'js/shortcuts.js',
-  'js/views/today.js', 'js/views/map.js', 'js/views/health.js', 'js/views/control.js', 'js/views/insights.js', 'js/views/flows.js', 'js/views/settings.js', 'js/views/editor.js', 'js/views/now.js', 'js/views/tag.js', 'js/views/widgets.js',
+  'js/views/today.js', 'js/views/map.js', 'js/views/health.js', 'js/views/control.js', 'js/views/insights.js', 'js/views/flows.js', 'js/views/settings.js', 'js/views/editor.js', 'js/views/now.js', 'js/views/review.js', 'js/views/tag.js', 'js/views/widgets.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
