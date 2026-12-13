@@ -10,10 +10,9 @@ export const PLAYGROUND = 'https://playground.cherrilang.org/?code=';
 export const playLink = code => PLAYGROUND + encodeURIComponent(code);
 // FNV-1a over the exact code: names a Shortcut that was signed ahead of time.
 export const codeHash = code => { let x = 0x811c9dc5; for (const ch of String(code)) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, '0'); };
-// The Get link: a ready-signed file from this app when the code matches one (one tap, no
-// Playground), otherwise the Playground, which compiles and signs it on the spot.
+// A ready-signed file from this app when the code matches one, otherwise the Playground link.
 export const signedFile = code => SIGNED[codeHash(code)] || null;
-export const getLink = code => signedFile(code) || playLink(code);
+export const getLink = code => playLink(code);
 
 // DP Core: input "cigs:10" (log), "cigs:10~" (log, vibrate only), "nudge" / "nudge:wake".
 // The wake brief also ends the Sleep moment (only Sleep: nothing else is stopped).

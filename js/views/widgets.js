@@ -12,8 +12,11 @@ const appUrl = () => location.href.split('#')[0].split('?')[0];
 const conf = () => { const c = sync.syncConf(); return { url: c.url, apikey: c.key }; };
 const ROUTE = { reset: 'reset', sos: 'sos', debrief: 'debrief' };
 export const groups = () => layout({ habits: active('habits'), moments: active('moments'), floor: active('floor'), foods: active('foods'), swaps: S.lists.swaps || [], glass: +S.settings.glass || 250 });
-// A signed file downloads straight into Shortcuts; otherwise the Playground compiles and signs it.
-export const get = (code, label = 'Get') => { const f = signedFile(code); return `<a class="btn sm primary" href="${h(f || getLink(code))}" target="_blank" rel="noopener"${f ? ` data-signed="1"` : ''}>${label}</a>`; };
+// A Shortcut signed ahead of time opens get.html, which downloads it the way the Playground does
+// (a link with the download attribute; the bare file only shows a blank page in the in-app browser).
+// Anything else opens the Playground, which compiles and signs it on the spot.
+const getPage = (f, code) => `get.html?f=${encodeURIComponent(decodeURIComponent(f.replace(/^shortcuts\//, '').replace(/\.shortcut$/, '')))}&code=${encodeURIComponent(code)}`;
+export const get = (code, label = 'Get') => { const f = signedFile(code); return `<a class="btn sm primary" href="${h(f ? getPage(f, code) : getLink(code))}" target="_blank" rel="noopener"${f ? ` data-signed="1"` : ''}>${label}</a>`; };
 export const coreLink = () => getLink(dpCore(conf()));
 export const menuCode = () => actionMenu(S.actionMap.map(a => ({ ...a, route: ROUTE[a.kind] || 'today' })), appUrl());
 export const silentCode = kind => button({ name: 'DP Silent Tap', kind: `${kind}~`, color: 'gray', glyph: 'handTap' });
