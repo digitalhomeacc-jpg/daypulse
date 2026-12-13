@@ -34,6 +34,10 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   you're ahead or behind pace, and what has moved your study on your own days (sleep, habits).
 - **Built habits.** A Floor item done 21 days straight can leave the Floor for one quiet line at
   the bottom. Miss it 3 times in a week and it comes back on its own.
+- **Honest Screen Time.** iOS sends "Is Closed" only when you leave an app, so a phone locked inside
+  Instagram used to count up to 90 minutes. Now a session with no close counts as your usual session,
+  opening DayPulse ends any open one, and typing Apple's number in the Night Debrief replaces the
+  guess for that day and, after two nights, fits the caps to your real use (8.7).
 - **The 24-hour rule.** A message written in SOS stays on this phone only; a day later DayPulse asks
   once more, and every one let go is counted.
 

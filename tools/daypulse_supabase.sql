@@ -114,18 +114,26 @@ returns text language sql immutable as $$
               else floor(m / 60)::int::text || 'h ' || lpad((round(m)::int % 60)::text, 2, '0') || 'm' end
 $$;
 
--- Screen Time today (iPhone + iPad): each "app opened" lasts until the next open/close on the
--- same device, at most 90 minutes.
+-- Screen Time today (iPhone + iPad). A session ends at its close, the next open, or DayPulse coming
+-- to the front on that device (app_seen). iOS sends no close when the phone is locked inside an app,
+-- so a session counts at most L minutes if it closed and U if it never did. The app fits L and U to
+-- your days (and to Apple's numbers you type) and syncs them with its widget snapshot; else 30 and 8.
 create or replace function public.daypulse_screen_today(uid uuid)
 returns numeric language sql stable security definer set search_path = public as $$
-  with ev as (
+  with cfg as (
+    select coalesce(max(case when s.data->'widget'->>'scrL' ~ '^\d+(\.\d+)?$' then (s.data->'widget'->>'scrL')::numeric end), 30) as l,
+           coalesce(max(case when s.data->'widget'->>'scrU' ~ '^\d+(\.\d+)?$' then (s.data->'widget'->>'scrU')::numeric end), 8) as u
+      from public.daypulse_state s where s.user_id = uid
+  ), ev as (
     select e.at, e.kind, case when e.val = 2 then 2 else 1 end as dev
-      from public.daypulse_today_events(uid) e where e.kind in ('app_open', 'app_close')
+      from public.daypulse_today_events(uid) e where e.kind in ('app_open', 'app_close', 'app_seen')
   ), o as (
-    select ev.at, ev.kind, lead(ev.at) over (partition by ev.dev order by ev.at) as nxt from ev
+    select ev.at, ev.kind, lead(ev.at) over w as nxt, lead(ev.kind) over w as nk
+      from ev window w as (partition by ev.dev order by ev.at)
   )
-  select coalesce(round(sum(extract(epoch from (least(coalesce(o.nxt, now()), o.at + interval '90 minutes', now()) - o.at)) / 60)), 0)
-    from o where o.kind = 'app_open'
+  select coalesce(round(sum(extract(epoch from (least(coalesce(o.nxt, now()), now(),
+           o.at + interval '1 minute' * case when o.nk = 'app_close' then cfg.l else least(cfg.u, cfg.l) end) - o.at)) / 60)), 0)
+    from o cross join cfg where o.kind = 'app_open'
 $$;
 revoke all on function public.daypulse_screen_today(uuid) from public, anon, authenticated;
 

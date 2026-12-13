@@ -33,7 +33,7 @@ function nowView() {
     : `<div class="hstack"><span style="font-size:28px">⏺</span><div class="grow"><b>Nothing running</b><div class="small muted">Tap a moment to start it. Tap again to stop.</div></div></div>`}
   </div>
   ${pgBits.length || sc.total || G.length ? `<div class="card" data-key="auto"><h2>Mapped for you <span class="end">${pgBits.length ? '<span class="pill pg">PG27</span>' : ''}</span></h2>
-    ${pgBits.length || sc.total ? `<div class="small">${[...pgBits, sc.total ? `Screen ${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
+    ${pgBits.length || sc.total ? `<div class="small">${[...pgBits, sc.total ? `Screen ${sc.est ? '~' : ''}${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
     ${G.length ? guessBlock(d, G) : `<p class="hint">Only the hours left over are yours to map. ${dur(L.unmapped)} unmapped so far.</p>`}</div>` : !sync.account() && !pgLinked() ? `<div class="card" data-key="auto"><h2>Link PG27</h2><p class="hint" style="margin:0">Sign in once (Settings → Cloud & PG27) and your Watch sleep, duty shifts and study sessions paint themselves here.</p></div>` : ''}
   <div class="tiles" data-key="tiles">${cats.map(c => {
     const live = r?.c === c.id, mins = L.totals[c.id] || 0, auto = ['duty', 'study', 'sleep'].includes(c.id) && pgLinked();

@@ -1,5 +1,5 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
-import { S, save, today, vault, dur, markSeen } from './core.js';
+import { S, save, today, vault, dur, markSeen, screenSeen } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
@@ -99,7 +99,7 @@ document.addEventListener('visibilitychange', () => {
     if (vault.open) { vault.open = false; }
     if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
     hideBar();
-  } else { if (markSeen() | autoTag()) save(); app.render(); }
+  } else { if (markSeen() | autoTag() | screenSeen()) save(); app.render(); }
 });
 
 /* ---------- sync events ---------- */
@@ -113,7 +113,7 @@ document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n
 sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true; try { return serverExtras(topMoves(4)); } finally { S.settings.stealth = st; } });
 // A built habit missed 3 times in a week goes back on the Floor, with a word about it.
 function builtBack() { const back = reviewBuilt(); if (back.length) setTimeout(() => toast(`${back.map(f => f.name).join(', ')}: missed 3 times this week, so ${back.length === 1 ? "it's" : "they're"} back on the Floor.`, null, 6000), 900); return back.length; }
-{ const seen = markSeen(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
+{ const seen = markSeen() | screenSeen(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 render();
 route();

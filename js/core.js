@@ -290,23 +290,72 @@ export function tier(xp = totalXp()) {
 
 /* ---------- Screen Time (iPhone + iPad) ---------- */
 // Apple doesn't let web apps read Screen Time. Shortcuts' "App is Opened / Closed" automations
-// send app_open / app_close (val 1 iPhone, 2 iPad, note = app name); each open→close is a session.
-// A typed-in daily total (screen_total) for a device wins if it's bigger than what was timed.
+// send app_open / app_close (val 1 iPhone, 2 iPad, app = app name). iOS sends "Is Closed" only when
+// you leave the app: lock the phone inside it and the close comes late or never. So a session ends at
+// its close, the next open, or DayPulse coming to the front on that device (app_seen), and it counts
+// at most L minutes if it closed (L fitted to the totals you type from Apple's Screen Time, else 30)
+// and at most U if it never did (your usual closed session, else 8). A typed total is Apple's own
+// number, so it wins for the day; sessions after it are added on top.
 export const DEVICES = { 1: 'iPhone', 2: 'iPad' };
+export const thisDev = () => { const ua = navigator.userAgent || ''; return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 2 : 1; };
+const SCR_EV = new Set(['app_open', 'app_close', 'app_seen']);
+function rawSessions(d) {
+  const d0 = dayStart(d), d1 = dayStart(addDays(d, 1)), out = [], open = {};
+  const ev = [...eventsOn(addDays(d, -1)), ...eventsOn(d)].filter(e => SCR_EV.has(e.k) && e.at > d0 - 3 * 36e5 && e.at < d1).sort((a, b) => a.at - b.at);
+  const end = (dev, at, closed) => { const o = open[dev]; if (!o) return; delete open[dev]; out.push({ a0: o.at, b0: at, dev, app: o.app || 'App', closed }); };
+  for (const e of ev) { const dev = +e.v === 2 ? 2 : 1; if (e.k === 'app_open') { end(dev, e.at, false); open[dev] = e; } else end(dev, e.at, e.k === 'app_close'); }
+  for (const dev of Object.keys(open)) end(+dev, Math.min(Date.now(), d1), false); // still open
+  return { d0, d1, out };
+}
+export const typedScreen = (d, dev) => eventsOn(d, 'screen_total').filter(e => (+e.dev || 1) === dev).pop() || null;
+const capOf = (s, M) => (s.closed ? M.L : Math.min(M.U, M.L)) * 6e4;
+const timedUntil = (out, dev, M, until, d0) => out.filter(s => s.dev === dev && s.a0 < until).reduce((t, s) => t + Math.max(0, Math.min(s.b0, s.a0 + capOf(s, M), until) - Math.max(s.a0, d0)), 0) / 6e4;
+let scrMemo = { key: '', v: null };
+export function screenModel() {
+  const key = `${evVer}|${S.events.length}|${today()}`;
+  if (scrMemo.key === key) return scrMemo.v;
+  const lens = [], typed = [];
+  for (let i = 0; i <= 28; i++) {
+    const d = addDays(today(), -i); if (d < S.settings.start) break;
+    const R = rawSessions(d);
+    for (const s of R.out) { const m = (s.b0 - s.a0) / 6e4; if (s.closed && m >= 0.25 && m <= 30) lens.push(m); }
+    for (const dev of [1, 2]) { const t = typedScreen(d, dev); if (t && R.out.some(s => s.dev === dev)) typed.push({ R, dev, t }); }
+  }
+  lens.sort((a, b) => a - b);
+  const U = lens.length >= 3 ? clamp(Math.round(lens[lens.length >> 1]), 3, 20) : 8;
+  let L = 30;
+  if (typed.length >= 2) {
+    let best = Infinity;
+    for (const c of [10, 15, 20, 30, 45, 60, 90]) {
+      const M = { L: c, U }, err = typed.reduce((x, { R, dev, t }) => x + Math.abs(timedUntil(R.out, dev, M, t.at, R.d0) - +t.v), 0);
+      if (err < best - 0.5) { best = err; L = c; }
+    }
+  }
+  scrMemo = { key, v: { L, U, fitted: typed.length >= 2 ? typed.length : 0 } };
+  return scrMemo.v;
+}
 export function screenSessions(d) {
-  const d0 = dayStart(d), d1 = dayStart(addDays(d, 1)), out = [];
-  const ev = [...eventsOn(addDays(d, -1)), ...eventsOn(d)].filter(e => (e.k === 'app_open' || e.k === 'app_close') && e.at > d0 - 3 * 36e5 && e.at < d1).sort((a, b) => a.at - b.at);
-  const open = {}; // device -> open event
-  const close = (dev, at) => { const o = open[dev]; if (!o) return; delete open[dev]; const a = Math.max(o.at, d0), b = Math.min(at, o.at + 90 * 6e4, d1, Date.now()); if (b > a) out.push({ a, b, dev, app: o.app || 'App' }); };
-  for (const e of ev) { const dev = +e.v === 2 ? 2 : 1; if (e.k === 'app_open') { close(dev, e.at); open[dev] = e; } else close(dev, e.at); }
-  for (const dev of Object.keys(open)) close(+dev, Math.min(Date.now(), d1));
-  return out;
+  const { d0, d1, out } = rawSessions(d), M = screenModel(), res = [];
+  for (const s of out) {
+    const cap = capOf(s, M), a = Math.max(s.a0, d0), b = Math.min(s.b0, s.a0 + cap, d1, Date.now());
+    if (b > a) res.push({ a, b, dev: s.dev, app: s.app, est: !s.closed || s.b0 - s.a0 > cap });
+  }
+  return res;
 }
 export function screenMins(d) {
-  const ss = screenSessions(d), by = { 1: 0, 2: 0 }, apps = {};
+  const ss = screenSessions(d), by = { 1: 0, 2: 0 }, apps = {}, typed = {};
   for (const x of ss) { const m = (x.b - x.a) / 6e4; by[x.dev] += m; apps[x.app] = (apps[x.app] || 0) + m; }
-  for (const dev of [1, 2]) { const typed = eventsOn(d, 'screen_total').filter(e => (+e.dev || 1) === dev).pop(); if (typed && +typed.v > by[dev]) by[dev] = +typed.v; }
-  return { iphone: Math.round(by[1]), ipad: Math.round(by[2]), total: Math.round(by[1] + by[2]), apps, sessions: ss };
+  for (const dev of [1, 2]) {
+    const t = typedScreen(d, dev); if (!t) continue;
+    typed[dev] = 1; by[dev] = +t.v + ss.filter(x => x.dev === dev && x.b > t.at).reduce((m, x) => m + (x.b - Math.max(x.a, t.at)) / 6e4, 0);
+  }
+  return { iphone: Math.round(by[1]), ipad: Math.round(by[2]), total: Math.round(by[1] + by[2]), apps, sessions: ss, typed, est: ss.some(x => x.est && !typed[x.dev]) };
+}
+// DayPulse in front on this device means no other app is: end an open session there.
+export function screenSeen() {
+  const dev = thisDev(), now = Date.now();
+  const last = S.events.filter(e => SCR_EV.has(e.k) && (+e.v === 2 ? 2 : 1) === dev && e.at > now - 3 * 36e5 && e.at <= now).sort((a, b) => a.at - b.at).pop();
+  return last?.k === 'app_open' ? !!addEvent('app_seen', dev, { src: 'seen' }) : false;
 }
 
 /* ---------- habits ---------- */

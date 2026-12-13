@@ -1,6 +1,6 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
-import { S, P, h, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, DEVICES, pricesOf, spentOn, typicalCost, costOf } from '../core.js';
+import { S, P, h, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, DEVICES, pricesOf, spentOn, typicalCost, costOf } from '../core.js';
 import { bar, seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
@@ -54,10 +54,10 @@ export function render() {
   <div class="sec" data-key="wl-h">Watchlist · today <span class="end"><button class="link" data-act="c-edit">Customize</button></span></div>
   ${active('habits').map(hb => habitCard(hb, d)).join('')}
   <div class="card" data-key="screen"><h2>Screen Time · iPhone + iPad <span class="end"><button class="link" data-act="c-screen">Set up</button></span></h2>
-    ${sc.total ? `<div class="hstack"><span class="big num">${dur(sc.total)}</span><span class="grow"></span><span class="small muted num">📱 ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</span></div>
+    ${sc.total ? `<div class="hstack"><span class="big num">${sc.est ? '~' : ''}${dur(sc.total)}</span><span class="grow"></span><span class="small muted num">📱 ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</span></div>
       <div style="margin:10px 0">${bar(sc.total / (+S.settings.screenCap || 90), sc.total > (+S.settings.screenCap || 90) ? 'bad' : '')}</div>
       <div class="small muted">${Object.entries(sc.apps).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([a, m]) => `${h(a)} ${dur(m)}`).join(' · ')}</div>
-      <p class="hint">${S.settings.screenAsDrift ? 'Counted as time wasted under Idle / Drift, and painted on your 24h map.' : 'Shown on your 24h map.'}</p>`
+      <p class="hint">${scrNote(sc)} ${S.settings.screenAsDrift ? 'Counted as time wasted under Idle / Drift, and painted on your 24h map.' : 'Shown on your 24h map.'}</p>`
     : `<p class="hint" style="margin:0">Apple doesn't let any web app read Screen Time, but an iPhone/iPad automation can tell DayPulse each time you open and close Instagram, YouTube and the rest. Sessions then count here and as time wasted automatically.</p>`}
     <div class="hstack" style="margin-top:10px"><button class="btn sm" data-act="c-screen-total" data-v="1">Type iPhone total</button><button class="btn sm" data-act="c-screen-total" data-v="2">Type iPad total</button></div></div>
   <div class="card" data-key="radar"><h2>Vulnerability radar</h2>${R.svg}<p class="hint">${R.line}</p></div>
@@ -94,6 +94,14 @@ ACT['c-trig-edit'] = () => openEditor('triggers');
 ACT['c-shield'] = () => openShield();
 ACT['c-sos'] = () => openSOS();
 ACT['c-edit'] = () => openEditor('habits');
+// How sure the number is, in one sentence.
+function scrNote(sc) {
+  const M = screenModel(), both = sc.typed[1] && (sc.typed[2] || !sc.ipad);
+  if (both) return "Today is Apple's own number.";
+  const fit = M.fitted ? `Fitted to Apple's number on ${M.fitted} days: one visit to an app counts at most ${M.L} min.` : '';
+  if (!sc.est) return fit;
+  return `~ means estimated. Locking the phone inside an app doesn't tell iOS you left, so a session with no close counts as your usual ${M.U} min. ${fit || "Type Apple's number in the Night Debrief on two nights and DayPulse fits itself to it."}`;
+}
 ACT['c-screen'] = () => openStudio('screen');
 ACT['hb-plus'] = el => {
   const hb = habit(el.dataset.id), v = hb.unit === 'min' ? +hb.step || 15 : 1;
@@ -111,6 +119,7 @@ ACT['c-noise-off'] = () => { audio.stop(); haptic(); app.render(); };
 ACT['c-screen-total'] = el => {
   const dev = +el.dataset.v, m = prompt(`${DEVICES[dev]} Screen Time today, in minutes (Settings → Screen Time)`);
   const v = parseInt(m, 10); if (!(v >= 0 && v < 1440)) return;
+  for (const e of eventsOn(today(), 'screen_total').filter(e => (+e.dev || 1) === dev)) removeEvent(e.id);
   addEvent('screen_total', v, { dev }); commit(); toast(`${DEVICES[dev]} ${dur(v)} saved`);
 };
 

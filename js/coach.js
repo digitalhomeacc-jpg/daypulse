@@ -1,6 +1,6 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
-import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId } from './core.js';
+import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel } from './core.js';
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
@@ -326,6 +326,7 @@ function widgetSnap(t, top) {
   const T = shutdownMin(), tr = tier(), sl = sleepHours(t);
   return {
     v: 2, d: t, at: Date.now(),
+    scrL: screenModel().L, scrU: screenModel().U,
     floorDone: floorOn(t).filter(f => floorDone(t, f)).map(f => f.id),
     floor: floorOn(t).map(f => ({ id: f.id, i: f.icon || '', n: floorShort(f) })),
     next: top[0]?.t || null, tag: top[0]?.tag || '', why: clip(top[0]?.why, 150), then: top.slice(1, 4).map(m => m.t),

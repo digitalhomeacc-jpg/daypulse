@@ -1,5 +1,5 @@
 // Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
-import { S, h, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf } from '../core.js';
+import { S, h, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf , screenModel } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON, seg } from '../ui.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import * as sync from '../sync.js';
@@ -151,6 +151,7 @@ function studioView() {
         <li>Action: <b>Get Contents of URL</b>, POST, JSON body <b>Opened</b>.</li><li>Same again with <b>Is Closed</b> and body <b>Closed</b>.</li>
         <li><b>iPad:</b> the same two automations on the iPad with <b>"val": 2</b>.</li>
         <li>Want per-app totals? Make one pair per app and put the app's name in <b>note</b>.</li></ol>
+      <p class="hint"><b>No need to swipe apps closed.</b> Going to the Home Screen or another app counts as closing. Locking the phone inside an app sends nothing, so a session with no close counts as your usual session (${screenModel().U} min now), and any session at most ${screenModel().L} min. Typing Apple's number in the Night Debrief fits both to your real use.</p>
       <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="screenAsDrift" ${S.settings.screenAsDrift ? 'checked' : ''}><span>Count Screen Time as time wasted (Idle / Drift)</span></label>
       <label class="field"><span>Daily Screen Time limit (minutes)</span><input class="in sm" type="number" data-in="s-num" data-k="screenCap" value="${S.settings.screenCap}"></label>
       <p class="hint">PG27 sees it too: DayPulse saves each day's Screen Time in your synced data, and PG27 can show it under Wasted.</p></div>`;
