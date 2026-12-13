@@ -1,0 +1,118 @@
+// DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
+import { S, save, today, vault, dur } from './core.js';
+import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen } from './ui.js';
+import { ACT, INPUT, CHANGE, app } from './act.js';
+import * as sync from './sync.js';
+import { ingestLocal } from './pg27.js';
+import { applyQuick, applyHealthPayload } from './quick.js';
+import * as todayV from './views/today.js';
+import * as mapV from './views/map.js';
+import * as healthV from './views/health.js';
+import * as controlV from './views/control.js';
+import * as insightsV from './views/insights.js';
+import * as flows from './views/flows.js';
+import * as settings from './views/settings.js';
+import { APP_VERSION } from './version.js';
+
+const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
+const VIEWS = { today: todayV.render, map: mapV.render, health: healthV.render, control: controlV.render, insights: insightsV.render };
+const view = document.getElementById('view'), tabsEl = document.getElementById('tabs');
+if (!VIEWS[S.ui.tab]) S.ui.tab = 'today';
+
+tabsEl.innerHTML = TABS.map(([id, label, ic]) => `<button type="button" data-tab="${id}" aria-label="${label}">${ic}<span>${label}</span></button>`).join('');
+function paintTabs() { for (const b of tabsEl.children) { if (b.dataset.tab === S.ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } }
+
+let raf = 0;
+function render() {
+  raf = 0;
+  try { morph(view, VIEWS[S.ui.tab]()); } catch (e) { console.error(e); view.innerHTML = `<div class="card alert"><b>Something broke on this screen.</b><p class="hint">${String(e.message)}</p></div>`; }
+  paintTabs(); refreshSheet(); tick();
+}
+app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
+const scrolls = {};
+app.go = tab => {
+  if (!VIEWS[tab]) return;
+  if (tab === S.ui.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  scrolls[S.ui.tab] = window.scrollY; S.ui.tab = tab; save({ quiet: true });
+  cancelAnimationFrame(raf); render(); window.scrollTo(0, scrolls[tab] || 0);
+};
+tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { haptic(); app.go(b.dataset.tab); } });
+
+/* ---------- event routing ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const fn = ACT[el.dataset.act]; if (!fn) return;
+  e.preventDefault(); fn(el, e);
+});
+document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) CHANGE[el.dataset.ch](el, e); });
+ACT['sheet-close'] = () => closeSheet();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
+ACT.go = el => app.go(el.dataset.v);
+
+/* ---------- live numbers: only the text of [data-since] changes each second ---------- */
+const clockText = ms => { const s = Math.max(0, Math.floor(ms / 1000)), H = Math.floor(s / 3600), M = Math.floor(s / 60) % 60, X = s % 60; return `${H ? `${H}:` : ''}${String(M).padStart(H ? 2 : 1, '0')}:${String(X).padStart(2, '0')}`; };
+function tick() {
+  const now = Date.now();
+  for (const el of document.querySelectorAll('[data-since]')) { const t = clockText(now - +el.dataset.since); if (el.textContent !== t) el.textContent = t; }
+  for (const el of document.querySelectorAll('[data-ago]')) { const m = (now - +el.dataset.ago) / 6e4, t = m < 1 ? 'just now' : `${dur(m)} ago`; if (el.textContent !== t) el.textContent = t; }
+}
+let lastMinute = new Date().getMinutes(), lastDay = today();
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  tick();
+  const m = new Date().getMinutes();
+  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) lastDay = today(); app.render(); }
+}, 1000);
+
+/* ---------- deep links: #today #map #sos #reset #debrief #quick?kind=cigs&val=1 ---------- */
+const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];
+function route() {
+  const q0 = new URLSearchParams(location.search);
+  if (q0.has('health_sync') || q0.has('health')) { const p = Object.fromEntries(q0); toast(applyHealthPayload(p)); save(); history.replaceState(null, '', location.pathname); }
+  const raw = decodeURIComponent(location.hash.slice(1)); if (!raw) return;
+  const [name, qs] = raw.split('?'), q = new URLSearchParams(qs || '');
+  history.replaceState(null, '', location.pathname);
+  if (name === 'quick') {
+    const kind = q.get('kind') || '';
+    const msg = applyQuick({ kind, val: q.get('val'), note: q.get('note') || '', src: 'link' });
+    save(); app.render(); haptic(); toast(msg || 'Logged');
+    if (kind === 'reset') flows.openReset(); else if (kind === 'sos') flows.openSOS();
+    return;
+  }
+  if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { toast(applyHealthPayload(Object.fromEntries(q))); save(); app.go('health'); return; }
+  if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
+  const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
+  if (open[name]) open[name]();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- privacy: the vault relocks whenever the app is put away ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    if (vault.open) { vault.open = false; }
+    if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
+  } else app.render();
+});
+
+/* ---------- sync events ---------- */
+document.addEventListener('dp:render', () => app.render());
+document.addEventListener('dp:sync', () => app.render());
+document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n) { haptic(); toast(msgs.length === 1 ? msgs[0] : `${n} Shortcut ${n === 1 ? 'event' : 'events'} merged`); } });
+
+/* ---------- boot ---------- */
+if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
+render();
+route();
+sync.startSync();
+if (!sync.account()) ingestLocal().then(ok => ok && app.render());
+window.__dp = { version: APP_VERSION.v };
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker?.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => { if (w.state === 'activated' && navigator.serviceWorker.controller) toast('DayPulse updated. Reopen to use the new version.'); });
+    });
+  }).catch(() => {});
+}

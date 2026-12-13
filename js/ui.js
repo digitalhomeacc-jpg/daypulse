@@ -1,0 +1,168 @@
+// Shared UI: in-place DOM morphing, the spring bottom sheet, toasts, haptics, icons.
+
+/* ---------- morph: patch the live DOM to match new HTML, touching only what changed ---------- */
+// Rows carry data-key so they're matched by identity: a tap only flips a class or a number,
+// nodes are never rebuilt, CSS transitions run, and scroll position and focus are untouched.
+const keyOf = n => n.nodeType === 1 ? (n.getAttribute('data-key') || (n.id ? `#${n.id}` : null)) : null;
+const same = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || a.tagName === b.tagName);
+const tpl = document.createElement('template');
+export function morph(el, html) {
+  tpl.innerHTML = html;
+  morphChildren(el, tpl.content);
+}
+function morphChildren(cur, next) {
+  const keyed = new Map();
+  for (let c = cur.firstChild; c; c = c.nextSibling) { const k = keyOf(c); if (k) keyed.set(k, c); }
+  let pos = cur.firstChild;
+  for (let n = next.firstChild; n;) {
+    const after = n.nextSibling, k = keyOf(n);
+    let m = null;
+    if (k) m = keyed.get(k) || null;
+    else if (pos && !keyOf(pos) && same(pos, n)) m = pos;
+    if (m) {
+      if (k) keyed.delete(k);
+      if (m === pos) pos = pos.nextSibling; else cur.insertBefore(m, pos);
+      update(m, n);
+    } else cur.insertBefore(n, pos);
+    n = after;
+  }
+  while (pos) { const x = pos.nextSibling; cur.removeChild(pos); pos = x; }
+}
+function update(cur, next) {
+  if (cur.nodeType !== 1) { if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue; return; }
+  for (let i = cur.attributes.length - 1; i >= 0; i--) { const a = cur.attributes[i].name; if (!next.hasAttribute(a)) cur.removeAttribute(a); }
+  for (const { name, value } of next.attributes) if (cur.getAttribute(name) !== value) cur.setAttribute(name, value);
+  const focused = document.activeElement === cur;
+  if (cur.tagName === 'INPUT') {
+    if (cur.type === 'checkbox' || cur.type === 'radio') cur.checked = next.hasAttribute('checked');
+    else if (!focused && cur.type !== 'file') { const v = next.getAttribute('value') ?? ''; if (cur.value !== v) cur.value = v; }
+    return;
+  }
+  if (cur.tagName === 'TEXTAREA') { if (!focused && cur.value !== next.textContent) cur.value = next.textContent; return; }
+  if (cur.hasAttribute('data-keep')) return; // owned by JS (e.g. a live timer canvas)
+  morphChildren(cur, next);
+}
+
+/* ---------- haptics ---------- */
+// iOS Safari has no vibrate(); toggling a hidden native switch gives the system tick (iOS 18+).
+let tick = null;
+export function haptic(n = 1) {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(n > 1 ? [12, 60, 12] : 12); return; }
+    if (!tick) {
+      tick = document.createElement('label'); tick.ariaHidden = 'true';
+      tick.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0';
+      const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); tick.append(i); document.body.append(tick);
+    }
+    tick.click(); if (n > 1) setTimeout(() => tick.click(), 90);
+  } catch { /* no haptics here */ }
+}
+
+/* ---------- toast (with Undo) ---------- */
+let toastEl, toastTimer;
+export function toast(msg, undo, ms = 3200) {
+  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status'); document.body.append(toastEl); }
+  clearTimeout(toastTimer);
+  toastEl.innerHTML = `<span></span>${undo ? '<button type="button">Undo</button>' : ''}`;
+  toastEl.firstChild.textContent = msg;
+  if (undo) toastEl.querySelector('button').onclick = () => { undo(); hide(); haptic(); };
+  toastEl.classList.add('on');
+  const hide = () => toastEl.classList.remove('on');
+  toastTimer = setTimeout(hide, undo ? Math.max(ms, 4500) : ms);
+}
+
+/* ---------- bottom sheet: spring in, drag down to dismiss ---------- */
+let root, panel, body, current = null, onClose = null;
+function build() {
+  root = document.createElement('div'); root.className = 'sheet-root';
+  root.innerHTML = '<div class="scrim" data-act="sheet-close"></div><section class="sheet" role="dialog" aria-modal="true"><div class="grab"><i></i></div><div class="sheet-body"></div></section>';
+  document.body.append(root);
+  panel = root.querySelector('.sheet'); body = root.querySelector('.sheet-body');
+  // Drag: from the handle anywhere, or from the content when it's scrolled to the top.
+  let y0 = 0, t0 = 0, dy = 0, dragging = false, armed = false;
+  panel.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    const onGrab = e.target.closest('.grab'), inField = e.target.closest('input,textarea,select,[data-nodrag]');
+    armed = !inField && (onGrab || body.scrollTop <= 0);
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; dragging = false;
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (!armed) return;
+    const d = e.touches[0].clientY - y0;
+    if (!dragging) { if (d > 6 && (body.scrollTop <= 0 || e.target.closest('.grab'))) { dragging = true; panel.classList.add('drag'); } else if (d < -4) { armed = false; return; } else return; }
+    dy = Math.max(0, d); e.preventDefault();
+    panel.style.transform = `translate3d(0,${dy < 0 ? dy / 4 : dy}px,0)`;
+    root.style.setProperty('--scrim', String(Math.max(0, 1 - dy / 500)));
+  }, { passive: false });
+  const end = () => {
+    if (!dragging) { armed = false; return; }
+    const v = dy / Math.max(1, performance.now() - t0);
+    panel.classList.remove('drag'); panel.style.transform = ''; root.style.removeProperty('--scrim');
+    dragging = armed = false;
+    if (dy > 120 || v > 0.6) closeSheet();
+  };
+  panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
+}
+export const sheetOpen = () => !!current;
+export function openSheet(render, opts = {}) {
+  if (!root) build();
+  const was = !!current;
+  current = render; onClose = opts.onClose || null;
+  panel.className = `sheet ${opts.cls || ''}`;
+  morph(body, render());
+  if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('shown'))); document.documentElement.classList.add('locked'); }
+  else body.scrollTop = 0;
+}
+export function refreshSheet() { if (current) morph(body, current()); }
+export function closeSheet() {
+  if (!current) return;
+  const cb = onClose; current = null; onClose = null;
+  root.classList.remove('shown'); document.documentElement.classList.remove('locked');
+  setTimeout(() => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
+  if (cb) cb();
+}
+
+/* ---------- clipboard ---------- */
+export async function copy(text, msg = 'Copied') {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(t); t.select(); try { document.execCommand('copy'); } catch { /* ignore */ } t.remove();
+  }
+  haptic(); toast(msg);
+}
+
+/* ---------- small renderers ---------- */
+export const CHECK = '<svg viewBox="0 0 24 24" class="ck"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const sv = d => `<svg viewBox="0 0 24 24" class="ic">${d}</svg>`;
+export const ICON = {
+  today: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  map: sv('<path d="M3.5 12h3l2-5 3.5 10 2.5-7 1.5 2h4.5"/>'),
+  health: sv('<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 3c0 5.6-7.5 10-7.5 10z"/>'),
+  control: sv('<path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.3z"/><path d="M9 12l2 2 4-4"/>'),
+  insights: sv('<path d="M5 19.5V13M10 19.5V8M15 19.5v-5M20 19.5V5"/>'),
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/>'),
+  plus: sv('<path d="M12 5v14M5 12h14"/>'),
+  minus: sv('<path d="M5 12h14"/>'),
+  x: sv('<path d="M6 6l12 12M18 6L6 18"/>'),
+  up: sv('<path d="M6 15l6-6 6 6"/>'),
+  down: sv('<path d="M6 9l6 6 6-6"/>'),
+  chev: sv('<path d="M9 6l6 6-6 6"/>'),
+  edit: sv('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  lock: sv('<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  eye: sv('<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
+  sync: sv('<path d="M19.5 12a7.5 7.5 0 0 1-13 5M4.5 12a7.5 7.5 0 0 1 13-5"/><path d="M17.5 3.5V7H14M6.5 20.5V17H10"/>'),
+  play: sv('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>'),
+  stop: sv('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>'),
+  sos: sv('<path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/><circle cx="12" cy="12" r="3.5"/>'),
+  wave: sv('<path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>'),
+  copy: sv('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>'),
+  bolt: sv('<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>'),
+};
+// A progress ring (SVG). Same markup every time, so morph only moves the dash offset.
+export function ring(frac, big, small, size = 112, cls = '') {
+  const r = 46, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac || 0));
+  return `<div class="ring ${cls}" style="--sz:${size}px"><svg viewBox="0 0 108 108"><circle class="trk" cx="54" cy="54" r="${r}"/><circle class="bar" cx="54" cy="54" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - f)).toFixed(1)}"/></svg><div class="lab"><b class="num">${big}</b><small>${small}</small></div></div>`;
+}
+export const bar = (frac, cls = '') => `<div class="pbar ${cls}"><i style="transform:scaleX(${Math.max(0, Math.min(1, frac || 0)).toFixed(3)})"></i></div>`;
+export const seg = (act, val, opts) => `<div class="seg" role="tablist">${opts.map(([v, l]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join('')}</div>`;

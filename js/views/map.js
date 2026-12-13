@@ -1,0 +1,112 @@
+// Map: what you're doing Now, and the 24-hour timeline. PG27 pre-paints sleep, duty and study
+// (badged PG27), Screen Time fills in from the App automations, you map what's left.
+import { S, h, today, addDays, fmtDay, dur, hm, active, moment, showName, running, toggleMoment, stopMoment, removeBlock, uid, dayStart, parseD, screenMins, eventsOn, minOfDay, habit } from '../core.js';
+import { seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { ACT, INPUT, app, commit } from '../act.js';
+import { paint } from '../ledger.js';
+import { pgDay, pgLinked, sleepHours, pgCache } from '../pg27.js';
+import { topBar } from './today.js';
+import { openEditor } from './editor.js';
+import * as sync from '../sync.js';
+
+const SRC = ['', 'PG27', '', 'Screen'];
+function nowView() {
+  const d = today(), r = running(), L = paint(d), p = pgDay(d), cats = active('moments');
+  const rc = r ? moment(r.c) : null;
+  const pgBits = [];
+  if (p?.duty) pgBits.push(`Duty ${dur(p.duty.mins)}`);
+  if (p?.study?.total) pgBits.push(`Study ${dur(p.study.total)}`);
+  const sl = sleepHours(d); if (sl) pgBits.push(`Slept ${dur(sl.h * 60)}`);
+  const sc = screenMins(d);
+  return `<div class="card${r ? ' glow' : ''}" data-key="live">
+    ${r ? `<div class="livebar"><span style="font-size:34px">${h(rc?.icon || '⏺')}</span><div class="grow"><div class="small muted">Now · since ${hm(minOfDay(r.a))}</div><div style="font-weight:650;font-size:17px">${h(showName(rc))}</div></div>
+      <span class="clock" data-since="${r.a}">0:00</span></div>
+      <div class="btns" style="margin-top:14px"><button class="btn" data-act="m-stop">${ICON.stop} Stop</button><button class="btn" data-act="m-note">Note</button></div>`
+    : `<div class="hstack"><span style="font-size:28px">⏺</span><div class="grow"><b>Nothing running</b><div class="small muted">Tap a moment to start it. Tap again to stop.</div></div></div>`}
+  </div>
+  ${pgBits.length || sc.total ? `<div class="card" data-key="auto"><h2>Mapped for you <span class="end">${pgBits.length ? '<span class="pill pg">PG27</span>' : ''}</span></h2>
+    <div class="small">${[...pgBits, sc.total ? `Screen ${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}</div>
+    <p class="hint">Only the hours left over are yours to map. ${dur(L.unmapped)} unmapped so far.</p></div>` : !sync.account() && !pgLinked() ? `<div class="card" data-key="auto"><h2>Link PG27</h2><p class="hint" style="margin:0">Sign in once (Settings → Cloud & PG27) and your Watch sleep, duty shifts and study sessions paint themselves here.</p></div>` : ''}
+  <div class="tiles" data-key="tiles">${cats.map(c => {
+    const live = r?.c === c.id, mins = L.totals[c.id] || 0, auto = ['duty', 'study', 'sleep'].includes(c.id) && pgLinked();
+    return `<button class="tile${live ? ' live' : ''}" style="--c:${c.color}" data-key="t-${c.id}" data-act="m-tap" data-id="${c.id}">
+      <span class="em">${h(c.icon)}</span>${auto ? '<span class="pill pg">PG27</span>' : ''}
+      <span><b>${h(showName(c))}</b><br><small class="num">${live ? `<span data-since="${r.a}"></span> live` : mins ? `${dur(mins)} today` : 'Tap to start'}</small></span></button>`;
+  }).join('')}</div>
+  <div class="btns" style="margin-top:12px" data-key="nowbtns"><button class="btn" data-act="m-past">${ICON.plus} Log a past block</button><button class="btn" data-act="m-edit">${ICON.edit} Moments</button></div>`;
+}
+
+function timeline(L, d) {
+  const isToday = d === today(), sw = s => `<i style="left:${(s.a / 14.4).toFixed(2)}%;width:${((s.b - s.a) / 14.4).toFixed(2)}%;background:${s.cat.color}" class="${s.future ? 'f' : ''}${s.src === 1 ? ' pgs' : ''}"></i>`;
+  const dots = eventsOn(d).filter(e => habit(e.k) || e.k === 'urge_resisted').map(e => `<span class="ev" style="left:${(minOfDay(e.at) / 14.4).toFixed(2)}%;${e.k === 'urge_resisted' ? 'background:var(--accent)' : ''}"></span>`).join('');
+  return `<div class="tl">${L.runs.filter(s => s.cat).map(sw).join('')}${dots}${isToday ? `<b style="left:${(L.upTo / 14.4).toFixed(2)}%"></b>` : ''}</div>
+    <div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`;
+}
+function dayView() {
+  const d = S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today(), L = paint(d);
+  const mapped = L.upTo ? 1 - L.unmapped / L.upTo : 0;
+  const used = L.cats.filter(c => L.totals[c.id]);
+  const rows = L.runs.filter(s => !s.future && (s.cat || s.b - s.a >= 10));
+  return `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><b>${d === today() ? 'Today' : fmtDay(d)}</b><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>
+  <div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
+    <div class="legend">${used.map(c => `<span><i style="background:${c.color}"></i>${h(showName(c))} <b class="num">${dur(L.totals[c.id])}</b></span>`).join('')}</div>
+    <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>
+  <div class="card flush runs" data-key="runs">${rows.length ? rows.map(s => {
+    const len = s.b - s.a, blk = s.src === 2 ? blockAt(d, s.a) : null;
+    if (!s.cat) return `<button class="row gap" data-key="g-${s.a}" data-act="m-gap" data-a="${s.a}" data-b="${s.b}"><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw"></span><span class="grow"><div class="t">Unmapped · tap to name it</div></span><span class="small faint num">${dur(len)}</span></button>`;
+    return `<button class="row" data-key="r-${s.a}" ${blk ? `data-act="m-block" data-id="${blk.id}"` : ''}><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw" style="background:${s.cat.color}"></span>
+      <span class="grow"><div class="t">${h(s.cat.icon)} ${h(showName(s.cat))} ${SRC[s.src] ? `<span class="pill ${s.src === 1 ? 'pg' : ''}">${SRC[s.src]}</span>` : ''}</div>${blk?.note ? `<div class="s">${h(blk.note)}</div>` : ''}</span><span class="small muted num">${dur(len)}</span></button>`;
+  }).join('') : '<div class="empty">Nothing yet. The day fills in as you go.</div>'}</div>
+  ${!pgLinked() ? '<p class="hint" data-key="pgh">Sign in under Settings → Cloud & PG27 to pre-paint Watch sleep, duty and study from PG27.</p>' : `<p class="hint" data-key="pgh">PG27 data as of ${pgCache()?.at ? new Date(pgCache().at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) : '—'}. Striped = from PG27. Edit duty and study in PG27.</p>`}`;
+}
+const blockAt = (d, a) => { const t = dayStart(d) + a * 6e4; return S.blocks.find(b => b.a <= t + 6e4 && (b.b ?? Date.now()) > t); };
+
+export function render() {
+  return `${topBar('Map', S.ui.map === 'day' ? 'Your 24 hours' : 'Live moment mapper')}
+  <div data-key="mseg" style="margin-bottom:14px">${seg('m-seg', S.ui.map === 'day' ? 'day' : 'now', [['now', 'Now'], ['day', '24h Timeline']])}</div>
+  ${S.ui.map === 'day' ? dayView() : nowView()}`;
+}
+
+/* ---------- actions ---------- */
+ACT['m-seg'] = el => { S.ui.map = el.dataset.v; haptic(); app.render(); };
+ACT['m-day'] = el => { const cur = S.ui.mapDay || today(), n = addDays(cur, +el.dataset.v); if (n > today()) return; S.ui.mapDay = n; haptic(); app.render(); };
+ACT['m-tap'] = el => {
+  const c = moment(el.dataset.id), was = running();
+  const r = toggleMoment(c.id); for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
+  haptic(); commit();
+  toast(r ? `${showName(c)} started` : `${showName(c)} stopped · ${dur((was.b - was.a) / 6e4)}`);
+};
+ACT['m-stop'] = () => { const r = stopMoment(); if (r) { r.u = Date.now(); haptic(); commit(); toast(`Stopped · ${dur((r.b - r.a) / 6e4)}`); } };
+ACT['m-edit'] = () => openEditor('moments');
+
+// Log a block: from the "Log a past block" button, a gap, or editing an existing block.
+let B = null;
+const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const fromHM = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+function blockSheet() {
+  if (!B) return '';
+  const cats = active('moments').filter(c => !['screen'].includes(c.id));
+  return `<h3>${B.id ? 'Edit block' : 'Map a block'}</h3><p class="lead">${B.d === today() ? 'Today' : fmtDay(B.d)}</p>
+    <div class="chips" style="padding:0 0 14px">${cats.map(c => `<button class="chip${B.c === c.id ? ' on' : ''}" data-act="b-cat" data-id="${c.id}">${h(c.icon)} ${h(showName(c))}</button>`).join('')}</div>
+    <div class="edx"><label class="field"><span>From</span><input class="in" type="time" data-in="b-time" data-f="a" value="${toHM(B.a)}"></label><label class="field"><span>To</span><input class="in" type="time" data-in="b-time" data-f="b" value="${toHM(B.b)}"></label></div>
+    <label class="field"><span>Note (optional)</span><input class="in" data-in="b-note" value="${h(B.note || '')}" placeholder="Barbell: squat 5×5"></label>
+    <button class="btn primary block" data-act="b-save" ${B.c ? '' : 'disabled style="opacity:.5"'}>Save</button>
+    ${B.id ? '<button class="btn danger block" style="margin-top:8px" data-act="b-del">Delete block</button>' : ''}`;
+}
+ACT['m-past'] = () => { const n = minOfDay(Date.now()); B = { d: today(), a: Math.max(0, n - 60), b: n, c: null }; openSheet(blockSheet); };
+ACT['m-gap'] = el => { const d = S.ui.mapDay || today(); B = { d, a: +el.dataset.a, b: +el.dataset.b, c: null }; openSheet(blockSheet); };
+ACT['m-block'] = el => { const x = S.blocks.find(b => b.id === el.dataset.id); if (!x) return; const d0 = dayStart(S.ui.mapDay || today()); B = { id: x.id, d: S.ui.mapDay || today(), a: Math.max(0, Math.round((x.a - d0) / 6e4)), b: Math.min(1440, Math.round(((x.b ?? Date.now()) - d0) / 6e4)), c: x.c, note: x.note }; openSheet(blockSheet); };
+ACT['m-note'] = () => { const r = running(); if (!r) return; const d0 = dayStart(today()); B = { id: r.id, d: today(), a: Math.round((r.a - d0) / 6e4), b: minOfDay(Date.now()), c: r.c, note: r.note, live: true }; openSheet(blockSheet); };
+ACT['b-cat'] = el => { B.c = el.dataset.id; haptic(); refreshSheet(); };
+INPUT['b-time'] = el => { if (el.value) B[el.dataset.f] = fromHM(el.value); };
+INPUT['b-note'] = el => { B.note = el.value.slice(0, 140); };
+ACT['b-save'] = () => {
+  if (!B?.c) return;
+  const d0 = dayStart(B.d); let a = d0 + B.a * 6e4, b = d0 + B.b * 6e4; if (b <= a) b += 864e5; // crosses midnight
+  const x = B.id ? S.blocks.find(y => y.id === B.id) : null;
+  if (x) { x.c = B.c; x.note = B.note || ''; x.a = a; if (!B.live) x.b = b; x.u = Date.now(); }
+  else S.blocks.push({ id: uid(), c: B.c, a, b, note: B.note || '', u: Date.now() });
+  B = null; haptic(); commit(); closeSheet(); toast('Mapped');
+};
+ACT['b-del'] = () => { removeBlock(B.id); B = null; commit(); closeSheet(); toast('Block deleted'); };
+export const _parse = parseD;

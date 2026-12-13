@@ -1,0 +1,213 @@
+// Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
+import { S, h, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf } from '../core.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON, seg } from '../ui.js';
+import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
+import * as sync from '../sync.js';
+import { pgCache } from '../pg27.js';
+import { openEditor, LISTS } from './editor.js';
+import { openPin } from './flows.js';
+import { APP_VERSION } from '../version.js';
+
+const back = fn => `<button class="iconbtn" data-act="${fn}" aria-label="Back">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button>`;
+const appUrl = () => location.href.split('#')[0].split('?')[0];
+const navRow = (act, em, t, s = '') => `<button class="row" data-act="${act}"><span class="em">${em}</span><span class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</span><span class="faint">${ICON.chev}</span></button>`;
+
+/* ---------- main ---------- */
+export function openSettings() { openSheet(mainView); }
+function mainView() {
+  const a = sync.account(), st = sync.status;
+  return `<div class="shead"><h3>Settings</h3><button class="btn sm" data-act="sheet-close">Done</button></div>
+  <div class="card flush">
+    ${navRow('s-cloud', '☁️', 'Cloud & PG27', a ? `${h(a.email)}${a.own ? '' : ' · via PG27'} · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}` : 'Not signed in')}
+    ${navRow('s-studio', '⚡', 'Shortcuts Studio', 'Back Tap · Action Button · Health · Screen Time')}
+    ${navRow('s-privacy', '🔒', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
+    ${navRow('s-custom', '🎛️', 'Customize', 'Floor, zones, skincare, reps, moments, habits, foods…')}
+    ${navRow('s-goals', '🎯', 'Goals & baselines', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
+    ${navRow('s-data', '💾', 'Data & backup', 'Export, import, health files')}
+  </div>
+  <p class="hint" style="text-align:center">DayPulse v${APP_VERSION.v} · companion to PG 2027</p>`;
+}
+ACT['s-main'] = () => openSheet(mainView);
+ACT['s-cloud'] = () => openCloud();
+ACT['s-studio'] = () => openStudio();
+ACT['s-privacy'] = () => openSheet(privacyView);
+ACT['s-custom'] = () => openSheet(customView);
+ACT['s-goals'] = () => openSheet(goalsView);
+ACT['s-data'] = () => openSheet(dataView);
+
+/* ---------- Cloud & PG27 ---------- */
+let busy = false, form = { email: '', pw: '' };
+export function openCloud() { form.email ||= sync.lastEmail(); openSheet(cloudView); }
+function cloudView() {
+  const a = sync.account(), st = sync.status, pc = pgCache();
+  const pgDays = pc?.days ? Object.keys(pc.days).length : 0;
+  return `<div class="shead">${back('s-main')}<h3>Cloud & PG27</h3></div>
+  ${st.needSql ? `<div class="card alert"><b>One-time setup needed</b><p class="hint">Open Supabase → SQL Editor → paste <b>tools/daypulse_supabase.sql</b> from the DayPulse repo → Run. It adds DayPulse's tables next to PG27's without touching them.</p></div>` : ''}
+  ${a ? `<div class="card"><div class="hstack"><span style="font-size:26px">✅</span><div class="grow"><b>${h(a.email)}</b><div class="small muted">${a.own ? 'Signed in to DayPulse' : 'Using PG27\'s sign-in from this browser'}</div></div></div>
+      ${!a.own ? '<p class="hint">Sign in here once too, so DayPulse stays connected as a Home Screen app (iOS gives each Home Screen app its own storage).</p>' : ''}
+      <div class="kv small"><span class="muted">Last sync</span><span class="num">${st.at ? st.at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '—'}</span>
+      <span class="muted">Shortcut inbox</span><span class="num">${st.inboxAt ? `checked ${st.inboxAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '—'}</span>
+      <span class="muted">PG27 days linked</span><span class="num">${pgDays || '—'}${pc?.src === 'local' ? ' (this browser)' : ''}</span></div>
+      ${st.error ? `<p class="hint warn-t">${h(st.error)}</p>` : ''}${st.pg.error ? `<p class="hint warn-t">PG27: ${h(st.pg.error)}</p>` : ''}
+      <div class="btns" style="margin-top:12px"><button class="btn" data-act="s-sync">${ICON.sync} Sync now</button>${a.own ? '<button class="btn danger" data-act="s-signout">Sign out</button>' : ''}</div></div>` : ''}
+  ${!a || !a.own ? `<div class="card"><h2>Sign in with your PG27 account</h2>
+      <label class="field"><span>Email</span><input class="in" type="email" autocomplete="username" data-in="s-f" data-f="email" value="${h(form.email)}"></label>
+      <label class="field"><span>Password</span><input class="in" type="password" autocomplete="current-password" data-in="s-f" data-f="pw"></label>
+      <button class="btn primary block" data-act="s-signin" ${busy ? 'disabled' : ''}>${busy ? 'Signing in…' : 'Sign in'}</button>
+      <button class="link small" style="margin-top:10px" data-act="s-forgot">Forgot password</button></div>` : ''}
+  <div class="card"><h2>What DayPulse reads from PG27 (never writes)</h2><ol class="steps"><li><b>Sleep</b>: Apple Watch segments (S.health[day].slp) and nightly totals</li><li><b>Duty</b>: your shifts, including night shifts that run past midnight</li><li><b>Study</b>: WoR / CoreBTR first watches and focus sessions, at their real times</li><li><b>HRV & resting HR</b> from your Health Shortcut</li></ol></div>`;
+}
+INPUT['s-f'] = el => { form[el.dataset.f] = el.value; };
+ACT['s-signin'] = async () => {
+  if (!form.email || !form.pw) return toast('Email and password');
+  busy = true; refreshSheet();
+  try { await sync.signIn(form.email.trim(), form.pw); form.pw = ''; haptic(2); toast('Signed in. PG27 is linked.'); }
+  catch (e) { toast(/invalid/i.test(e.message) ? 'Wrong email or password' : e.message); }
+  busy = false; refreshSheet(); app.render();
+};
+ACT['s-forgot'] = async () => { if (!form.email) return toast('Type your email first'); try { await sync.resetPassword(form.email.trim()); toast('Reset email sent'); } catch (e) { toast(e.message); } };
+ACT['s-sync'] = async () => { haptic(); await sync.syncNow(); refreshSheet(); toast(sync.status.state === 'ok' ? 'Synced' : sync.status.error || 'Not synced'); };
+ACT['s-signout'] = () => { sync.signOut(); refreshSheet(); toast('Signed out'); };
+
+/* ---------- Shortcuts Studio ---------- */
+let SEC = 'tap', keyShown = false;
+export function openStudio(sec) { if (sec) SEC = sec; keyShown = false; openSheet(studioView, { cls: 'tall' }); if (sync.account() && !sync.status.key) sync.ensureKey().then(refreshSheet).catch(() => {}); }
+const KINDS = () => [
+  ...active('habits').flatMap(hb => pricesOf(hb).length > 1 ? pricesOf(hb).map(p => [`${hb.id}:${p}`, `${hb.icon} ${showName(hb)} · ₹${p}`]) : [[hb.id, `${hb.icon} ${showName(hb)}`]]),
+  ['urge_resisted', '🛡️ Beat an urge (silent)'], ['water', '💧 Water'],
+  ...active('moments').filter(m => m.id !== 'screen').map(m => [`toggle:${m.id}`, `${m.icon} Start/Stop ${showName(m)}`]),
+  ...active('foods').map(f => [`meal:${f.id}`, `${f.icon} ${f.name}`]),
+  ['reset', '🌅 5-Min Get-Up Reset (opens app)'], ['sos', '🆘 Hard moment (opens app)'], ['debrief', '🌙 Night Debrief (opens app)'],
+];
+const OPENERS = ['reset', 'sos', 'debrief'];
+const kindLabel = k => (KINDS().find(x => x[0] === k) || [k, k])[1];
+const body = (kind, val = 1, extra = '') => `{"k":"${sync.status.key || '<your key>'}","kind":"${kind}","val":${val}${extra}}`;
+function studioView() {
+  const c = sync.syncConf(), key = sync.status.key, a = sync.account();
+  const U = fn => `${c.url}/rest/v1/rpc/${fn}?apikey=${c.key}`;
+  const cp = (v, label = 'Copy') => `<button class="btn sm" data-act="s-copy" data-v="${h(v)}">${ICON.copy} ${label}</button>`;
+  const tabs = [['tap', 'Back Tap'], ['action', 'Action'], ['health', 'Health'], ['screen', 'Screen'], ['links', 'Links']];
+  const bt2 = S.settings.backTap2 || 'cigs:10';
+  let sec = '';
+  if (SEC === 'tap') sec = `<div class="card"><h2>Double Tap · instant silent log</h2>
+      <label class="field"><span>What a double tap logs</span><select class="in" data-ch="s-bt2">${KINDS().filter(k => !OPENERS.includes(k[0])).map(([k, l]) => `<option value="${k}" ${k === bt2 ? 'selected' : ''}>${h(l)}</option>`).join('')}</select></label>
+      <div class="field"><span>URL</span><code>${h(U('daypulse_quick_log'))}</code></div><div class="field"><span>JSON body</span><code>${h(body(bt2))}</code></div>
+      <div class="btns">${cp(U('daypulse_quick_log'), 'URL')}${cp(body(bt2), 'Body')}</div>
+      <ol class="steps"><li>Shortcuts → <b>+</b> → name it <b>DP Tap</b>.</li><li>Add <b>Get Contents of URL</b>, paste the URL. Show More → Method <b>POST</b>, Request Body <b>JSON</b>: add <b>k</b> (Text) = your key, <b>kind</b> (Text) = <b>${h(bt2)}</b>, <b>val</b> (Number) = 1.</li><li>Add <b>Vibrate Device</b>.</li><li>Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → DP Tap.</li></ol>
+      <p class="hint">It runs in the background: one vibration, no Safari, stamped to the second on your 24h map the next time DayPulse opens.</p></div>
+    <div class="card"><h2>Triple Tap · beat an urge</h2>${seg('s-bt3', S.settings.backTap3 || 'sos', [['sos', 'Open SOS'], ['urge_resisted', 'Silent log']])}
+      ${(S.settings.backTap3 || 'sos') === 'sos' ? `<div class="field" style="margin-top:12px"><span>Open URLs</span><code>${h(appUrl())}#sos</code></div>${cp(`${appUrl()}#sos`)}<ol class="steps"><li>New shortcut <b>DP SOS</b> → <b>Open URLs</b> → paste.</li><li>Back Tap → <b>Triple Tap</b> → DP SOS. Opens straight into the 90-second shield.</li></ol>`
+        : `<div class="field" style="margin-top:12px"><span>JSON body (same URL as above)</span><code>${h(body('urge_resisted'))}</code></div>${cp(body('urge_resisted'), 'Body')}`}</div>`;
+  if (SEC === 'action') sec = `<div class="card"><h2>Action Button menu</h2><p class="hint" style="margin:0 0 10px">Edit, rename or reorder here: the iPhone menu updates itself, no Shortcut rebuild.</p>
+      ${S.actionMap.map((x, i) => `<div class="ed" data-key="am-${x.id}"><input class="in sm grow" data-in="s-am" data-i="${i}" data-f="label" value="${h(x.label)}"><select class="in sm" style="width:42%" data-ch="s-amk" data-i="${i}">${KINDS().map(([k, l]) => `<option value="${k}" ${k === x.kind ? 'selected' : ''}>${h(l)}</option>`).join('')}</select>
+        <div class="mv"><button data-act="s-am-mv" data-i="${i}" data-v="-1">${ICON.up}</button><button data-act="s-am-mv" data-i="${i}" data-v="1">${ICON.down}</button></div><button class="minus" data-act="s-am-del" data-i="${i}">${ICON.x}</button></div>`).join('')}
+      <button class="btn block sm" style="margin-top:10px" data-act="s-am-add">${ICON.plus} Add item</button></div>
+    <div class="card"><h2>Build it once</h2>
+      <div class="field"><span>Menu URL</span><code>${h(U('daypulse_menu'))}</code></div><div class="field"><span>Log URL</span><code>${h(U('daypulse_quick_log'))}</code></div>
+      <div class="btns">${cp(U('daypulse_menu'), 'Menu URL')}${cp(U('daypulse_quick_log'), 'Log URL')}</div>
+      <ol class="steps"><li>New shortcut <b>DayPulse</b>.</li><li><b>Get Contents of URL</b> → Menu URL, POST, JSON: <b>k</b> = your key.</li><li><b>Choose from List</b> → Contents of URL.</li><li><b>Get Contents of URL</b> → Log URL, POST, JSON: <b>k</b> = key, <b>kind</b> = <b>menu</b>, <b>note</b> = <b>Chosen Item</b>.</li><li><b>If</b> Contents of URL <b>begins with</b> https → <b>Open URLs</b> (Contents of URL). Otherwise → <b>Vibrate Device</b>.</li><li>Settings → <b>Action Button</b> → Shortcut → DayPulse.</li></ol>
+      <p class="hint">Items that open the app (Get-Up Reset, SOS, Debrief) come back as a link, so step 5 opens DayPulse right on that screen.</p></div>`;
+  if (SEC === 'health') {
+    const tpl = `{"k":"${key || '<your key>'}","payload":{"move":"<Active Energy>","exercise":"<Exercise Minutes>","stand":"<Stand Hours>","steps":"<Steps>","hrv":"<HRV>","rhr":"<Resting HR>","vo2":"<VO2 Max>","spo2":"<Blood Oxygen>","weight":"<Weight>","workouts":"<Workouts>","ss":"<Sleep starts>","se":"<Sleep ends>"}}`;
+    sec = `<div class="card"><h2>One silent nightly automation</h2>
+      <div class="field"><span>URL</span><code>${h(U('daypulse_health_push'))}</code></div>${cp(U('daypulse_health_push'), 'URL')}
+      <div class="field" style="margin-top:12px"><span>JSON body</span><code>${h(tpl)}</code></div>
+      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>Time of Day</b> 11:45 PM, Daily → <b>Run Immediately</b>, Notify off.</li>
+        <li>For <b>Steps, Active Energy, Exercise Minutes, Stand Hours</b>: <b>Find Health Samples</b> (Start Date is today, Group by Day) → <b>Calculate Statistics</b> Sum.</li>
+        <li>For <b>HRV, Resting Heart Rate, VO₂ Max, Blood Oxygen, Weight</b>: Find Health Samples (last 1 day, sorted latest first, Limit 1).</li>
+        <li>For <b>Workouts</b>: Find Health Samples → Workouts today → their names.</li>
+        <li><b>Sleep</b>: Find Health Samples → Sleep Analysis, last 2 days → <b>Start Date</b> and <b>End Date</b> → Format Date ISO 8601 → into <b>ss</b> and <b>se</b>. (Already have PG27's Health Shortcut? Reuse its ss/se steps.)</li>
+        <li><b>Dictionary</b> with the keys above → <b>Get Contents of URL</b>: POST, JSON, <b>k</b> = key, <b>payload</b> = Dictionary.</li></ol>
+      <p class="hint">Sleep, HRV and RHR in this push are also written to PG27's health row in PG27's own format, so this one automation replaces PG27's separate Health Shortcut. Any field can be left out.</p></div>`;
+  }
+  if (SEC === 'screen') sec = `<div class="card"><h2>Screen Time → time wasted</h2>
+      <p class="hint" style="margin:0 0 10px">iOS never shares Screen Time with web apps or Shortcuts. What works automatically: an automation that fires when a time-sink app opens and closes. DayPulse times every session, adds them up for iPhone and iPad, paints them on the 24h map and counts them as Idle / Drift.</p>
+      <div class="field"><span>URL (both automations)</span><code>${h(U('daypulse_quick_log'))}</code></div>${cp(U('daypulse_quick_log'), 'URL')}
+      <div class="field" style="margin-top:12px"><span>Opened · body (iPhone)</span><code>${h(body('app_open', 1, ',"note":"Social"'))}</code></div>
+      <div class="field"><span>Closed · body (iPhone)</span><code>${h(body('app_close', 1))}</code></div>
+      <div class="btns">${cp(body('app_open', 1, ',"note":"Social"'), 'Opened')}${cp(body('app_close', 1), 'Closed')}</div>
+      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>App</b> → choose Instagram, YouTube, X, Snapchat, Reddit, Netflix… → <b>Is Opened</b> → <b>Run Immediately</b>, Notify off.</li>
+        <li>Action: <b>Get Contents of URL</b>, POST, JSON body <b>Opened</b>.</li><li>Same again with <b>Is Closed</b> and body <b>Closed</b>.</li>
+        <li><b>iPad:</b> the same two automations on the iPad with <b>"val": 2</b>.</li>
+        <li>Want per-app totals? Make one pair per app and put the app's name in <b>note</b>.</li></ol>
+      <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="screenAsDrift" ${S.settings.screenAsDrift ? 'checked' : ''}><span>Count Screen Time as time wasted (Idle / Drift)</span></label>
+      <label class="field"><span>Daily Screen Time limit (minutes)</span><input class="in sm" type="number" data-in="s-num" data-k="screenCap" value="${S.settings.screenCap}"></label>
+      <p class="hint">PG27 sees it too: DayPulse saves each day's Screen Time in your synced data, and PG27 can show it under Wasted.</p></div>`;
+  if (SEC === 'links') sec = `<div class="card"><h2>Deep links · work offline</h2><p class="hint" style="margin:0 0 10px">For Shortcuts "Open URLs", widgets or the Home Screen. Logged on this phone instantly, synced later.</p>
+      ${[['cigs:10', 1], ['cigs:25', 1], ['urge_resisted', 1], ['water', 250], ['toggle:study', 1], ['toggle:gang', 1], ['reset', 1]].map(([k, v]) => { const u = `${appUrl()}#quick?kind=${encodeURIComponent(k)}&val=${v}`; return `<div class="field"><span>${h(kindLabel(k))}</span><div class="hstack"><code class="grow">${h(u)}</code>${cp(u, '')}</div></div>`; }).join('')}
+      <p class="hint">Also: <b>#sos</b>, <b>#reset</b>, <b>#debrief</b>, <b>#map</b>, <b>#health</b>.</p></div>`;
+  return `<div class="shead">${back('s-main')}<h3>Shortcuts Studio</h3></div>
+    <div class="card"><h2>Your private Shortcut key</h2>
+      ${!a ? '<p class="hint" style="margin:0">Sign in first (Cloud & PG27). The key comes from your PG27 account.</p>'
+        : key ? `<code class="${keyShown ? '' : 'mask'}">${keyShown ? h(key) : '••••••••••••••••••••••••'}</code><div class="btns" style="margin-top:8px"><button class="btn sm" data-act="s-key-show">${keyShown ? 'Hide' : 'Show'}</button>${cp(key, 'Copy key')}<button class="btn sm" data-act="s-test">Test</button></div>
+          <p class="hint">Same key as PG27's Health Shortcut: one secret for both apps. <button class="link small" data-act="s-key-rotate">Replace key</button></p>`
+        : '<button class="btn primary block" data-act="s-key-make">Get my key</button>'}</div>
+    <div style="margin-bottom:12px">${seg('s-sec', SEC, tabs)}</div>${sec}`;
+}
+ACT['s-sec'] = el => { SEC = el.dataset.v; haptic(); refreshSheet(); };
+ACT['s-copy'] = el => copy(el.dataset.v);
+ACT['s-key-show'] = () => { keyShown = !keyShown; refreshSheet(); };
+ACT['s-key-make'] = async () => { try { await sync.ensureKey(); haptic(); refreshSheet(); } catch (e) { toast(/pg27_health/.test(e.message) ? 'Run PG27\'s tools/supabase.sql first' : e.message); } };
+ACT['s-key-rotate'] = async el => { if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Tap again: every Shortcut (PG27\'s too) needs the new key'; return; } try { await sync.rotateKey(); toast('New key. Paste it into your Shortcuts.'); refreshSheet(); } catch (e) { toast(e.message); } };
+ACT['s-test'] = async () => { try { const r = await sync.testLog('ping', 1); toast(r === 'ok' ? 'Server accepted it. The pipeline works.' : String(r)); } catch (e) { toast(/daypulse_quick_log/.test(e.message) ? 'Run tools/daypulse_supabase.sql first' : e.message); } };
+CHANGE['s-bt2'] = el => { S.settings.backTap2 = el.value; touch('settings'); commit(); };
+ACT['s-bt3'] = el => { S.settings.backTap3 = el.dataset.v; touch('settings'); haptic(); commit(); };
+INPUT['s-am'] = el => { S.actionMap[+el.dataset.i].label = el.value.slice(0, 40); touch('actionMap'); clearTimeout(INPUT._a); INPUT._a = setTimeout(() => save(), 400); };
+CHANGE['s-amk'] = el => { const x = S.actionMap[+el.dataset.i]; x.kind = el.value; x.open = OPENERS.includes(el.value); x.val = el.value === 'water' ? 250 : 1; touch('actionMap'); commit(); };
+ACT['s-am-mv'] = el => { const L = S.actionMap, i = +el.dataset.i, j = i + +el.dataset.v; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; touch('actionMap'); haptic(); commit(); };
+ACT['s-am-del'] = el => { S.actionMap.splice(+el.dataset.i, 1); touch('actionMap'); haptic(); commit(); };
+ACT['s-am-add'] = () => { S.actionMap.push({ id: uid(), label: 'New item', kind: 'urge_resisted', val: 1 }); touch('actionMap'); commit(); };
+
+/* ---------- Privacy ---------- */
+function privacyView() {
+  return `<div class="shead">${back('s-main')}<h3>Privacy & PIN</h3></div>
+  <div class="card"><label class="toggle"><input type="checkbox" data-ch="s-set" data-k="stealth" ${S.settings.stealth ? 'checked' : ''}><span class="grow"><b>Stealth Mode</b><div class="small muted">Habits and moments show their neutral aliases everywhere</div></span></label>
+    <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="privLocal" ${S.settings.privLocal ? 'checked' : ''}><span class="grow"><b>Keep private notes on this phone</b><div class="small muted">Notes on habit logs and the SOS draft are never synced</div></span></label>
+    ${S.settings.pinHash ? `<label class="toggle"><input type="checkbox" data-ch="s-set" data-k="lockApp" ${S.settings.lockApp ? 'checked' : ''}><span class="grow"><b>Lock DayPulse with the PIN</b><div class="small muted">Asks every time it's opened</div></span></label>` : ''}</div>
+  <div class="card"><h2>Vault PIN</h2><p class="hint" style="margin:0 0 12px">The vault habit's real name and every private note stay masked until you enter it. It relocks whenever DayPulse is put away.</p>
+    ${S.settings.pinHash ? '<div class="btns"><button class="btn" data-act="s-pin-set">Change PIN</button><button class="btn danger" data-act="s-pin-off">Remove</button></div>' : '<button class="btn primary block" data-act="s-pin-set">Set a 4-digit PIN</button>'}</div>`;
+}
+CHANGE['s-set'] = el => { S.settings[el.dataset.k] = el.checked; touch('settings'); haptic(); commit(); };
+ACT['s-pin-set'] = () => openPin('set', () => openSheet(privacyView));
+ACT['s-pin-off'] = () => openPin('remove');
+
+/* ---------- Customize ---------- */
+function customView() {
+  return `<div class="shead">${back('s-main')}<h3>Customize</h3></div><div class="card flush">${Object.entries(LISTS).map(([k, [t]]) => navRow(`s-ed-${k}`, '›', t, `${(S.lists[k] || []).filter(x => !x.archived).length} items`)).join('')}</div>`;
+}
+for (const k of Object.keys(LISTS)) ACT[`s-ed-${k}`] = () => openEditor(k);
+
+/* ---------- Goals ---------- */
+const NUMS = [['waterGoal', 'Water goal (ml)'], ['glass', 'One glass (ml)'], ['proteinGoal', 'Protein goal (g)'], ['sleepGoal', 'Sleep goal (h)'], ['weightGoal', 'Goal weight (kg)']];
+function goalsView() {
+  return `<div class="shead">${back('s-main')}<h3>Goals & baselines</h3></div>
+  <div class="card"><h2>Default day</h2>${seg('s-mode', S.settings.mode, [['low', '🔋 Low-Battery'], ['full', '⚡ Full-Build']])}</div>
+  <div class="card">${NUMS.map(([k, l]) => `<label class="field"><span>${l}</span><input class="in sm" type="number" step="any" inputmode="decimal" data-in="s-num" data-k="${k}" value="${S.settings[k] ?? ''}"></label>`).join('')}</div>
+  <div class="card"><h2>Old daily baseline (for "reclaimed")</h2>${active('habits').map(hb => `<label class="field"><span>${h(hb.icon)} ${h(showName(hb))} · per day (${h(hb.unit || '')})</span><input class="in sm" type="number" data-in="s-base" data-k="${hb.id}" value="${S.settings.baseline?.[hb.id] ?? 0}"></label>`).join('')}
+    <label class="field"><span>Tracking since</span><input class="in sm" type="date" data-in="s-start" value="${S.settings.start}"></label></div>`;
+}
+ACT['s-mode'] = el => { S.settings.mode = el.dataset.v; touch('settings'); haptic(); commit(); };
+INPUT['s-num'] = el => { S.settings[el.dataset.k] = el.value === '' ? null : +el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); };
+INPUT['s-base'] = el => { S.settings.baseline = { ...S.settings.baseline, [el.dataset.k]: +el.value || 0 }; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); };
+INPUT['s-start'] = el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) { S.settings.start = el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); } };
+
+/* ---------- Data ---------- */
+function dataView() {
+  return `<div class="shead">${back('s-main')}<h3>Data & backup</h3></div>
+  <div class="card"><div class="vstack"><button class="btn block" data-act="s-export">Export backup (JSON)</button>
+    <label class="btn block">Import backup<input type="file" accept="application/json,.json" data-ch="s-import" hidden></label>
+    <button class="btn block" data-act="s-health-import">Import Apple Health / CSV / Health Connect</button></div>
+    <p class="hint">${S.events.length} events · ${S.blocks.length} mapped blocks · ${Object.keys(S.days).length} days.</p></div>
+  <div class="card"><h2>Danger</h2><button class="btn danger block" data-act="s-wipe">Erase DayPulse on this phone</button><p class="hint">Your cloud copy stays. Sign in again to bring it back.</p></div>`;
+}
+ACT['s-export'] = () => {
+  const blob = new Blob([JSON.stringify({ ...S, ui: undefined, sync: undefined }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daypulse-${today()}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+CHANGE['s-import'] = async el => {
+  try { const j = JSON.parse(await el.files[0].text()); if (j.app !== 'daypulse') throw new Error('Not a DayPulse backup'); const n = mergeState(j); n.ui = S.ui; n.sync = { lastPulled: null, dirty: true }; replaceState(n); save(); toast('Backup restored'); closeSheet(); app.render(); }
+  catch (e) { toast(e.message); }
+};
+ACT['s-health-import'] = () => { closeSheet(); setTimeout(() => document.querySelector('[data-act="h-import"]') ? ACT['h-import']() : (app.go('health'), setTimeout(() => ACT['h-import']?.(), 50)), 380); };
+ACT['s-wipe'] = el => { if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Tap again to erase'; return; } for (const k of Object.keys(localStorage)) if (k.startsWith('daypulse')) localStorage.removeItem(k); location.reload(); };
+export const _s = { dur, habit };

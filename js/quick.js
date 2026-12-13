@@ -1,0 +1,85 @@
+// One place that applies a quick event, wherever it came from: a tap in the app, a deep link
+// (#quick?kind=cigs&val=1, works offline), or the Shortcut inbox (Back Tap / Action Button).
+import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf } from './core.js';
+import { num, hours, sleepDays } from './hparse.js';
+
+const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift' };
+export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'app' }) {
+  kind = String(kind || '').toLowerCase().trim();
+  kind = ALIAS[kind] || kind;
+  let v = val == null || val === '' ? 1 : +val; if (!Number.isFinite(v)) v = 1;
+  note = String(note || '').slice(0, 280);
+  if (kind === 'menu') {
+    const item = S.actionMap.find(a => a.label.trim().toLowerCase() === note.trim().toLowerCase());
+    return item ? applyQuick({ kind: item.kind, val: item.val ?? 1, at, id, src }) : `"${note}" isn't in your Action Button menu`;
+  }
+  const opt = { id: id || uid(), at, src };
+  // "cigs:25" = one cigarette at ₹25; plain "cigs" uses the habit's default price.
+  const [hk, price] = kind.split(':'), hb = habit(hk);
+  if (hb && (price == null || /^\d+(\.\d+)?$/.test(price))) {
+    kind = hk;
+    if (hb.unit === 'min' && v === 1) v = +hb.step || 15;
+    const cost = price != null ? +price : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
+    const e = addEvent(kind, v, cost != null ? { ...opt, cost } : opt); if (!e) return null;
+    if (note && note !== 'test') { if (S.settings.privLocal) { P[e.id] = note; savePriv(); } else e.n = note; }
+    return `${showName(hb)} +${hb.unit === 'min' ? `${v}m` : v}${e.cost != null ? ` · ₹${e.cost}` : ''} · ${clock(at)}`;
+  }
+  const d = dayOf(at);
+  if (kind === 'water') { const ml = v === 1 ? +S.settings.glass || 250 : v; return addEvent('water', ml, opt) ? `+${ml} ml water` : null; }
+  if (kind === 'urge_resisted') return addEvent('urge_resisted', 1, opt) ? 'Urge beaten. +10 XP' : null;
+  const [verb, arg] = kind.split(':');
+  if (verb === 'toggle' || verb === 'start' || verb === 'stop') {
+    if (!addEvent(kind, 1, opt)) return null;
+    const m = moment(arg);
+    if (verb === 'stop' || (verb === 'toggle' && !m)) { const r = stopMoment(at); if (r) r.u = Date.now(); return r ? `Stopped ${showName(moment(r.c))}` : 'Nothing was running'; }
+    if (!m) return `No moment called "${arg}"`;
+    const r = verb === 'start' ? startMoment(arg, at) : toggleMoment(arg, at);
+    for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();
+    if (r) r.u = Date.now();
+    return r ? `${showName(m)} started · ${clock(at)}` : `${showName(m)} stopped · ${clock(at)}`;
+  }
+  if (verb === 'meal') {
+    const f = S.lists.foods.find(x => x.id === arg); if (!f) return `No food called "${arg}"`;
+    return addEvent('meal', 1, { ...opt, f: f.id, name: f.name, p: +f.p || 0, kcal: +f.kcal || 0, meal: !!f.meal }) ? `${f.name} · ${f.p}g protein` : null;
+  }
+  if (verb === 'floor') { if (!addEvent(kind, 1, opt)) return null; day(d).c[`f:${arg}`] = 1; stampDay(d); return 'Floor item ticked'; }
+  if (kind === 'app_open' || kind === 'app_close') {
+    const dev = v === 2 ? 2 : 1;
+    return addEvent(kind, dev, { ...opt, app: note.slice(0, 40) || 'App' }) ? null : null; // silent: no toast per app switch
+  }
+  if (kind === 'screen_total') { // typed total for a device: note "ipad" or val > 0 minutes
+    const dev = /ipad/i.test(note) ? 2 : 1;
+    return addEvent('screen_total', Math.round(v), { ...opt, dev }) ? `${DEVICES[dev]} Screen Time ${Math.round(v)}m` : null;
+  }
+  if (kind === 'mood') { if (!addEvent('mood', v, opt)) return null; day(d).mood = clamp(Math.round(v), 1, 5); stampDay(d); return 'Mood saved'; }
+  if (kind === 'weight') { if (v < 30 || v > 250) return 'Weight looks off'; if (!addEvent('weight', v, opt)) return null; day(d).weight = v; stampDay(d); return `Weight ${v} kg`; }
+  if (!/^[a-z0-9_:\-]{1,40}$/.test(kind)) return null;
+  return addEvent(kind, v, opt) ? `Logged ${kind.replace(/_/g, ' ')}` : null;
+}
+
+// A Health delivery (daypulse_health_push, a deep link, or a file import) for one day.
+export function applyHealthPayload(p, at = Date.now()) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : dayOf(at);
+  const r = { ...(S.health[d] || {}) }, set = (k, x) => { if (x != null) r[k] = x; };
+  set('move', num(p.move, 0, 8000, 'sum')); set('exercise', num(p.exercise, 0, 1440, 'sum')); set('stand', num(p.stand, 0, 24, 'sum'));
+  set('steps', num(p.steps, 0, 150000, 'sum'));
+  set('hrv', num(p.hrv, 1, 300, 'avg')); set('rhr', num(p.rhr, 20, 200, 'avg'));
+  set('vo2', num(p.vo2, 10, 95, 'last'));
+  let sp = num(p.spo2, 0.5, 100, 'avg'); if (sp != null && sp <= 1) sp = Math.round(sp * 1000) / 10; set('spo2', sp >= 50 ? sp : null);
+  set('weight', num(p.weight, 30, 250, 'last'));
+  if (p.workouts != null && p.workouts !== '') { const w = String(Array.isArray(p.workouts) ? p.workouts.join('\n') : p.workouts).trim(); r.workouts = w.slice(0, 300); r.wcount = w ? w.split(/\n+/).filter(Boolean).length : 0; }
+  if (p.ss || p.se) {
+    const sl = sleepDays(p.ss, p.se, at);
+    if (sl) for (const [dd, x] of Object.entries(sl)) {
+      const o = dd === d ? r : { ...(S.health[dd] || {}) };
+      if (x.segs.length) o.slp = x.segs;
+      if (x.complete && x.night) o.sleep = Math.round(x.night / 6) / 10;
+      o.at = Date.now(); o.src = 'watch';
+      if (dd !== d) S.health[dd] = o;
+    }
+  } else { const sh = hours(p.sleep); if (sh != null && sh >= 0.5 && sh <= 16) r.sleep = Math.round(sh * 10) / 10; }
+  r.at = Date.now(); r.src = 'watch';
+  S.health[d] = r;
+  if (r.weight != null && !S.days[d]?.weight) { day(d).weight = r.weight; stampDay(d); }
+  return 'Apple Watch data in';
+}

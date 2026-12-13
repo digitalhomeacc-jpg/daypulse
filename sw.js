@@ -1,0 +1,24 @@
+// Offline cache. Bump VERSION (and js/version.js) whenever any file changes.
+const VERSION = 'daypulse-v5';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  'js/main.js', 'js/core.js', 'js/ui.js', 'js/act.js', 'js/sync.js', 'js/config.js', 'js/version.js', 'js/pg27.js', 'js/quick.js', 'js/hparse.js', 'js/ledger.js', 'js/audio.js',
+  'js/views/today.js', 'js/views/map.js', 'js/views/health.js', 'js/views/control.js', 'js/views/insights.js', 'js/views/flows.js', 'js/views/settings.js', 'js/views/editor.js',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('daypulse-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// Cache first for this app's own files: opens instantly, works with no signal. Supabase and
+// PG27's files are never intercepted here.
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(new URL('./', self.registration.scope).pathname)) return;
+  e.respondWith(caches.open(VERSION).then(async c => {
+    const hit = await c.match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
+    try { const res = await fetch(e.request); if (res.ok) c.put(e.request, res.clone()); return res; }
+    catch { return (e.request.mode === 'navigate' && await c.match('index.html')) || Response.error(); }
+  }));
+});

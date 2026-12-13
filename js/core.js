@@ -1,0 +1,313 @@
+// DayPulse core: dates, state, defaults, and the small pieces of math every screen shares.
+// One JSON document (S) holds everything; save() writes it locally and tells sync to push.
+
+/* ---------- dates & formatting ---------- */
+export const pad = n => String(n).padStart(2, '0');
+export const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const today = () => iso(new Date());
+export const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return iso(d); };
+export const dayOf = ms => iso(new Date(ms));
+export const dayStart = s => parseD(s).getTime();
+export const minOfDay = ms => { const t = new Date(ms); return t.getHours() * 60 + t.getMinutes(); };
+export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const fmtDay = s => { const d = parseD(s); return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
+export const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// 125 → "2h 05m", 40 → "40m"
+export const dur = m => { m = Math.max(0, Math.round(m)); const H = Math.floor(m / 60), M = m % 60; return H ? `${H}h ${pad(M)}m` : `${M}m`; };
+// minute of day → "6:40a"
+export const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; const H = Math.floor(m / 60), M = m % 60; return `${H % 12 || 12}${M ? `:${pad(M)}` : ''}${H < 12 ? 'a' : 'p'}`; };
+export const clock = ms => hm(minOfDay(ms));
+export const rupee = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
+export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/* ---------- defaults: everything here is editable in the app ---------- */
+// The private habit's real name is never shown unless Stealth is off AND the vault is unlocked.
+const VAULT_NAME = atob('TWFzdHVyYmF0aW9u');
+const L = (prefix, rows) => rows.map((r, i) => ({ id: `${prefix}${i + 1}`, ...r }));
+function defaultLists() {
+  return {
+    floor: [
+      { id: 'up', name: 'Out of bed, feet on the floor', icon: '🛏️', xp: 20 },
+      { id: 'brush', name: 'Brush teeth', icon: '🪥', xp: 15 },
+      { id: 'shower', name: 'Shower + fresh clothes', icon: '🚿', xp: 25 },
+      { id: 'room', name: '5-Min Room & Desk Reset', icon: '🧹', xp: 25, sub: 'zones' },
+      { id: 'am', name: 'AM Skincare', icon: '☀️', xp: 20, sub: 'am' },
+      { id: 'pm', name: 'PM Skincare', icon: '🌙', xp: 15, sub: 'pm' },
+      { id: 'fuel', name: 'Water + 1 real meal', icon: '🍛', xp: 20, auto: 'fuel' },
+    ],
+    zones: L('z', [{ name: 'Bed flat' }, { name: 'Desk cleared' }, { name: 'Floor & bin' }, { name: 'Clothes & shoes' }]),
+    am: L('a', [{ name: 'Cetaphil cleanse' }, { name: 'Plum Vit C' }, { name: 'DAM' }, { name: 'UV Doux SPF' }]),
+    pm: L('p', [{ name: 'Cleanse' }, { name: 'DAM' }]),
+    reps: L('r', [
+      { name: 'Started one real conversation first', icon: '🗣️', xp: 25 },
+      { name: 'Calm voice, zero needy texting', icon: '🧊', xp: 25 },
+      { name: '15+ min acoustic guitar', icon: '🎸', xp: 20 },
+      { name: '15 min reading / depth, not medicine', icon: '📖', xp: 20 },
+      { name: '30 min outside, phone away', icon: '🌤️', xp: 15 },
+      { name: 'Said no without over-explaining', icon: '✋', xp: 15 },
+    ]),
+    moments: [
+      { id: 'duty', name: 'Real Duty Hours', alias: 'Clinical Duty', icon: '🩺', color: '#38bdf8' },
+      { id: 'study', name: 'Studying · NEET PG', alias: 'Study Focus', icon: '📚', color: '#818cf8' },
+      { id: 'gym', name: 'Gym / Barbell', alias: 'Strength', icon: '🏋️', color: '#10b981' },
+      { id: 'craft', name: 'Guitar / Building', alias: 'Craft', icon: '🎸', color: '#2dd4bf' },
+      { id: 'gang', name: 'With the Gang', alias: 'Social', icon: '🫂', color: '#f59e0b' },
+      { id: 'poker', name: 'Playing Poker', alias: 'Game Night', icon: '🃏', color: '#eab308' },
+      { id: 'sleep', name: 'Sleep & Nap', alias: 'Sleep', icon: '🌙', color: '#64748b' },
+      { id: 'routine', name: 'Hygiene / Room / Meals', alias: 'Routine', icon: '🚿', color: '#14b8a6' },
+      { id: 'screen', name: 'Screen Time · scrolling', alias: 'Screen', icon: '📱', color: '#f472b6' },
+    ],
+    habits: [
+      { id: 'cigs', name: 'Cigarettes', alias: 'Air Break · C', icon: '💨', color: '#f43f5e', cap: 3, xp: 15, cost: 10, prices: [10, 25], mins: 7, unit: 'stick', step: 1, backTap: true, action: true },
+      { id: 'joints', name: "Smoking J's", alias: 'Evening Break · J', icon: '🌫️', color: '#fb923c', cap: 1, xp: 20, cost: 100, mins: 60, unit: 'J', step: 1, backTap: false, action: true },
+      { id: 'drift', name: 'Procrastination', alias: 'Idle / Drift', icon: '⏳', color: '#eab308', cap: 45, xp: 15, cost: 0, mins: 1, unit: 'min', step: 15, backTap: false, action: false },
+      { id: 'restz', name: VAULT_NAME, alias: 'Rest · Z', icon: '🛡️', color: '#a78bfa', cap: 0, xp: 25, cost: 0, mins: 15, unit: '×', step: 1, vault: true, backTap: false, action: true },
+    ],
+    foods: [
+      { id: 'shake', name: 'Signature Power Shake', icon: '🥤', p: 38, kcal: 720, desc: 'Milk · PB · oats · banana · dry fruits' },
+      { id: 'amul', name: 'Amul Protein Shake / Lassi', icon: '🥛', p: 20, kcal: 160 },
+      { id: 'tandoori', name: 'Tandoori Chicken (half)', icon: '🍗', p: 52, kcal: 480 },
+      { id: 'eggs', name: '4 Boiled Eggs + Toast', icon: '🥚', p: 28, kcal: 420 },
+      { id: 'mess', name: 'Hostel Mess Meal', icon: '🍛', p: 16, kcal: 540, meal: true },
+      { id: 'paneer', name: 'Paneer Bhurji (150g)', icon: '🧀', p: 26, kcal: 430 },
+    ],
+    edge: L('e', [
+      { name: 'Leave the room for a 15-minute walk or chai, solo, no phone.' },
+      { name: 'Talk to one person you usually walk past. Easy eye contact, one real question.' },
+      { name: 'Play one song clean, start to finish, without looking at a screen.' },
+      { name: 'Fix one neglected corner of the room: a shelf, the cables, or the shoes.' },
+      { name: 'Tonight with the gang: relaxed, listening, and back to bed on your own terms.' },
+      { name: 'When a heavy thought hits, write two honest lines, do 20 pushups, then decide.' },
+      { name: 'Hold one silence a beat longer than comfortable. Let them fill it.' },
+    ]),
+    reset: L('g', [
+      { name: 'Feet on the floor. Lights on. Don\'t negotiate.', sub: 'Throw the blanket off and stand. The first 30 seconds are the whole fight.' },
+      { name: 'Sink: brush and splash cold water.', sub: 'Phone stays on the desk. Wake the body before the brain starts arguing.' },
+      { name: 'Clear the desk, bin the wrappers.', sub: 'Sixty seconds of clearing lifts most of the fog.' },
+      { name: 'Flatten the bed, line up shoes and clothes.', sub: 'Make it look like someone who respects himself lives here.' },
+      { name: 'Straight into the shower, then AM skincare.', sub: 'Five minutes from now you are a different person.' },
+    ]),
+    swaps: L('w', [
+      { name: 'Ice-cold water on face and wrists, 20 seconds' },
+      { name: '20 slow pushups, right now' },
+      { name: 'Phone face-down across the room, guitar for 3 minutes' },
+      { name: 'Bag 5 stray things off the desk and floor' },
+      { name: '3 minutes in the corridor or terrace, no phone' },
+      { name: 'One full glass of water, then one honest sentence in the debrief' },
+      { name: 'Text the gang "chai?" and walk out' },
+    ]),
+  };
+}
+// The Action Button menu. Labels are what the iPhone shows; edit them in Shortcuts Studio.
+const defaultActions = () => [
+  { id: 'm1', label: 'Air Break · C ₹10', kind: 'cigs:10', val: 1 },
+  { id: 'm9', label: 'Air Break · C ₹25', kind: 'cigs:25', val: 1 },
+  { id: 'm2', label: 'Evening · J', kind: 'joints', val: 1 },
+  { id: 'm3', label: 'Rest · Z', kind: 'restz', val: 1 },
+  { id: 'm4', label: 'Beat an Urge', kind: 'urge_resisted', val: 1 },
+  { id: 'm5', label: '+250ml Water', kind: 'water', val: 250 },
+  { id: 'm6', label: 'Start/Stop Study', kind: 'toggle:study', val: 1 },
+  { id: 'm7', label: 'Start/Stop Gang', kind: 'toggle:gang', val: 1 },
+  { id: 'm8', label: '5-Min Get-Up Reset', kind: 'reset', val: 1, open: true },
+];
+function defaults() {
+  const now = Date.now();
+  return {
+    app: 'daypulse', v: 5,
+    settings: {
+      stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
+      weightGoal: null, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(),
+      baseline: { cigs: 8, joints: 1, drift: 120, restz: 1 }, backTap2: 'cigs:10',
+    },
+    lists: defaultLists(),
+    actionMap: defaultActions(),
+    t: { settings: now, lists: now, actionMap: now },
+    days: {},     // date -> { t, mode, c: {checks}, mood, weight, edge, debrief: { win, hard, first } }
+    events: [],   // { id, k: kind, at, v, src, f?, p?, kcal? }  habit logs, urges, water, meals
+    blocks: [],   // { id, c: moment id, a: start ms, b: end ms | null, note }
+    health: {},   // date -> { move, exercise, stand, steps, sleep, hrv, rhr, vo2, spo2, weight, workouts, at, src }
+    gone: {},     // deleted ids -> ms (so a deletion survives the merge with another device)
+    ui: { tab: 'today', map: 'now', mapDay: null },
+    sync: null,
+  };
+}
+
+/* ---------- state ---------- */
+const KEY = 'daypulse.v5', PRIV = 'daypulse.private';
+export function mergeState(raw) {
+  const base = defaults();
+  if (!raw || raw.app !== 'daypulse') return base;
+  const lists = { ...base.lists, ...raw.lists };
+  // Lists added in later versions appear for existing users too.
+  for (const m of base.lists.moments) if (!lists.moments.some(x => x.id === m.id)) lists.moments = [...lists.moments, m];
+  return { ...base, ...raw, settings: { ...base.settings, ...raw.settings, baseline: { ...base.settings.baseline, ...raw.settings?.baseline } }, lists, t: { ...base.t, ...raw.t }, ui: { ...base.ui, ...raw.ui } };
+}
+function load() { try { return mergeState(JSON.parse(localStorage.getItem(KEY))); } catch { return defaults(); } }
+export let S = load();
+// Notes on private habits stay on this phone when "keep private notes local" is on.
+export let P = (() => { try { return JSON.parse(localStorage.getItem(PRIV)) || {}; } catch { return {}; } })();
+export const savePriv = () => { try { localStorage.setItem(PRIV, JSON.stringify(P)); } catch { /* ignore */ } };
+
+const hooks = [];
+export const onSave = fn => hooks.push(fn);
+export function save(opts = {}) {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: keep going in memory */ }
+  if (!opts.quiet) for (const fn of hooks) { try { fn(); } catch (e) { console.warn(e); } }
+}
+export function replaceState(n) { S = n; evVer++; save({ quiet: true }); }
+export const touch = k => { S.t[k] = Date.now(); };
+
+/* ---------- day records ---------- */
+export const day = (d = today()) => S.days[d] || (S.days[d] = { t: Date.now(), mode: S.settings.mode, c: {} });
+export const peekDay = d => S.days[d] || null;
+export const stampDay = d => { day(d).t = Date.now(); };
+export const modeOf = d => peekDay(d)?.mode || S.settings.mode;
+export const active = k => (S.lists[k] || []).filter(x => !x.archived);
+
+/* ---------- names under Stealth ---------- */
+export const vault = { open: false };
+export const isVault = x => !!x?.vault;
+export const showName = x => {
+  if (!x) return '';
+  if (S.settings.stealth && x.alias) return x.alias;
+  // The vault habit needs Stealth off AND an explicit unlock (PIN, or a reveal tap if no PIN).
+  if (x.vault && !vault.open) return x.alias || 'Private';
+  return x.name;
+};
+export const habit = id => S.lists.habits.find(x => x.id === id);
+export const moment = id => S.lists.moments.find(x => x.id === id);
+
+/* ---------- events ---------- */
+// Events indexed by day, rebuilt only when the list changes: every count on screen is a lookup,
+// not a scan of months of logs.
+let evVer = 0, idx = null, idxVer = -1, idxRef = null;
+export const eventsChanged = () => { evVer++; };
+function byDay() {
+  if (idxVer !== evVer || idxRef !== S.events) {
+    idx = new Map();
+    for (const e of S.events) { const d = dayOf(e.at); let a = idx.get(d); if (!a) idx.set(d, a = []); a.push(e); }
+    idxVer = evVer; idxRef = S.events;
+  }
+  return idx;
+}
+export const eventsOn = (d, k) => { const a = byDay().get(d) || []; return k ? a.filter(e => e.k === k) : a.slice(); };
+export const sumOn = (d, k) => eventsOn(d, k).reduce((a, e) => a + (+e.v || 0), 0);
+export function addEvent(k, v = 1, extra = {}) {
+  const e = { id: extra.id || uid(), k, at: extra.at || Date.now(), v, src: extra.src || 'app', ...extra };
+  if (S.gone[e.id] || (extra.id && eventsOn(dayOf(e.at)).some(x => x.id === e.id))) return null;
+  S.events.push(e); evVer++;
+  return e;
+}
+export function removeEvent(id) {
+  const i = S.events.findIndex(e => e.id === id);
+  if (i < 0) return null;
+  const [e] = S.events.splice(i, 1); S.gone[id] = Date.now(); evVer++;
+  if (P[id]) { delete P[id]; savePriv(); }
+  return e;
+}
+export const water = d => sumOn(d, 'water');
+export const meals = d => eventsOn(d, 'meal');
+export const protein = d => meals(d).reduce((a, e) => a + (+e.p || 0), 0);
+export const kcal = d => meals(d).reduce((a, e) => a + (+e.kcal || 0), 0);
+
+/* ---------- The Floor & day score ---------- */
+export const chk = (d, key) => !!peekDay(d)?.c?.[key];
+export function floorDone(d, f) {
+  if (chk(d, `f:${f.id}`)) return true;
+  if (f.sub) { const subs = active(f.sub); return subs.length > 0 && subs.every(s => chk(d, `${f.sub}:${s.id}`)); }
+  if (f.auto === 'fuel') return water(d) >= 1000 && meals(d).some(m => m.meal || (+m.kcal || 0) >= 350);
+  return false;
+}
+export function floorPct(d) { const f = active('floor'); return f.length ? f.filter(x => floorDone(d, x)).length / f.length : 0; }
+export function repsPct(d) { const r = active('reps'); return r.length ? r.filter(x => chk(d, `reps:${x.id}`)).length / r.length : 0; }
+export const dayPct = d => modeOf(d) === 'full' ? 0.6 * floorPct(d) + 0.4 * repsPct(d) : floorPct(d);
+export function dayXp(d) {
+  let x = 0;
+  for (const f of active('floor')) if (floorDone(d, f)) x += +f.xp || 0;
+  if (modeOf(d) === 'full') for (const r of active('reps')) if (chk(d, `reps:${r.id}`)) x += +r.xp || 0;
+  x += sumOn(d, 'urge_resisted') * 10;
+  if (d < today() && peekDay(d)) for (const hb of active('habits')) if (sumOn(d, hb.id) <= (+hb.cap || 0)) x += +hb.xp || 0;
+  return x;
+}
+export const TIERS = [[0, 'Reset'], [250, 'Steady Footing'], [700, 'Sharp Edge'], [1500, 'High Agency'], [2800, 'Unshakeable'], [4500, 'Heavyweight'], [7000, 'Fully Built']];
+let xpCache = { key: '', v: 0 };
+export function totalXp() {
+  const key = `${Object.keys(S.days).length}|${evVer}|${S.events.length}|${JSON.stringify(S.days[today()] || {})}`;
+  if (xpCache.key === key) return xpCache.v;
+  const days = new Set([...Object.keys(S.days), ...S.events.map(e => dayOf(e.at))]);
+  let v = 0; for (const d of days) v += dayXp(d);
+  xpCache = { key, v }; return v;
+}
+export function tier(xp = totalXp()) {
+  let i = 0; while (i + 1 < TIERS.length && xp >= TIERS[i + 1][0]) i++;
+  const next = TIERS[i + 1];
+  return { level: i + 1, name: TIERS[i][1], xp, next: next?.[0] ?? null, frac: next ? (xp - TIERS[i][0]) / (next[0] - TIERS[i][0]) : 1 };
+}
+
+/* ---------- Screen Time (iPhone + iPad) ---------- */
+// Apple doesn't let web apps read Screen Time. Shortcuts' "App is Opened / Closed" automations
+// send app_open / app_close (val 1 iPhone, 2 iPad, note = app name); each open→close is a session.
+// A typed-in daily total (screen_total) for a device wins if it's bigger than what was timed.
+export const DEVICES = { 1: 'iPhone', 2: 'iPad' };
+export function screenSessions(d) {
+  const d0 = dayStart(d), d1 = dayStart(addDays(d, 1)), out = [];
+  const ev = [...eventsOn(addDays(d, -1)), ...eventsOn(d)].filter(e => (e.k === 'app_open' || e.k === 'app_close') && e.at > d0 - 3 * 36e5 && e.at < d1).sort((a, b) => a.at - b.at);
+  const open = {}; // device -> open event
+  const close = (dev, at) => { const o = open[dev]; if (!o) return; delete open[dev]; const a = Math.max(o.at, d0), b = Math.min(at, o.at + 90 * 6e4, d1, Date.now()); if (b > a) out.push({ a, b, dev, app: o.app || 'App' }); };
+  for (const e of ev) { const dev = +e.v === 2 ? 2 : 1; if (e.k === 'app_open') { close(dev, e.at); open[dev] = e; } else close(dev, e.at); }
+  for (const dev of Object.keys(open)) close(+dev, Math.min(Date.now(), d1));
+  return out;
+}
+export function screenMins(d) {
+  const ss = screenSessions(d), by = { 1: 0, 2: 0 }, apps = {};
+  for (const x of ss) { const m = (x.b - x.a) / 6e4; by[x.dev] += m; apps[x.app] = (apps[x.app] || 0) + m; }
+  for (const dev of [1, 2]) { const typed = eventsOn(d, 'screen_total').filter(e => (+e.dev || 1) === dev).pop(); if (typed && +typed.v > by[dev]) by[dev] = +typed.v; }
+  return { iphone: Math.round(by[1]), ipad: Math.round(by[2]), total: Math.round(by[1] + by[2]), apps, sessions: ss };
+}
+
+/* ---------- habits ---------- */
+// Idle / Drift also counts Screen Time automatically (Settings → Goals to turn off).
+export const countOn = (d, id) => sumOn(d, id) + (id === 'drift' && S.settings.screenAsDrift ? screenMins(d).total : 0);
+// What one log cost: the price it was logged at (₹10 or ₹25 cigarette), else the habit's default.
+export const costOf = e => e.cost != null ? +e.cost : +(habit(e.k)?.cost || 0);
+export const pricesOf = hb => (Array.isArray(hb?.prices) ? hb.prices : []).map(Number).filter(x => x > 0);
+export const spentOn = (d, id) => eventsOn(d, id).reduce((a, e) => a + costOf(e) * (+e.v || 1), 0);
+// Typical price lately (for "reclaimed"): the average of the last 30 days' logs, else the default.
+const tcMemo = new Map();
+export function typicalCost(hb) {
+  const key = `${hb.id}|${evVer}|${hb.cost}`; if (tcMemo.has(key)) return tcMemo.get(key);
+  if (tcMemo.size > 50) tcMemo.clear();
+  const v = typicalCost0(hb); tcMemo.set(key, v); return v;
+}
+function typicalCost0(hb) {
+  const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from && e.cost != null);
+  return ev.length ? ev.reduce((a, e) => a + +e.cost, 0) / ev.length : +hb.cost || 0;
+}
+export function lastSlip(id) { let t = 0; for (const e of S.events) if (e.k === id && e.at > t) t = e.at; return t || null; }
+// Days in a row (ending yesterday, plus today if still under) at or under the cap.
+export function capStreak(hb) {
+  let n = 0, d = today();
+  if (countOn(d, hb.id) <= (+hb.cap || 0)) n++;
+  for (let i = 1; i < 400; i++) {
+    d = addDays(today(), -i);
+    if (d < S.settings.start) break;
+    if (countOn(d, hb.id) <= (+hb.cap || 0)) n++; else break;
+  }
+  return n;
+}
+
+/* ---------- moments (24h map) ---------- */
+export const running = () => S.blocks.find(b => b.b == null) || null;
+export function startMoment(c, at = Date.now()) {
+  const r = running();
+  if (r) { if (r.c === c) return r; r.b = at; }
+  const b = { id: uid(), c, a: at, b: null };
+  S.blocks.push(b); return b;
+}
+export function stopMoment(at = Date.now()) { const r = running(); if (r) r.b = Math.max(r.a + 60000, at); return r; }
+export function toggleMoment(c, at = Date.now()) { const r = running(); if (r && r.c === c) { stopMoment(at); return null; } return startMoment(c, at); }
+export function removeBlock(id) { const i = S.blocks.findIndex(b => b.id === id); if (i >= 0) { S.blocks.splice(i, 1); S.gone[id] = Date.now(); } }

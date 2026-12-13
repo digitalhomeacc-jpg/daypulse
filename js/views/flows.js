@@ -1,0 +1,195 @@
+// The guided moments: 5-Min Get-Up Reset, 60-second Night Debrief, 90-second Urge Shield,
+// Hard Moment SOS, and the 4-digit PIN for the vault.
+import { S, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, habit, showName, vault, touch, clock } from '../core.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
+import { ACT, INPUT, app, commit } from '../act.js';
+import * as audio from '../audio.js';
+
+let timer = null;
+const stopTimer = () => { clearInterval(timer); timer = null; };
+
+/* ---------- 5-Min Get-Up Reset: one prompt a minute ---------- */
+let R = null;
+export function openReset() {
+  stopTimer();
+  R = { i: 0, left: 60, done: false };
+  openSheet(resetView, { onClose: stopTimer });
+  timer = setInterval(() => {
+    if (R.done) return;
+    R.left--;
+    if (R.left <= 0) nextStep(); else { const el = document.getElementById('rs-left'); if (el) el.textContent = R.left; }
+  }, 1000);
+}
+function nextStep() {
+  const steps = active('reset');
+  haptic(2);
+  if (R.i + 1 >= steps.length) { finishReset(); return; }
+  R.i++; R.left = 60; refreshSheet();
+}
+function finishReset() {
+  R.done = true; stopTimer();
+  const d = today(), r = day(d); r.c['f:up'] = 1; stampDay(d);
+  addEvent('reset', 1); commit(); refreshSheet();
+}
+function resetView() {
+  const steps = active('reset'), s = steps[R.i] || {};
+  if (R.done) return `<h3>You're up.</h3><p class="lead">Out of bed is ticked on The Floor. The hardest five minutes of the day are behind you.</p>
+    <div class="vstack"><button class="btn primary block" data-act="sheet-close">Back to Today</button>
+    <button class="btn block" data-act="reset-room">Keep going: Room & Desk Reset</button></div>`;
+  return `<h3>Get-Up Reset</h3><p class="lead">Minute ${R.i + 1} of ${steps.length}. Just this minute.</p>
+    <div class="stepdots">${steps.map((_, i) => `<i class="${i <= R.i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="timer"><div class="orb ph-in"><div><b class="num" id="rs-left">${R.left}</b><small>seconds</small></div></div></div>
+    <div class="prompt">${h(s.name)}</div><p>${h(s.sub || '')}</p>
+    <div class="btns"><button class="btn" data-act="sheet-close">Stop</button><button class="btn primary" data-act="reset-next">${R.i + 1 >= steps.length ? 'Finish' : 'Done, next'}</button></div>`;
+}
+ACT['reset-next'] = () => nextStep();
+ACT['reset-room'] = () => { closeSheet(); setTimeout(() => document.querySelector('[data-key="f-room"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 420); };
+
+/* ---------- 60-second Night Debrief ---------- */
+const FIRSTS = ['Feet on floor → cold water → Get-Up Reset, before the phone', 'Shower and AM skincare straight away', '15 min Anki before breakfast', '4 boiled eggs + water, then study block'];
+const debriefDay = () => { const n = new Date(); return n.getHours() < 5 ? addDays(today(), -1) : today(); };
+export function openDebrief() { openSheet(debriefView); }
+function debriefView() {
+  const d = debriefDay(), x = peekDay(d)?.debrief || {};
+  return `<h3>Night Debrief</h3><p class="lead">60 seconds. Honest, not perfect.</p>
+    <label class="field"><span>One win today (even small)</span><textarea class="in" data-in="db" data-f="win" rows="2" placeholder="Showered after duty. Didn't text.">${h(x.win || '')}</textarea></label>
+    <label class="field"><span>What was hard</span><textarea class="in" data-in="db" data-f="hard" rows="2" placeholder="Evening after duty felt heavy.">${h(x.hard || '')}</textarea></label>
+    <label class="field"><span>Tomorrow's first 10-minute move (pins to the top of Today)</span><input class="in" data-in="db" data-f="first" value="${h(x.first || '')}" placeholder="Feet on floor, cold water, Reset"></label>
+    <div class="chips" style="padding:0 0 14px">${FIRSTS.map((f, i) => `<button class="chip" data-act="db-first" data-i="${i}">${h(f)}</button>`).join('')}</div>
+    <button class="btn primary block" data-act="db-save">Save & sleep</button>`;
+}
+INPUT.db = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), [el.dataset.f]: el.value.slice(0, 400) }; stampDay(d); saveSoon(); };
+let st = null; const saveSoon = () => { clearTimeout(st); st = setTimeout(() => commit(), 600); };
+ACT['db-first'] = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), first: FIRSTS[+el.dataset.i] }; stampDay(d); haptic(); commit(); };
+ACT['db-save'] = () => { const d = debriefDay(); day(d).debrief = { ...(day(d).debrief || {}), at: Date.now() }; stampDay(d); commit(); closeSheet(); haptic(2); toast('Saved. Tomorrow starts with that move.'); };
+
+/* ---------- 90-second Urge Shield: physiological sigh x10 ---------- */
+// Two inhales through the nose (the second a short top-up), one long slow exhale. ~9 s a cycle.
+let U = null;
+const PHASES = [['in', 'Inhale', 2000], ['hold', 'Top-up inhale', 1000], ['out', 'Long exhale', 6000]];
+export function openShield(kind = null) {
+  stopTimer();
+  U = { kind, stage: 'breathe', left: 90, phase: 0, spin: null, start: Date.now() };
+  openSheet(shieldView, { onClose: () => { stopTimer(); U = null; } });
+  runBreath();
+}
+function runBreath() {
+  let ph = 0, phaseEnd = Date.now() + PHASES[0][2];
+  const paint = () => {
+    const orb = document.getElementById('orb'), lab = document.getElementById('orb-l'), sec = document.getElementById('orb-s');
+    if (!orb) return;
+    orb.className = `orb ph-${PHASES[ph][0]}`; lab.textContent = PHASES[ph][1];
+    sec.textContent = Math.max(0, Math.ceil(U.left));
+  };
+  requestAnimationFrame(paint);
+  timer = setInterval(() => {
+    if (!U || U.stage !== 'breathe') return stopTimer();
+    U.left = 90 - (Date.now() - U.start) / 1000;
+    if (U.left <= 0) { stopTimer(); U.stage = 'tape'; haptic(2); refreshSheet(); return; }
+    if (Date.now() >= phaseEnd) { ph = (ph + 1) % PHASES.length; phaseEnd = Date.now() + PHASES[ph][2]; if (ph === 0) haptic(); }
+    paint();
+  }, 250);
+}
+const habitChips = sel => active('habits').map(hb => `<button class="chip${sel === hb.id ? ' on' : ''}" data-act="sh-kind" data-id="${hb.id}">${h(hb.icon)} ${h(showName(hb))}</button>`).join('');
+function shieldView() {
+  if (!U) return '';
+  const swaps = active('swaps');
+  if (U.stage === 'breathe') return `<h3>Urge Shield</h3><p class="lead">Urges peak and pass in about 90 seconds. Ride this one out with me.</p>
+    <div class="timer"><div class="orb ph-in" id="orb"><div><b class="num" id="orb-s">90</b><small id="orb-l">Inhale</small></div></div></div>
+    <p class="hint" style="text-align:center">Two breaths in through the nose, the second a small top-up. Then a long, slow breath out through the mouth.</p>
+    <div class="btns" style="margin-top:16px"><button class="btn" data-act="sh-skip">Skip ahead</button><button class="btn" data-act="noise" data-v="brown">${audio.playing() ? 'Noise on' : 'Brown noise'}</button></div>`;
+  if (U.stage === 'tape') return `<h3>Play the tape forward</h3><p class="lead">It's 20 minutes from now. Run both films.</p>
+    <div class="card"><b>If you give in:</b><p class="hint">The relief lasts minutes. Then the flat, heavy feeling, the smell or the shame, the evening a little more lost. Tomorrow's you inherits it.</p></div>
+    <div class="card glow"><b>If you ride it out:</b><p class="hint">The wave is already falling. You get to log a win, keep the streak, and go to bed as the person you're building.</p></div>
+    <div class="sec" style="margin-top:6px">Which urge was it? (optional)</div><div class="chips" style="padding:0 0 14px">${habitChips(U.kind)}</div>
+    <button class="btn primary block" data-act="sh-roulette">Give me a replacement</button>`;
+  return `<h3>Replacement</h3><p class="lead">Do this instead, right now. Tap to spin again.</p>
+    <button class="card glow tap" style="width:100%;text-align:left;font:650 18px/1.4 var(--round);padding:20px" data-act="sh-roulette">🎲 ${h(swaps.length ? swaps[U.spin ?? 0].name : 'Add swaps in Customize')}</button>
+    <div class="vstack"><button class="btn primary block" data-act="sh-won">I beat it (+10 XP)</button>
+    <button class="btn block" data-act="sh-slip">I slipped. Log it, no drama.</button>
+    <button class="link" style="margin-top:6px" data-act="edit-swaps">Edit replacements</button></div>`;
+}
+ACT['sh-skip'] = () => { stopTimer(); U.stage = 'tape'; refreshSheet(); };
+ACT['sh-kind'] = el => { U.kind = U.kind === el.dataset.id ? null : el.dataset.id; haptic(); refreshSheet(); };
+ACT['sh-roulette'] = () => { const n = active('swaps').length || 1; let x; do { x = Math.floor(Math.random() * n); } while (n > 1 && x === U.spin); U.spin = x; U.stage = 'swap'; haptic(); refreshSheet(); };
+ACT['sh-won'] = () => { addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); };
+ACT['sh-slip'] = () => {
+  const hb = habit(U.kind) || active('habits')[0]; if (!hb) return closeSheet();
+  addEvent(hb.id, hb.unit === 'min' ? +hb.step || 15 : 1); commit(); closeSheet();
+  toast(`${showName(hb)} logged. The next hour is a fresh hour.`);
+};
+ACT['edit-swaps'] = () => import('./editor.js').then(m => m.openEditor('swaps'));
+ACT.noise = el => { const k = el.dataset.v; if (audio.playing() === k) audio.stop(); else audio.play(k, S.settings.noiseVol); haptic(); app.render(); refreshSheet(); };
+
+/* ---------- Hard Moment SOS ---------- */
+export function openSOS() { openSheet(sosView); }
+function sosView() {
+  const note = P.sosDraft || '';
+  return `<h3>Hard moment</h3><p class="lead">You opened this instead of the thing. That already counts. Pick one.</p>
+    <button class="sosbtn" data-act="sos-shield"><span class="em">🫁</span><span><b>90-second Urge Shield</b><small>Physiological sigh, then a replacement</small></span></button>
+    <button class="sosbtn" style="background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(76,201,192,.10));border-color:rgba(56,189,248,.35)" data-act="noise" data-v="rain"><span class="em">🌧️</span><span><b>${audio.playing() === 'rain' ? 'Rain is on' : 'Put the rain on'}</b><small>Offline, plays while you breathe</small></span></button>
+    <div class="card"><h2>Write the message you want to send</h2>
+      <p class="hint" style="margin:0 0 10px">It stays here, on this phone, never sent and never synced. Read it again tomorrow morning before deciding anything.</p>
+      <textarea class="in" rows="4" data-in="sos-draft" data-nodrag placeholder="Say it all here.">${h(note)}</textarea>
+      ${note ? '<button class="link small" style="margin-top:8px" data-act="sos-clear">Clear it</button>' : ''}</div>
+    <div class="card"><h2>Right now</h2><ol class="steps"><li><b>Change rooms.</b> Corridor, terrace, mess. Anywhere but the bed.</li><li><b>Cold water</b> on face and wrists.</li><li><b>Text the gang</b> "chai?" and go. You don't have to talk about it.</li><li>If it's more than a bad evening, <b>call someone you trust</b> tonight. Tele-MANAS: <b>14416</b>, free, 24×7.</li></ol></div>`;
+}
+ACT['sos-shield'] = () => openShield();
+INPUT['sos-draft'] = el => { P.sosDraft = el.value.slice(0, 4000); savePriv(); };
+ACT['sos-clear'] = () => { delete P.sosDraft; savePriv(); refreshSheet(); };
+
+/* ---------- PIN ---------- */
+async function hashPin(pin) {
+  const data = new TextEncoder().encode(`daypulse:${pin}`);
+  if (crypto?.subtle) { const b = await crypto.subtle.digest('SHA-256', data); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  let x = 5381; for (const c of data) x = (x * 33) ^ c; return `djb-${(x >>> 0).toString(16)}`;
+}
+let PIN = null;
+// mode: unlock | set | remove
+export function openPin(mode = 'unlock', then = null) {
+  PIN = { mode, entry: '', first: null, then, msg: mode === 'set' ? 'Choose a 4-digit PIN' : mode === 'remove' ? 'Enter your PIN to remove it' : 'Enter PIN to open the vault' };
+  openSheet(pinView, { onClose: () => { PIN = null; } });
+}
+const pad = () => `<div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-act="pin-key" data-v="${k}">${k}</button>`).join('')}</div>`;
+function pinView() {
+  if (!PIN) return '';
+  return `<div style="text-align:center"><h3>${ICON.lock} Vault</h3><p class="lead" id="pin-msg">${h(PIN.msg)}</p>
+    <div class="pindots" id="pin-dots">${[0, 1, 2, 3].map(i => `<i class="${i < PIN.entry.length ? 'on' : ''}"></i>`).join('')}</div>${pad()}</div>`;
+}
+ACT['pin-key'] = async el => {
+  if (!PIN) return;
+  const k = el.dataset.v; haptic();
+  if (k === '⌫') PIN.entry = PIN.entry.slice(0, -1); else if (PIN.entry.length < 4) PIN.entry += k;
+  refreshSheet();
+  if (PIN.entry.length < 4) return;
+  const entry = PIN.entry, hash = await hashPin(entry);
+  if (PIN.mode === 'set') {
+    if (!PIN.first) { PIN.first = entry; PIN.entry = ''; PIN.msg = 'Type it once more'; refreshSheet(); return; }
+    if (PIN.first !== entry) { PIN.first = null; PIN.entry = ''; PIN.msg = 'Didn\'t match. Choose a PIN'; shake(); return; }
+    S.settings.pinHash = hash; touch('settings'); vault.open = true; commit(); const t = PIN.then; closeSheet(); toast('PIN set. The vault locks whenever DayPulse is put away.'); t?.(); return;
+  }
+  if (hash !== S.settings.pinHash) { PIN.entry = ''; PIN.msg = 'Wrong PIN'; shake(); return; }
+  if (PIN.mode === 'remove') { S.settings.pinHash = null; S.settings.lockApp = false; touch('settings'); commit(); closeSheet(); toast('PIN removed'); return; }
+  vault.open = true; const t = PIN.then; closeSheet(); app.render(); t?.();
+};
+function shake() { refreshSheet(); const d = document.getElementById('pin-dots'); d?.classList.add('shake'); haptic(2); setTimeout(() => d?.classList.remove('shake'), 450); }
+// Open the vault (PIN if set, otherwise a deliberate reveal), then run `then`.
+export function unlockVault(then) { if (vault.open) return then?.(); if (S.settings.pinHash) openPin('unlock', then); else { vault.open = true; app.render(); then?.(); } }
+
+/* ---------- whole-app lock ---------- */
+let lockEl = null;
+export function lockApp() {
+  if (lockEl || !S.settings.pinHash) return;
+  lockEl = document.createElement('div'); lockEl.className = 'lockscreen';
+  let entry = '';
+  const draw = (msg = 'Enter PIN') => morph(lockEl, `<div><h3>DayPulse</h3><p class="muted">${msg}</p><div class="pindots">${[0, 1, 2, 3].map(i => `<i class="${i < entry.length ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-lk="${k}">${k}</button>`).join('')}</div></div>`);
+  lockEl.addEventListener('click', async e => {
+    const b = e.target.closest('[data-lk]'); if (!b) return; haptic();
+    const k = b.dataset.lk; if (k === '⌫') entry = entry.slice(0, -1); else if (entry.length < 4) entry += k;
+    draw();
+    if (entry.length === 4) { if (await hashPin(entry) === S.settings.pinHash) { lockEl.remove(); lockEl = null; } else { entry = ''; draw('Wrong PIN'); haptic(2); } }
+  });
+  draw(); document.body.append(lockEl);
+}
+export const lastClock = clock;

@@ -1,0 +1,52 @@
+// Offline sound: brown noise and rain, generated with the Web Audio API (no files, no network).
+let ctx = null, out = null, nodes = [], kind = null;
+const SR = () => ctx.sampleRate;
+function buffer(fill, secs = 8) {
+  const b = ctx.createBuffer(2, SR() * secs, SR());
+  for (let ch = 0; ch < 2; ch++) fill(b.getChannelData(ch));
+  return b;
+}
+function brown(data) { // integrated white noise, normalised; loops seamlessly enough at 8 s
+  let last = 0;
+  for (let i = 0; i < data.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; data[i] = last * 3.5; }
+  const fade = 2000; for (let i = 0; i < fade; i++) { const k = i / fade; data[i] *= k; data[data.length - 1 - i] *= k; }
+}
+function white(data) { for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1; }
+function drops(data) { // sparse, quickly-decaying clicks: rain on a window
+  data.fill(0);
+  const n = Math.floor(data.length / SR() * 70);
+  for (let k = 0; k < n; k++) {
+    const at = Math.floor(Math.random() * (data.length - 2000)), amp = 0.15 + Math.random() * 0.5, len = 200 + Math.random() * 900;
+    for (let i = 0; i < len; i++) data[at + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (len / 5));
+  }
+}
+const loop = buf => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; return s; };
+export function play(type, vol = 0.5) {
+  stop();
+  ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume?.();
+  out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination);
+  if (type === 'brown') {
+    const s = loop(buffer(brown)); s.connect(out); s.start(); nodes = [s];
+  } else {
+    const bed = loop(buffer(white)), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 500; lp.type = 'lowpass'; lp.frequency.value = 6500; g.gain.value = 0.28;
+    bed.connect(hp).connect(lp).connect(g).connect(out);
+    const dr = loop(buffer(drops, 6)), bp = ctx.createBiquadFilter(), g2 = ctx.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.7; g2.gain.value = 0.6;
+    dr.connect(bp).connect(g2).connect(out);
+    const low = loop(buffer(brown)), g3 = ctx.createGain(); g3.gain.value = 0.35; low.connect(g3).connect(out);
+    bed.start(); dr.start(); low.start(); nodes = [bed, dr, low];
+  }
+  out.gain.setTargetAtTime(Math.max(0, Math.min(1, vol)), ctx.currentTime, 0.4);
+  kind = type;
+}
+export function stop() {
+  if (!ctx || !out) { kind = null; return; }
+  const o = out, ns = nodes;
+  o.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+  setTimeout(() => { for (const n of ns) { try { n.stop(); } catch { /* already */ } } o.disconnect(); }, 600);
+  out = null; nodes = []; kind = null;
+}
+export const setVol = v => { if (out && ctx) out.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), ctx.currentTime, 0.1); };
+export const playing = () => kind;
