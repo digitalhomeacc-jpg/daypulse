@@ -315,9 +315,11 @@ begin
   end loop;
   -- The Floor: what DayPulse last synced for today, plus items ticked from a widget since.
   snap := st->'widget';
-  select count(*) into ftotal from jsonb_array_elements(coalesce(st->'lists'->'floor', '[]'::jsonb)) f where coalesce(f->>'archived', 'false') <> 'true';
+  -- Built habits (done 21 days straight, "grad" date set) have left the Floor and are not counted.
+  select count(*) into ftotal from jsonb_array_elements(coalesce(st->'lists'->'floor', '[]'::jsonb)) f
+   where coalesce(f->>'archived', 'false') <> 'true' and coalesce(f->>'grad', '9999') > d;
   select coalesce(jsonb_agg(f->>'id'), '[]'::jsonb) into fids from jsonb_array_elements(coalesce(st->'lists'->'floor', '[]'::jsonb)) f
-   where coalesce(f->>'archived', 'false') <> 'true' and (
+   where coalesce(f->>'archived', 'false') <> 'true' and coalesce(f->>'grad', '9999') > d and (
          (snap->>'d' = d and coalesce(snap->'floorDone', '[]'::jsonb) ? (f->>'id'))
       or coalesce(st->'days'->d->'c', '{}'::jsonb) ? ('f:' || (f->>'id'))
       or exists (select 1 from public.daypulse_inbox i where i.user_id = uid and i.kind = 'floor:' || (f->>'id')

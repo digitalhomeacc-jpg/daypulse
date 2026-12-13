@@ -1,16 +1,18 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { S, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
+import { S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
 import { ACT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
-import { openShield, openReset, openDebrief, openShutdown } from './flows.js';
+import { openShield, openReset, openDebrief, openShutdown, openSOS } from './flows.js';
 import { openReview } from './review.js';
 import { askTrigger, openTagger } from './tag.js';
-import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess } from '../guess.js';
+import { setup, persist } from '../install.js';
+import { openSetup } from './setup.js';
+import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
 const REG = new Map();
 const tickFloor = id => ACT.floor?.({ dataset: { id } });
@@ -26,6 +28,8 @@ export function fillNow(d) {
   const ids = fillDay(d, gs); commit(); haptic(2);
   toast(`${dur(guessedMins(gs))} filled from your usual day`, () => { for (const id of ids) removeBlock(id); commit(); });
 }
+// Letting the held message go: deleted from this phone, and counted.
+export function letGo() { delete P.sosDraft; delete P.sosAt; P.held = (P.held || 0) + 1; savePriv(); haptic(2); app.render(); toast(`Let go. ${P.held === 1 ? 'The first one you held a full day.' : `${P.held} held a full day so far.`}`); }
 const endAt = (o, at) => { o.r.b = Math.max(o.r.a + 6e4, Math.min(Date.now(), at)); o.r.u = Date.now(); commit(); haptic(2); toast(`${showName(o.m)} ended at ${clock(o.r.b)} · ${dur((o.r.b - o.r.a) / 6e4)}`); };
 // "Days with it: next-day study 50m vs 2h 10m without." Only when the cost is clear.
 const costLine = hid => { const r = studyCost(hid); return r ? ` ${r.next ? 'Next-day study' : 'Study'} ${r.mode === 'any' ? 'after days with it' : 'after over-cap days'}: ${dur(r.a)}, vs ${dur(r.b)} ${r.mode === 'any' ? 'without' : 'within cap'}.` : ''; };
@@ -44,16 +48,16 @@ function studyAvg(d) {
 export function moves(now = new Date()) {
   const d = today(), H = now.getHours(), M = H * 60 + now.getMinutes(), out = [];
   const add = m => out.push(m);
-  const floor = active('floor'), fd = f => floorDone(d, f), nDone = floor.filter(fd).length;
+  const floor = floorOn(d), fd = f => floorDone(d, f), nDone = floor.filter(fd).length;
   const onDuty = (pgDay(d)?.duty?.segs || []).some(([a, b]) => a <= M && b > M);
 
   // A slip in the last 30 minutes: the next ten decide whether it's one or three.
   const lastS = slipEvents(1).sort((a, b) => b.at - a.at)[0];
   if (lastS && Date.now() - lastS.at < 30 * 6e4) {
-    const hb = habit(lastS.k), cr = chainRate(), t = trig(lastS.tr);
-    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right now', title: 'Keep it to one',
-      why: `${cr ? `${cr.chained} of your last ${cr.of} slips were followed by another within 2 hours. ` : `${showName(hb)} logged at ${clock(lastS.at)}. `}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : ''}`,
-      go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['Tag what set it off', () => askTrigger(lastS)],
+    const hb = habit(lastS.k), cr = chainRate(lastS.k) || chainRate(), t = trig(lastS.tr), risky = cr && cr.chained / cr.of >= 0.3;
+    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right after a slip', title: `No second one before ${clock(lastS.at + 2 * 36e5)}`,
+      why: `${showName(hb)} logged at ${clock(lastS.at)}. ${risky ? `${cr.chained} of your last ${cr.of} were followed by another within 2 hours, so the next 2 hours are when one turns into three. ` : cr ? `You usually stop at one: only ${cr.chained} of your last ${cr.of} led to another within 2 hours. Keep it that way. ` : 'The next 2 hours are when one usually turns into more. '}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : 'Get out of the spot where it happened.'}`,
+      go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['What set it off?', () => askTrigger(lastS)],
       alt: gumFor(lastS.k) ? ['Gum for the next one', () => gumWin(lastS.k)] : ['+250 ml water', logWater] });
   }
   // A moment left running far past its usual length: probably forgot to stop it.
@@ -148,6 +152,17 @@ export function moves(now = new Date()) {
   // The moment you're usually in right now, if nothing is running.
   const un = usualNow(now);
   if (un) add({ k: `usual-${un.c}-${d}-${H}`, pri: 44, icon: un.m.icon || '•', tag: 'Usual now', title: `${showName(un.m)} now?`, why: `You're usually on ${showName(un.m)} at this time. One tap maps it from here.`, go: [`Start ${showName(un.m)}`, () => { startMoment(un.c); commit(); haptic(2); toast(`${showName(un.m)} started`); }] });
+  // The 24-hour rule: a message written in SOS gets one honest look a day later.
+  if (P.sosDraft && P.sosAt && Date.now() - P.sosAt >= 24 * 36e5) add({ k: `held-${P.sosAt}`, pri: 66, icon: '✉️', tag: '24 hours later', title: S.settings.stealth ? 'A 24-hour check-in' : 'The message you wrote yesterday',
+    why: S.settings.stealth ? 'One small thing to decide. It takes a minute.' : 'You held it a full day. Read it once more: does it still need sending? Most of the time, the answer has changed.',
+    go: ['Let it go', () => letGo()], alt: ['Read it first', openSOS] });
+  // A Floor item done 21 days straight can leave the Floor: it's part of you now.
+  const gr = gradReady(d);
+  if (gr) add({ k: `grad-${gr.id}`, pri: 31, icon: '🎓', tag: '21 days straight', title: `${gr.name}: make it a built habit?`, why: 'It moves off the Floor into one line at the bottom, so the Floor shows only what is still hard. Miss it 3 times in a week and it comes back.',
+    go: ['Make it built', () => { graduate(gr); commit(); haptic(2); toast(`${gr.name} is a built habit now`, () => { delete gr.grad; touch('lists'); commit(); }); }],
+    alt: ['Keep it on the Floor', () => { gr.keep = Date.now() + 30 * 864e5; touch('lists'); commit(); }] });
+  // New: hands-free logging, until it's set up (or skipped in the Setup Assistant).
+  if (setup.complete && !setup.done?.free && !setup.skipFree) add({ k: 'free-intro', pri: 33, icon: '📍', tag: 'New · 2 minutes', title: 'Log Duty and the gym without tapping', why: 'Arriving at the hospital starts Duty and leaving ends it; the same for the gym. The charger at night runs your Shutdown.', go: ['Set it up', () => openSetup('free')], alt: ['Not for me', () => { setup.skipFree = 1; persist(); app.render(); }] });
   // Logs from Back Tap / widgets waiting for a trigger.
   const ut = untagged(3);
   if (ut.length) add({ k: `tag-${ut[0].id}`, pri: 40, icon: '🏷️', tag: '10 seconds', title: `Tag ${plural(ut.length, 'log')}`, why: 'What set them off? A week of tags shows which situations to plan for.', go: ['Tag them', openTagger] });

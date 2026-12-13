@@ -4,7 +4,7 @@ import { S, h } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON } from '../ui.js';
 import { ACT, INPUT, app } from '../act.js';
 import * as sync from '../sync.js';
-import { button, extras } from '../shortcuts.js';
+import { button, extras, handsFree, handsFreeCode } from '../shortcuts.js';
 import { setup, persist, addBtn, isAdded, isWorking, tile } from '../install.js';
 import { groups, buttonCode, coreCode, silentCode, menuCode, scriptableScript, phone, sqlBtn, serverState, sqlLink } from './widgets.js';
 import { windows, shutdownMin } from '../coach.js';
@@ -25,6 +25,7 @@ const STEPS = [
   { id: 'home', icon: ICON.phone, c: BLUE, render: home },
   { id: 'live', icon: ICON.insights, c: GREEN, render: live, optional: true },
   { id: 'auto', icon: ICON.bell, c: ORANGE, render: auto },
+  { id: 'free', icon: ICON.map, c: GREEN, render: free, optional: true },
   { id: 'taps', icon: ICON.hand, c: PURPLE, render: taps, optional: true },
   { id: 'done', icon: ICON.check, c: GREEN, render: done },
 ];
@@ -181,6 +182,24 @@ function auto() {
     </ol>${foot('Done', skip())}`;
 }
 
+// Hands-free: the iPhone logs the routine parts by itself (a place, the charger at night).
+function free() {
+  const row = (t, s, trig) => `<div class="g-row"><div class="grow"><div class="g-t">${t}</div><div class="g-s">${s}</div></div><span class="g-v">${trig}</span></div>`;
+  return `<h1 class="sa-t">Hands-free logging</h1>
+    <p class="sa-p">Let your iPhone log the routine parts. Arriving at the hospital starts Duty and leaving ends it; the same for the gym. The charger at night is your Shutdown.</p>
+    <div class="grouped">${handsFree.map(x => `<div class="g-row"><div class="grow"><div class="g-t">${h(x.name)}</div><div class="g-s">${h(x.does)}</div></div>${addBtn(handsFreeCode(x))}</div>`).join('')}</div>
+    <div class="g-h">Automations</div>
+    <div class="grouped">${row('Arrive at your hospital', 'Runs DP At Hospital', 'Arrive')}${row('Leave your hospital', 'Runs DP Left Hospital', 'Leave')}
+      ${row('Arrive at your gym', 'Runs DP At Gym', 'Arrive')}${row('Leave your gym', 'Runs DP Left Gym', 'Leave')}
+      ${row('Charger connected', 'Runs DP Night Charger', 'Charger')}</div>
+    <ol class="sa-steps plain">
+      <li>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Arrive</b> (or <b>Leave</b>) → <b>Location</b> → pick the place, keep the circle tight → <b>Done</b>.</li>
+      <li><b>Run Immediately</b>, <b>Notify When Run</b> off → <b>Next</b> → <b>Run Shortcut</b> → choose it → <b>Done</b>.</li>
+      <li>Charger: <b>+</b> → <b>Charger</b> → <b>Is Connected</b> → Run Immediately → <b>DP Night Charger</b>. Outside 10:30 pm to 4 am it does nothing.</li>
+    </ol>
+    <p class="sa-note">PG27 already maps your duty shifts, so the hospital pair is a backup for the days PG27 doesn't know about. DayPulse never counts the same minutes twice.</p>${foot('Done', skip())}`;
+}
+
 function taps() {
   const am = menuCode();
   return `<h1 class="sa-t">Back Tap and Action Button</h1>
@@ -200,7 +219,7 @@ function done() {
     <p class="sa-p">${C.added} button${C.added === 1 ? '' : 's'} added. Tap a few from your Home Screen today: every log teaches DayPulse your patterns.</p>
     <div class="grouped">${list}</div>${foot('Done')}`;
 }
-const TITLE = { account: 'Account', key: 'Private key', core: 'DP Core', buttons: 'Buttons', home: 'Home Screen', live: 'Live widget', auto: 'Automations', taps: 'Back Tap and Action Button' };
+const TITLE = { account: 'Account', key: 'Private key', core: 'DP Core', buttons: 'Buttons', home: 'Home Screen', live: 'Live widget', auto: 'Automations', free: 'Hands-free logging', taps: 'Back Tap and Action Button' };
 
 /* ---------- navigation ---------- */
 function go(d) { setup.step = Math.max(0, Math.min(STEPS.length - 1, idx() + d)); persist(); haptic(); refreshSheet(); scrollTop(); }

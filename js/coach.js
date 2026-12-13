@@ -1,6 +1,6 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
-import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId } from './core.js';
+import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId } from './core.js';
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
@@ -64,8 +64,8 @@ export const untagged = (days = 7) => slipEvents(days).filter(e => !e.tr).sort((
 /* ---------- one slip → another? ---------- */
 // Of your slips in the last 30 days, how many were followed by another of the same habit within
 // 2 hours. Needs 6 slips.
-export function chainRate() {
-  const ev = slipEvents(30).sort((a, b) => a.at - b.at);
+export function chainRate(k) {
+  const ev = slipEvents(30).filter(e => !k || e.k === k).sort((a, b) => a.at - b.at);
   if (ev.length < 6) return null;
   let chained = 0;
   for (let i = 0; i < ev.length; i++) {
@@ -189,6 +189,34 @@ export function studyCost(hid) {
   const r = studyLink().rows.find(x => x.hb.id === hid);
   return r?.ok && r.diff <= -20 ? r : null;
 }
+// NEET PG this week (Monday to today): PG27 study + DayPulse Study, against your weekly target.
+export function studyWeek(d = today()) {
+  const mon = mondayOf(d), goal = Math.max(1, +S.settings.studyWeek || 14) * 60, days = [];
+  for (let i = 0; i < 7; i++) { const x = addDays(mon, i); days.push({ d: x, m: x > d ? null : paint(x).totals.study || 0 }); }
+  const done = days.reduce((a, x) => a + (x.m || 0), 0), H = new Date().getHours();
+  const elapsed = days.filter(x => x.d < d).length + Math.min(1, Math.max(0, (H - 8) / 15));
+  return { mon, goal, done, days, pace: goal * elapsed / 7 };
+}
+// What moves your study, from your own days: short nights, and each habit (only clear gaps).
+let smMemo = { key: '', v: [] };
+export function studyMovers() {
+  const key = `${today()}|${S.events.length}|${S.blocks.length}|${pgCache()?.at || 0}|${S.settings.sleepGoal}`;
+  if (smMemo.key === key) return smMemo.v;
+  smMemo = { key, v: studyMovers0() }; return smMemo.v;
+}
+function studyMovers0() {
+  const out = [], L = studyLink(), goal = +S.settings.sleepGoal || 7.5, shortN = [], fullN = [];
+  for (let i = 1; i <= 45; i++) {
+    const d = addDays(today(), -i); if (d < S.settings.start || !tracked(d)) continue;
+    const sl = sleepHours(d); if (!sl) continue;
+    const st = paint(d).totals.study || 0;
+    if (sl.h < goal - 1) shortN.push(st); else if (sl.h >= goal - 0.5) fullN.push(st);
+  }
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  if (shortN.length >= 3 && fullN.length >= 3 && avg(fullN) - avg(shortN) >= 20) out.push({ k: 'sleep', diff: avg(shortN) - avg(fullN), line: `After short nights: ${dur(avg(shortN))} of study, vs ${dur(avg(fullN))} after full ones.` });
+  for (const r of L.rows) if (r.ok && r.diff <= -20) out.push({ k: r.hb.id, diff: r.diff, line: studyLine(r) });
+  return out.sort((a, b) => a.diff - b.diff).slice(0, 2);
+}
 export function studyLine(r) {
   const name = showName(r.hb);
   const when = r.mode === 'any' ? `after days with ${name}` : r.next ? `after over-cap ${name} days` : `on days ${name} went over cap`;
@@ -275,12 +303,12 @@ export function serverExtras(top = []) {
   const now = new Date(), d = now.getHours() >= 14 ? addDays(today(), 1) : today();
   const pin = peekDay(addDays(d, -1))?.debrief?.first;
   const duty = pgDay(d)?.duty?.segs?.[0];
-  const yFloor = active('floor').filter(f => floorDone(addDays(d, -1), f)).length;
+  const yFloor = floorOn(addDays(d, -1)).filter(f => floorDone(addDays(d, -1), f)).length;
   const sd = T != null ? shutdownEv(addDays(d, -1)) : null, wf = focusFor(mondayOf(d));
   const wake = [pin ? `First move: ${pin}.` : 'First move: feet on the floor, cold water, then the Get-Up Reset.',
     duty ? `Duty ${hm(duty[0])}–${hm(duty[1])}.` : '',
     sd ? `Shutdown last night ${hm(minOfDay(sd.at))}${onTime(sd) ? ', on time' : ` (target ${hm(T)})`}.` : '',
-    peekDay(addDays(d, -1)) ? `Floor yesterday ${yFloor}/${active('floor').length}.` : '',
+    peekDay(addDays(d, -1)) ? `Floor yesterday ${yFloor}/${floorOn(addDays(d, -1)).length}.` : '',
     wf ? `This week: ${wf.text.replace(/[.\s]+$/, "")}.` : '',
     parseD(d).getDay() === 0 ? 'Tonight: your 5-minute week review.' : ''].filter(Boolean).join(' ');
   const t = today();
@@ -298,8 +326,8 @@ function widgetSnap(t, top) {
   const T = shutdownMin(), tr = tier(), sl = sleepHours(t);
   return {
     v: 2, d: t, at: Date.now(),
-    floorDone: active('floor').filter(f => floorDone(t, f)).map(f => f.id),
-    floor: active('floor').map(f => ({ id: f.id, i: f.icon || '', n: floorShort(f) })),
+    floorDone: floorOn(t).filter(f => floorDone(t, f)).map(f => f.id),
+    floor: floorOn(t).map(f => ({ id: f.id, i: f.icon || '', n: floorShort(f) })),
     next: top[0]?.t || null, tag: top[0]?.tag || '', why: clip(top[0]?.why, 150), then: top.slice(1, 4).map(m => m.t),
     runs: P.runs.filter(r => r.cat && !r.cat.vault).map(r => [r.a, r.b, r.cat.color || '#64748b', r.future ? 1 : 0]),
     tot: Object.entries(P.totals).map(([id, m]) => [moment(id), m]).filter(([mo, m]) => mo && !mo.vault && m >= 5)

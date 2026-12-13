@@ -7,7 +7,7 @@
 //  • triggers    → what set a log off, from what was happening around it
 //  • Floor       → "Out of bed" ticks itself once the day shows you're up
 //  • debrief     → the win / hard / first move, drafted from the day's numbers
-import { S, today, addDays, dayOf, dayStart, minOfDay, parseD, active, moment, habit, showName, eventsOn, running, uid, dur, hm, clock, plural, floorDone, floorPct, countOn, water, peekDay, screenMins, evidence } from './core.js';
+import { S, today, addDays, dayOf, dayStart, minOfDay, parseD, active, moment, habit, showName, eventsOn, running, uid, dur, hm, clock, plural, floorDone, floorPct, floorOn, builtOn, countOn, water, peekDay, screenMins, evidence, touch } from './core.js';
 import { paint } from './ledger.js';
 import { pgDay, pgCache, sleepHours } from './pg27.js';
 import { slipEvents, trig } from './coach.js';
@@ -174,7 +174,7 @@ evidence.up = d => {
 // Lines from the day's own numbers, to tap instead of type. The private habit never appears.
 export function debriefDrafts(d) {
   const win = [], hard = [], first = [];
-  const fl = active('floor'), nd = fl.filter(f => floorDone(d, f)).length, L = paint(d);
+  const fl = floorOn(d), nd = fl.filter(f => floorDone(d, f)).length, L = paint(d);
   if (fl.length && floorPct(d) >= 1) win.push('Won The Floor: a 100% day');
   else if (nd >= 3) win.push(`The Floor ${nd}/${fl.length}`);
   const study = L.totals.study || 0;
@@ -200,4 +200,29 @@ export function debriefDrafts(d) {
   const up = fl.find(f => f.id === 'up'); if (up && !floorDone(d, up)) first.push('Feet on the floor, cold water, then the Get-Up Reset');
   if (study < 60) first.push('25 minutes of study before the phone');
   return { win: win.slice(0, 4), hard: hard.slice(0, 4), first };
+}
+
+/* ---------- built habits: the Floor gets quieter as things stick ---------- */
+// Ready to graduate: done on each of the last 21 days (all of them tracked), not turned down lately.
+export function gradReady(d = today()) {
+  if (addDays(d, -21) < S.settings.start) return null;
+  for (const f of floorOn(d)) {
+    if (f.keep && f.keep > Date.now()) continue;
+    let ok = true; for (let i = 1; i <= 21 && ok; i++) ok = floorDone(addDays(d, -i), f);
+    if (ok) return f;
+  }
+  return null;
+}
+export function graduate(f) { f.grad = today(); delete f.keep; touch('lists'); }
+// A built habit missed on 3 or more of the last 7 days (a week after it was built) goes back on
+// the Floor. Returns the ones that went back.
+export function reviewBuilt(d = today()) {
+  const back = [];
+  for (const f of builtOn(d)) {
+    if (addDays(f.grad, 7) > d) continue;
+    let miss = 0; for (let i = 1; i <= 7; i++) if (!floorDone(addDays(d, -i), f)) miss++;
+    if (miss >= 3) { delete f.grad; f.keep = Date.now() + 14 * 864e5; back.push(f); }
+  }
+  if (back.length) touch('lists');
+  return back;
 }

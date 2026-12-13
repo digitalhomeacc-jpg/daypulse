@@ -17,7 +17,7 @@ import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';
 import { openSetup } from './views/setup.js';
-import { autoTag } from './guess.js';
+import { autoTag, reviewBuilt } from './guess.js';
 import { APP_VERSION } from './version.js';
 
 const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
@@ -68,7 +68,7 @@ setInterval(() => {
   if (document.visibilityState !== 'visible') return;
   tick();
   const m = new Date().getMinutes();
-  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen()) save(); } app.render(); }
+  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen() | builtBack()) save(); } app.render(); }
 }, 1000);
 
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
@@ -111,7 +111,9 @@ document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n
 // What the server hands to widgets and nudges shows on the Home and Lock Screens: Stealth names
 // always, whatever the in-app setting.
 sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true; try { return serverExtras(topMoves(4)); } finally { S.settings.stealth = st; } });
-{ const seen = markSeen(), tagged = autoTag(); if (seen || tagged) save({ quiet: !tagged }); }
+// A built habit missed 3 times in a week goes back on the Floor, with a word about it.
+function builtBack() { const back = reviewBuilt(); if (back.length) setTimeout(() => toast(`${back.map(f => f.name).join(', ')}: missed 3 times this week, so ${back.length === 1 ? "it's" : "they're"} back on the Floor.`, null, 6000), 900); return back.length; }
+{ const seen = markSeen(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 render();
 route();

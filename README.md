@@ -26,6 +26,17 @@ duty, late night; fix any guess with a tap), "Out of bed" ticks itself once the 
 up, a moment left running far past its usual length offers to end at its usual time, and the Night
 Debrief is drafted from the day's numbers. New versions install themselves at the next quiet moment.
 
+## Quieter as you improve (8.6)
+- **Hands-free logging.** Settings → Setup Assistant → Hands-free logging adds five Shortcuts for
+  Personal Automations: arriving at / leaving the hospital starts and ends Duty, the same for the
+  gym (Strength), and plugging in the charger between 10:30 pm and 4 am runs the Shutdown.
+- **NEET PG first.** Today shows study hours this week against a target (Settings → Goals), whether
+  you're ahead or behind pace, and what has moved your study on your own days (sleep, habits).
+- **Built habits.** A Floor item done 21 days straight can leave the Floor for one quiet line at
+  the bottom. Miss it 3 times in a week and it comes back on its own.
+- **The 24-hour rule.** A message written in SOS stays on this phone only; a day later DayPulse asks
+  once more, and every one let go is counted.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

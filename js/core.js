@@ -134,7 +134,7 @@ function defaults() {
     app: 'daypulse', v: 5,
     settings: {
       stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
-      weightGoal: null, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
+      weightGoal: null, studyWeek: 14, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
       backTap2: 'cigs:10', tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; } })(),
     },
     lists: defaultLists(),
@@ -258,7 +258,11 @@ export function floorDone(d, f) {
   if (f.auto === 'fuel') return water(d) >= 1000 && meals(d).some(m => m.meal || (+m.kcal || 0) >= 350);
   return false;
 }
-export function floorPct(d) { const f = active('floor'); return f.length ? f.filter(x => floorDone(d, x)).length / f.length : 0; }
+// Built habits: a Floor item done 21 days running can leave the Floor (f.grad = the day it did).
+// From that day it no longer counts toward the Floor's %; earlier days stay as they were.
+export const floorOn = (d = today()) => active('floor').filter(f => !f.grad || d < f.grad);
+export const builtOn = (d = today()) => active('floor').filter(f => f.grad && d >= f.grad);
+export function floorPct(d) { const f = floorOn(d); return f.length ? f.filter(x => floorDone(d, x)).length / f.length : 0; }
 export function repsPct(d) { const r = active('reps'); return r.length ? r.filter(x => chk(d, `reps:${x.id}`)).length / r.length : 0; }
 export const dayPct = d => modeOf(d) === 'full' ? 0.6 * floorPct(d) + 0.4 * repsPct(d) : floorPct(d);
 export function dayXp(d) {

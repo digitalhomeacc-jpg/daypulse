@@ -1,5 +1,5 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
-import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, active, chk, floorDone, floorWhy, floorPct, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
+import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { ACT, app, commit } from '../act.js';
 import * as sync from '../sync.js';
@@ -8,6 +8,7 @@ import { openSettings } from './settings.js';
 import { openEditor } from './editor.js';
 import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
+import { studyWeek, studyMovers } from '../coach.js';
 
 const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 const COACH = {
@@ -39,12 +40,13 @@ function floorRow(d, f) {
 export function render() {
   const d = today(), rec = peekDay(d), mode = modeOf(d), pct = dayPct(d), T = tier(), xpToday = dayXp(d);
   const mood = rec?.mood, edge = edgeFor(d), hour = new Date().getHours();
-  const floor = active('floor'), reps = active('reps'), fp = floorPct(d);
+  const floor = floorOn(d), built = builtOn(d), reps = active('reps'), fp = floorPct(d);
   const coach = mood ? COACH[mood] : null, urges = sumOn(d, 'urge_resisted');
   const wins = Math.round(pct * 100) >= 100;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`)}
   ${setupCard()}
   ${nowCard()}
+  ${pgCard(d)}
   <div class="card hero" data-key="hero">
     <div style="margin-bottom:14px">${seg('mode', mode, [['low', '🔋 Low-Battery day'], ['full', '⚡ Full-Build day']])}</div>
     <div class="heroline">${ring(pct, `${Math.round(pct * 100)}%`, mode === 'low' ? 'Floor' : 'Full day', 108)}
@@ -61,9 +63,11 @@ export function render() {
     <button class="qa" data-act="shield"><span class="em">🛡️</span><span><b>Beat an urge</b><small>90-second shield</small></span></button>
   </div>
   <div class="sec" data-key="floor-h">The Floor <span class="end num">${floor.filter(f => floorDone(d, f)).length}/${floor.length} · ${Math.round(fp * 100)}%</span></div>
-  ${morningLeft(d).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d).length}</span></button>` : ''}
+  ${morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d).length}</span></button>` : ''}
   <div class="card flush" data-key="floor">${floor.map(f => floorRow(d, f)).join('')}
     <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button></div>
+  ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><span class="grow"><b>Built habits</b><small>Off the Floor: done 21 days straight. Miss one 3 times in a week and it comes back.</small></span>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
+    <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
   ${mode === 'full' ? `<div class="sec" data-key="reps-h">Personality reps <span class="end num">${Math.round(repsPct(d) * 100)}%</span></div>
   <div class="card flush" data-key="reps">${reps.map(r => `<button class="row${chk(d, `reps:${r.id}`) ? ' on done' : ''}" data-key="r-${r.id}" data-act="rep" data-id="${r.id}"><span class="chk">${CHECK}</span><span class="em">${h(r.icon || '•')}</span><span class="grow t">${h(r.name)}</span><span class="faint small num">+${+r.xp || 0}</span></button>`).join('')}
     <button class="row" data-act="edit-reps"><span class="em faint">${ICON.edit}</span><span class="link">Customize reps</span></button></div>` : ''}
@@ -75,11 +79,29 @@ export function render() {
     ${coach ? `<p class="hint"><b style="color:var(--text)">${coach[0]}.</b> ${coach[1]}</p>` : ''}</div>`;
 }
 
+// NEET PG is the headline: this week's study (PG27 + DayPulse) against your weekly target, and
+// what moves it, from your own days.
+function pgCard(d) {
+  const W = studyWeek(d), mv = studyMovers(), max = Math.max(60, ...W.days.map(x => x.m || 0)), gap = W.done - W.pace;
+  const status = W.done >= W.goal ? '<span class="pill good">Target hit</span>' : Math.abs(gap) < 30 ? '<span class="pill">On pace</span>' : gap > 0 ? `<span class="pill good">${dur(gap)} ahead</span>` : `<span class="pill warn">${dur(-gap)} behind</span>`;
+  return `<div class="card pgcard" data-key="pg">
+    <div class="kick"><span>NEET PG · THIS WEEK</span><span class="end">${status}</span></div>
+    <div class="pg-n"><b class="num">${dur(W.done)}</b><span class="muted"> of ${dur(W.goal)}</span></div>
+    <div class="pg-days">${W.days.map(x => `<div class="${x.d === d ? 'on' : ''}${x.m == null ? ' fut' : ''}"><i style="height:${x.m ? Math.max(6, Math.round(x.m / max * 100)) : 4}%"></i><span>${DOW[parseD(x.d).getDay()][0]}</span></div>`).join('')}</div>
+    ${mv.length ? `<p class="hint" style="margin:10px 0 0"><b>What moves it:</b> ${mv.map(m => h(m.line)).join(' ')}</p>` : `<p class="hint" style="margin:10px 0 0">PG27 study and your Study moments count here. Target in Settings → Goals.</p>`}
+  </div>`;
+}
 // The morning items still open, for one "Morning routine done" tap.
 const MORNING = ['up', 'brush', 'shower', 'am'];
-const morningLeft = d => active('floor').filter(f => MORNING.includes(f.id) && !floorDone(d, f));
+// shown: only what is still on the Floor; ticked: built ones too, so they don't count as missed.
+const morningLeft = (d, shown) => (shown ? floorOn(d) : active('floor')).filter(f => MORNING.includes(f.id) && !floorDone(d, f));
 
 /* ---------- actions ---------- */
+ACT['built-all'] = () => {
+  const d = today(), r = day(d), set = builtOn(d).filter(f => !floorDone(d, f)).map(f => `f:${f.id}`);
+  for (const k of set) r.c[k] = 1; stampDay(d); haptic(2); commit();
+  toast(`Built habits ticked · ${set.length}`, () => { for (const k of set) delete day(d).c[k]; stampDay(d); commit(); });
+};
 ACT['floor-morning'] = () => {
   const d = today(), r = day(d), left = morningLeft(d), keys = [];
   for (const f of left) { keys.push(`f:${f.id}`); if (f.sub) for (const s of active(f.sub)) keys.push(`${f.sub}:${s.id}`); }

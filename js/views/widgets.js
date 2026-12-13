@@ -5,7 +5,7 @@ import { S, h, active, showName, dur, hm, touch } from '../core.js';
 import { copy, toast, haptic, refreshSheet, ICON } from '../ui.js';
 import { ACT, CHANGE, commit, app } from '../act.js';
 import * as sync from '../sync.js';
-import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode } from '../shortcuts.js';
+import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode, handsFree, handsFreeCode } from '../shortcuts.js';
 import { addBtn } from '../install.js';
 import { windows, winLabel, shutdownMin, shutdownStats } from '../coach.js';
 
@@ -73,9 +73,16 @@ export function nudgeSec() {
       : `<p class="small muted" style="margin:0 0 6px">No danger window yet: that needs 5+ logs in 3 weeks with 30% inside one 2-hour window. Make the automation anyway at 9:15 pm; it stays silent until the data says something real.</p>`}
     <div class="btns" style="margin-top:8px">${get(button(extras[2]), 'Get DP Nudge')}${get(button(extras[3]), 'Get DP Wake Brief')}</div>
     <ol class="steps"><li>Shortcuts → <b>Automation → + → Time of Day</b> → the time above, Daily → <b>Run Immediately</b> → Run Shortcut <b>DP Nudge</b>.</li>
-      <li>Wake brief: <b>Automation → + → Alarm → Is Stopped</b> → Run Immediately → <b>DP Wake Brief</b>. When you stop your alarm it shows the first move you pinned last night and PG27's duty for the day.</li></ol></div>`;
+      <li>Wake brief: <b>Automation → + → Alarm → Is Stopped</b> → Run Immediately → <b>DP Wake Brief</b>. When you stop your alarm it shows the first move you pinned last night and PG27's duty for the day.</li></ol></div>
+  ${handsFreeCard()}`;
 }
 export const extraGet = i => get(button(extras[i]), `Get ${extras[i].name}`);
+// Hands-free: a place or the charger logs for you.
+export const handsFreeCard = () => `<div class="card" data-key="free"><h2>📍 Hands-free logging</h2>
+    <p class="hint" style="margin:0 0 10px">Arrive at the hospital → Duty starts; leave → it ends. The same for the gym. The charger between 10:30 pm and 4 am runs your Shutdown.</p>
+    <div class="btns" style="margin-top:8px;flex-wrap:wrap">${handsFree.map(x => get(handsFreeCode(x), x.name.replace(/^DP /, ''))).join('')}</div>
+    <ol class="steps"><li>Shortcuts → <b>Automation → + → Arrive</b> (or <b>Leave</b>) → Location → the place → <b>Run Immediately</b> → Run Shortcut <b>DP At Hospital</b> (and the others).</li>
+      <li><b>+ → Charger → Is Connected</b> → Run Immediately → <b>DP Night Charger</b>.</li></ol></div>`;
 
 /* ---------- the Scriptable script ---------- */
 /* ---------- the one-time server update for the full-page widget ---------- */

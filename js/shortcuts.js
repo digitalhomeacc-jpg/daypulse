@@ -169,6 +169,42 @@ export function layout({ habits, moments, floor, foods, swaps = [], glass = 250 
     { screen: 2, folder: 'DP Floor & Fuel', size: 'Large', items: [...fl, ...food].slice(0, 8).map(fix) },
   ];
 }
+// The charger at night is the shutdown: plugged in between 10:30 pm and 4 am, it runs DP Shutdown
+// (logs the time, starts Sleep, Sleep Focus on). Any other time it does nothing.
+export function nightChargerCode() {
+  return `#define name DP Night Charger
+#define color darkblue
+#define glyph moon
+#include 'actions/calendar'
+#include 'actions/shortcuts'
+
+const now = currentDate()
+const hhmm = formatDate(now, "Custom", "HHmm")
+const t = number(hhmm)
+@night = "no"
+if t >= 2230 {
+    @night = "yes"
+}
+if t < 400 {
+    @night = "yes"
+}
+if @night == "yes" {
+    @from = "charger"
+    run("DP Shutdown", @from)
+}
+`;
+}
+// Hands-free: iOS automations that log for you. Arrive / Leave a place, the charger at night.
+// "~" = quiet (a vibration, no banner).
+export const handsFree = [
+  { id: 'duty-in', name: 'DP At Hospital', kind: 'start:duty~', glyph: 'bandage', color: 'blue', when: 'Arrive', where: 'your hospital', does: 'Starts Duty' },
+  { id: 'duty-out', name: 'DP Left Hospital', kind: 'stop:duty~', glyph: 'bandage', color: 'gray', when: 'Leave', where: 'your hospital', does: 'Ends Duty' },
+  { id: 'gym-in', name: 'DP At Gym', kind: 'start:gym~', glyph: 'personLifting', color: 'green', when: 'Arrive', where: 'your gym', does: 'Starts Strength' },
+  { id: 'gym-out', name: 'DP Left Gym', kind: 'stop:gym~', glyph: 'personLifting', color: 'gray', when: 'Leave', where: 'your gym', does: 'Ends Strength' },
+  { id: 'charger', name: 'DP Night Charger', glyph: 'moon', color: 'darkblue', when: 'Charger', where: 'Is Connected', does: '10:30 pm to 4 am: runs DP Shutdown', code: true },
+];
+export const handsFreeCode = x => x.code ? nightChargerCode() : button(x);
+
 // Helpers that aren't widget buttons: Screen Time automations and the timed nudges.
 export const extras = [
   { name: 'DP App Opened', kind: 'app_open', glyph: 'phone', color: 'pink', why: 'Automation → App → Is Opened → this' },

@@ -168,14 +168,14 @@ function sosView() {
     <button class="sosbtn" data-act="sos-shield"><span class="em">🫁</span><span><b>90-second Urge Shield</b><small>Physiological sigh, then a replacement</small></span></button>
     <button class="sosbtn" style="background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(76,201,192,.10));border-color:rgba(56,189,248,.35)" data-act="noise" data-v="rain"><span class="em">🌧️</span><span><b>${audio.playing() === 'rain' ? 'Rain is on' : 'Put the rain on'}</b><small>Offline, plays while you breathe</small></span></button>
     <div class="card"><h2>Write the message you want to send</h2>
-      <p class="hint" style="margin:0 0 10px">It stays here, on this phone, never sent and never synced. Read it again tomorrow morning before deciding anything.</p>
+      <p class="hint" style="margin:0 0 10px">It stays here, on this phone, never sent and never synced. <b>The 24-hour rule:</b> nothing gets sent tonight. ${P.sosAt ? `On ${new Date(P.sosAt + 864e5).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })} DayPulse asks you once more.` : 'Tomorrow, DayPulse asks you once more.'}</p>
       <textarea class="in" rows="4" data-in="sos-draft" data-nodrag placeholder="Say it all here.">${h(note)}</textarea>
-      ${note ? '<button class="link small" style="margin-top:8px" data-act="sos-clear">Clear it</button>' : ''}</div>
+      ${note ? `<div class="hstack" style="margin-top:8px"><button class="link small" data-act="sos-clear">Let it go now</button><span class="grow"></span>${P.held ? `<span class="small muted">${P.held} held a full day so far</span>` : ''}</div>` : P.held ? `<p class="small muted" style="margin:8px 0 0">${P.held} ${P.held === 1 ? 'message' : 'messages'} held a full day so far. Every one is a win.</p>` : ''}</div>
     <div class="card"><h2>Right now</h2><ol class="steps"><li><b>Change rooms.</b> Corridor, terrace, mess. Anywhere but the bed.</li><li><b>Cold water</b> on face and wrists.</li><li><b>Text the gang</b> "chai?" and go. You don't have to talk about it.</li><li>If it's more than a bad evening, <b>call someone you trust</b> tonight. Tele-MANAS: <b>14416</b>, free, 24×7.</li></ol></div>`;
 }
 ACT['sos-shield'] = () => openShield();
-INPUT['sos-draft'] = el => { P.sosDraft = el.value.slice(0, 4000); savePriv(); };
-ACT['sos-clear'] = () => { delete P.sosDraft; savePriv(); refreshSheet(); };
+INPUT['sos-draft'] = el => { const v = el.value.slice(0, 4000); if (v.trim() && !P.sosDraft?.trim()) P.sosAt = Date.now(); P.sosDraft = v; if (!v.trim()) delete P.sosAt; savePriv(); };
+ACT['sos-clear'] = () => { const held = P.sosAt && Date.now() - P.sosAt >= 24 * 36e5; delete P.sosDraft; delete P.sosAt; if (held) P.held = (P.held || 0) + 1; savePriv(); haptic(); refreshSheet(); app.render(); toast(held ? 'Let go, after a full day. That counts.' : 'Let go.'); };
 
 /* ---------- Shutdown: the phone goes on the charger ---------- */
 export function openShutdown() { openSheet(shutdownView); }

@@ -27,5 +27,10 @@ export const SIGNED = {
  "138fcb02": "shortcuts/DP%20Nudge.shortcut",
  "ae35f67f": "shortcuts/DP%20Wake%20Brief.shortcut",
  "e03b8731": "shortcuts/DP%20Silent%20Tap.shortcut",
- "b7279a3f": "shortcuts/DP%20Menu.shortcut"
+ "b7279a3f": "shortcuts/DP%20Menu.shortcut",
+ "2b9eaa06": "shortcuts/DP%20At%20Hospital.shortcut",
+ "2a46d887": "shortcuts/DP%20Left%20Hospital.shortcut",
+ "e60de663": "shortcuts/DP%20At%20Gym.shortcut",
+ "a9df5acb": "shortcuts/DP%20Left%20Gym.shortcut",
+ "a77ce8cd": "shortcuts/DP%20Night%20Charger.shortcut"
 };
