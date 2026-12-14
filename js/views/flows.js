@@ -7,6 +7,8 @@ import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { askTrigger } from './tag.js';
 import { tagGuess, debriefDrafts } from '../guess.js';
+import { pageOf, setPage, streak as jStreak } from '../journal.js';
+import { confetti } from '../motion.js';
 import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight } from '../coach.js';
 import { openQs } from '../analysis.js';
 
@@ -72,9 +74,11 @@ function debriefView() {
     ${drafts('hard')}
     <label class="field"><span>Tomorrow's first 10-minute move (pins to the top of Today)</span><input class="in" data-in="db" data-f="first" value="${h(x.first || '')}" placeholder="Feet on floor, cold water, Reset"></label>
     <div class="chips draft" style="padding:0 0 14px">${firsts.map((f, i) => `<button class="chip${x.first === f ? ' on' : ''}" data-act="db-first" data-i="${i}">${h(f)}</button>`).join('')}</div>
+    <label class="field"><span>✍️ Anything else. Just for you (optional)</span><textarea class="in" data-in="db-page" rows="3" placeholder="What happened, what you felt. Nobody reads this but you.">${h(pageOf(d))}</textarea></label>
     ${scrField(d)}
     ${(n => n ? `<button class="btn block" data-act="db-qs" data-d="${d}" style="margin-bottom:10px">💬 ${n === 1 ? 'One question' : `${n} questions`} from today's numbers ›</button>` : '')(openQs(d).length)}
-    <button class="btn primary block" data-act="db-save">Save & sleep</button>`;
+    <button class="btn primary block" data-act="db-save">Save & sleep</button>
+    <button class="btn block" data-act="j-open" data-d="${d}" style="margin-top:10px">📖 Open the whole page</button>`;
 }
 // Apple's own Screen Time number for the day: optional, and it teaches DayPulse how long your
 // sessions really last when the phone gets locked inside an app.
@@ -100,15 +104,18 @@ ACT['db-draft'] = el => {
   const i = parts.indexOf(t); if (i >= 0) parts.splice(i, 1); else parts.push(t);
   r.debrief = { ...(r.debrief || {}), [f]: parts.join('; ').slice(0, 400) }; stampDay(d); haptic(); commit(); refreshSheet();
 };
+INPUT['db-page'] = el => { const d = debriefDay(); setPage(d, el.value); saveSoon(); };
 INPUT.db = el => { const d = debriefDay(), r = day(d); r.debrief = { ...(r.debrief || {}), [el.dataset.f]: el.value.slice(0, 400) }; stampDay(d); saveSoon(); };
 let st = null; const saveSoon = () => { clearTimeout(st); st = setTimeout(() => commit(), 600); };
 ACT['db-first'] = el => { const d = debriefDay(), r = day(d), f = (DR?.firsts || FIRSTS)[+el.dataset.i]; if (!f) return; r.debrief = { ...(r.debrief || {}), first: f }; stampDay(d); haptic(); commit(); refreshSheet(); };
 ACT['db-save'] = () => {
   const d = debriefDay(); day(d).debrief = { ...(day(d).debrief || {}), at: Date.now() }; stampDay(d); commit(); closeSheet(); haptic(2);
+  const n = jStreak(d), msg = n >= 2 ? `Page written · 🔥 ${n} nights in a row` : 'Page written. Tomorrow starts with that move.';
+  if (n && n % 7 === 0) setTimeout(confetti, 200);
   // At night the debrief leads straight into the shutdown.
   const H = new Date().getHours();
-  if ((H >= 20 || H < 5) && shutdownMin() != null && !shutdownEv(tonight())) setTimeout(openShutdown, 380);
-  else toast('Saved. Tomorrow starts with that move.');
+  if ((H >= 20 || H < 5) && shutdownMin() != null && !shutdownEv(tonight())) { toast(msg); setTimeout(openShutdown, 380); }
+  else toast(msg);
 };
 
 /* ---------- 90-second Urge Shield: physiological sigh x10 ---------- */

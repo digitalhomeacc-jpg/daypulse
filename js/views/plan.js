@@ -7,7 +7,9 @@ import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
 import { pgToday, pgLinked } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
-import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek } from '../tasks.js';
+import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText } from '../tasks.js';
+import { allTasks, startStats, norm } from '../pva.js';
+import { skippedOn } from '../menu.js';
 
 const plans = d => tasksOn(d).filter(t => t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
@@ -41,10 +43,10 @@ export function taskSub(d, t, live = liveTask()) {
 // A task row: tap to tick (or stop it if it's running); ▶ starts its timer.
 export function taskRow(d, t, live = liveTask()) {
   const done = isDone(d, t.key), on = live?.key === t.key && live.d === d, past = d < today();
-  return `<div class="frow tk-r${on ? ' run' : ''}" data-key="tk-${t.key}"><button class="row${done ? ' on done' : ''}" data-act="tk-tick" data-k="${h(t.key)}"${past ? ` data-d="${d}"` : ''}>
+  return `<div class="frow tk-r${on ? ' run' : ''}" data-key="tk-${t.key}" data-menu="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}><button class="row${done ? ' on done' : ''}" data-act="tk-tick" data-k="${h(t.key)}"${past ? ` data-d="${d}"` : ''}>
       <span class="chk">${CHECK}</span><span class="em">${h(taskIcon(t))}</span>
       <span class="grow"><div class="t">${h(t.name)}</div><div class="s">${taskSub(d, t, live)}</div>${(ap => ap && !ap.done && ap.frac > 0 ? `<i class="tk-bar"><i style="width:${Math.round(ap.frac * 100)}%"></i></i>` : '')(autoOf(t.it) ? autoProg(t.it, d) : null)}</span></button>
-    ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}</div>`;
+    ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
 }
 const totals = d => { const P = plans(d); return { n: P.length, done: P.filter(t => isDone(d, t.key)).length, est: P.reduce((a, t) => a + (t.est || 0), 0), took: tasksOn(d).reduce((a, t) => a + tookOf(d, t.key), 0), doneEst: P.filter(t => isDone(d, t.key)).reduce((a, t) => a + (t.est || 0), 0) }; };
 
@@ -55,7 +57,7 @@ export const autoAskRef = { fn: null };
 // Three tiers. The basics (Floor + routines) sit on the Floor card; here: today's tasks (first
 // thing, timed, the rest), PG27's list one tap down, habits that tick themselves; then this week.
 export function planCard(d = today()) {
-  const all = tasksOn(d), live = liveTask(), left = leftFrom(d), H = new Date().getHours();
+  const all = tasksOn(d).filter(t => !chk(d, `x:${t.key}`)), live = liveTask(), left = leftFrom(d), H = new Date().getHours(), sk = d === today() ? skippedOn(d) : [];
   const by = k => all.filter(t => tierOf(t) === k);
   const main = order(d, by('today')), autos = by('auto'), pg = by('pg');
   const counted = [...main, ...autos], done = counted.filter(t => isDone(d, t.key)).length;
@@ -68,6 +70,7 @@ export function planCard(d = today()) {
     ${autos.map(t => taskRow(d, t, live)).join('')}
     ${d === today() ? alarmRow() : ''}
     ${left.length ? `<button class="row tk-left" data-act="tk-carry"><span class="em">↪︎</span><span class="grow"><div class="t">${plural(left.length, 'task')} left from ${left[0].d === addDays(d, -1) ? 'yesterday' : fmtDay(left[0].d)}</div><div class="s">${h(left.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="btn sm">Move here</span></button>` : ''}
+    ${sk.length ? `<button class="row tk-sk" data-key="tk-sk" data-act="tm-skipped"><span class="em faint">⏭</span><span class="grow"><div class="s">${plural(sk.length, 'thing')} skipped today: ${h(sk.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="link small">Bring back</span></button>` : ''}
     ${main.length ? `<button class="row" data-act="tk-new"><span class="em faint">＋</span><span class="link">Add a task</span></button>` : ''}
     ${H >= 17 ? tomorrowRow(d) : ''}</div>
   ${weekCard(d)}`;
@@ -100,7 +103,7 @@ function weekCard(d) {
   const nd = due.filter(t => isDone(d, t.key)).length;
   return `<div class="sec" data-key="wk-h"><button class="sec-l" ${go('repeats')}>This week<span class="faint">${ICON.chev}</span></button>${due.length ? `<span class="end num">${nd}/${due.length} today</span>` : ''}</div>
   <div class="card flush" data-key="wk">${due.map(t => taskRow(d, t, live)).join('')}
-    ${up.map(({ rp, x }) => `<button class="row wk-up" data-key="wk-${rp.id}" data-act="rp-edit" data-id="${rp.id}"><span class="em">${h(rp.icon || '🔁')}</span><span class="grow"><div class="t">${h(rp.name)}</div><div class="s">${x === addDays(d, 1) ? 'Tomorrow' : DOW[parseD(x).getDay()]}${rp.est ? ` · ${dur(rp.est)}` : ''}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}
+    ${up.map(({ rp, x }) => `<button class="row wk-up" data-key="wk-${rp.id}" data-act="rp-edit" data-id="${rp.id}" data-menu="r:${rp.id}"><span class="em">${h(rp.icon || '🔁')}</span><span class="grow"><div class="t">${h(rp.name)}</div><div class="s">${x === addDays(d, 1) ? 'Tomorrow' : DOW[parseD(x).getDay()]}${rp.est ? ` · ${dur(rp.est)}` : ''}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}
     ${!due.length && !up.length ? '<div class="row"><span class="em">✨</span><span class="grow"><div class="s">Nothing due this week.</div></span></div>' : ''}</div>`;
 }
 // A routine (brush + shower + skincare under one name, one time, one timer) on the Floor card.
@@ -124,6 +127,7 @@ export function planGroup(d) {
   return `${sec('Plan vs actual', 'dplan', P.length ? `${T.done}/${T.n} done${T.est ? ` · ${dur(T.took)} of ${dur(T.est)}` : ''}` : '')}
     <div class="card flush" data-key="dplan">${P.map(t => taskRow(d, t)).join('')}
     ${done.map(t => row({ key: `dtk-${t.key}`, icon: h(taskIcon(t)), title: h(t.name), sub: t.est ? `${dur(t.est)} usual` : 'Timed', value: dur(tookOf(d, t.key)), chev: false })).join('')}
+    <button class="row" ${go('pday', { d })}><span class="em">📊</span><span class="grow"><div class="t">Plan against the clock</div><div class="s">Planned times and lengths vs the timers that ran</div></span><span class="faint">${ICON.chev}</span></button>
     ${d === today() ? '' : `<button class="row" data-act="tk-new" data-d="${d}"><span class="em faint">＋</span><span class="link">Add what you did</span></button>`}</div>`;
 }
 
@@ -149,14 +153,15 @@ SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="li
   const fl = tasksOn(d).filter(t => t.kind !== 'plan').map(t => ({ t, u: usualOf(t.key, d) })).filter(x => x.u);
   const past = D.slice(0, -1).reverse().filter(x => plans(x).length || tasksOn(x).some(t => +peekDay(x)?.tm?.[t.key]));
   return `${stats([[`${T.done}/${T.n}`, 'done today'], [T.est ? dur(T.est) : '–', 'planned'], [dur(T.took), 'on tasks'], [L.ratio == null ? '–' : `${L.ratio.toFixed(1)}×`, 'plan → real', L.ratio > 1.3 ? 'bad-t' : L.ratio && L.ratio <= 1.1 ? 'good-t' : '']])}
-    ${plans(d).length ? `<div class="card flush" data-key="pl-today">${plans(d).map(t => taskRow(d, t, live)).join('')}</div>` : ''}
+    ${plans(d).length ? `<div class="card flush" data-key="pl-today">${plans(d).map(t => taskRow(d, t, live)).join('')}<button class="row" ${go('pday', { d })}><span class="em">📊</span><span class="grow"><div class="t">Today: plan against the clock</div><div class="s">When each started vs when you planned it</div></span><span class="faint">${ICON.chev}</span></button></div>` : ''}
     ${card(`<p class="small" style="margin:0;line-height:1.5">${ratioLine(L.ratio)}${L.within != null ? ` ${pct(L.within)} of your planned tasks finish inside the plan.` : ''}</p>`, 'pl-l')}
-    ${L.by.length ? group('By timer', L.by.map(o => row({ key: `pl-m-${o.m?.id || 'own'}`, icon: h(o.m?.icon || '⏱'), title: h(o.m ? showName(o.m) : 'Its own timer'), sub: `${plural(o.n, 'task')} · planned ${dur(o.est)}, took ${dur(o.took)}`, value: `<span class="${o.took / o.est > 1.3 ? 'bad-t' : o.took / o.est <= 1.1 ? 'good-t' : 'warn-t'}">${(o.took / o.est).toFixed(1)}×</span>`, chev: false })), 'pl-by') : ''}
+    ${L.by.length ? group('By timer', L.by.map(o => row({ id: o.m ? 'ptimer' : undefined, p: o.m ? { m: o.m.id } : undefined, key: `pl-m-${o.m?.id || 'own'}`, icon: h(o.m?.icon || '⏱'), title: h(o.m ? showName(o.m) : 'Its own timer'), sub: `${plural(o.n, 'task')} · planned ${dur(o.est)}, took ${dur(o.took)}`, value: `<span class="${o.took / o.est > 1.3 ? 'bad-t' : o.took / o.est <= 1.1 ? 'good-t' : 'warn-t'}">${(o.took / o.est).toFixed(1)}×</span>`, chev: !!o.m || false })), 'pl-by') : ''}
     ${sec('Planned tasks done', 'pl-d', '% a day, 2 weeks')}${card(bars(doneV, { dayList: D, max: 100, goal: 100, color: 'var(--accent)', tip: v => `${v}% of the plan done` }), 'pl-db')}
     ${sec('Time on tasks', 'pl-t', 'timed or told, 2 weeks')}${card(bars(tookV, { dayList: D, color: 'var(--violet)', tip: v => dur(v) }), 'pl-tb')}
-    ${Object.keys(pushed).length ? group('Pushed again and again', Object.entries(pushed).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => row({ key: `pl-p-${k.replace(/\W/g, '')}`, icon: '↪︎', title: h(k[0].toUpperCase() + k.slice(1)), sub: `Moved ${n} times. Do 10 minutes of it first thing, or drop it.`, chev: false })), 'pl-push') : ''}
-    ${fl.length ? group('How long your Floor and reps take', fl.map(({ t, u }) => row({ key: `pl-f-${t.key}`, icon: h(taskIcon(t)), title: h(t.name), sub: timerOf(t.it) ? `${h(showName(timerOf(t.it)))} timer` : 'No timer', value: `usually ${dur(u)}`, chev: false })), 'pl-fl') : ''}
-    ${past.length ? group('Past days', past.map(x => { const t = totals(x); return row({ id: 'day', p: { d: x }, key: `pl-d-${x}`, icon: '🗓️', title: x === addDays(d, -1) ? 'Yesterday' : fmtDay(x), sub: t.n ? `${t.done}/${t.n} planned done${t.est ? ` · ${dur(t.took)} of ${dur(t.est)}` : ''}` : `${dur(t.took)} timed`, value: t.n ? pct(t.done / t.n) : '' }); }), 'pl-past') : ''}
+    ${Object.keys(pushed).length ? group('Pushed again and again', Object.entries(pushed).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => row({ id: 'task', p: { id: `n:${norm(k)}` }, key: `pl-p-${k.replace(/\W/g, '')}`, icon: '↪︎', title: h(k[0].toUpperCase() + k.slice(1)), sub: `Moved ${n} times. Do 10 minutes of it first thing, or drop it.` })), 'pl-push') : ''}
+    ${fl.length ? group('How long your Floor and reps take', fl.map(({ t, u }) => row({ id: 'task', p: { id: t.key }, key: `pl-f-${t.key}`, icon: h(taskIcon(t)), title: h(t.name), sub: timerOf(t.it) ? `${h(showName(timerOf(t.it)))} timer` : 'No timer', value: `usually ${dur(u)}` })), 'pl-fl') : ''}
+    ${past.length ? group('Past days', past.map(x => { const t = totals(x); return row({ id: 'pday', p: { d: x }, key: `pl-d-${x}`, icon: '🗓️', title: x === addDays(d, -1) ? 'Yesterday' : fmtDay(x), sub: t.n ? `${t.done}/${t.n} planned done${t.est ? ` · ${dur(t.took)} of ${dur(t.est)}` : ''}` : `${dur(t.took)} timed`, value: t.n ? pct(t.done / t.n) : '' }); }), 'pl-past') : ''}
+    ${pvaExtra()}
     ${group('When you tick something', [row({ act: 'tk-ask', key: 'pl-ask', icon: '⏱', title: 'Ask how long it took', sub: 'Optional chips, or start its timer if you\'re only starting', value: S.settings.askTime === false ? 'Off' : 'On', chev: false })], 'pl-set')}
     ${note('Every task belongs to a timer on the Map: from its name, or the one you pick when you tick it. A Map timer you stop ticks the one open task it belongs to.')}
     ${related([['day', { d }, '🗓️', 'Today, all of it'], ['calendar', null, '📅', 'Calendar']])}`;
@@ -166,15 +171,17 @@ SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="li
 const lastDone = (rp, d) => { for (let i = 0; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return i; } return null; };
 SCREENS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
   const d = today(), R = repeats(), have = new Set(R.map(r => r.name.toLowerCase()));
-  const sub = rp => [scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', rp.est ? dur(rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : ''].filter(Boolean).join(' · ');
+  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', rp.est ? dur(rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : ''].filter(Boolean).join(' · ');
   const val = rp => { const n = lastDone(rp, d); return n == null ? '' : n === 0 ? '<span class="good-t">✓ today</span>' : n === 1 ? 'yesterday' : `${n}d ago`; };
-  const grp = (title, list, key) => group(title, list.map(rp => row({ act: 'rp-edit', data: `data-id="${rp.id}"`, key: `rp-${rp.id}`, icon: h(rp.icon || '🔁'), title: h(rp.name), sub: sub(rp), value: val(rp), chev: true })), key);
+  const grp = (title, list, key) => group(title, list.map(rp => row({ act: 'rp-edit', data: `data-id="${rp.id}" data-menu="r:${rp.id}"`, key: `rp-${rp.id}`, icon: h(rp.icon || '🔁'), title: h(rp.name), sub: sub(rp), value: val(rp), chev: true })), key);
   const ps = PRESETS.map((p, i) => ({ p, i })).filter(x => !have.has(x.p.name.toLowerCase()));
   return `${R.length ? '' : card(`<p class="small" style="margin:0;line-height:1.5"><b>Things that come back.</b> Brushing and showering under one Morning routine with a time and its own timer; laundry every Sunday; bedsheets every 14 days. They show on Today when they're due, stay until they're done, start their timer at their time, and ring an alarm first if you want.</p>`, 'rp-intro')}
-    ${grp('Routines', R.filter(r => r.items?.length), 'rp-r')}
-    ${grp('Every day', R.filter(r => !r.items?.length && !isChore(r)), 'rp-d')}
-    ${grp('Weekly & every few days', R.filter(r => !r.items?.length && isChore(r)), 'rp-w')}
+    ${grp('Routines', R.filter(r => r.items?.length && !pauseText(r)), 'rp-r')}
+    ${grp('Every day', R.filter(r => !r.items?.length && !isChore(r) && !pauseText(r)), 'rp-d')}
+    ${grp('Weekly & every few days', R.filter(r => !r.items?.length && isChore(r) && !pauseText(r)), 'rp-w')}
+    ${grp('Paused', R.filter(r => pauseText(r)), 'rp-p')}
     ${ps.length ? group('Add in one tap', ps.map(({ p, i }) => row({ act: 'rp-padd', data: `data-i="${i}"`, key: `rp-p${i}`, icon: p.icon, title: h(p.name), sub: sub(p), value: '<span class="link">Add</span>', chev: false })), 'rp-pre') : ''}
+    ${R.length ? note('Tap one to change anything about it. Hold any task, here or on Today, for the quick menu: start, done, later, skip, length, history.') : ''}
     ${note('Weekly ones stay on Today until they\'re done (up to their next day), marked "due since". Habits like steps, protein, water and study tick themselves from the Watch, your meals and PG27.')}
     ${related([['plan', null, '🗒️', 'Plan vs actual'], ['floor', null, '🧱', 'The Floor']])}`;
 } };
@@ -201,3 +208,12 @@ export function doctorCard(d = today()) {
   </div>`;
 }
 const fmtN = n => String(Math.round(n * 10) / 10);
+
+/* ---------- Plan vs actual, in depth ---------- */
+const lateTxt = m => Math.abs(m) <= 10 ? 'on time' : m > 0 ? `+${dur(m)}` : `${dur(-m)} early`;
+function pvaExtra() {
+  const A = allTasks(28), st = startStats(28), bad = st.worst.filter(x => x.late > 15);
+  return `${st.n >= 3 ? `${sec('Starting on time', 'pl-st', '4 weeks')}${card(`<p class="small" style="margin:0;line-height:1.5">${st.late > 15 ? `You usually start things about <b>${dur(st.late)}</b> after the time you set for them.` : `<b>${pct(st.onTime)}</b> of timed tasks started within 10 minutes of their time.`}${st.nLate >= 2 ? ` When you're late, it's by about <b>${dur(st.lateBy)}</b> (${st.nLate} of ${st.n}). That's the gap an alarm ${dur(Math.round(st.lateBy / 5) * 5)} earlier closes.` : ''}</p>`, 'pl-stc')}
+    ${bad.length ? group('', bad.map(x => row({ id: 'task', p: { id: x.id }, key: `pl-w-${x.d}-${x.key}`, icon: '⏰', title: h(x.name), sub: `${x.d === today() ? 'Today' : fmtDay(x.d)} · planned ${hm(+String(x.at).split(':')[0] * 60 + (+String(x.at).split(':')[1] || 0))}`, value: `<span class="bad-t">${lateTxt(x.late)}</span>` })), 'pl-w') : ''}` : ''}
+    ${A.length ? group('Every task, 4 weeks', A.slice(0, 20).map(o => row({ id: 'task', p: { id: o.id }, key: `pl-a-${o.id.replace(/\W/g, '')}`, icon: o.kind === 'floor' ? '🧼' : o.kind === 'rep' ? '🎸' : o.kind === 'repeat' ? '🔁' : '🗒️', title: h(o.name), sub: `${o.done} of ${plural(o.n, 'day')} done${o.both ? ` · ${(o.took / o.est).toFixed(1)}× the plan` : ''}` })), 'pl-all') : ''}`;
+}

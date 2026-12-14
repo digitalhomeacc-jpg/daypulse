@@ -4,6 +4,7 @@
 import { S } from './core.js';
 import { ACT, app } from './act.js';
 import { ICON, haptic, sheetOpen } from './ui.js';
+import { swipe } from './motion.js';
 
 export const SCREENS = {}; // id → { title(p), render(p), action?(p) }
 export const TAB_TITLE = { today: 'Today', map: 'Map', health: 'Health', control: 'Control', insights: 'Insights' };
@@ -18,6 +19,7 @@ let motion = '', scrollTo = null;
 const saved = {};
 const where = () => `${S.ui.tab}:${stack().length}`;
 export const takeMotion = () => { const m = motion; motion = ''; return m; };
+export const peekMotion = () => motion;
 export const takeScroll = () => { const y = scrollTo; scrollTo = null; return y; };
 
 export function push(id, p = {}) {
@@ -55,6 +57,19 @@ export function frame(cur) {
     ${sc.render(cur.p)}</div>`;
 }
 export const rootFrame = (tab, html) => `<div class="screen" data-key="root-${tab}">${html}</div>`;
+// The page underneath the one on top (for the swipe back): its parent screen, or the tab's first page.
+let roots = {};
+export const setRoots = r => { roots = r; };
+function frameAt(s, i) {
+  const cur = s[i], sc = SCREENS[cur.id], parent = i > 0 ? s[i - 1] : null;
+  const prev = parent ? SCREENS[parent.id].title(parent.p) : TAB_TITLE[S.ui.tab];
+  const back = prev.replace(/<[^>]+>|&[a-z#0-9]+;/g, 'x').length > 11 ? 'Back' : prev, title = sc.title(cur.p);
+  return `<div class="screen"><header class="navbar"><button class="nb-back">${ICON.back}<span>${back}</span></button><b class="nb-title">${title}</b><span class="nb-act">${sc.action ? sc.action(cur.p) : ''}</span></header><h1 class="lt">${title}</h1>${sc.render(cur.p)}</div>`;
+}
+function underHtml() {
+  const s = stack().filter(x => SCREENS[x.id]);
+  try { return s.length >= 2 ? frameAt(s, s.length - 2) : rootFrame(S.ui.tab, roots[S.ui.tab]?.() || ''); } catch { return ''; }
+}
 
 ACT.s = el => push(el.dataset.s, el.dataset.p ? JSON.parse(el.dataset.p) : {});
 ACT['s-rep'] = el => replace(el.dataset.s, el.dataset.p ? JSON.parse(el.dataset.p) : {});
@@ -63,23 +78,30 @@ ACT['nav-back'] = () => { haptic(); pop(); };
 // The small title shows in the bar once the large one has scrolled away.
 addEventListener('scroll', () => document.documentElement.classList.toggle('nb-s', scrollY > 46), { passive: true });
 
-// Swipe from the left edge to go back, following the finger.
-let sx = 0, sy = 0, dx = 0, on = false, el = null;
+// Swipe from the left edge to go back: the page follows your finger and the real page underneath
+// comes into view (drifting in from the left, brightening), like any iPhone app.
+let sw = null;
 addEventListener('touchstart', e => {
   if (!current() || sheetOpen() || e.touches.length !== 1) return;
   const t = e.touches[0]; if (t.clientX > 24) return;
-  on = true; sx = t.clientX; sy = t.clientY; dx = 0; el = document.querySelector('#view > .screen');
+  sw = { x: t.clientX, y: t.clientY, dx: 0, v: 0, at: performance.now(), m: null };
 }, { passive: true });
 addEventListener('touchmove', e => {
-  if (!on || !el) return;
-  const t = e.touches[0]; dx = t.clientX - sx;
-  if (dx < 12 && Math.abs(t.clientY - sy) > 14) { on = false; el.style.transform = ''; return; }
-  if (dx > 0) { el.style.transition = 'none'; el.style.transform = `translate3d(${dx}px,0,0)`; }
+  if (!sw) return;
+  const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, now = performance.now();
+  if (!sw.m) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { sw = null; return; }
+    if (dx < 10) return;
+    const n = stack().filter(x => SCREENS[x.id]).length;
+    // With Reduce Motion there's no moving page, but the swipe still goes back.
+    sw.m = swipe(underHtml(), saved[`${S.ui.tab}:${n - 1}`] ?? 0) || { move() {}, end(go, dx, after) { if (go) after(); } };
+  }
+  sw.v = (dx - sw.dx) / Math.max(1, now - sw.at); sw.dx = dx; sw.at = now;
+  sw.m.move(dx);
 }, { passive: true });
 const end = () => {
-  if (!on || !el) return; on = false;
-  const target = el; target.style.transition = 'transform .22s cubic-bezier(.22,1,.36,1)';
-  if (dx > 90) { target.style.transform = 'translate3d(100%,0,0)'; setTimeout(() => { target.style.cssText = ''; haptic(); motion = ''; pop(); motion = ''; }, 200); }
-  else { target.style.transform = ''; setTimeout(() => { target.style.cssText = ''; }, 230); }
+  if (!sw) return; const x = sw; sw = null; if (!x.m) return;
+  const go = x.dx > innerWidth * 0.35 || (x.v > 0.4 && x.dx > 24);
+  x.m.end(go, x.dx, () => { haptic(); const s = stack(); if (s.length) { s.splice(s.length - 1); persist(); } motion = ''; scrollTo = saved[where()] ?? 0; app.render(); });
 };
 addEventListener('touchend', end); addEventListener('touchcancel', end);

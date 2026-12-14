@@ -16,21 +16,25 @@ import * as insightsV from './views/insights.js';
 import './views/day.js';
 import { autoStart } from './tasks.js';
 import './views/plan.js';
+import './menu.js';
 import './views/body.js';
 import './views/deep.js';
 import './views/self.js';
+import './views/journal.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';
 import { openSetup } from './views/setup.js';
 import { autoTag, reviewBuilt } from './guess.js';
 import { APP_VERSION } from './version.js';
+import * as motion from './motion.js';
 import * as nav from './nav.js';
 
 const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
 const VIEWS = { today: todayV.render, map: mapV.render, health: healthV.render, control: controlV.render, insights: insightsV.render };
 const view = document.getElementById('view'), tabsEl = document.getElementById('tabs');
 if (!VIEWS[S.ui.tab]) S.ui.tab = 'today';
+nav.setRoots(VIEWS);
 
 tabsEl.innerHTML = TABS.map(([id, label, ic]) => `<button type="button" data-tab="${id}" aria-label="${label}">${ic}<span>${label}</span></button>`).join('');
 function paintTabs() { for (const b of tabsEl.children) { if (b.dataset.tab === S.ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } }
@@ -38,13 +42,13 @@ function paintTabs() { for (const b of tabsEl.children) { if (b.dataset.tab === 
 let raf = 0;
 function render() {
   raf = 0;
-  const cur = nav.current();
+  const cur = nav.current(), pm = nav.peekMotion(), old = pm ? motion.ghost() : null, oldY = scrollY;
   try { morph(view, cur ? nav.frame(cur) : nav.rootFrame(S.ui.tab, VIEWS[S.ui.tab]())); }
   catch (e) { console.error(e); view.innerHTML = `<div class="screen">${cur ? '<header class="navbar"><button class="nb-back" data-act="nav-back">‹ Back</button></header>' : ''}<div class="card alert"><b>Something broke on this screen.</b><p class="hint">${String(e.message)}</p></div></div>`; }
   // A pushed screen slides in from the right; going back slides the page underneath in from the left.
-  const m = nav.takeMotion(), el = view.firstElementChild;
-  if (m && el) { el.classList.remove('in-push', 'in-pop'); void el.offsetWidth; el.classList.add(m === 'push' ? 'in-push' : 'in-pop'); }
+  const m = nav.takeMotion();
   const y = nav.takeScroll(); if (y != null) window.scrollTo(0, y);
+  if (m && old) motion.page(m, old, oldY);
   paintTabs(); refreshSheet(); tick();
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
@@ -54,7 +58,7 @@ app.go = tab => {
   // The current tab again: back to its first page, then to the top.
   if (tab === S.ui.tab) { if (!nav.popToRoot()) window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   scrolls[S.ui.tab] = window.scrollY; S.ui.tab = tab; save({ quiet: true });
-  cancelAnimationFrame(raf); render(); window.scrollTo(0, scrolls[tab] || 0);
+  cancelAnimationFrame(raf); render(); window.scrollTo(0, scrolls[tab] || 0); motion.tab(view.firstElementChild);
 };
 tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { haptic(); app.go(b.dataset.tab); } });
 
@@ -63,6 +67,8 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACT[el.dataset.act]; if (!fn) return;
   e.preventDefault(); fn(el, e);
+  // A tick lands with a little spring.
+  if (/^(tk-tick|floor|sub|rep|edge-done|pin-done|fd-tick|built-all)$/.test(el.dataset.act) || el.classList.contains('chip')) motion.pop(el);
 });
 document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) CHANGE[el.dataset.ch](el, e); });

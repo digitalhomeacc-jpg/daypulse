@@ -203,6 +203,30 @@ only as its alias; its notes, your private notes, the PIN and keys stay on the p
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 
+## A journal, plan against the clock, and an app that moves (9.7)
+
+- **Journal** (Insights → Journal, Today → Journal, and the night card): a page a night. The first
+  lines come from the day's own numbers (sleep, duty, study, gym, the caps); you add the win, what
+  was hard, what goes first tomorrow, and a free page. Streak of nights written, look-backs (a week,
+  a month, three months ago), and themes your words keep coming back to (tired, duty, missing
+  someone, stress, proud…) set against your numbers on those days. In the morning, an unwritten
+  yesterday shows on the Now card. Under Stealth your words are blurred in lists; with private notes
+  local, they never leave the phone.
+- **Plan against the clock**: each day's plan as two lanes (planned time and length vs the timers
+  that ran), and every task on its own screen: how often it gets done, how long it really takes
+  ("plan it as 45m"), whether you start it on time and by how much you're late (the gap an earlier
+  alarm closes), which weekdays it slips, and every day it was on.
+- **The task menu**: hold any task (or tap its ⋯) for start/stop, done (and how long it took),
+  later, skip today, its length (chips or any number), its timer, edit, tomorrow first thing,
+  history, remove. One-off tasks can be edited and moved to another day, keeping their history.
+  Skipped tasks leave Today with a one-tap way back.
+- **Repeats, fully editable**: icon, any every-N-days, any length, time with alarm, its Map timer,
+  Floor items for routines; existing repeats save as you change them. Skip the next one, pause
+  (3 days to until you resume, off Today, the widget and alarms meanwhile), duplicate, history.
+- **Motion**: screens push and pop like iOS (the page underneath slides and dims), swipe back drags
+  the real previous page, tabs fade in, cards rise in, ticks spring, and a won Floor, a fully done
+  plan or a week of journal nights throws confetti. Reduced Motion turns it all off.
+
 ## Cloud (same Supabase project as PG27)
 1. Supabase → SQL Editor → run [`tools/daypulse_supabase.sql`](tools/daypulse_supabase.sql) once.
    It adds `daypulse_state`, `daypulse_inbox` and three key-checked functions, and never alters PG27's tables.

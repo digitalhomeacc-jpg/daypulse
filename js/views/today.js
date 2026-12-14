@@ -1,6 +1,7 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
+import { confetti } from '../motion.js';
 import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn } from '../tasks.js';
 import { planCard, routineRow, tierOf, doctorCard } from './plan.js';
 import { ACT, app, commit } from '../act.js';
@@ -14,6 +15,7 @@ import { studyWeek, studyMovers, mondayOf } from '../coach.js';
 import './habit.js';
 import { go, row, group } from './kit.js';
 import { weekStrip, daySummary } from './day.js';
+import { written, streak as jStreak } from '../journal.js';
 
 export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 export const COACH = {
@@ -45,7 +47,7 @@ function floorRow(d, f) {
     : [twice ? '<span class="warn-t">Missed yesterday · don\'t miss twice</span>' : '', steps, done && took ? `⏱ ${dur(took)}` : '', !done && !steps && !twice && modeOf(d) === 'low' && MINI[f.id] ? `🔋 ${MINI[f.id]}` : ''].filter(Boolean).join(' · ');
   const side = f.auto === 'fuel' ? `<button class="fx" data-act="water" aria-label="Add ${S.settings.glass} ml water">+${S.settings.glass}<small>ml</small></button>`
     : `<button class="fx" data-act="habit" data-id="${h(f.id)}" aria-label="${h(f.name)}: streak and history">${n >= 2 ? `🔥 ${n}` : ''}<span class="faint">${ICON.chev}</span></button>`;
-  return `<div class="frow${live ? ' tk-r run' : ''}" data-key="f-${f.id}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-id="${f.id}">
+  return `<div class="frow${live ? ' tk-r run' : ''}" data-key="f-${f.id}" data-menu="f:${h(f.id)}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-id="${f.id}">
       <span class="chk">${CHECK}</span><span class="em">${h(f.icon || '•')}</span>
       <span class="grow"><div class="t">${h(f.name)}</div>${hint ? `<div class="s">${hint}</div>` : ''}</span></button>${side}</div>`;
 }
@@ -75,7 +77,8 @@ export function render() {
     <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}
   <div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
   <div class="card" data-key="tdays">${weekStrip(d, { push: true, key: 'tstrip' })}</div>
-  ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' })], 'tyd')}`;
+  ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' }),
+    row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `🔥 ${n}` : '')(jStreak(d)) })], 'tyd')}`;
 }
 let pickMood = false;
 
@@ -122,7 +125,7 @@ ACT.floor = el => {
   if (was && f.auto === 'fuel' && floorDone(d, f)) { toast('Ticked automatically: water ≥ 1 L and a real meal'); }
   stampDay(d); haptic(was ? 1 : 1); commit();
   afterTick(d, `f:${f.id}`, was);
-  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); toast('The Floor is won. That\'s a 100% day.'); }, 250);
+  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); confetti(); toast('The Floor is won. That\'s a 100% day.'); }, 250);
 };
 ACT.sub = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `${el.dataset.l}:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
 ACT.rep = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `reps:${el.dataset.id}`; if (beforeTick(d, k)) return; const was = !!r.c[k]; if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); afterTick(d, k, was); };

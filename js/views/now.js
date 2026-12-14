@@ -1,6 +1,6 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended } from '../core.js';
+import { tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon } from '../tasks.js';
@@ -11,6 +11,8 @@ import { ACT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { openShield, openReset, openDebrief, openShutdown, openSOS } from './flows.js';
 import { openReview } from './review.js';
+import { push } from '../nav.js';
+import { streak as jStreak } from '../journal.js';
 import { askTrigger, openTagger } from './tag.js';
 import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
 import { openSetup } from './setup.js';
@@ -159,7 +161,13 @@ export function moves(now = new Date()) {
   const dd = H < 5 ? addDays(d, -1) : d;
   if ((H >= 21 || H < 3) && !peekDay(dd)?.debrief?.at) {
     let n = 0; for (let i = 1; i <= 7; i++) if (peekDay(addDays(dd, -i))?.debrief?.at) n++;
-    add({ k: `debrief-${dd}`, pri: 65, icon: '🌙', tag: 'Tonight', title: '60-second Night Debrief', why: `It pins tomorrow's first move to the top of Today. Done ${n} of the last 7 nights.`, go: ['Start', openDebrief] });
+    add({ k: `debrief-${dd}`, pri: 65, icon: '🌙', tag: 'Tonight\'s page', title: '60-second Night Debrief', why: `It pins tomorrow's first move to the top of Today. Written ${n} of the last 7 nights${jStreak(addDays(dd, -1)) >= 2 ? `, ${jStreak(addDays(dd, -1))} in a row: keep it going` : ''}.`, go: ['Start', openDebrief] });
+  }
+  // The morning after an unwritten night: the page stays open until it's written (30 seconds).
+  const jy = addDays(d, -1);
+  if (H >= 4 && H < 14 && jy >= S.settings.start && tracked(jy) && !peekDay(jy)?.debrief?.at && !(S.ui.snooze?.[`jy-${jy}`] > Date.now())) {
+    const n = jStreak(addDays(jy, -1));
+    add({ k: `jy-${jy}`, pri: 64, icon: '📖', tag: 'Yesterday\'s page', title: 'Yesterday is still unwritten', why: `30 seconds while it's fresh: one win, what was hard. The numbers already wrote the first lines.${n ? ` ${n} ${n === 1 ? 'night' : 'nights'} before it were written.` : ''}`, go: ['Write it', () => push('jday', { d: jy })] });
   }
   // The Sunday review.
   const rw = reviewDue(now);

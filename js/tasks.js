@@ -6,14 +6,16 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { S, h, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
+import { S, h, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
-import { ACT, INPUT, CHANGE, commit } from './act.js';
+import { ACT, INPUT, CHANGE, commit, app } from './act.js';
+import { push } from './nav.js';
 import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
 import { isAdded, addBtn } from './install.js';
 import { kcalGoal, setsOn } from './body.js';
+import { confetti } from './motion.js';
 
 /* ---------- which timer a task belongs to ---------- */
 const RULES = [
@@ -255,6 +257,7 @@ ACT['tk-tick'] = el => {
   if (key.startsWith('pg:') && !chk(d, key) && pgDone(d, key.slice(3))) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
   if (!key.startsWith('pg:') && taskBy(d, key)?.it?.pg && !chk(d, key) && pgDone(d, taskBy(d, key).it.pg)) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
   const was = isDone(d, key); tick(d, key, !was); haptic(); commit(); afterTick(d, key, was);
+  if (!was && d === today() && key.startsWith('t:')) { const L = tasksOn(d).filter(t => t.kind === 'plan'); if (L.length >= 2 && L.every(t => isDone(d, t.key))) setTimeout(() => { haptic(2); confetti(); toast(`Everything you planned today: done. ${L.length} of ${L.length}.`); }, 450); }
 };
 ACT['tk-play'] = el => {
   const key = el.dataset.k, lt = liveTask();
@@ -270,8 +273,10 @@ ACT['tk-done'] = () => { stopTask(true); haptic(2); commit(); };
 // before it), how long you think it'll take, which timer. PG27's list is one tap away.
 let draft = null;
 export function openAdd(d = today(), x = {}) {
-  const H = new Date().getHours();
-  draft = { d: x.d || (d === today() && H >= 20 && !x.keep ? addDays(d, 1) : d), name: '', est: null, m: null, when: '', at: '', alarm: 10, ...x };
+  const H = new Date().getHours(), t = x.id && (peekDay(d)?.tasks || []).find(y => y.id === x.id);
+  if (x.id && !t) return;
+  draft = t ? { d, d0: d, id: t.id, name: t.name, est: t.est || null, m: t.m || null, when: t.when === 'wake' ? 'wake' : '', at: t.at || '', alarm: t.alarm ?? 10, pg: t.pg, icon: t.icon }
+    : { d: x.d || (d === today() && H >= 20 && !x.keep ? addDays(d, 1) : d), name: '', est: null, m: null, when: '', at: '', alarm: 10, ...x };
   openSheet(addView, { onClose: () => { draft = null; } });
   setTimeout(() => document.querySelector('#sheet [data-in="tk-name"], .sheet [data-in="tk-name"]')?.focus(), 350);
 }
@@ -280,22 +285,23 @@ function addView() {
   const auto = draft.m ? (draft.m === 'none' ? null : moment(draft.m)) : autoTimer(draft.name), us = usualTasks(draft.d), t0 = today(), tm = addDays(t0, 1);
   const pg = draft.d === t0 ? pgItems(t0).filter(x => !isDone(t0, x.key)).slice(0, 8) : [];
   const dayChip = (d, l) => `<button class="chip${draft.d === d ? ' on' : ''}" data-act="tk-day" data-v="${d}">${l}</button>`;
-  return `<h3>${draft.d === tm ? 'Plan tomorrow' : draft.d === t0 ? 'Add to today' : `Add to ${draft.d}`}</h3>
-    ${draft.d >= t0 ? `<div class="chips flat" style="margin:-4px 0 12px">${dayChip(t0, 'Today')}${dayChip(tm, 'Tomorrow')}</div>` : ''}
+  const ed = !!draft.id;
+  return `<h3>${ed ? 'Edit task' : draft.d === tm ? 'Plan tomorrow' : draft.d === t0 ? 'Add to today' : `Add to ${fmtDay(draft.d)}`}</h3>
+    ${draft.d >= t0 || (ed && draft.d0 >= t0) ? `<div class="chips flat" style="margin:-4px 0 12px">${dayChip(t0, 'Today')}${dayChip(tm, 'Tomorrow')}${ed && draft.d0 > tm ? dayChip(draft.d0, fmtDay(draft.d0)) : ''}</div>` : ''}
     <label class="field"><span>What</span><input class="in" data-in="tk-name" value="${h(draft.name)}" maxlength="80" placeholder="Sudarshan Kriya · Discharge summaries · Laundry" autocomplete="off"></label>
-    ${pg.length && !draft.pg ? `<div class="lbl">From PG27 today</div><div class="chips draft tk-pg" style="padding:6px 0 12px">${pg.map((x, i) => `<button class="chip" data-act="tk-pgp" data-i="${i}">${PGI[x.pg.kind] || '📚'} ${h(x.name.length > 34 ? `${x.name.slice(0, 33)}…` : x.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div>` : ''}
+    ${pg.length && !draft.pg && !ed ? `<div class="lbl">From PG27 today</div><div class="chips draft tk-pg" style="padding:6px 0 12px">${pg.map((x, i) => `<button class="chip" data-act="tk-pgp" data-i="${i}">${PGI[x.pg.kind] || '📚'} ${h(x.name.length > 34 ? `${x.name.slice(0, 33)}…` : x.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div>` : ''}
     ${draft.pg ? `<p class="hint">🔗 Linked to PG27: ticking it here marks it there, and the other way round.</p>` : ''}
-    ${us.length && !draft.pg ? `<div class="chips draft tk-us" style="padding:0 0 12px">${us.map((s, i) => `<button class="chip" data-act="tk-us" data-i="${i}">${h(s.name)}${s.real || s.est ? ` · ${dur(s.real || s.est)}` : ''}</button>`).join('')}</div>` : ''}
+    ${us.length && !draft.pg && !ed ? `<div class="chips draft tk-us" style="padding:0 0 12px">${us.map((s, i) => `<button class="chip" data-act="tk-us" data-i="${i}">${h(s.name)}${s.real || s.est ? ` · ${dur(s.real || s.est)}` : ''}</button>`).join('')}</div>` : ''}
     <div class="lbl">When</div>
     <div class="chips flat" style="margin:8px 0 8px"><button class="chip${!draft.when && !draft.at ? ' on' : ''}" data-act="tk-when" data-v="">Any time</button><button class="chip${draft.when === 'wake' ? ' on' : ''}" data-act="tk-when" data-v="wake">☀️ First thing after waking</button><button class="chip${draft.at ? ' on' : ''}" data-act="tk-when" data-v="at">🕐 At a time</button></div>
     ${draft.at !== '' || draft.when === 'at' ? `<input class="in" type="time" data-ch="tk-at" value="${h(draft.at || '')}" style="margin-bottom:8px">
       <div class="chips flat" style="margin:0 0 10px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${+draft.alarm === v ? ' on' : ''}" data-act="tk-alarm" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
     ${draft.when === 'wake' ? `<p class="hint">It's the first thing on your screen when you're up (your Sleep timer ends, the Watch sees you wake, or you open the app), and its timer starts by itself. Slept in? It offers a short version instead of letting it slide.</p>` : ''}
     <div class="lbl">How long will it take?</div>
-    <div class="chips tk-c" style="margin:8px 0 6px">${[10, 15, 20, 30, 45, 60, 90, 120, 180].map(n => `<button class="chip${draft.est === n ? ' on' : ''}" data-act="tk-est" data-v="${n}">${dur(n)}</button>`).join('')}</div>
+    <div class="chips tk-c" style="margin:8px 0 6px">${[10, 15, 20, 30, 45, 60, 90, 120, 180].map(n => `<button class="chip${draft.est === n ? ' on' : ''}" data-act="tk-est" data-v="${n}">${dur(n)}</button>`).join('')}<label class="chip mins${draft.est && ![10, 15, 20, 30, 45, 60, 90, 120, 180].includes(draft.est) ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tk-mins" value="${draft.est && ![10, 15, 20, 30, 45, 60, 90, 120, 180].includes(draft.est) ? draft.est : ''}" placeholder="Other"> min</label></div>
     <p class="hint tk-tmr">⏱ Timer: <b data-tk-auto>${auto ? `${h(auto.icon || '')} ${h(showName(auto))}` : 'its own'}</b> · <button class="link small" data-act="tk-apick">change</button> · <button class="link small" data-act="tk-rep">🔁 Repeat it</button></p>
     ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">Its own timer</button></div>` : ''}
-    <div class="tk-2"><button class="btn primary" data-act="tk-add">${draft.d > t0 ? 'Plan it' : 'Add'}</button>${draft.d === t0 && !draft.at && draft.when !== 'wake' ? '<button class="btn" data-act="tk-add" data-go="1">Add & start now</button>' : ''}</div>`;
+    <div class="tk-2"><button class="btn primary" data-act="tk-add">${ed ? 'Save' : draft.d > t0 ? 'Plan it' : 'Add'}</button>${ed ? '<button class="btn danger" data-act="tk-del">Remove</button>' : draft.d === t0 && !draft.at && draft.when !== 'wake' ? '<button class="btn" data-act="tk-add" data-go="1">Add & start now</button>' : ''}</div>`;
 }
 INPUT['tk-name'] = el => { if (!draft) return; draft.name = el.value; const a = draft.m ? null : autoTimer(el.value), b = document.querySelector('[data-tk-auto]'); if (b && !draft.m) b.textContent = a ? `${a.icon || ''} ${showName(a)}` : 'its own'; };
 const keepName = () => { const v = document.querySelector('[data-in="tk-name"]')?.value; if (draft && v != null) draft.name = v; };
@@ -306,6 +312,8 @@ ACT['tk-alarm'] = el => { if (!draft) return; keepName(); draft.alarm = +el.data
 ACT['tk-pgp'] = el => { if (!draft) return; const x = pgItems(today()).filter(y => !isDone(today(), y.key))[+el.dataset.i]; if (!x) return; draft.name = x.name; draft.est = x.est; draft.m = 'study'; draft.pg = x.pg.k; if (x.at) draft.at = x.at; haptic(); refreshSheet(); };
 ACT['tk-rep'] = () => { if (!draft) return; keepName(); const x = { name: draft.name, est: draft.est, m: draft.m || undefined, at: draft.at || '', when: draft.when === 'wake' ? 'wake' : undefined, alarm: draft.at ? draft.alarm : undefined }; closeSheet(); setTimeout(() => openRepeat(null, x), 280); };
 ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); refreshSheet(); };
+CHANGE['tk-mins'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.est = v >= 1 ? Math.min(600, v) : null; haptic(); refreshSheet(); };
+ACT['tk-del'] = () => { if (!draft?.id) return; const d = draft.d0, id = draft.id; closeSheet(); ACT['tk-drop']({ dataset: { d, id } }); };
 ACT['tk-apick'] = () => { if (draft) { keepName(); draft.pick = !draft.pick; refreshSheet(); } };
 ACT['tk-aset'] = el => { if (!draft) return; draft.m = el.dataset.v; draft.pick = false; haptic(); refreshSheet(); };
 ACT['tk-us'] = el => { if (!draft) return; const s = usualTasks(draft.d)[+el.dataset.i]; if (!s) return; draft.name = s.name; draft.est = s.real || s.est || null; draft.m = s.m || null; haptic(); refreshSheet(); };
@@ -314,6 +322,7 @@ ACT['tk-add'] = el => {
   if (!name) { toast('Name it first'); return; }
   const at = document.querySelector('[data-ch="tk-at"]')?.value || draft.at || '';
   if (draft.when === 'at' && !at) { toast('Pick the time first'); return; }
+  if (draft.id) { saveEdit(name, at); return; }
   const t = addTask(draft.d, name, draft.est, draft.m, { at, when: draft.when, pg: draft.pg });
   if (at && +draft.alarm !== 10) t.alarm = +draft.alarm;
   const key = `t:${t.id}`, go = !!el.dataset.go && draft.d === today();
@@ -322,6 +331,23 @@ ACT['tk-add'] = el => {
   const when = t.when === 'wake' ? ' · first thing after waking' : at ? ` · ${hm(hhmm(at))}${alarmOf(t) >= 0 ? `, alarm ${alarmOf(t) ? `${alarmOf(t)} min before` : 'at the time'}` : ''}` : '';
   toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d > today() ? 'Tomorrow' : 'Added'} · ${t.name}${when}`);
 };
+// Saving an edited one-off task: same id, so its tick, time taken and timer history stay with it.
+function saveEdit(name, at) {
+  const r0 = day(draft.d0), t = (r0.tasks || []).find(x => x.id === draft.id); if (!t) { closeSheet(); return; }
+  t.name = name.slice(0, 80); if (draft.est) t.est = draft.est; else delete t.est;
+  if (draft.m) t.m = draft.m; else delete t.m;
+  if (draft.when === 'wake') { t.when = 'wake'; delete t.at; } else { delete t.when; if (at) t.at = at; else delete t.at; }
+  if (t.at && +draft.alarm !== 10) t.alarm = +draft.alarm; else delete t.alarm;
+  if (draft.d !== draft.d0) {
+    const r1 = day(draft.d), k = `t:${t.id}`; r0.tasks = r0.tasks.filter(x => x !== t); r1.tasks = [...(r1.tasks || []), t];
+    for (const f of ['c', 'tm']) if (r0[f]?.[k] != null) { (r1[f] ||= {})[k] = r0[f][k]; delete r0[f][k]; }
+    for (const f of ['x:', 'l:', 's:']) delete r0.c?.[f + k];
+    stampDay(draft.d);
+  }
+  const { d, d0 } = draft; stampDay(d0); haptic(2); commit(); closeSheet();
+  toast(`Saved · ${t.name}${d !== d0 ? ` · moved to ${d === today() ? 'today' : d === addDays(today(), 1) ? 'tomorrow' : fmtDay(d)}` : ''}`);
+}
+export const openEdit = (d, id) => openAdd(d, { id });
 ACT['tk-new'] = el => openAdd(el?.dataset?.d || today());
 ACT['tk-carry'] = () => { const n = carry(); haptic(); commit(); toast(n ? `${n} moved to today` : 'Nothing left over'); };
 ACT['tk-drop'] = el => { const d = el.dataset.d || today(), id = el.dataset.id, t = (peekDay(d)?.tasks || []).find(x => x.id === id); if (!t) return; dropTask(d, id); haptic(); commit(); toast(`Removed · ${t.name}`, () => { const r = day(d); r.tasks = [...(r.tasks || []), t]; stampDay(d); commit(); }); };
@@ -340,30 +366,42 @@ ACT['tk-lset'] = el => { if (!linkFor) return; setLink(linkFor.d, linkFor.key, e
 
 /* ---------- repeats: habits, routines and weekly chores ---------- */
 // S.lists.repeats: { id, name, icon, est (min), m (timer), at ('HH:MM'), days ([0–6], 0 = Sunday;
-// none = every day) or n (every n days), items (Floor ids a routine covers), auto ('steps:8000') }.
+// none = every day) or n (every n days), items (Floor ids a routine covers), auto ('steps:8000'),
+// pause (off until that day; '9999-12-31' = until you resume) }.
 export const repeats = () => active('repeats');
 const dow = d => parseD(d).getDay();
-const lastBefore = (rp, d) => { for (let i = 1; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return x; } return null; };
+// Done, or skipped ("skip this one"): either way the next one counts from that day.
+const dealt = (rp, x) => chk(x, `r:${rp.id}`) || !!peekDay(x)?.c?.[`x:r:${rp.id}`];
+const lastBefore = (rp, d) => { for (let i = 1; i <= 120; i++) { const x = addDays(d, -i); if (dealt(rp, x)) return x; } return null; };
 // On the list for day d (and since when): every day, on its weekdays, or n days after it was last
 // done. A chore on one or two days a week stays on the list until done, up to its next day.
-export function dueOn(rp, d) {
+export function dueOn(rp, d, raw) {
   if (rp.start && d < rp.start) return null;
-  if (peekDay(d)?.c?.[`x:r:${rp.id}`]) return null; // skipped today
+  if (rp.pause && d < rp.pause) return null; // paused until that day
+  if (!raw && peekDay(d)?.c?.[`x:r:${rp.id}`]) return null; // skipped today
   if (rp.n) { if (chk(d, `r:${rp.id}`)) return { since: d }; const L = lastBefore(rp, d); if (!L) return { since: d }; const nx = addDays(L, +rp.n); return nx <= d ? { since: nx } : null; }
   if (!rp.days?.length) return { since: d };
   let o = null; for (let i = 0; i < 7; i++) { const x = addDays(d, -i); if (rp.days.includes(dow(x))) { o = x; break; } }
   if (!o) return null; if (o === d) return { since: d };
   if (rp.days.length > 2 || (rp.start && o < rp.start)) return null; // not overdue from before it existed
-  for (let x = o; x < d; x = addDays(x, 1)) if (chk(x, `r:${rp.id}`)) return null;
+  for (let x = o; x < d; x = addDays(x, 1)) if (dealt(rp, x)) return null;
+  if (rp.pause && o < rp.pause) return null;
   return { since: o };
 }
 export const scheduleText = rp => {
-  const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], at = rp.at ? ` · ${rp.at}` : '';
+  const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], at = rp.at ? ` · ${hm(hhmm(rp.at))}` : '';
   if (rp.n) return `Every ${rp.n} days${at}`;
   if (!rp.days?.length || rp.days.length === 7) return `Every day${at}`;
   const s = [...rp.days].sort(); if (s.join() === '1,2,3,4,5') return `Weekdays${at}`; if (s.join() === '0,6') return `Weekends${at}`;
   return `${s.map(i => W[i]).join(', ')}${at}`;
 };
+export const FOREVER = '9999-12-31';
+export const pauseText = rp => rp?.pause && rp.pause > today() ? (rp.pause === FOREVER ? 'Paused' : `Paused until ${fmtDay(rp.pause)}`) : '';
+// The next time it comes up (today if it's open today), ignoring a skip on that day itself.
+export function nextOf(rp, from = today()) {
+  for (let i = 0; i <= 120; i++) { const x = addDays(from, i); if (i === 0 && chk(x, `r:${rp.id}`)) continue; const u = dueOn(rp, x, true); if (u && (u.since === x || i === 0)) return x; }
+  return null;
+}
 
 /* ---------- habits that track themselves ---------- */
 // From the name ("Study 3h", "8k steps", "140g protein", "3L water", "Gym", "Duty", "Sleep 7h"),
@@ -476,54 +514,117 @@ export const PRESETS = [
   { name: '3L water', icon: '💧' },
 ];
 let rdraft = null;
+const ICONS = ['🔁', '🌅', '🌙', '🪥', '🚿', '🧴', '🧺', '🧹', '🛏️', '🛒', '✂️', '💈', '🏋️', '🏃', '🧘', '🚶', '📚', '🧠', '🩺', '🍗', '💧', '💊', '🎸', '📞', '📖', '✍️', '🙏', '🪴', '🍳', '💤'];
+const EST = [5, 10, 15, 25, 30, 45, 60, 75, 90, 120, 180], EVERY = [2, 3, 7, 14, 28];
 export function openRepeat(id, pre = {}) {
-  const rp = id ? repeats().find(x => x.id === id) : null;
+  const rp = id ? (S.lists.repeats || []).find(x => x.id === id) : null;
   rdraft = rp ? JSON.parse(JSON.stringify(rp)) : JSON.parse(JSON.stringify({ name: '', days: [], est: null, at: '', items: [], ...pre }));
-  openSheet(repeatView, { onClose: () => { rdraft = null; } });
+  openSheet(repeatView, { onClose: () => { if (rdraft && isLive()) persist(true); rdraft = null; } });
+}
+// An existing repeat saves as you change it; a new one waits for Save.
+const isLive = () => !!rdraft?.id && (S.lists.repeats || []).some(x => x.id === rdraft.id);
+function cleanRepeat(R, name = R.name) {
+  const x = { ...R, name: String(name).trim().slice(0, 60) };
+  if (!x.id) { x.id = uid(); x.start = today(); }
+  delete x.iconPick; delete x.pausePick;
+  if (!x.at) { delete x.at; delete x.alarm; } if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm;
+  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
+  if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
+  return x;
+}
+function persist(quiet) {
+  if (!rdraft || !isLive() || !String(rdraft.name).trim()) return;
+  const L = S.lists.repeats, i = L.findIndex(y => y.id === rdraft.id), x = cleanRepeat(rdraft);
+  if (JSON.stringify(L[i]) === JSON.stringify(x)) return;
+  L[i] = x; touch('lists'); if (quiet) { save(); app.render(); } else commit();
 }
 function repeatView() {
   if (!rdraft) return '';
-  const R = rdraft, W = ['S', 'M', 'T', 'W', 'T', 'F', 'S'], m = timerOf(R), a = autoOf(R), fl = active('floor').filter(f => f.id !== 'up' && f.auto !== 'fuel');
-  const isNew = !repeats().some(x => x.id === R.id);
-  return `<h3>${isNew ? 'New repeat' : 'Edit repeat'}</h3>
-    ${isNew ? `<div class="chips draft" style="padding:0 0 12px">${PRESETS.map((p, i) => `<button class="chip" data-act="rp-pre" data-i="${i}">${p.icon} ${h(p.name)}</button>`).join('')}</div>` : ''}
-    <label class="field"><span>What</span><input class="in" data-in="rp-name" value="${h(R.name)}" maxlength="60" placeholder="Laundry · Morning routine · Study 3h"></label>
-    <div class="lbl">When</div>
-    <div class="chips flat" style="margin:8px 0"><button class="chip${!R.n && !R.days?.length ? ' on' : ''}" data-act="rp-every" data-v="day">Every day</button>${W.map((w, i) => `<button class="chip rp-d${!R.n && R.days?.includes(i) ? ' on' : ''}" data-act="rp-day" data-v="${i}">${w}</button>`).join('')}</div>
-    <div class="chips flat" style="margin:0 0 10px">${[2, 3, 7, 14, 28].map(n => `<button class="chip${+R.n === n ? ' on' : ''}" data-act="rp-n" data-v="${n}">Every ${n} days</button>`).join('')}</div>
-    <div class="chips flat" style="margin:0 0 8px"><button class="chip${R.when === 'wake' ? ' on' : ''}" data-act="rp-wake">☀️ First thing after waking</button></div>
-    <label class="field"><span>Or at a time: its timer starts by itself then and asks if you're on it</span><input class="in" type="time" data-ch="rp-at" value="${h(R.at || '')}"></label>
-    ${R.at ? `<div class="chips flat" style="margin:-4px 0 12px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${alarmOf(R) === v ? ' on' : ''}" data-act="rp-alarm" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
-    ${R.at || R.when === 'wake' ? `<label class="tgl-row"><span>Start its timer by itself</span><button class="chip${R.noauto ? '' : ' on'}" data-act="rp-auto">${R.noauto ? 'Off' : 'On'}</button></label>` : ''}
+  const R = rdraft, W = ['S', 'M', 'T', 'W', 'T', 'F', 'S'], m = timerOf(R), auto = autoTimer(R.name), a = autoOf(R), fl = active('floor').filter(f => f.id !== 'up' && f.auto !== 'fuel');
+  const live = isLive(), d = today(), icon = R.icon || m?.icon || '🔁';
+  const chip = (on, act, v, label, cls = '') => `<button class="chip${cls}${on ? ' on' : ''}" data-act="${act}"${v != null ? ` data-v="${h(String(v))}"` : ''}>${label}</button>`;
+  const nN = R.n && !EVERY.includes(+R.n), nE = R.est && !EST.includes(+R.est);
+  const nx = live ? nextOf(R) : null, skipped = nx && !!peekDay(nx)?.c?.[`x:r:${R.id}`], paused = pauseText(R);
+  const manage = live ? `<div class="lbl">This repeat</div>
+    <div class="card flush rp-manage" data-key="rp-manage">
+      ${paused ? '' : `<button class="row" data-act="rp-skipnext"${nx ? '' : ' disabled'}><span class="em">⏭</span><span class="grow"><div class="t">${skipped ? 'Bring the next one back' : 'Skip the next one'}</div><div class="s">${nx ? `${skipped ? 'Skipped: ' : 'Next: '}${nx === d ? 'today' : nx === addDays(d, 1) ? 'tomorrow' : fmtDay(nx)}${R.n && !skipped ? ` · the one after counts from then` : ''}` : 'Nothing coming up'}</div></span></button>`}
+      <button class="row" data-act="${paused ? 'rp-resume' : 'rp-pausepick'}"><span class="em">${paused ? '▶️' : '⏸'}</span><span class="grow"><div class="t">${paused ? 'Resume it' : 'Pause it'}</div><div class="s">${paused ? `${paused}. Off Today, the widget and alarms till then` : 'A week of nights, an exam, a trip: it stays, just off your list'}</div></span></button>
+      ${R.pausePick && !paused ? `<div class="chips flat rp-pp" data-key="rp-pp">${[[3, '3 days'], [7, '1 week'], [14, '2 weeks'], [30, 'A month'], [0, 'Until I resume']].map(([n, l]) => chip(false, 'rp-pause', n, l)).join('')}</div>` : ''}
+      <button class="row" data-act="rp-hist"><span class="em">📊</span><span class="grow"><div class="t">History & analysis</div><div class="s">How often it's done, how long it really takes, when you start it</div></span><span class="faint">${'›'}</span></button>
+      <button class="row" data-act="rp-dup"><span class="em">⧉</span><span class="grow"><div class="t">Duplicate</div><div class="s">A copy to change: another day, another time</div></span></button>
+      <button class="row" data-act="rp-del"><span class="em">🗑</span><span class="grow"><div class="t bad-t">Delete</div><div class="s">Its past ticks stay in your history</div></span></button>
+    </div>` : '';
+  return `<div class="rp-top" data-key="rp-top"><h3>${live ? 'Edit repeat' : 'New repeat'}</h3>${live ? '<span class="rp-saved">✓ Saves as you go</span>' : ''}</div>
+    ${live ? '' : `<div class="chips draft" style="padding:0 0 12px">${PRESETS.map((p, i) => `<button class="chip" data-act="rp-pre" data-i="${i}">${p.icon} ${h(p.name)}</button>`).join('')}</div>`}
+    <div class="rp-name" data-key="rp-name"><button class="rp-ic${R.iconPick ? ' on' : ''}" data-act="rp-icons" aria-label="Change its icon">${h(icon)}</button><input class="in" data-in="rp-name" value="${h(R.name)}" maxlength="60" placeholder="Laundry · Morning routine · Study 3h" autocomplete="off"></div>
+    ${R.iconPick ? `<div class="rp-icons" data-key="rp-icons">${ICONS.map(i => chip(icon === i, 'rp-icon', i, i, ' ic')).join('')}<label class="chip ic any"><input data-in="rp-ic" maxlength="8" placeholder="Any" aria-label="Any emoji"></label></div>` : ''}
+    <div class="lbl">Repeats</div>
+    <div class="rp-week" data-key="rp-week" role="group" aria-label="Days of the week">${W.map((w, i) => chip(!R.n && R.days?.includes(i), 'rp-day', i, w, ' rp-d')).join('')}</div>
+    <div class="chips flat" style="margin:0 0 12px">${chip(!R.n && !R.days?.length, 'rp-every', 'day', 'Every day')}${EVERY.map(n => chip(+R.n === n, 'rp-n', n, `Every ${n} days`)).join('')}<label class="chip mins${nN ? ' on' : ''}">Every <input type="number" inputmode="numeric" min="2" max="120" data-ch="rp-nn" value="${nN ? R.n : ''}" placeholder="N"> days</label></div>
+    <div class="lbl">Time</div>
+    <div class="chips flat" style="margin:8px 0 8px">${chip(!R.at && R.when !== 'wake', 'rp-anytime', null, 'Any time')}${chip(R.when === 'wake', 'rp-wake', null, '☀️ First thing after waking')}<label class="chip tpick${R.at ? ' on' : ''}">🕐 ${R.at ? hm(hhmm(R.at)) : 'At a time'}<input type="time" data-ch="rp-at" value="${h(R.at || '')}" aria-label="At a time"></label></div>
+    ${R.at ? `<div class="chips flat" style="margin:0 0 8px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => chip(alarmOf(R) === v, 'rp-alarm', v, l)).join('')}</div>` : ''}
+    ${R.at || R.when === 'wake' ? `<label class="tgl-row"><span>Start its timer by itself${R.at ? ` at ${hm(hhmm(R.at))}` : ' when you\'re up'}, and ask if you're on it</span><button class="chip${R.noauto ? '' : ' on'}" data-act="rp-auto">${R.noauto ? 'Off' : 'On'}</button></label>` : ''}
     <div class="lbl">How long</div>
-    <div class="chips flat" style="margin:8px 0 12px">${[5, 10, 15, 25, 30, 45, 60, 75, 90, 120, 180].map(n => `<button class="chip${+R.est === n ? ' on' : ''}" data-act="rp-est" data-v="${n}">${dur(n)}</button>`).join('')}</div>
+    <div class="chips flat" style="margin:8px 0 12px">${EST.map(n => chip(+R.est === n, 'rp-est', n, dur(n))).join('')}<label class="chip mins${nE ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="rp-mins" value="${nE ? R.est : ''}" placeholder="Other"> min</label></div>
+    <div class="lbl">Its timer on the Map</div>
+    <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No timer')}</div>
     <div class="lbl">Covers these Floor items (a routine)</div>
-    <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => `<button class="chip${R.items?.includes(f.id) ? ' on' : ''}" data-act="rp-item" data-v="${f.id}">${h(f.icon || '')} ${h(f.name)}</button>`).join('')}</div>
-    <p class="hint">⏱ Timer: <b>${m ? `${h(m.icon || '')} ${h(showName(m))}` : 'its own'}</b>${a ? ` · ✓ ticks itself: ${({ study: 'PG27 + study timers', steps: 'Watch steps', protein: 'protein from your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}` : ''}</p>
-    <div class="tk-2" style="margin-top:12px"><button class="btn primary" data-act="rp-save">Save</button>${isNew ? '' : `<button class="btn danger" data-act="rp-del">Delete</button>`}</div>`;
+    <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
+    ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your Watch steps', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
+    ${manage}
+    <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
 }
-const rr = () => { keepRName(); refreshSheet(); };
-INPUT['rp-name'] = el => { if (rdraft) rdraft.name = el.value; };
+const rr = () => { keepRName(); if (isLive()) persist(); refreshSheet(); };
+let nameT = 0;
+INPUT['rp-name'] = el => { if (!rdraft) return; rdraft.name = el.value; clearTimeout(nameT); if (isLive()) nameT = setTimeout(() => persist(true), 500); };
+INPUT['rp-ic'] = el => {
+  if (!rdraft) return; const v = el.value.trim(); if (!v) return;
+  const g = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter().segment(v)].pop()?.segment : [...v].pop();
+  if (!g || /^[\w\s.,]$/.test(g)) return; rdraft.icon = g; rdraft.iconPick = false; haptic(); rr();
+};
+ACT['rp-icons'] = () => { if (!rdraft) return; keepRName(); rdraft.iconPick = !rdraft.iconPick; haptic(); refreshSheet(); };
+ACT['rp-icon'] = el => { if (!rdraft) return; rdraft.icon = el.dataset.v; rdraft.iconPick = false; haptic(); rr(); };
 ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, ...p }))); if (!p.n) delete rdraft.n; haptic(); rr(); };
 ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; haptic(); rr(); };
 ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
 ACT['rp-n'] = el => { if (!rdraft) return; rdraft.n = +el.dataset.v; rdraft.days = []; haptic(); rr(); };
+CHANGE['rp-nn'] = el => { if (!rdraft) return; const v = Math.round(+el.value); if (v >= 2) { rdraft.n = Math.min(120, v); rdraft.days = []; } else if (!el.value) delete rdraft.n; haptic(); rr(); };
+ACT['rp-anytime'] = () => { if (!rdraft) return; keepRName(); delete rdraft.when; rdraft.at = ''; haptic(); rr(); };
 ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === 'wake') delete rdraft.when; else { rdraft.when = 'wake'; rdraft.at = ''; } haptic(); rr(); };
 ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
 ACT['rp-auto'] = () => { if (!rdraft) return; keepRName(); if (rdraft.noauto) delete rdraft.noauto; else rdraft.noauto = 1; haptic(); rr(); };
 const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]')?.value; if (rdraft && v != null) rdraft.name = v; };
 ACT['rp-est'] = el => { if (!rdraft) return; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
+CHANGE['rp-mins'] = el => { if (!rdraft) return; const v = Math.round(+el.value); rdraft.est = v >= 1 ? Math.min(600, v) : null; haptic(); rr(); };
+ACT['rp-m'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v) rdraft.m = el.dataset.v; else delete rdraft.m; haptic(); rr(); };
 ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v; rdraft.items = rdraft.items?.includes(v) ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; haptic(); rr(); };
-CHANGE['rp-at'] = el => { if (rdraft) { rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; } };
+CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; haptic(); rr(); };
 ACT['rp-save'] = () => {
   if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
   const at = document.querySelector('[data-ch="rp-at"]')?.value; if (at) { rdraft.at = at; delete rdraft.when; }
-  const x = { ...rdraft, name }; if (!x.id) { x.id = uid(); x.start = today(); } if (!x.at) { delete x.at; delete x.alarm; } if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm; if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.n) delete x.n; if (!x.days?.length) delete x.days;
-  if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
+  const x = cleanRepeat(rdraft, name);
   const L = S.lists.repeats = S.lists.repeats || [], i = L.findIndex(y => y.id === x.id); if (i >= 0) L[i] = x; else L.push(x);
-  touch('lists'); haptic(2); commit(); closeSheet(); toast(`${x.icon} ${x.name} · ${scheduleText(x)}`);
+  rdraft = null; touch('lists'); haptic(2); commit(); closeSheet(); toast(`${x.icon} ${x.name} · ${scheduleText(x)}`);
 };
-ACT['rp-del'] = () => { if (!rdraft) return; const id = rdraft.id, L = S.lists.repeats || [], i = L.findIndex(y => y.id === id); if (i < 0) return; const [gone] = L.splice(i, 1); touch('lists'); haptic(); commit(); closeSheet(); toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); }); };
+ACT['rp-done'] = () => { if (!rdraft) return; keepRName(); if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
+ACT['rp-del'] = () => { if (!rdraft) return; const id = rdraft.id, L = S.lists.repeats || [], i = L.findIndex(y => y.id === id); if (i < 0) return; const [gone] = L.splice(i, 1); rdraft = null; touch('lists'); haptic(); commit(); closeSheet(); toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); }); };
+ACT['rp-dup'] = () => {
+  if (!rdraft || !isLive()) return; keepRName(); persist(true);
+  const x = cleanRepeat({ ...JSON.parse(JSON.stringify(rdraft)), id: undefined, name: `${rdraft.name} (copy)`, pause: undefined });
+  S.lists.repeats.push(x); touch('lists'); haptic(2); commit();
+  rdraft = JSON.parse(JSON.stringify(x)); refreshSheet(); toast(`Copied · now editing ${x.name}`);
+  setTimeout(() => { const n = document.querySelector('[data-in="rp-name"]'); if (n) { n.focus(); n.select(); } }, 60);
+};
+ACT['rp-pausepick'] = () => { if (!rdraft) return; keepRName(); rdraft.pausePick = !rdraft.pausePick; haptic(); refreshSheet(); };
+ACT['rp-pause'] = el => { if (!rdraft) return; const n = +el.dataset.v; rdraft.pause = n ? addDays(today(), n) : FOREVER; delete rdraft.pausePick; haptic(2); rr(); toast(`${rdraft.icon || '🔁'} ${rdraft.name} · ${pauseText(rdraft).replace(/^P/, 'p')}`); };
+ACT['rp-resume'] = () => { if (!rdraft) return; delete rdraft.pause; haptic(2); rr(); toast(`${rdraft.icon || '🔁'} ${rdraft.name} is back`); };
+ACT['rp-skipnext'] = () => {
+  if (!rdraft || !isLive()) return; const x = nextOf(rdraft); if (!x) return;
+  const r = day(x), k = `x:r:${rdraft.id}`, was = !!r.c[k]; if (was) delete r.c[k]; else r.c[k] = 1; stampDay(x); haptic(); commit();
+  toast(was ? `Back on for ${x === today() ? 'today' : fmtDay(x)}` : `Skipped ${x === today() ? 'today' : fmtDay(x)}`);
+};
+ACT['rp-hist'] = () => { if (!rdraft || !isLive()) return; const id = rdraft.id; persist(true); closeSheet(); setTimeout(() => push('task', { id: `r:${id}` }), 60); };
 ACT['rp-new'] = () => openRepeat(null);
 ACT['rp-edit'] = el => openRepeat(el.dataset.id);
 ACT['rp-skip'] = el => { const d = today(), r = day(d); r.c[`x:${el.dataset.k}`] = 1; stampDay(d); haptic(); commit(); toast('Skipped today', () => { delete day(d).c[`x:${el.dataset.k}`]; stampDay(d); commit(); }); };
@@ -638,18 +739,20 @@ function laterView() {
     <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}</div>
     <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
 }
-ACT['tk-later'] = el => {
-  const d = today(), key = laterFor, t = key && taskBy(d, key), v = el.dataset.v; if (!t) return;
+ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };
+// Later today at a time, tomorrow first thing, or skip today.
+export function laterTo(key, v) {
+  const d = today(), t = key && taskBy(d, key); if (!t) return false;
   const r = day(d);
-  if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
+  if (v === 'skip') { r.c[`x:${key}`] = 1; setTimeout(() => toast(`Skipped today · ${t.name}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); }), 50); }
   else if (v === 'tmr') {
     r.c[`x:${key}`] = 1;
     if (t.kind === 'plan') { const n = addTask(addDays(d, 1), t.name, t.est, t.it.m, { ...t.it, when: 'wake', at: null }); n.from = t.it.from || d; n.moves = (t.it.moves || 0) + 1; t.it.moved = addDays(d, 1); }
     else if (t.kind === 'pg') addTask(addDays(d, 1), t.name, t.est, 'study', { when: 'wake' });
     toastAfter(`Tomorrow, first thing · ${t.name}`);
   } else { r.c[`l:${key}`] = v; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
-  stampDay(d); haptic(); commit(); closeSheet();
-};
+  stampDay(d); haptic(); commit(); return true;
+}
 const toastAfter = m => setTimeout(() => toast(m), 50);
 ACT['tk-yes'] = () => { confirmAuto(true); haptic(2); commit(); };
 ACT['tk-no'] = () => { const k = confirmAuto(false); haptic(); commit(); if (k) openLater(k); };
@@ -685,8 +788,9 @@ export function alarmsAhead(now = Date.now()) {
 export const alarmsOutDp = () => alarmsAhead().filter(a => !a.sent).map(({ id, at, local, label }) => ({ id, at, local, label: `DayPulse: ${label}` }));
 export function alarmRow() {
   const L = alarmsAhead(), todo = L.filter(a => !a.sent); if (!L.length) return '';
-  const code = alarmsCode(), names = todo.slice(0, 3).map(a => `${a.name.length > 22 ? `${a.name.slice(0, 21)}…` : a.name} ${hm(minOfDay(a.ms))}`).join(' · ');
-  if (!todo.length) return `<div class="row al-row" data-key="al"><span class="em">⏰</span><span class="grow"><div class="t">${L.length === 1 ? 'Alarm set' : `${L.length} alarms set`}</div><div class="s">${h(L.slice(0, 3).map(a => `${a.name} ${hm(minOfDay(a.ms))}`).join(' · '))}</div></span><button class="link small" data-act="al-again">Set again</button></div>`;
+  const when = a => `${a.d !== today() ? 'tmrw ' : ''}${hm(minOfDay(a.ms))}`;
+  const code = alarmsCode(), names = todo.slice(0, 3).map(a => `${a.name.length > 22 ? `${a.name.slice(0, 21)}…` : a.name} ${when(a)}`).join(' · ');
+  if (!todo.length) return `<div class="row al-row" data-key="al"><span class="em">⏰</span><span class="grow"><div class="t">${L.length === 1 ? 'Alarm set' : `${L.length} alarms set`}</div><div class="s">${h(L.slice(0, 3).map(a => `${a.name} ${when(a)}`).join(' · '))}</div></span><button class="link small" data-act="al-again">Set again</button></div>`;
   return `<div class="row al-row" data-key="al"><span class="em">⏰</span><span class="grow"><div class="t">${todo.length === 1 ? 'An alarm to set' : `${todo.length} alarms to set`}</div><div class="s">${h(names)}${todo.length > 3 ? ` +${todo.length - 3}` : ''}</div></span>
     ${isAdded(code) ? `<button class="btn sm primary" data-act="al-set">Set</button>` : addBtn(code, 'Add DP Alarms', 'btn sm')}</div>`;
 }
