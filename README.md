@@ -164,6 +164,38 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   other. PRs by estimated 1-rep max, a rest clock, sets per muscle for the week (10–20 grows it), and a
   page per lift. Doctor mode's Gym counts logged sets; Fuel counts calories once you have a target.
 
+## Every habit in depth, and Self-analysis (9.6)
+- **Taps stay inside the habit.** On a habit's page, its bars, its log rows, its hours and its triggers
+  open *that habit on that day* (every log with the gap before it, what set it off, who with, what you
+  were doing on the map, and the day's sleep, duty, study, gym and screens), never the whole day. ‹ › move
+  a day at a time. The whole day is still one row away (*Everything on …*).
+- **One screen per aspect**, as tabs on every habit: Day · When (hour, weekday, the first and last one of
+  the day, how soon after getting up) · Why (triggers, then vs now, what you were doing, alone or with
+  people) · Context (each habit against a short night, getting up late, duty, gym, the gang, screens,
+  study, food, the Floor, battery, the weekend, and the day before) · Costs (sleep that night, getting up,
+  duty, study, battery, the Floor, gym and the day score after it; money a month and a year) · Gaps (time
+  between them, back-to-back ones, chains with other habits, urges ridden out) · Progress (12 weeks) ·
+  Reduce.
+- **Reduce it.** A taper from where you really are (last week's average) to your goal, about 15% less each
+  week; each new week offers the lower cap. The moves that fit you, each with the number behind it: own
+  the danger window, answer the top trigger, the context that pushes it up, break the second one,
+  uncouple it from another habit, push back the first one, company-only for J, ride out more urges, the
+  money. Your own if-then rules, and a 7-day experiment in one tap.
+- **What moves it, for anything.** The same context screen for study, sleep, the gym, protein, Screen
+  Time, the Floor and each Floor item, duty attendance and the day score. Each factor opens its own screen
+  with both sides' days listed.
+- **Floor items:** each square of the 12-week grid opens that item on that day (done or missed, its
+  steps, the day's context); a past day can be ticked there.
+- **Self-analysis** (Insights, first row): a day score out of 100 (duty counts double, then study and the
+  caps, then sleep, gym, fuel, the Floor, screens), today against your usual on every number, your score
+  over 60 days and the part that pulls it down most, best days vs worst days, what makes a good day, 12
+  weeks side by side, and **duty attendance**: missed days with the night before them, what comes before
+  a missed day, and PG27's own reason.
+- **Questions from the day's numbers** (a missed duty, a short night, a habit over cap, no study, no gym,
+  the Floor undone, a low battery, a lot of screen, urges beaten, a strong day), answered with a tap and
+  a line if you like; the Night Debrief links to them. *Your reasons* adds the answers up over 90 days.
+  The words stay on the phone while private notes are local; never a question about the private habit.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

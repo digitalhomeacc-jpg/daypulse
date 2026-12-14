@@ -77,7 +77,7 @@ function build(st, rt) {
       // src 'health' = the Watch via PG27's Health Shortcut (hat: when that delivery came); else a check-in.
       slp: hl.slp || null, sleep: hl.sleep ?? null, src: hl.src || null, hat: hl.hat || null, bed: hl.bed ?? null, wake: hl.wake ?? null, parts: hl.parts ?? null, hrv: hl.hrv ?? null, rhr: hl.rhr ?? null, steps: hl.steps ?? null, energy: hl.energy ?? null,
       // Your answer in PG27: a shift you missed or took leave for stays planned, not painted.
-      duty: att === 'missed' || att === 'leave' ? null : hx || shift, planned: shift, att,
+      duty: att === 'missed' || att === 'leave' ? null : hx || shift, planned: shift, att, why: att === 'missed' ? am.why || null : null,
       study: sy ? { blocks: sy.blocks, total: Math.round(sy.total) } : null,
     };
   }
@@ -98,7 +98,7 @@ function awayOf(st) {
 // shift; on leave; missed), or null while it's unanswered.
 export function dutyAttend(d) {
   const p = pgDay(d); if (!p?.att) return null;
-  return { s: p.att, part: p.att === 'in' && p.duty?.from ? { a: p.duty.segs[0][0], b: p.duty.segs[0][1], mins: p.duty.mins } : null };
+  return { s: p.att, why: p.why || null, part: p.att === 'in' && p.duty?.from ? { a: p.duty.segs[0][0], b: p.duty.segs[0][1], mins: p.duty.mins } : null };
 }
 // PG27's list for day d (revisions due, lectures planned, study blocks, mistakes), as PG27 last
 // saved it: { d, items: [{ k, t, s, m, kind, at?, done?, got? }] }.

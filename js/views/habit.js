@@ -17,7 +17,7 @@ function grid(f, d) {
   for (let i = 0; i < 84; i++) {
     const x = addDays(from, i);
     const c = x > d ? 'fut' : x < S.settings.start ? 'pre' : floorDone(x, f) ? 'on' : tracked(x) && x < d ? 'miss' : x < d ? 'gap' : '';
-    cells.push(`<i class="${c}${x === d ? ' t' : ''}" title="${fmtDay(x)}"${x <= d ? ` ${go('day', { d: x })}` : ''}></i>`);
+    cells.push(`<i class="${c}${x === d ? ' t' : ''}" title="${fmtDay(x)}"${x <= d ? ` ${go('fday', { id: f.id, d: x })}` : ''}></i>`);
   }
   return `<div class="hgrid">${cells.join('')}</div>`;
 }
@@ -48,7 +48,7 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
     ${L.length >= 14 ? `${sec('By weekday', 'hswk', '% done, 8 weeks')}${card(bars(wk, { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100, label: i => WDAYS[i], tip: v => `${v}% done` }) + weekdayLabels(), 'hs-w')}` : ''}
     ${!f.grad && st.cur >= 21 ? `<button class="btn block" data-key="hs-gr" data-act="hs-grad" data-id="${h(f.id)}">Make it a built habit</button>` : ''}
     ${note('Strength rises every day you do it and slips a little when you don\'t, so one missed day never wipes out a month.')}
-    ${related([['floor', null, '🧱', 'The whole Floor'], ['consistency', null, '🗓️', 'Consistency']])}`;
+    ${related([['fday', { id: f.id, d }, '📅', 'Today, in detail'], ['ctx', { m: `f:${f.id}` }, '🧩', 'What makes you do it, or skip it'], ['floor', null, '🧱', 'The whole Floor'], ['consistency', null, '🗓️', 'Consistency']])}`;
 } };
 
 // The whole Floor.
@@ -61,7 +61,7 @@ SCREENS.floor = { title: () => 'The Floor', action: () => '<button class="link" 
     ${group('On the Floor', fl.map(r), 'f-on')}
     ${bl.length ? group('Built habits', bl.map(r), 'f-bl') : ''}
     ${note('Do an item 21 days straight and it can leave the Floor as a built habit. Miss a built one 3 times in a week and it comes back.')}
-    ${related([['consistency', null, '🗓️', 'Consistency'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
+    ${related([['ctx', { m: 'floor' }, '🧩', 'What moves the Floor'], ['consistency', null, '🗓️', 'Consistency'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
 } };
 
 // Full-Build days: the personality reps.
@@ -88,7 +88,7 @@ SCREENS.study = { title: () => 'NEET PG study', render() {
     ${sec('When you study', 'stw', '30 days')}${card(hours(hrs.map(Math.round), { color: 'var(--blue)', tip: v => `${dur(v)} in 30 days` }), 'st-h')}
     ${mv.length ? group('What moves it', mv.map(m => row({ id: m.k === 'sleep' ? 'sleep' : 'watch', p: m.k === 'sleep' ? null : { id: m.k }, icon: m.k === 'sleep' ? '😴' : '⚠️', title: h(m.line) })), 'st-mv') : ''}
     ${note(`${pgLinked() ? 'PG27 Focus sessions and videos count here by themselves, plus' : 'Counts'} Study moments on the Map. Weekly target in Settings → Goals.`)}
-    ${related([['studylink', null, '📚', 'Habits vs study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study'], ['sleep', null, '🌙', 'Sleep']])}`;
+    ${related([['ctx', { m: 'study' }, '🧩', 'What moves your study'], ['studylink', null, '📚', 'Habits vs study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study'], ['sleep', null, '🌙', 'Sleep']])}`;
 } };
 
 ACT['fl-tmr'] = el => openLink(today(), `f:${el.dataset.id}`);

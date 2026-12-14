@@ -8,6 +8,7 @@ import * as audio from '../audio.js';
 import { askTrigger } from './tag.js';
 import { tagGuess, debriefDrafts } from '../guess.js';
 import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight } from '../coach.js';
+import { openQs } from '../analysis.js';
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
@@ -72,6 +73,7 @@ function debriefView() {
     <label class="field"><span>Tomorrow's first 10-minute move (pins to the top of Today)</span><input class="in" data-in="db" data-f="first" value="${h(x.first || '')}" placeholder="Feet on floor, cold water, Reset"></label>
     <div class="chips draft" style="padding:0 0 14px">${firsts.map((f, i) => `<button class="chip${x.first === f ? ' on' : ''}" data-act="db-first" data-i="${i}">${h(f)}</button>`).join('')}</div>
     ${scrField(d)}
+    ${(n => n ? `<button class="btn block" data-act="db-qs" data-d="${d}" style="margin-bottom:10px">💬 ${n === 1 ? 'One question' : `${n} questions`} from today's numbers ›</button>` : '')(openQs(d).length)}
     <button class="btn primary block" data-act="db-save">Save & sleep</button>`;
 }
 // Apple's own Screen Time number for the day: optional, and it teaches DayPulse how long your

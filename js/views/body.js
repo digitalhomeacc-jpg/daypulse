@@ -30,7 +30,7 @@ SCREENS.fuel = { title: () => 'Fuel', action: () => `<button class="link" data-a
     ${ms.length ? group('Today', ms.map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="ml-t num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div><div class="s num">${K(+m.kcal || 0)} kcal · ${f1(+m.p || 0)} g protein${m.hs ? ' · ❤️' : ''}</div></span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`), 'meals') : ''}
     ${sec('14 days · calories', 'k14', kg ? `goal ${K(kg)}` : '')}${card(bars(L.map(x => kcal(x) || null), { goal: kg, dayList: L, color: 'var(--accent)', fmt: x => K(x) }), 'k-b')}
     ${sec('14 days · protein', 'p14', `goal ${pg} g`)}${card(bars(L.map(x => protein(x) || null), { goal: pg, dayList: L, color: 'var(--warn)', fmt: x => `${Math.round(x)}g` }), 'p-b')}
-    ${related([['weight', null, '⚖️', 'Weight', paceVerdict()?.k === 'slow' ? 'Not gaining yet' : ''], ['gym', null, '🏋️', 'Gym'], ['water', null, '💧', 'Water']])}`;
+    ${related([['ctx', { m: 'protein' }, '🧩', 'What moves your eating'], ['weight', null, '⚖️', 'Weight', paceVerdict()?.k === 'slow' ? 'Not gaining yet' : ''], ['gym', null, '🏋️', 'Gym'], ['water', null, '💧', 'Water']])}`;
 } };
 const fuelTip = (k, p) => p >= 30 && k >= 500 ? 'One Power Shake covers a big part of both.' : p >= 20 ? 'Eggs, whey, soya or paneer close the protein gap.' : k >= 400 ? 'Milk + banana + peanut butter is an easy 450.' : 'Nearly there.';
 const foodBtn = (f, act) => `<button class="food" data-key="fd-${f.id}" data-act="${act}" data-id="${f.id}"><span class="em">${h(f.icon || '🍽️')}</span><span><b>${h(f.name)}</b><small class="num">${f1(+f.p || 0)} g · ${K(+f.kcal || 0)} kcal</small></span></button>`;
@@ -140,7 +140,7 @@ SCREENS.gym = { title: () => 'Gym', render() {
     ${sec('Sets per muscle · 7 days', 'gy-w', '10–20 grows it')}${card(`<div class="bars">${MUSCLES.map(mu => `<button class="r" data-key="wm-${mu}"><span>${mu}</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, (ws[mu] || 0) / wmax).toFixed(3)});background:${(ws[mu] || 0) >= 10 ? 'var(--accent-2)' : 'var(--warn)'}"></i></div><span class="num">${ws[mu] || 0}</span></button>`).join('')}</div>`, 'gy-wb')}
     ${recent(d)}
     ${note('Double progression: stay at a weight until every set reaches the top of its rep range, then add the smallest plate and start again at the bottom. Eat to the Fuel target on training days, or the weight doesn\'t go on.')}
-    ${related([['fuel', null, '🍛', 'Fuel'], ['weight', null, '⚖️', 'Weight'], m ? ['moment', { id: 'gym' }, h(m.icon || '⏱'), `${showName(m)} timer`] : null])}`;
+    ${related([['ctx', { m: 'gym' }, '🧩', 'What gets you to the gym'], ['fuel', null, '🍛', 'Fuel'], ['weight', null, '⚖️', 'Weight'], m ? ['moment', { id: 'gym' }, h(m.icon || '⏱'), `${showName(m)} timer`] : null])}`;
 } };
 function exCard(e, d) {
   const E = exOf(e.x) || { n: e.x, m: 'Other', lo: 8, hi: 12 }, N = nextSet(e.x, d), L = lastSets(e.x, d), P = prOf(e.x, d), s = e.s || [];

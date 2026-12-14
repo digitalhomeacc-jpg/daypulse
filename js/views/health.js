@@ -145,7 +145,7 @@ SCREENS.sleep = { title: () => 'Sleep', render() {
     ${tm ? stats([[tm.bed, 'asleep, average'], [tm.wake, 'awake, average'], [`±${dur(tm.sd)}`, 'bedtime moves', tm.sd > 60 ? 'warn-t' : '']]) : ''}
     ${group('Night by night', [...N.map(nightRow), row({ id: 'nights', title: 'All nights', key: 'all-n' })], 'nights')}
     ${note('Time asleep from your Watch, 6 pm to 6 pm, under the morning you woke: the Health app\'s Sleep → Time Asleep, and the same number PG27 shows (both apps read each delivery the same way, and the newest one wins). Your Sleep moment is time in bed; the part the Watch didn\'t count as asleep shows on the Map as In bed, awake. A PG27 check-in counts only on a night with no Watch data. Goal in Settings → Goals.')}
-    ${related([['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: t }, '🗺️', 'Last night on the Map']])}`;
+    ${related([['ctx', { m: 'sleep' }, '🧩', 'What moves your sleep'], ['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: t }, '🗺️', 'Last night on the Map']])}`;
 } };
 // Every night since you started (up to 180), newest first, a group per month.
 SCREENS.nights = { title: () => 'All nights', render() {

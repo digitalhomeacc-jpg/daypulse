@@ -13,6 +13,7 @@ import { ACT, commit } from '../act.js';
 import { haptic, toast, bar } from '../ui.js';
 import { openEditor } from './editor.js';
 import { topBar } from './today.js';
+import { score, openQs } from '../analysis.js';
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const range = n => [...Array(n)].map((_, i) => addDays(today(), -(n - 1) + i));
@@ -101,7 +102,9 @@ export function render() {
   const L = studyLink(), sl = L.rows?.filter(r => r.ok) || [], done = tdays.filter(d => d < t);
   const caps = active('habits').map(hb => ({ hb, ok: done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length })), capsOk = caps.reduce((a, x) => a + x.ok, 0), capsAll = caps.length * done.length;
   const x = expStatus(), sx = !x && suggestExp(), due = reviewDue(), money = sp.reduce((a, y) => a + y.money, 0), ws = windows();
+  const st = score(t), nq = openQs(t).length + openQs(addDays(t, -1)).length;
   return `${topBar('Insights', 'From your own data only')}
+  ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' })], 'self')}
   ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `Day ${c.days.length} of 7 · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
   ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
   ${x || sx ? group('', [row({ id: 'exp', icon: '🧪', title: x ? `Experiment · day ${Math.min(7, x.day)} of 7` : 'An experiment is ready', sub: x ? h(S.exp.plan) : `${sx.n} ${h(showName(sx.hb))} logs came "${h(sx.t.name.toLowerCase())}"` })], 'exp') : ''}

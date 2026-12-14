@@ -13,6 +13,7 @@ import { openStudio } from './settings.js';
 import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf, windows, windowTrigger, trig, studyCost } from '../coach.js';
 import { askTrigger, openTagger } from './tag.js';
 import { tagGuess, guessedTags } from '../guess.js';
+import { deepRows } from './deep.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
 const lastTxt = hb => { if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); return e ? ` · last <span class="num${Date.now() - e.at < 10 * 6e4 ? ' warn-t' : ''}" data-ago="${e.at}"></span>` : ''; };
@@ -79,8 +80,9 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
   if (hb.vault && !vault.open) return `${card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'w-lock')}`;
   return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button></span></div>`, 'w-now')}
     ${stats([[capStreak(hb), 'days under cap'], [done.length ? `${under}/${done.length}` : '–', 'under cap, 30d'], [hb.unit === 'min' ? dur(a7 || 0) : f1(a7), 'a day, last 7'], [hb.unit === 'min' ? dur(a30 || 0) : f1(a30), 'a day, 30d']])}
+    ${group('Look deeper', deepRows(hb), 'w-deep')}
     ${hb.share ? shareCard(hb) : ''}
-    ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}` }), 'w-b')}
+    ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}`, open: i => ['hday', { id: hb.id, d: L[i] }] }), 'w-b')}
     ${sec('When', 'wwhen', w.from != null ? `mostly ${winLabel(w)}` : '30 days')}${card(hours(w.hours, { color: hb.color, tip: v => plural(v, 'log'), open: i => w.hours[i] ? ['hour', { h: i, id: hb.id }] : null }), 'w-h')}
     ${tc.list.length ? `${sec('Why', 'wwhy', `${tc.tagged} of ${tc.total} tagged`)}${card(`<div class="bars">${tc.list.slice(0, 5).map(x => `<button class="r" ${go('trigger', { t: x.t.id })}><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / tmax).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></button>`).join('')}</div>${tc.list[0]?.t?.plan ? `<p class="hint">Your plan: <b>${h(tc.list[0].t.plan)}</b></p>` : ''}`, 'w-t')}` : ''}
     ${money || sc ? card(`<div class="kv small">${money ? `<span class="muted">Spent, 30 days</span><span class="num">${rupee(money)}</span>` : ''}${sc ? `<span class="muted">${sc.next ? 'Next-day study' : 'Study'} ${sc.mode === 'any' ? 'with it' : 'over cap'}</span><span class="num">${dur(sc.a)} vs ${dur(sc.b)}</span>` : ''}</div>`, 'w-m') : ''}
@@ -89,7 +91,7 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
     ${related([['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['studylink', null, '📚', 'Habits vs NEET PG study'], money ? ['money', null, '₹', 'Money'] : null])}`;
 } };
 // Alone or with people, 30 days: sessions each way, the usual group, and the alone trend.
-function shareCard(hb) {
+export function shareCard(hb) {
   const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from);
   if (!ev.length) return '';
   const al = ev.filter(e => withOf(e) === 1), sh = ev.filter(e => withOf(e) > 1), un = ev.length - al.length - sh.length;
@@ -108,7 +110,7 @@ function shareCard(hb) {
 }
 // One log: when, what it cost, why; delete with ×. Notes stay masked under Stealth or a locked vault.
 const logRow = (hb, e) => { const nt = P[e.id] || e.n, hide = (hb.vault && !vault.open) || S.settings.stealth;
-  return `<div class="row lrow" data-key="e-${e.id}"><button class="grow lnk" ${go('day', { d: dayOf(e.at) })}><div class="t num">${fmtDay(dayOf(e.at))} · ${clock(e.at)}${withOf(e) ? ` · ${withOf(e) === 1 ? '🧍 alone' : `👥 ${shareTxt(withOf(e))}`}` : ''}${paidOf(e) ? ` · ${rupee(paidOf(e))}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</button><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
+  return `<div class="row lrow" data-key="e-${e.id}"><button class="grow lnk" ${go('hday', { id: hb.id, d: dayOf(e.at) })}><div class="t num">${fmtDay(dayOf(e.at))} · ${clock(e.at)}${withOf(e) ? ` · ${withOf(e) === 1 ? '🧍 alone' : `👥 ${shareTxt(withOf(e))}`}` : ''}${paidOf(e) ? ` · ${rupee(paidOf(e))}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</button><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
 // Every log of one habit, newest first, a group per day.
 SCREENS.logs = { title: () => 'All logs', render(p) {
   const hb = habit(p.id); if (!hb) return '<div class="empty">This habit is gone.</div>';
@@ -126,7 +128,7 @@ SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="lin
     ${group(d === today() ? 'Today\'s sessions' : `Sessions · ${fmtDay(d)}`, ss.length ? ss.slice(0, 30).map(x => row({ key: `ss-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${h(x.app || 'App')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur((x.b - x.a) / 6e4), chev: false })) : [`<div class="empty">No sessions ${d === today() ? 'today' : 'that day'}.</div>`], 'sess')}
     <div class="btns" data-key="s-typed"><button class="btn sm" data-act="c-screen-total" data-v="1">Type iPhone total</button><button class="btn sm" data-act="c-screen-total" data-v="2">Type iPad total</button></div>
     ${note(scrNote(sc))}
-    ${related([['pattern', { k: 'screen' }, '📚', 'Screen Time vs study'], ['watch', { id: 'drift' }, '⏳', 'Idle / Drift'], ['day', { d }, '🗺️', 'Today on the Map']])}`;
+    ${related([['ctx', { m: 'screen' }, '🧩', 'What drives your Screen Time'], ['pattern', { k: 'screen' }, '📚', 'Screen Time vs study'], ['watch', { id: 'drift' }, '⏳', 'Idle / Drift'], ['day', { d }, '🗺️', 'Today on the Map']])}`;
 } };
 
 SCREENS.danger = { title: () => 'Danger hours', render() {

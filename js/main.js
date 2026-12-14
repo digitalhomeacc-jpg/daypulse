@@ -17,6 +17,8 @@ import './views/day.js';
 import { autoStart } from './tasks.js';
 import './views/plan.js';
 import './views/body.js';
+import './views/deep.js';
+import './views/self.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';

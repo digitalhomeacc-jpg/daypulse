@@ -220,9 +220,9 @@ SCREENS.week = {
 /* ---------- one hour of the day: when slips land ---------- */
 const lockedCard = id => card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${id}">${ICON.lock} Unlock</button>`, 'lk');
 const hidden = e => habit(e.k)?.vault && !vault.open;
-function logsByDay(ev, max = 40) {
+function logsByDay(ev, max = 40, hid = null) {
   const by = new Map(); for (const e of ev.slice().sort((a, b) => b.at - a.at).slice(0, max)) { const d = dayOf(e.at); by.set(d, [...(by.get(d) || []), e]); }
-  return [...by].map(([d, es]) => row({ id: 'day', p: { d }, key: `ld-${d}`, title: dayName(d), sub: es.map(e => `${clock(e.at)} ${h(habit(e.k)?.icon || '')}${paidOf(e) ? ` ${rupee(paidOf(e))}` : ''}${withOf(e) ? ` ${withOf(e) === 1 ? '🧍' : `👥${withOf(e)}`}` : ''}${e.tr && trig(e.tr) ? ` ${h(trig(e.tr).icon)}` : ''}`).join(' · '), value: es.length }));
+  return [...by].map(([d, es]) => row({ id: hid ? 'hday' : 'day', p: hid ? { id: hid, d } : { d }, key: `ld-${d}`, title: dayName(d), sub: es.map(e => `${clock(e.at)} ${h(habit(e.k)?.icon || '')}${paidOf(e) ? ` ${rupee(paidOf(e))}` : ''}${withOf(e) ? ` ${withOf(e) === 1 ? '🧍' : `👥${withOf(e)}`}` : ''}${e.tr && trig(e.tr) ? ` ${h(trig(e.tr).icon)}` : ''}`).join(' · '), value: es.length }));
 }
 SCREENS.hour = {
   title: p => `${hm(p.h * 60)}–${hm((p.h + 1) * 60)}`,
@@ -237,7 +237,7 @@ SCREENS.hour = {
       ${n ? `${sec('By weekday')}${card(bars(wk, { color: 'var(--bad)', hi: wk.indexOf(Math.max(...wk)), label: i => ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][i], tip: v => plural(v, 'log') }) + `<div class="ch-x" style="--n:7">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div>`, 'hr-wk')}` : ''}
       ${hbs.length ? group('Which habit', hbs.map(x => { const k = ev.filter(e => e.k === x.id).length; return row({ id: 'watch', p: { id: x.id }, key: `hh-${x.id}`, icon: h(x.icon), title: h(showName(x)), value: k }); }), 'hr-hb') : ''}
       ${Object.keys(tc).length ? group('What set it off', Object.entries(tc).sort((a, b) => b[1] - a[1]).map(([id, k]) => row({ id: 'trigger', p: { t: id }, key: `ht-${id}`, icon: h(trig(id).icon), title: h(trig(id).name), sub: trig(id).plan ? `Plan: ${h(trig(id).plan)}` : '', value: k })), 'hr-tr') : ''}
-      ${group('Days', shown.length ? logsByDay(shown) : ['<div class="empty">Nothing logged in this hour in 30 days.</div>'], 'hr-d')}
+      ${group('Days', shown.length ? logsByDay(shown, 40, p.id || null) : ['<div class="empty">Nothing logged in this hour in 30 days.</div>'], 'hr-d')}
       ${ev.length > shown.length ? note(`${plural(ev.length - shown.length, 'private log')} not listed while locked.`) : ''}
       ${related([['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers']])}`;
   },
@@ -249,15 +249,17 @@ SCREENS.trigger = {
   action: () => '<button class="link" data-act="c-trig-edit">Plans</button>',
   render(p) {
     const t = trig(p.t); if (!t) return '<div class="empty">This trigger is gone.</div>';
-    const all = slipEvents(30), tagged = all.filter(e => e.tr && trig(e.tr)), ev = all.filter(e => e.tr === t.id), shown = ev.filter(e => !hidden(e));
-    const from = Date.now() - 30 * 864e5, beat = S.events.filter(e => e.k === 'urge_resisted' && e.tr === t.id && e.at >= from);
+    const one = p.id ? habit(p.id) : null; if (one?.vault && !vault.open) return lockedCard(one.id);
+    const all = slipEvents(30, one ? [one.id] : null), tagged = all.filter(e => e.tr && trig(e.tr)), ev = all.filter(e => e.tr === t.id), shown = ev.filter(e => !hidden(e));
+    const from = Date.now() - 30 * 864e5, beat = S.events.filter(e => e.k === 'urge_resisted' && e.tr === t.id && e.at >= from && (!one || e.on === one.id));
     const hrs = new Array(24).fill(0); for (const e of ev) hrs[new Date(e.at).getHours()] += +e.v || 1;
     const hbs = [...new Set(ev.map(e => e.k))].map(habit).filter(Boolean);
     return `${stats([[ev.length, 'slips, 30 days'], [beat.length, 'urges beaten'], [tagged.length ? pct(ev.length / tagged.length) : '–', 'of tagged slips']])}
       ${card(`<p class="small" style="margin:0;line-height:1.45">${t.plan ? `<b>Your plan:</b> ${h(t.plan)}` : 'No plan yet. Tap Plans to write the one thing you\'ll do when this hits.'}</p>`, 'tg-plan')}
-      ${ev.length ? `${sec('When it hits', 'tgw', '30 days')}${card(hours(hrs, { tip: v => plural(v, 'slip'), open: i => hrs[i] ? ['hour', { h: i }] : null }), 'tg-h')}` : ''}
+      ${ev.length ? `${sec('When it hits', 'tgw', '30 days')}${card(hours(hrs, { tip: v => plural(v, 'slip'), open: i => hrs[i] ? ['hour', one ? { h: i, id: one.id } : { h: i }] : null }), 'tg-h')}` : ''}
       ${hbs.length ? group('Which habit', hbs.map(x => row({ id: 'watch', p: { id: x.id }, key: `th-${x.id}`, icon: h(x.icon), title: h(showName(x)), value: ev.filter(e => e.k === x.id).length })), 'tg-hb') : ''}
-      ${group('Days', shown.length ? logsByDay(shown) : ['<div class="empty">No slips tagged with this in 30 days.</div>'], 'tg-d')}
+      ${one ? card(`<p class="small" style="margin:0">Only ${h(showName(one))} here. <button class="link small" data-act="s-rep" data-s="trigger" data-p="${h(JSON.stringify({ t: t.id }))}">Every habit ›</button></p>`, 'tg-one') : ''}
+      ${group('Days', shown.length ? logsByDay(shown, 40, one?.id || null) : ['<div class="empty">No slips tagged with this in 30 days.</div>'], 'tg-d')}
       ${ev.length > shown.length ? note(`${plural(ev.length - shown.length, 'private log')} not listed while locked.`) : ''}
       ${related([['triggers', null, '🎯', 'All triggers'], ['exp', null, '🧪', 'Test this plan for 7 days']])}`;
   },
