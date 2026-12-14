@@ -91,7 +91,7 @@ export function applyHealthPayload(p, at = Date.now()) {
     if (sl) for (const [dd, x] of Object.entries(sl)) {
       const o = dd === d ? r : { ...(S.health[dd] || {}) };
       if (x.segs.length) o.slp = x.segs;
-      if (x.complete && x.night) o.sleep = Math.round(x.night / 6) / 10;
+      if (x.complete && x.night) o.sleep = x.night / 60; // to the minute, as Health shows it
       o.at = Date.now(); o.src = 'watch';
       if (dd !== d) S.health[dd] = o;
     }

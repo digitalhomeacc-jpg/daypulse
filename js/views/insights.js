@@ -145,8 +145,11 @@ SCREENS.hours = { title: () => 'Your week', render() {
   const D = range(7), tot = {}; let unm = 0;
   for (const d of D) { const L = paint(d); for (const [k, v] of Object.entries(L.totals)) tot[k] = (tot[k] || 0) + v; if (tracked(d)) unm += L.unmapped; }
   const cats = active('moments').filter(m => tot[m.id]).sort((a, b) => tot[b.id] - tot[a.id]);
+  // Sleep as the Health app counts it: each night's total, not minutes per calendar day.
+  const nights7 = D.reduce((a, d) => { const s = sleepHours(d); return s ? { sum: a.sum + s.h * 60, n: a.n + 1 } : a; }, { sum: 0, n: 0 });
   return `${card(weekStack(tot).replace('class="stack"', 'class="stack lg"'), 'hw-s')}
-    ${group('Last 7 days', cats.map(m => row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(tot.inbed ? [row({ id: 'sleep', key: 'inbed', icon: '🛏️', title: 'In bed, awake', sub: `${dur(tot.inbed / 7)} a day, beyond Watch sleep`, value: dur(tot.inbed) })] : [], unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
+    ${group('Last 7 days', cats.map(m => m.id === 'sleep' && nights7.n ? row({ id: 'sleep', key: 'r-sleep7', icon: h(m.icon), title: h(showName(m)), sub: `${dur(nights7.sum / nights7.n)} a night, ${nights7.n} ${nights7.n === 1 ? 'night' : 'nights'}`, value: dur(nights7.sum) })
+      : row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(tot.inbed ? [row({ id: 'sleep', key: 'inbed', icon: '🛏️', title: 'In bed, awake', sub: `${dur(tot.inbed / 7)} a day, beyond Watch sleep`, value: dur(tot.inbed) })] : [], unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
     ${note(pgLinked() ? 'Sleep, duty and study come straight from PG27.' : '')}
     ${related([['day', { d: today() }, '🗺️', 'Today on the Map'], ['study', null, '📚', 'NEET PG study']])}`;
 } };

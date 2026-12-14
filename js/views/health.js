@@ -5,7 +5,7 @@ import { ring, bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } f
 import { SCREENS } from '../nav.js';
 import { days, avg, f1, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
-import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
+import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
 import { topBar } from './today.js';
 import { openEditor } from './editor.js';
@@ -124,17 +124,24 @@ function timing(ns) {
   return { bed: clock(dayStart(today()) + mb * 6e4), wake: clock(dayStart(today()) + mw * 6e4), sd: Math.round(sd), n: ok.length };
 }
 
+// When the Health Shortcut is set up so the nights can't match the Health app, say what to change.
+function fixCard() {
+  const c = shortcutCheck(), out = [];
+  if (c.oneBlock) out.push('Your last nights each arrived as one unbroken block, so awake time is probably counted as sleep. In the Health Shortcut, <b>Find Health Samples</b> needs two filters: <b>Value is not In Bed</b> and <b>Value is not Awake</b>.');
+  if (c.short) out.push(`The Health Shortcut looks back only ${Math.max(1, Math.round(c.span))} ${Math.round(c.span) === 1 ? 'day' : 'days'}. Set <b>Find Health Samples</b> → Start Date <b>is in the last 14 days</b>, so a night either app missed is filled in next run.`);
+  return out.length ? `<div class="card warn" data-key="sl-fix"><p class="small" style="margin:0">⚠️ ${out.join('</p><p class="small" style="margin:8px 0 0">')}</p><p class="hint" style="margin:8px 0 0">The Shortcut is in the Shortcuts app; its steps are in PG27 → Settings → Apple Health.</p></div>` : '';
+}
 SCREENS.sleep = { title: () => 'Sleep', render() {
   const t = today(), L = days(14), L30 = days(30), goal = +S.settings.sleepGoal || 7.5, v = L.map(d => hval(d, 'sleep'));
   const a7 = avg(days(7).map(d => hval(d, 'sleep'))), a30 = avg(L30.map(d => hval(d, 'sleep')));
   const short = L30.filter(d => { const x = hval(d, 'sleep'); return x != null && x < goal - 1; }).length, nights = L30.filter(d => hval(d, 'sleep') != null).length;
   const last = latest('sleep', 2), N = L.slice().reverse().map(night).filter(n => n.h != null || n.bed.length || n.d >= (S.settings.start || n.d)), tm = timing(N);
-  return `${stats([[last ? dur(last.v * 60) : '–', last?.d === t ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
+  return `${fixCard()}${stats([[last ? dur(last.v * 60) : '–', last?.d === t ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
     ${sec('14 nights', 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', fmt: x => `${f1(x)}h` }), 'sl-b')}
     ${sec('When you slept', 'slw', 'bed → wake')}${card(schedule(L), 'sl-s')}
     ${tm ? stats([[tm.bed, 'asleep, average'], [tm.wake, 'awake, average'], [`±${dur(tm.sd)}`, 'bedtime moves', tm.sd > 60 ? 'warn-t' : '']]) : ''}
     ${group('Night by night', [...N.map(nightRow), row({ id: 'nights', title: 'All nights', key: 'all-n' })], 'nights')}
-    ${note('Time asleep from your Watch, 6 pm to 6 pm, under the morning you woke: the same as the Health app\'s Sleep. Your Sleep moment is time in bed; the part the Watch didn\'t count as asleep shows on the Map as In bed, awake. A PG27 check-in counts only on a night with no Watch data. Goal in Settings → Goals.')}
+    ${note('Time asleep from your Watch, 6 pm to 6 pm, under the morning you woke: the Health app\'s Sleep → Time Asleep, and the same number PG27 shows (both apps read each delivery the same way, and the newest one wins). Your Sleep moment is time in bed; the part the Watch didn\'t count as asleep shows on the Map as In bed, awake. A PG27 check-in counts only on a night with no Watch data. Goal in Settings → Goals.')}
     ${related([['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: t }, '🗺️', 'Last night on the Map']])}`;
 } };
 // Every night since you started (up to 180), newest first, a group per month.

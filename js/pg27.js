@@ -105,7 +105,7 @@ export function ingestPg27Health(data, at) {
   const hk = { hrv: num(data?.hrv, 1, 300, 'avg'), rhr: num(data?.rhr, 20, 200, 'avg'), at: t, d: dayOf(t) };
   const sl = data?.ss || data?.se ? sleepDays(data.ss, data.se, t) : null;
   // An older delivery read after a newer one never replaces it.
-  if (!(C?.hk?.at > t)) C = { ...(C || {}), hk, raw: sl ? Object.fromEntries(Object.entries(sl).filter(([, x]) => x.complete || x.segs.length)) : C?.raw || null };
+  if (!(C?.hk?.at > t)) C = { ...(C || {}), hk, raw: sl ? Object.fromEntries(Object.entries(sl).filter(([, x]) => x.complete || x.segs.length)) : C?.raw || null, span: sl ? sl.span : C?.span ?? null };
   keepNights(sl, t);
   store();
 }
@@ -181,3 +181,12 @@ export const dutyMins = d => pgDay(d)?.duty?.mins || 0;
 export const studyMins = d => pgDay(d)?.study?.total || 0;
 export const pgLinked = () => !!C?.days;
 export const nowMin = () => minOfDay(Date.now());
+// Signs the Health Shortcut is set up so the numbers can't match the Health app:
+// short — it looks back fewer than 3 days, so a night missed by both apps is never filled in;
+// oneBlock — the last 5+ Watch nights each came as one unbroken block. A Watch night almost always
+// has short wakes, so awake (or in-bed) time is probably being counted as sleep: the Shortcut's
+// Find Health Samples needs "Value is not In Bed" and "Value is not Awake".
+export function shortcutCheck() {
+  const ns = Object.entries(C?.nights || {}).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 7).map(([, n]) => n).filter(n => n.parts != null);
+  return { short: C?.span != null && C.span < 3, span: C?.span ?? null, oneBlock: ns.length >= 5 && ns.every(n => n.parts === 1) };
+}

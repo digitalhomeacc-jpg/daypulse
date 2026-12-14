@@ -59,7 +59,8 @@ function dayView(only) {
   const rows = L.runs.filter(s => !s.future && (s.cat || s.b - s.a >= 10)), G = dayGuesses(d);
   return `${only ? '' : `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><b>${d === today() ? 'Today' : fmtDay(d)}</b><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>`}
   <div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
-    <div class="legend">${used.map(c => `<span><i style="background:${c.color}"></i>${h(showName(c))} <b class="num">${dur(L.totals[c.id])}</b></span>`).join('')}</div>
+    <div class="legend">${used.map(c => { const sl = c.id === 'sleep' ? sleepHours(d) : null; // the night that ended this morning, as Health counts it
+      return `<span><i style="background:${c.color}"></i>${sl ? "Night's sleep" : h(showName(c))} <b class="num">${sl ? `${sl.checkin ? '~' : ''}${dur(sl.h * 60)}` : dur(L.totals[c.id])}</b></span>`; }).join('')}</div>
     <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>
   ${G.length ? `<button class="card tap bundle" data-key="fillday" data-act="g-fill" data-d="${d}"><span class="em">🪄</span><span class="grow"><b>Fill ${dur(guessedMins(G))} from your usual day</b><small>${G.length} ${G.length === 1 ? 'gap' : 'gaps'} below show the guess. Tap a gap to change it.</small></span><span class="btn sm">Fill</span></button>` : ''}
   <div class="card flush runs" data-key="runs">${rows.length ? rows.map(s => {

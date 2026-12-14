@@ -78,6 +78,17 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   wake for 14 nights (average times, how much bedtime moves), and *All nights* goes back 180 days.
   Tap a night to open that day on the Map.
 
+## Same sleep in both apps (9.2)
+- **One reader.** DayPulse reads the Health Shortcut's sleep samples with the same code as PG27
+  (same date formats, same 6 pm → 6 pm night filed under the wake day, same refusal of bad
+  deliveries), so a night shows the same minutes, bedtime and wake time in both apps and matches
+  Health → Sleep → Time Asleep.
+- **The night, not the calendar day.** Everywhere a single sleep number appears (Map legend, Your
+  week, Sleep screen) it's the night's total, not sleep that happened to fall between midnights.
+- **Shortcut check.** If the Shortcut only sends a day or two, or every night arrives as one
+  unbroken block (the Awake/In Bed samples look filtered out), Health → Sleep and PG27 show what to
+  change in the Shortcut.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 
