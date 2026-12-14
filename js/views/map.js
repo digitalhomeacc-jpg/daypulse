@@ -52,17 +52,19 @@ function timeline(L, d) {
   return `<div class="tl">${L.runs.filter(s => s.cat).map(sw).join('')}${dots}${isToday ? `<b style="left:${(L.upTo / 14.4).toFixed(2)}%"></b>` : ''}</div>
     <div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`;
 }
-function dayView(only) {
-  const d = only || (S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today()), L = paint(d);
-  const mapped = L.upTo ? 1 - L.unmapped / L.upTo : 0;
-  const used = L.cats.filter(c => L.totals[c.id]);
-  const rows = L.runs.filter(s => !s.future && (s.cat || s.b - s.a >= 10)), G = dayGuesses(d);
-  return `${only ? '' : `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><b>${d === today() ? 'Today' : fmtDay(d)}</b><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>`}
-  <div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
-    <div class="legend">${used.map(c => { const sl = c.id === 'sleep' ? sleepHours(d) : null; // the night that ended this morning, as Health counts it
-      return `<span><i style="background:${c.color}"></i>${sl ? "Night's sleep" : h(showName(c))} <b class="num">${sl ? `${sl.checkin ? '~' : ''}${dur(sl.h * 60)}` : dur(L.totals[c.id])}</b></span>`; }).join('')}</div>
-    <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>
-  ${G.length ? `<button class="card tap bundle" data-key="fillday" data-act="g-fill" data-d="${d}"><span class="em">🪄</span><span class="grow"><b>Fill ${dur(guessedMins(G))} from your usual day</b><small>${G.length} ${G.length === 1 ? 'gap' : 'gaps'} below show the guess. Tap a gap to change it.</small></span><span class="btn sm">Fill</span></button>` : ''}
+// The 24-hour bar with its legend (each name opens its screen) and how much is mapped.
+const LEG = { sleep: ['sleep'], inbed: ['sleep'], screen: ['screen'] };
+export function tlCard(d) {
+  const L = paint(d), mapped = L.upTo ? 1 - L.unmapped / L.upTo : 0, used = L.cats.filter(c => L.totals[c.id]);
+  return `<div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
+    <div class="legend">${used.map(c => { const sl = c.id === 'sleep' ? sleepHours(d) : null, to = LEG[c.id] || ['moment', { id: c.id }]; // the night that ended this morning, as Health counts it
+      return `<button ${go(to[0], to[1])}><i style="background:${c.color}"></i>${sl ? "Night's sleep" : h(showName(c))} <b class="num">${sl ? `${sl.checkin ? '~' : ''}${dur(sl.h * 60)}` : dur(L.totals[c.id])}</b></button>`; }).join('')}</div>
+    <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>`;
+}
+// Hour by hour: every block of the day, the gaps to name, and the guesses for them.
+export function runsBlock(d) {
+  const L = paint(d), rows = L.runs.filter(s => !s.future && (s.cat || s.b - s.a >= 10)), G = dayGuesses(d);
+  return `${G.length ? `<button class="card tap bundle" data-key="fillday" data-act="g-fill" data-d="${d}"><span class="em">🪄</span><span class="grow"><b>Fill ${dur(guessedMins(G))} from your usual day</b><small>${G.length} ${G.length === 1 ? 'gap' : 'gaps'} below show the guess. Tap a gap to change it.</small></span><span class="btn sm">Fill</span></button>` : ''}
   <div class="card flush runs" data-key="runs">${rows.length ? rows.map(s => {
     const len = s.b - s.a, blk = s.src === 2 ? blockAt(d, s.a) : null;
     if (!s.cat) { const g = G.find(x => x.a < s.b && x.b > s.a); return `<button class="row gap" data-key="g-${s.a}" data-act="m-gap" data-d="${d}" data-a="${s.a}" data-b="${s.b}"><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw"${g ? ` style="background:${g.m.color};opacity:.35"` : ''}></span><span class="grow"><div class="t">${g ? `Probably ${h(g.m.icon)} ${h(showName(g.m))}` : 'Unmapped · tap to name it'}</div>${g ? '<div class="s">From your usual days · tap to confirm or change</div>' : ''}</span><span class="small faint num">${dur(len)}</span></button>`; }
@@ -70,6 +72,11 @@ function dayView(only) {
       <span class="grow"><div class="t">${h(s.cat.icon)} ${h(showName(s.cat))} ${SRC[s.src] ? `<span class="pill ${s.src === 1 ? 'pg' : ''}">${SRC[s.src]}</span>` : ''}${blk?.g ? '<span class="pill">Filled</span>' : ''}</div>${blk?.note ? `<div class="s">${h(blk.note)}</div>` : ''}</span><span class="small muted num">${dur(len)}</span></button>`;
   }).join('') : '<div class="empty">Nothing yet. The day fills in as you go.</div>'}</div>
   ${!pgLinked() ? '<p class="hint" data-key="pgh">Sign in under Settings → Cloud & PG27 to pre-paint Watch sleep, duty and study from PG27.</p>' : `<p class="hint" data-key="pgh">PG27 data as of ${pgCache()?.at ? new Date(pgCache().at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) : '—'}. Striped = from PG27. Edit duty and study in PG27.</p>`}`;
+}
+function dayView() {
+  const d = S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today();
+  return `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><button class="dn-l" ${go('day', { d })}>${d === today() ? 'Today' : fmtDay(d)}<small>The whole day ›</small></button><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>
+  ${tlCard(d)}${runsBlock(d)}`;
 }
 const blockAt = (d, a) => { const t = dayStart(d) + a * 6e4; return S.blocks.find(b => b.a <= t + 6e4 && (b.b ?? Date.now()) > t); };
 
@@ -128,6 +135,3 @@ ACT['b-save'] = () => {
 };
 ACT['b-del'] = () => { removeBlock(B.id); B = null; commit(); closeSheet(); toast('Block deleted'); };
 export const _parse = parseD;
-
-// One day's 24 hours, as a screen other screens link to ("last night on the Map").
-SCREENS.day = { title: p => p.d === today() ? 'Today' : fmtDay(p.d), render: p => dayView(p.d || today()) };

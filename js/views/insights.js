@@ -3,7 +3,7 @@
 import { S, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak } from '../core.js';
 import { ICON } from '../ui.js';
 import { SCREENS } from '../nav.js';
-import { days, pct, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
+import { days, pct, go, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
 import { paint } from '../ledger.js';
 import { sleepHours, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
 import { readiness } from './health.js';
@@ -114,6 +114,7 @@ export function render() {
     tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : '–', sub: ws[0] ? h(showName(ws[0].hb)) : 'No window yet', c: 'var(--bad)' })])}
   ${group('Your patterns', insights().map(p => row({ id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
 }
+const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 // The last 14 days as squares, for a tile.
 const heatStrip = list => `<span class="hstrip">${list.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i style="${tr && p ? `background:rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}"></i>`; }).join('')}</span>`;
 const weekStack = tot => { const cats = active('moments').filter(m => tot[m.id]), all = cats.reduce((a, m) => a + tot[m.id], 0) || 1; return `<span class="stack">${cats.map(m => `<i style="width:${(tot[m.id] / all * 100).toFixed(1)}%;background:${m.color}"></i>`).join('')}</span>`; };
@@ -122,7 +123,7 @@ const weekStack = tot => { const cats = active('moments').filter(m => tot[m.id])
 SCREENS.pattern = { title: p => insights().find(x => x.k === p.k)?.title || 'Pattern', render(p) {
   const x = insights().find(y => y.k === p.k); if (!x) return '<div class="empty">Not enough data for this one yet.</div>';
   const fmt = x.fmt || f1;
-  const pic = x.rates ? card(bars(x.rates, { color: 'var(--bad)', hi: x.rates.indexOf(Math.max(...x.rates)) }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'pt-w')
+  const pic = x.rates ? card(bars(x.rates, { color: 'var(--bad)', hi: x.rates.indexOf(Math.max(...x.rates)), label: i => WDAYS[i], tip: v => `${f1(v)} slips a day` }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'pt-w')
     : x.c && x.c.need == null ? card(versus([x.A, x.c.a, `${x.c.na} days`], [x.B, x.c.b, `${x.c.nb} days`], fmt) + `<div class="small muted" style="margin-top:8px">${x.unit}</div>`, 'pt-v')
     : x.c ? card(`<div class="kv small"><span class="muted">${x.A}</span><span class="num">${x.c.na} days</span><span class="muted">${x.B}</span><span class="num">${x.c.nb} days</span></div>`, 'pt-n') : '';
   return `${card(`<p style="margin:0;line-height:1.5">${x.text}</p>`, 'pt-t')}${pic}
@@ -135,10 +136,10 @@ SCREENS.consistency = { title: () => 'Consistency', render() {
   let run = 0, best = 0; for (const d of D) { if (tracked(d) && dayPct(d) >= 0.999) best = Math.max(best, ++run); else if (d !== t) run = 0; }
   const wk = [0, 0, 0, 0, 0, 0, 0].map((_, i) => avg(tdays.filter(d => parseD(d).getDay() === i).map(dayPct)));
   return `${stats([[`${full}/${tdays.length}`, 'full days'], [pct(a), 'average day'], [best, 'best run']])}
-    ${sec('30 days')}${card(`<div class="heat">${D.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i class="${d === t ? 't ' : ''}${tr ? '' : d < S.settings.start ? 'pre' : 'gap'}" style="background:${tr && p ? `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}" title="${fmtDay(d)} ${tr ? `${Math.round(p * 100)}%` : 'no data'}"></i>`; }).join('')}</div>${xrange(D)}`, 'heat')}
-    ${sec('By weekday')}${card(bars(wk.map(v => v == null ? null : Math.round(v * 100)), { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100 }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'cwk')}
+    ${sec('30 days')}${card(`<div class="heat">${D.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i class="${d === t ? 't ' : ''}${tr ? '' : d < S.settings.start ? 'pre' : 'gap'}" style="background:${tr && p ? `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}" title="${fmtDay(d)} ${tr ? `${Math.round(p * 100)}%` : 'no data'}" ${go('day', { d })}></i>`; }).join('')}</div>${xrange(D)}`, 'heat')}
+    ${sec('By weekday')}${card(bars(wk.map(v => v == null ? null : Math.round(v * 100)), { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100, label: i => WDAYS[i], tip: v => `${v}% average` }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'cwk')}
     ${note('A Low-Battery day is full when the Floor is done; a Full-Build day also counts the reps. Days the app was never opened are left out, not counted as zero.')}
-    ${related([['floor', null, '🧱', 'The Floor'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
+    ${related([['calendar', { m: t.slice(0, 7) }, '🗓️', 'All your days', 'A calendar of every day'], ['floor', null, '🧱', 'The Floor'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
 } };
 
 SCREENS.hours = { title: () => 'Your week', render() {

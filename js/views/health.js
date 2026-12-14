@@ -3,7 +3,7 @@
 import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, peekDay, touch } from '../core.js';
 import { ring, bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS } from '../nav.js';
-import { days, avg, f1, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
+import { days, avg, f1, go, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
@@ -71,7 +71,7 @@ SCREENS.ready = { title: () => 'Readiness', render() {
   if (!R) return `${card(`<div class="mid">Waiting for last night's sleep</div>`, 'rd-w')}${note('It comes from PG27 or the Watch Health Shortcut. DayPulse never guesses it.')}${related([['sleep', null, '🌙', 'Sleep']])}`;
   return `${card(`<div class="heroline">${ring(R.score / 100, R.score, 'Readiness', 112, tone(R.score))}<div class="grow"><div class="mid">${R.label[0]}</div><p class="hint" style="margin-top:4px">${R.label[1]}</p></div></div>`, 'rd-h', 'hero')}
     ${sec('What it\'s made of')}${card(`<div class="comp">${R.parts.map(p => `<span class="muted">${p[0]}</span>${bar(p[2] / 100, p[2] < 45 ? 'bad' : p[2] < 62 ? 'warn' : '')}<span class="small num">${h(p[3])}</span>`).join('')}</div>`, 'rd-p')}
-    ${sec('14 days')}${card(line(L.map(x => readiness(x)?.score ?? null), { color: 'var(--accent)', pad: 4 }) + xrange(L), 'rd-l')}
+    ${sec('14 days')}${card(line(L.map(x => readiness(x)?.score ?? null), { color: 'var(--accent)', pad: 4, dayList: L, tip: v => `${v} readiness` }) + xrange(L), 'rd-l')}
     ${R.wait.length ? note(`Not counted yet: ${h(R.wait.join('; '))}.`) : ''}
     ${related([['sleep', null, '🌙', 'Sleep', sleepHours(d) ? dur(sleepHours(d).h * 60) : ''], ['metric', { k: 'hrv' }, '〰️', 'HRV'], ['metric', { k: 'rhr' }, '❤️', 'Resting HR'], ['pattern', { k: 'duty' }, '🩺', 'Duty load vs HRV']])}`;
 } };
@@ -109,7 +109,7 @@ function nightRow(n) {
 // Bed → wake for each night, 8 pm at the top to noon at the bottom: asleep solid, in bed faint.
 function schedule(L) {
   const pos = (w, a, b) => { const o = ws(w), top = Math.max(0, (a - o) / H16), bot = Math.min(1, (b - o) / H16); return bot > top ? `top:${(top * 100).toFixed(1)}%;height:${((bot - top) * 100).toFixed(1)}%` : ''; };
-  const cols = L.map(w => { const n = night(w); return `<div>${n.bed.map(([a, b]) => pos(w, a, b)).filter(Boolean).map(st => `<i class="bd" style="${st}"></i>`).join('')}${n.checkin ? '' : n.segs.map(([a, b]) => pos(w, a, b)).filter(Boolean).map(st => `<i style="${st}"></i>`).join('')}</div>`; }).join('');
+  const cols = L.map(w => { const n = night(w); return `<div ${go('day', { d: w })}>${n.bed.map(([a, b]) => pos(w, a, b)).filter(Boolean).map(st => `<i class="bd" style="${st}"></i>`).join('')}${n.checkin ? '' : n.segs.map(([a, b]) => pos(w, a, b)).filter(Boolean).map(st => `<i style="${st}"></i>`).join('')}</div>`; }).join('');
   const lab = i => L.length <= 7 ? DOW[parseD(L[i]).getDay()][0] : i % 2 === (L.length - 1) % 2 ? `${parseD(L[i]).getDate()}` : '';
   return `<div class="sch" style="--n:${L.length}"><div class="sch-y"><span>8p</span><span>12a</span><span>4a</span><span>8a</span><span>12p</span></div><div class="sch-p">${cols}</div></div>
     <div class="ch-x sch-x" style="--n:${L.length}">${L.map((_, i) => `<span>${lab(i)}</span>`).join('')}</div>
@@ -137,7 +137,7 @@ SCREENS.sleep = { title: () => 'Sleep', render() {
   const short = L30.filter(d => { const x = hval(d, 'sleep'); return x != null && x < goal - 1; }).length, nights = L30.filter(d => hval(d, 'sleep') != null).length;
   const last = latest('sleep', 2), N = L.slice().reverse().map(night).filter(n => n.h != null || n.bed.length || n.d >= (S.settings.start || n.d)), tm = timing(N);
   return `${fixCard()}${stats([[last ? dur(last.v * 60) : '–', last?.d === t ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
-    ${sec('14 nights', 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', fmt: x => `${f1(x)}h` }), 'sl-b')}
+    ${sec('14 nights', 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', tip: x => dur(x * 60), fmt: x => `${f1(x)}h` }), 'sl-b')}
     ${sec('When you slept', 'slw', 'bed → wake')}${card(schedule(L), 'sl-s')}
     ${tm ? stats([[tm.bed, 'asleep, average'], [tm.wake, 'awake, average'], [`±${dur(tm.sd)}`, 'bedtime moves', tm.sd > 60 ? 'warn-t' : '']]) : ''}
     ${group('Night by night', [...N.map(nightRow), row({ id: 'nights', title: 'All nights', key: 'all-n' })], 'nights')}
@@ -157,7 +157,7 @@ SCREENS.metric = { title: p => (WM[p.k] || ['Metric'])[0], render(p) {
   const last = latest(k, 14), a7 = avg(days(7).map(d => hval(d, k))), a30 = avg(L30), lo = Math.min(...L30.filter(x => x != null)), hi = Math.max(...L30.filter(x => x != null));
   const trend = ['hrv', 'rhr', 'vo2', 'spo2'].includes(k);
   return `${stats([[last ? fmtV(k, last.v) : '–', last?.d === today() ? 'today' : last ? fmtDay(last.d) : 'no data'], [fmtV(k, a7), '7-day average'], [fmtV(k, a30), '30-day average'], [Number.isFinite(lo) ? `${kfmt(k, lo)}–${kfmt(k, hi)}` : '–', '30-day range']])}
-    ${sec('14 days', `m14${k}`, u)}${card((trend ? line(v, { color: c, pad: 2 }) + xrange(L) : bars(v, { dayList: L, color: c })), `m-${k}`)}
+    ${sec('14 days', `m14${k}`, u)}${card((trend ? line(v, { color: c, pad: 2, dayList: L, tip: x => `${fmtV(k, x)}${u ? ` ${u}` : ''}` }) + xrange(L) : bars(v, { dayList: L, color: c, tip: x => `${fmtV(k, x)}${u ? ` ${u}` : ''}` })), `m-${k}`)}
     ${k === 'hrv' ? note('Higher than your own average means you have recovered. Compare it with yourself, never with others.') : k === 'rhr' ? note('Lower than your own average is better. A jump of 5+ bpm often means poor sleep, illness or a heavy duty.') : ''}
     ${related([['ready', null, '🔋', 'Readiness'], k === 'steps' || k === 'exercise' || k === 'move' ? ['pattern', { k: 'gym' }, '🏋️', 'Lifting vs slips'] : ['sleep', null, '🌙', 'Sleep'], ['metrics', null, '⌚', 'Everything from the Watch']])}`;
 } };
@@ -191,7 +191,7 @@ SCREENS.weight = { title: () => 'Weight', render() {
   const sg = x => x == null ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
   return `${stats([[pts.length ? pts[pts.length - 1].toFixed(1) : '–', 'kg, latest'], [sg(ch(7)), 'kg, 7 days'], [sg(ch(30)), 'kg, 30 days']])}
     ${card(`<div class="hstack"><input class="in sm" type="number" step="0.1" inputmode="decimal" placeholder="kg this morning" data-in="h-w" value="${peekDay(d)?.weight ?? ''}"><button class="btn sm" data-act="h-w-save">Save</button></div>`, 'wt-in')}
-    ${sec('30 days')}${card(line(v, { color: 'var(--accent)', pad: 0.4 }) + xrange(L), 'wt-l')}
+    ${sec('30 days')}${card(line(v, { color: 'var(--accent)', pad: 0.4, dayList: L, tip: x => `${(+x).toFixed(1)} kg` }) + xrange(L), 'wt-l')}
     ${note('Weigh after waking, before food, on the same scale.')}
     ${related([['fuel', null, '🍳', 'Protein & meals'], ['metric', { k: 'steps' }, '👣', 'Steps']])}`;
 } };

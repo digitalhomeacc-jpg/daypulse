@@ -175,7 +175,7 @@ ol.steps { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 
 .tl .ev { position: absolute; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; margin-left: -3px; background: #fff; box-shadow: 0 0 0 1.5px var(--bg); }
 .ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); margin-top: 5px; font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; } .legend i { width: 9px; height: 9px; border-radius: 3px; }
+.legend span, .legend button { display: inline-flex; align-items: center; gap: 6px; } .legend button { color: inherit; font: inherit; padding: 2px 0; } .legend i { width: 9px; height: 9px; border-radius: 3px; }
 .runs .row { min-height: 50px; padding: 8px 16px; }
 .runs .tm { width: 54px; font: 600 12.5px/1.25 var(--round); color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .runs .sw { width: 4px; align-self: stretch; border-radius: 4px; flex: none; }
@@ -626,3 +626,56 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .sch-p i.bd { background: color-mix(in srgb, var(--violet) 25%, transparent); }
 .sch-x { margin-left: 32px; gap: 4px; }
 .card.warn { background: var(--warn-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
+
+/* Charts you can touch (9.3): tap a bar for its day, slide along to read values. */
+[data-sc] { cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ch.scr .ch-p i:not(.sel), .hbw.scr .hb24 i:not(.sel) { opacity: .38; }
+.ch-p i.sel { background: var(--bc); }
+.hb24 i.sel { outline: 1.5px solid var(--text); outline-offset: 1px; }
+.chtip { position: fixed; z-index: 60; transform: translate(-50%, -100%); display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px 7px 11px; border-radius: 12px; border: 0;
+  background: rgba(58, 58, 60, .96); color: var(--text); font: 500 13px/1.2 -apple-system, system-ui; white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); pointer-events: auto; }
+.chtip b { font-weight: 650; } .chtip span { color: rgba(235, 235, 245, .78); font-family: var(--round); font-variant-numeric: tabular-nums; }
+.chtip svg.ic { width: 14px; height: 14px; opacity: .6; }
+.chtip[hidden], .chdot[hidden] { display: none; }
+.chdot { position: fixed; z-index: 59; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px rgba(0, 0, 0, .55); pointer-events: none; }
+
+/* A day's page (9.3) */
+.dstrip { display: flex; align-items: center; gap: 4px; margin: 0 -4px 12px; }
+.dsd { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.dsn { width: 30px; height: 52px; display: grid; place-items: center; color: var(--muted); border-radius: 10px; flex: none; }
+.dsn:disabled { opacity: .25; }
+.dsn svg.ic { width: 18px; height: 18px; }
+.dsc { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 7px; border-radius: 14px; color: var(--text); }
+.dsc small { font-size: 10.5px; font-weight: 600; color: var(--faint); }
+.dsc b { font-size: 17px; font-weight: 650; line-height: 1.1; }
+.dsc i { width: 7px; height: 7px; border-radius: 50%; }
+.dsc.t b { color: var(--accent); }
+.dsc.on { background: var(--text); color: #000; } .dsc.on small { color: rgba(0, 0, 0, .55); } .dsc.on.t b { color: #000; }
+.dsc.fut { opacity: .3; }
+.dhero { display: flex; align-items: center; gap: 18px; }
+.dh-t { font: 680 21px/1.2 var(--round); display: block; margin-bottom: 3px; }
+.dgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+.dg { background: var(--surface); border-radius: 16px; padding: 10px 4px 9px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; color: var(--text); }
+.dg span { font-size: 17px; line-height: 1.2; }
+.dg b { font: 680 15.5px/1.2 var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dg small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.rv small { font-size: 12px; }
+.daynav .dn-l { flex: 1; display: flex; flex-direction: column; align-items: center; width: auto; height: auto; background: none; color: var(--text); font-weight: 620; font-size: 16px; }
+.daynav .dn-l small { font-size: 11.5px; color: var(--accent); font-weight: 500; margin-top: 1px; }
+/* the calendar */
+.calh, .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.calh { font: 600 11px var(--round); color: var(--faint); text-align: center; margin-bottom: 6px; }
+.cd { aspect-ratio: 1; border-radius: 12px; background: var(--surface-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text); position: relative; }
+.cd b { font-size: 15px; font-weight: 620; line-height: 1; }
+.cd span { display: flex; gap: 2px; height: 5px; }
+.cd span i, .cdl { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+.cd i.r, .cdl.r { background: var(--bad); } .cd i.b, .cdl.b { background: var(--blue); } .cd i.s, .cdl.s { background: var(--sky); }
+.cd.t { outline: 1.5px solid var(--text); outline-offset: 1px; }
+.cd.fut { background: transparent; color: var(--faint); }
+.cd.pre { background: repeating-linear-gradient(135deg, rgba(148, 170, 190, .10) 0 3px, transparent 3px 7px); color: var(--faint); }
+.cal + .hlegend .cdl { width: 7px; height: 7px; }
+/* things in charts and grids you can tap */
+.heat i[data-act], .hgrid i[data-act], .sch-p > div[data-act] { cursor: pointer; }
+.lnk { text-align: left; color: inherit; min-width: 0; }
+.bars button.r { width: 100%; text-align: left; color: inherit; }
+.cal ~ .hlegend { flex-wrap: wrap; gap: 6px 14px; }

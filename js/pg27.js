@@ -6,7 +6,7 @@ import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
 const CACHE = 'daypulse.pg27', RT = 'daypulse.rt';
-export const PGV = 2; // cache shape; an older cache is rebuilt from PG27 on the next sync
+export const PGV = 4; // cache shape; an older cache is rebuilt from PG27 on the next sync
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let C = read(CACHE);
 const store = () => { try { localStorage.setItem(CACHE, JSON.stringify(C)); } catch { /* ignore */ } };
@@ -68,12 +68,16 @@ function build(st, rt) {
   const from = addDays(today(), -60), to = addDays(today(), 7), days = {};
   const study = studyByDay(st, rt, from);
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    const hl = st.health?.[d] || {}, du = dutyOn(st.duty, d), sy = study[d];
-    if (!du.mins && !sy && hl.sleep == null && !hl.slp && hl.hrv == null) continue;
+    const hl = st.health?.[d] || {}, du = dutyOn(st.duty, d), sy = study[d], am = st.attend?.[d], att = am?.s || null;
+    if (!du.mins && !sy && !att && hl.sleep == null && !hl.slp && hl.hrv == null) continue;
+    const shift = du.segs.length || du.untimed ? { segs: du.segs, untimed: du.untimed, mins: du.mins } : null;
+    // On duty for part of the shift: the hours you gave in PG27 replace the planned ones.
+    const hx = att === 'in' && /^\d\d:\d\d$/.test(am.from || '') && /^\d\d:\d\d$/.test(am.to || '') ? (() => { const a = hhmm(am.from), len = ((hhmm(am.to) - a + 1440) % 1440) || 1440, b = Math.min(1440, a + len); return { segs: [[a, b]], untimed: 0, mins: b - a, from: am.from, to: am.to }; })() : null;
     days[d] = {
       // src 'health' = the Watch via PG27's Health Shortcut (hat: when that delivery came); else a check-in.
       slp: hl.slp || null, sleep: hl.sleep ?? null, src: hl.src || null, hat: hl.hat || null, bed: hl.bed ?? null, wake: hl.wake ?? null, parts: hl.parts ?? null, hrv: hl.hrv ?? null, rhr: hl.rhr ?? null, steps: hl.steps ?? null, energy: hl.energy ?? null,
-      duty: du.segs.length || du.untimed ? { segs: du.segs, untimed: du.untimed, mins: du.mins } : null,
+      // Your answer in PG27: a shift you missed or took leave for stays planned, not painted.
+      duty: att === 'missed' || att === 'leave' ? null : hx || shift, planned: shift, att,
       study: sy ? { blocks: sy.blocks, total: Math.round(sy.total) } : null,
     };
   }
@@ -81,9 +85,22 @@ function build(st, rt) {
 }
 export async function ingestPg27State(st, stamp, src = 'cloud') {
   const rt = await runtimes();
-  C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st) };
+  C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st), away: awayOf(st) };
   store();
 }
+// Days away from duty (Leave + Missed in PG27) since the internship started, against the limit.
+function awayOf(st) {
+  const from = st.settings?.internStart || '', limit = st.settings?.leaveLimit ?? 15; let n = 0;
+  for (const [d, x] of Object.entries(st.attend || {})) if (d >= from && (x?.s === 'missed' || x?.s === 'leave')) n++;
+  return { n, limit: +limit };
+}
+// Were you on duty that day: your answer in PG27 (on duty, with the hours if it was part of the
+// shift; on leave; missed), or null while it's unanswered.
+export function dutyAttend(d) {
+  const p = pgDay(d); if (!p?.att) return null;
+  return { s: p.att, part: p.att === 'in' && p.duty?.from ? { a: p.duty.segs[0][0], b: p.duty.segs[0][1], mins: p.duty.mins } : null };
+}
+export const dutyPlanned = d => pgDay(d)?.planned || pgDay(d)?.duty || null;
 // A focus session (Anki, Q-bank, PYQs, notes) or a video timer running in PG27 right now. Paused
 // ones aren't live; their minutes arrive with the saved session.
 const KINDS = { anki: 'Anki', qbank: 'Q-bank', pyq: 'PYQs', notes: 'Notes', other: 'Focus' };

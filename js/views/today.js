@@ -1,5 +1,5 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
-import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
+import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { ACT, app, commit } from '../act.js';
 import * as sync from '../sync.js';
@@ -8,12 +8,13 @@ import { openSettings } from './settings.js';
 import { openEditor } from './editor.js';
 import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
-import { studyWeek, studyMovers } from '../coach.js';
+import { studyWeek, studyMovers, mondayOf } from '../coach.js';
 import './habit.js';
 import { go, row, group } from './kit.js';
+import { weekStrip, daySummary } from './day.js';
 
-const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
-const COACH = {
+export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
+export const COACH = {
   1: ['Drained', 'You don\'t need to fix everything. Tap the 5-Min Get-Up Reset and go one minute at a time.'],
   2: ['Heavy', 'Stay on Low-Battery. Brush, shower, 5-minute tidy, eat once. That is a 100% day.'],
   3: ['Restless', 'Phone down for 5 minutes. Cold water, clear the desk, or pick up the guitar.'],
@@ -27,7 +28,7 @@ export const topBar = (title, sub, extra = '') => `<header class="top"><h1>${tit
 ACT.stealth = () => { S.settings.stealth = !S.settings.stealth; touch('settings'); haptic(); commit(); toast(S.settings.stealth ? 'Stealth on: private names hidden' : 'Stealth off'); };
 ACT.settings = () => openSettings();
 
-const edgeFor = d => { const e = active('edge'); if (!e.length) return null; const off = peekDay(d)?.edgeShift || 0; return e[(Math.floor(parseD(d).getTime() / 864e5) + off) % e.length]; };
+export const edgeFor = d => { const e = active('edge'); if (!e.length) return null; const off = peekDay(d)?.edgeShift || 0; return e[(Math.floor(parseD(d).getTime() / 864e5) + off) % e.length]; };
 
 // A Floor row: tap it to tick; the streak on the right opens the habit (steps, history, Strength).
 function floorRow(d, f) {
@@ -63,7 +64,10 @@ export function render() {
     edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full')}` : ''}
   ${coach && !pickMood ? `<button class="card tap slim" data-key="mood" data-act="mood-again"><span class="em">${MOODS[mood - 1][1]}</span><span class="grow"><b>${coach[0]}.</b> <span class="muted">${coach[1]}</span></span></button>`
     : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
-    <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}`;
+    <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}
+  <div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
+  <div class="card" data-key="tdays">${weekStrip(d, { push: true, key: 'tstrip' })}</div>
+  ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' })], 'tyd')}`;
 }
 let pickMood = false;
 
@@ -99,7 +103,7 @@ ACT['floor-morning'] = () => {
 };
 ACT.mode = el => { const d = today(); day(d).mode = el.dataset.v; stampDay(d); haptic(); commit(); };
 ACT.floor = el => {
-  const d = today(), f = active('floor').find(x => x.id === el.dataset.id); if (!f) return;
+  const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), f = active('floor').find(x => x.id === el.dataset.id); if (!f) return;
   const r = day(d), was = floorDone(d, f);
   // Ticked from evidence ("Out of bed" from a duty start): unticking it keeps it off today.
   if (was && floorWhy(d, f)) { r.c[`x:${f.id}`] = 1; stampDay(d); haptic(); commit(); return; }
@@ -108,16 +112,16 @@ ACT.floor = el => {
   if (was) delete r.c[`f:${f.id}`]; else r.c[`f:${f.id}`] = 1;
   if (was && f.auto === 'fuel' && floorDone(d, f)) { toast('Ticked automatically: water ≥ 1 L and a real meal'); }
   stampDay(d); haptic(was ? 1 : 1); commit();
-  if (!was && floorPct(d) >= 1) setTimeout(() => { haptic(2); toast('The Floor is won. That\'s a 100% day.'); }, 250);
+  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); toast('The Floor is won. That\'s a 100% day.'); }, 250);
 };
-ACT.sub = el => { const d = today(), r = day(d), k = `${el.dataset.l}:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
-ACT.rep = el => { const d = today(), r = day(d), k = `reps:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
+ACT.sub = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `${el.dataset.l}:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
+ACT.rep = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `reps:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
 ACT['pin-done'] = () => { const d = today(), r = day(d); if (r.c.pin) delete r.c.pin; else { r.c.pin = 1; toast('First move done. Momentum is real.'); } stampDay(d); haptic(); commit(); };
 ACT.mood = el => { const d = today(), r = day(d), v = +el.dataset.v; r.mood = r.mood === v ? undefined : v; pickMood = false; stampDay(d); haptic(); commit(); };
 ACT['mood-again'] = () => { pickMood = true; haptic(); app.render(); };
 ACT['mode-flip'] = () => { const d = today(); day(d).mode = modeOf(d) === 'low' ? 'full' : 'low'; stampDay(d); haptic(); commit(); toast(modeOf(d) === 'low' ? 'Low-Battery day: win the Floor and it counts as 100%.' : 'Full-Build day: Floor 60%, personality reps 40%.'); };
 ACT['edge-next'] = () => { const d = today(), r = day(d); r.edgeShift = (r.edgeShift || 0) + 1; stampDay(d); haptic(); commit(); };
-ACT['edge-done'] = () => { const d = today(), r = day(d); if (r.c.edge) delete r.c.edge; else r.c.edge = 1; stampDay(d); haptic(); commit(); };
+ACT['edge-done'] = el => { const d = el?.dataset?.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d); if (r.c.edge) delete r.c.edge; else r.c.edge = 1; stampDay(d); haptic(); commit(); };
 ACT.water = () => {
   const e = addEvent('water', +S.settings.glass || 250); haptic(); commit();
   toast(`+${S.settings.glass} ml · ${water(today())} ml today`, () => { removeEvent(e.id); commit(); });

@@ -1,9 +1,9 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
-import { S, P, h, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, tracked } from '../core.js';
+import { S, P, h, plural, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, tracked } from '../core.js';
 import { bar, seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
-import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, mini, card, sec } from './kit.js';
+import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { topBar } from './today.js';
@@ -34,7 +34,7 @@ function radar() {
   const wedge = (i, v) => {
     const a0 = (i / 24) * 2 * Math.PI - Math.PI / 2 + 0.02, a1 = ((i + 1) / 24) * 2 * Math.PI - Math.PI / 2 - 0.02, r = R0 + (R1 - R0) * (v / max);
     const p = (a, rr) => `${(C + rr * Math.cos(a)).toFixed(1)},${(C + rr * Math.sin(a)).toFixed(1)}`;
-    return `<path d="M${p(a0, R0)}L${p(a0, r)}A${r},${r} 0 0 1 ${p(a1, r)}L${p(a1, R0)}A${R0},${R0} 0 0 0 ${p(a0, R0)}Z" fill="${v ? `rgba(240,115,115,${(0.25 + 0.75 * v / max).toFixed(2)})` : 'rgba(148,170,190,.12)'}"/>`;
+    return `<path ${v ? go('hour', { h: i }) : ''} d="M${p(a0, R0)}L${p(a0, r)}A${r},${r} 0 0 1 ${p(a1, r)}L${p(a1, R0)}A${R0},${R0} 0 0 0 ${p(a0, R0)}Z" fill="${v ? `rgba(240,115,115,${(0.25 + 0.75 * v / max).toFixed(2)})` : 'rgba(148,170,190,.12)'}"/>`;
   };
   const lab = i => `${i % 12 || 12}${i < 12 ? 'a' : 'p'}`;
   return { svg: `<svg class="radar" viewBox="-14 -14 328 328">${hours.map((v, i) => wedge(i, v)).join('')}
@@ -77,9 +77,9 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
   if (hb.vault && !vault.open) return `${card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'w-lock')}`;
   return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button></span></div>`, 'w-now')}
     ${stats([[capStreak(hb), 'days under cap'], [done.length ? `${under}/${done.length}` : '–', 'under cap, 30d'], [hb.unit === 'min' ? dur(a7 || 0) : f1(a7), 'a day, last 7'], [hb.unit === 'min' ? dur(a30 || 0) : f1(a30), 'a day, 30d']])}
-    ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color }), 'w-b')}
-    ${sec('When', 'wwhen', w.from != null ? `mostly ${winLabel(w)}` : '')}${card(`${hourBars(w.hours, hb.color)}`, 'w-h')}
-    ${tc.list.length ? `${sec('Why', 'wwhy', `${tc.tagged} of ${tc.total} tagged`)}${card(`<div class="bars">${tc.list.slice(0, 5).map(x => `<div class="r"><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / tmax).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></div>`).join('')}</div>${tc.list[0]?.t?.plan ? `<p class="hint">Your plan: <b>${h(tc.list[0].t.plan)}</b></p>` : ''}`, 'w-t')}` : ''}
+    ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}` }), 'w-b')}
+    ${sec('When', 'wwhen', w.from != null ? `mostly ${winLabel(w)}` : '30 days')}${card(hours(w.hours, { color: hb.color, tip: v => plural(v, 'log'), open: i => w.hours[i] ? ['hour', { h: i, id: hb.id }] : null }), 'w-h')}
+    ${tc.list.length ? `${sec('Why', 'wwhy', `${tc.tagged} of ${tc.total} tagged`)}${card(`<div class="bars">${tc.list.slice(0, 5).map(x => `<button class="r" ${go('trigger', { t: x.t.id })}><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / tmax).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></button>`).join('')}</div>${tc.list[0]?.t?.plan ? `<p class="hint">Your plan: <b>${h(tc.list[0].t.plan)}</b></p>` : ''}`, 'w-t')}` : ''}
     ${money || sc ? card(`<div class="kv small">${money ? `<span class="muted">Spent, 30 days</span><span class="num">${rupee(money)}</span>` : ''}${sc ? `<span class="muted">${sc.next ? 'Next-day study' : 'Study'} ${sc.mode === 'any' ? 'with it' : 'over cap'}</span><span class="num">${dur(sc.a)} vs ${dur(sc.b)}</span>` : ''}</div>`, 'w-m') : ''}
     ${group('Recent', recent.length ? [...recent.map(e => logRow(hb, e)), all.length > recent.length ? row({ id: 'logs', p: { id: hb.id }, title: `All ${all.length} logs`, key: `all-${hb.id}` }) : ''] : ['<div class="empty">Nothing logged. Good.</div>'], `rec-${hb.id}`)}
     <div class="btns" data-key="w-act"><button class="btn" data-act="hb-taper" data-id="${hb.id}">−1 cap (taper)</button><button class="btn" data-act="hb-edit">Edit</button></div>
@@ -87,7 +87,7 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
 } };
 // One log: when, what it cost, why; delete with ×. Notes stay masked under Stealth or a locked vault.
 const logRow = (hb, e) => { const nt = P[e.id] || e.n, hide = (hb.vault && !vault.open) || S.settings.stealth;
-  return `<div class="row lrow" data-key="e-${e.id}"><span class="grow"><div class="t num">${fmtDay(dayOf(e.at))} · ${clock(e.at)}${costOf(e) ? ` · ₹${costOf(e)}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</span><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
+  return `<div class="row lrow" data-key="e-${e.id}"><button class="grow lnk" ${go('day', { d: dayOf(e.at) })}><div class="t num">${fmtDay(dayOf(e.at))} · ${clock(e.at)}${costOf(e) ? ` · ₹${costOf(e)}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</button><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
 // Every log of one habit, newest first, a group per day.
 SCREENS.logs = { title: () => 'All logs', render(p) {
   const hb = habit(p.id); if (!hb) return '<div class="empty">This habit is gone.</div>';
@@ -95,15 +95,14 @@ SCREENS.logs = { title: () => 'All logs', render(p) {
   const by = new Map(); S.events.filter(e => e.k === hb.id).slice(-300).reverse().forEach(e => { const d = dayOf(e.at); by.set(d, [...(by.get(d) || []), e]); });
   return by.size ? [...by].map(([d, es]) => group(`${fmtDay(d)} · ${es.length}`, es.map(e => logRow(hb, e)), `ld-${d}`)).join('') : '<div class="empty">Nothing logged. Good.</div>';
 } };
-const hourBars = (hs, color = 'var(--bad)') => { const m = Math.max(1, ...hs); return `<div class="hb24">${hs.map((v, i) => `<i style="height:${v ? Math.max(6, v / m * 100) : 2}%;${v ? `background:${color}` : ''}" title="${i}:00"></i>`).join('')}</div><div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`; };
 
-SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="link" data-act="c-screen">Set up</button>', render() {
-  const d = today(), sc = screenMins(d), cap = +S.settings.screenCap || 90, L = days(14), v = L.map(x => screenMins(x).total || null), ss = screenSessions(d).slice().reverse();
+SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="link" data-act="c-screen">Set up</button>', render(p = {}) {
+  const d = p.d && p.d <= today() ? p.d : today(), sc = screenMins(d), cap = +S.settings.screenCap || 90, L = days(14), v = L.map(x => screenMins(x).total || null), ss = screenSessions(d).slice().reverse();
   const a7 = avg(days(8).slice(0, -1).map(x => screenMins(x).total || null)), over = L.slice(0, -1).filter(x => screenMins(x).total > cap).length;
   return `${card(`<div class="hstack"><span class="big num">${sc.est ? '~' : ''}${dur(sc.total)}<small class="muted" style="font-size:15px"> / ${dur(cap)}</small></span><span class="grow"></span><span class="small muted num">📱 ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</span></div><div style="margin-top:12px">${bar(sc.total / cap, sc.total > cap ? 'bad' : '')}</div>`, 's-now')}
     ${stats([[a7 == null ? '–' : dur(a7), 'a day, last 7'], [`${over}/13`, 'days over limit']])}
     ${sec('14 days', 's14', `limit ${dur(cap)}`)}${card(bars(v, { goal: cap, over: true, dayList: L, color: 'var(--violet)', fmt: dur }), 's-b')}
-    ${group('Today\'s sessions', ss.length ? ss.slice(0, 12).map(x => row({ key: `ss-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${h(x.app || 'App')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur((x.b - x.a) / 6e4), chev: false })) : ['<div class="empty">No sessions today.</div>'], 'sess')}
+    ${group(d === today() ? 'Today\'s sessions' : `Sessions · ${fmtDay(d)}`, ss.length ? ss.slice(0, 30).map(x => row({ key: `ss-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${h(x.app || 'App')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur((x.b - x.a) / 6e4), chev: false })) : [`<div class="empty">No sessions ${d === today() ? 'today' : 'that day'}.</div>`], 'sess')}
     <div class="btns" data-key="s-typed"><button class="btn sm" data-act="c-screen-total" data-v="1">Type iPhone total</button><button class="btn sm" data-act="c-screen-total" data-v="2">Type iPad total</button></div>
     ${note(scrNote(sc))}
     ${related([['pattern', { k: 'screen' }, '📚', 'Screen Time vs study'], ['watch', { id: 'drift' }, '⏳', 'Idle / Drift'], ['day', { d }, '🗺️', 'Today on the Map']])}`;
@@ -121,7 +120,7 @@ SCREENS.triggers = { title: () => 'Triggers', action: () => '<button class="link
   const tc = triggerCounts(null, 30), max = Math.max(1, ...tc.list.map(x => x.n)), ut = untagged(7).length, gt = guessedTags(30).length;
   return `${stats([[tc.total, 'logs, 30 days'], [tc.total ? pct(tc.tagged / tc.total) : '–', 'tagged'], [gt, 'from context']])}
     ${ut ? `<button class="btn primary block" data-key="tg" data-act="tg-open" style="margin-bottom:12px">Tag ${ut} recent ${ut === 1 ? 'log' : 'logs'}</button>` : guessedTags(7).length ? `<button class="btn block" data-key="tg" data-act="tg-open" style="margin-bottom:12px">Check ${guessedTags(7).length} guessed</button>` : ''}
-    ${tc.list.length ? group('What sets it off · 30 days', tc.list.map(x => row({ key: `tr-${x.t.id}`, icon: h(x.t.icon), title: h(x.t.name), sub: x.t.plan ? `Plan: ${h(x.t.plan)}` : 'No plan yet', value: x.n, chev: false })), 'trl') : card('<div class="empty">Tag a few logs and the pattern shows here.</div>', 'tr-e')}
+    ${tc.list.length ? group('What sets it off · 30 days', tc.list.map(x => row({ id: 'trigger', p: { t: x.t.id }, key: `tr-${x.t.id}`, icon: h(x.t.icon), title: h(x.t.name), sub: x.t.plan ? `Plan: ${h(x.t.plan)}` : 'No plan yet', value: x.n })), 'trl') : card('<div class="empty">Tag a few logs and the pattern shows here.</div>', 'tr-e')}
     ${related([['exp', null, '🧪', 'Experiments', 'Test one plan for 7 days'], ['danger', null, '⏰', 'Danger hours']])}`;
 } };
 

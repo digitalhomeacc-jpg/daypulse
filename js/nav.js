@@ -28,6 +28,12 @@ export function push(id, p = {}) {
   stack().push({ id, p }); persist();
   motion = 'push'; scrollTo = 0; haptic(); app.render();
 }
+// Swap the top screen for another (the next day, the next month) without a push.
+export function replace(id, p = {}) {
+  if (!SCREENS[id]) return;
+  const s = stack(); if (!s.length) return push(id, p);
+  s[s.length - 1] = { id, p }; persist(); haptic(); app.render();
+}
 export function pop(n = 1) {
   const s = stack(); if (!s.length) return;
   s.splice(Math.max(0, s.length - n)); persist();
@@ -51,6 +57,7 @@ export function frame(cur) {
 export const rootFrame = (tab, html) => `<div class="screen" data-key="root-${tab}">${html}</div>`;
 
 ACT.s = el => push(el.dataset.s, el.dataset.p ? JSON.parse(el.dataset.p) : {});
+ACT['s-rep'] = el => replace(el.dataset.s, el.dataset.p ? JSON.parse(el.dataset.p) : {});
 ACT['nav-back'] = () => { haptic(); pop(); };
 
 // The small title shows in the bar once the large one has scrolled away.

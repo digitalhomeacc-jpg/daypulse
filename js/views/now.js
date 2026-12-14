@@ -1,7 +1,7 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent } from '../core.js';
-import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive } from '../pg27.js';
+import { S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf } from '../core.js';
+import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
@@ -76,6 +76,16 @@ export function moves(now = new Date()) {
       why: `${w.n} of your ${w.total} logs in 3 weeks landed in this window.${wt?.t ? ` Most came "${wt.t.name.toLowerCase()}". Your plan: ${wt.t.plan}` : ' Tag your logs to see what sets it off here.'}${costLine(w.hb.id)}`,
       go: ['90-s Shield', () => openShield(w.hb.id)], alt: gumFor(w.hb.id) ? ['Gum instead', () => gumWin(w.hb.id)] : ['Study block', startStudy] });
     break;
+  }
+  // A planned shift has started, it's unanswered in PG27 and there's no Duty moment here.
+  // Missing duty is what extends the internship, so this sits near the top.
+  const started = (pgDay(d)?.duty?.segs || []).find(([a, b]) => a + 10 <= M && b > M), snz = `duty-late-${d}`;
+  if (started && !dutyAttend(d) && !S.blocks.some(b => b.c === 'duty' && dayOf(b.a) === d) && running()?.c !== 'duty' && !(S.ui.snooze?.[snz] > Date.now())) {
+    const aw = pgCache()?.away, left = aw ? aw.limit - aw.n : null;
+    add({ k: snz, pri: 94, icon: '🩺', tag: `Duty started ${dur(M - started[0])} ago`, title: 'Get to duty',
+      why: `PG27 has duty from ${hm(started[0])} to ${hm(started[1])}.${aw ? ` ${aw.n} of your ${aw.limit} days away are used${left <= 3 ? `: only ${Math.max(0, left)} left` : ''}.` : ''} Every day past the limit is a day added to your internship.`,
+      go: ['I\'m at the hospital', () => { startMoment('duty'); commit(); haptic(2); toast('Duty started. Say yes in PG27 so it counts.'); }],
+      alt: ['On my way', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [snz]: Date.now() + 30 * 6e4 }; commit(); toast('Go. Asking again in 30 minutes.'); }] });
   }
   // PG27 duty within 2 hours and you're not ready.
   const duty = (pgDay(d)?.duty?.segs || []).find(([a]) => a > M && a - M <= 120);

@@ -13,6 +13,7 @@ import * as mapV from './views/map.js';
 import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
 import * as insightsV from './views/insights.js';
+import './views/day.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';

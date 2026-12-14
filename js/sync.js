@@ -200,7 +200,7 @@ async function pullPg27(tk, uid, light = false) {
     const stale = pgCache()?.v !== PGV; // older cache shape: rebuild it once
     if (light && !stale && (!stamp || stamp === localStorage.getItem(PG_STAMP))) return;
     if (stamp && (stale || stamp !== localStorage.getItem(PG_STAMP))) {
-      const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch`, { token: tk });
+      const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch,attend:data->attend`, { token: tk });
       if (rows?.[0]) { await ingestPg27State(rows[0], stamp); try { localStorage.setItem(PG_STAMP, stamp); } catch { /* ignore */ } }
     }
     const hr = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=key,data,updated_at`, { token: tk });

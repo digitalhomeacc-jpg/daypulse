@@ -89,6 +89,23 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   unbroken block (the Awake/In Bed samples look filtered out), Health → Sleep and PG27 show what to
   change in the Shortcut.
 
+## Every day has a page (9.3)
+- **A page per day.** Tap a day anywhere (Today's *Your days* strip, *Yesterday*, a calendar cell, a
+  chart bar, a log, a night) for the whole day: how much of it you did, sleep, study, duty, screens,
+  water, protein, money and urges, the 24-hour bar, the Floor, each watchlist habit with its times and
+  triggers, meals, weight, steps, mood and the night debrief, then hour by hour. Swipe the top of the
+  page sideways, or use the week strip, to move between days. A missed Floor tick can be fixed there.
+- **Charts you can touch.** Tap a bar (or a point on a line) to open that day; slide a finger along a
+  chart to read each bar's date and value, then tap the bubble to open it. Hour charts open that hour.
+- **New screens.** A calendar of every day (coloured by how much you did, dots for over-cap, study
+  goal and duty), a page per week, a page per hour of the day (when slips land, which habit, what set
+  it off) and a page per trigger (its plan, when it hits, the days). Private logs stay unlisted while
+  the vault is locked.
+- **Duty, as you answered it in PG27.** A shift you said yes to is on duty (the full shift, or just
+  the hours you gave); one you missed or took leave for stays planned but isn't painted on the 24-hour
+  bar. The Day page shows the answer and your days away against the 15-day limit. When a shift has
+  started, PG27 has no answer and no Duty timer is on, NOW says *Get to duty*.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

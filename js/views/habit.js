@@ -4,7 +4,7 @@ import { S, h, today, addDays, active, chk, floorDone, floorStats, floorOn, buil
 import { haptic, toast, CHECK } from '../ui.js';
 import { ACT, commit } from '../act.js';
 import { SCREENS, push } from '../nav.js';
-import { days, avg, pct, row, group, related, note, stats, bars, card, sec } from './kit.js';
+import { days, avg, pct, go, row, group, related, note, stats, bars, hours, card, sec } from './kit.js';
 import { graduate } from '../guess.js';
 import { studyWeek, studyMovers, mondayOf } from '../coach.js';
 import { paint } from '../ledger.js';
@@ -16,10 +16,11 @@ function grid(f, d) {
   for (let i = 0; i < 84; i++) {
     const x = addDays(from, i);
     const c = x > d ? 'fut' : x < S.settings.start ? 'pre' : floorDone(x, f) ? 'on' : tracked(x) && x < d ? 'miss' : x < d ? 'gap' : '';
-    cells.push(`<i class="${c}${x === d ? ' t' : ''}" title="${fmtDay(x)}"></i>`);
+    cells.push(`<i class="${c}${x === d ? ' t' : ''}" title="${fmtDay(x)}"${x <= d ? ` ${go('day', { d: x })}` : ''}></i>`);
   }
   return `<div class="hgrid">${cells.join('')}</div>`;
 }
+const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 const weekdayLabels = () => `<div class="ch-x" style="--n:7">${DOW.map(x => `<span>${x[0]}</span>`).join('')}</div>`;
 
 // One Floor item.
@@ -38,7 +39,7 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
     ${stats([[st.cur, 'day streak'], [st.best, 'best streak'], [st.pct30 == null ? '–' : pct(st.pct30), 'last 30 days'], [pct(st.strength), 'strength']])}
     ${card(`<p class="small" style="margin:0;line-height:1.45">${line}</p>`, 'hs-l')}
     ${sec('Last 12 weeks')}${card(`${grid(f, d)}<div class="hlegend"><span><i class="on"></i>Done</span><span><i class="miss"></i>Missed</span><span><i class="gap"></i>App not opened</span></div>`, 'hs-g')}
-    ${L.length >= 14 ? `${sec('By weekday', 'hswk', '% done, 8 weeks')}${card(bars(wk, { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100 }) + weekdayLabels(), 'hs-w')}` : ''}
+    ${L.length >= 14 ? `${sec('By weekday', 'hswk', '% done, 8 weeks')}${card(bars(wk, { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100, label: i => WDAYS[i], tip: v => `${v}% done` }) + weekdayLabels(), 'hs-w')}` : ''}
     ${!f.grad && st.cur >= 21 ? `<button class="btn block" data-key="hs-gr" data-act="hs-grad" data-id="${h(f.id)}">Make it a built habit</button>` : ''}
     ${note('Strength rises every day you do it and slips a little when you don\'t, so one missed day never wipes out a month.')}
     ${related([['floor', null, '🧱', 'The whole Floor'], ['consistency', null, '🗓️', 'Consistency']])}`;
@@ -50,7 +51,7 @@ SCREENS.floor = { title: () => 'The Floor', action: () => '<button class="link" 
   const done = L.filter(x => x < d && tracked(x)), won = done.filter(x => floorPct(x) >= 1).length;
   const r = f => { const st = floorStats(f, d); return row({ id: 'fitem', p: { id: f.id }, icon: h(f.icon || '•'), title: h(f.name), sub: `${st.pct30 == null ? 'New' : `${pct(st.pct30)} of 30 days`} · strength ${pct(st.strength)}`, value: st.cur >= 2 ? `🔥 ${st.cur}` : floorDone(d, f) ? '✓' : '' }); };
   return `${stats([[`${fl.filter(f => floorDone(d, f)).length}/${fl.length}`, 'done today'], [done.length ? `${won}/${done.length}` : '–', 'days won, 30d'], [pct(avg(done.map(floorPct))), 'average day']])}
-    ${sec('30 days', 'f30', '% of the Floor')}${card(bars(v, { goal: 100, dayList: L, color: 'var(--accent)', max: 100 }), 'f-b')}
+    ${sec('30 days', 'f30', '% of the Floor')}${card(bars(v, { goal: 100, dayList: L, color: 'var(--accent)', max: 100, tip: x => `${x}% of the Floor` }), 'f-b')}
     ${group('On the Floor', fl.map(r), 'f-on')}
     ${bl.length ? group('Built habits', bl.map(r), 'f-bl') : ''}
     ${note('Do an item 21 days straight and it can leave the Floor as a built habit. Miss a built one 3 times in a week and it comes back.')}
@@ -61,7 +62,7 @@ SCREENS.floor = { title: () => 'The Floor', action: () => '<button class="link" 
 SCREENS.reps = { title: () => 'Personality reps', action: () => '<button class="link" data-act="edit-reps">Edit</button>', render() {
   const d = today(), L = days(14), v = L.map(x => modeOf(x) === 'full' && tracked(x) ? Math.round(repsPct(x) * 100) : null);
   return `<div class="card flush" data-key="reps">${active('reps').map(r => `<button class="row${chk(d, `reps:${r.id}`) ? ' on done' : ''}" data-key="r-${r.id}" data-act="rep" data-id="${r.id}"><span class="chk">${CHECK}</span><span class="em">${h(r.icon || '•')}</span><span class="grow t">${h(r.name)}</span><span class="faint small num">+${+r.xp || 0}</span></button>`).join('')}</div>
-    ${sec('Full-Build days, 2 weeks')}${card(bars(v, { dayList: L, color: 'var(--violet)', max: 100 }), 'rp-b')}
+    ${sec('Full-Build days, 2 weeks')}${card(bars(v, { dayList: L, color: 'var(--violet)', max: 100, tip: x => `${x}% of the reps` }), 'rp-b')}
     ${note('On a Full-Build day the Floor is 60% and the reps 40% of the day.')}`;
 } };
 
@@ -77,8 +78,8 @@ SCREENS.study = { title: () => 'NEET PG study', render() {
   return `${lv ? card(`<div class="hstack"><span style="font-size:24px">📗</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><div class="small muted">Counts here by itself</div></span><span class="clock" data-since="${lv.from}">0:00</span></div>`, 'st-live', 'glow') : ''}
     ${stats([[dur(W.done), `of ${dur(W.goal)} this week`], [behind > 30 ? dur(behind) : 'On pace', behind > 30 ? 'behind pace' : 'so far', behind > 30 ? 'warn-t' : 'good-t'], [a == null ? '–' : dur(a), 'a day, 30d'], [hit, `days ≥ ${dur(goalDay)}`]])}
     ${sec('This week', 'stwk', `${dur(goalDay)} a day`)}${card(bars(W.days.map(x => x.m), { goal: goalDay, dayList: W.days.map(x => x.d), color: 'var(--blue)', fmt: dur, hi: W.days.findIndex(x => x.d === d) }), 'st-w')}
-    ${sec('8 weeks', 'st8', `target ${dur(W.goal)}`)}${card(bars(weeks, { goal: W.goal, color: 'var(--blue)', fmt: dur }) + '<div class="ticks"><span>8 weeks ago</span><span>This week</span></div>', 'st-8')}
-    ${sec('When you study', 'stw', '30 days')}${card(`<div class="hb24">${hrs.map(x => `<i style="height:${x ? Math.max(6, x / hm * 100) : 2}%;${x ? 'background:var(--blue)' : ''}"></i>`).join('')}</div><div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`, 'st-h')}
+    ${sec('8 weeks', 'st8', `target ${dur(W.goal)}`)}${card(bars(weeks, { goal: W.goal, color: 'var(--blue)', fmt: dur, label: i => i === 7 ? 'This week' : `Week of ${fmtDay(addDays(mondayOf(d), -7 * (7 - i)))}`, open: i => ['week', { w: addDays(mondayOf(d), -7 * (7 - i)) }] }) + '<div class="ticks"><span>8 weeks ago</span><span>This week</span></div>', 'st-8')}
+    ${sec('When you study', 'stw', '30 days')}${card(hours(hrs.map(Math.round), { color: 'var(--blue)', tip: v => `${dur(v)} in 30 days` }), 'st-h')}
     ${mv.length ? group('What moves it', mv.map(m => row({ id: m.k === 'sleep' ? 'sleep' : 'watch', p: m.k === 'sleep' ? null : { id: m.k }, icon: m.k === 'sleep' ? '😴' : '⚠️', title: h(m.line) })), 'st-mv') : ''}
     ${note(`${pgLinked() ? 'PG27 Focus sessions and videos count here by themselves, plus' : 'Counts'} Study moments on the Map. Weekly target in Settings → Goals.`)}
     ${related([['studylink', null, '📚', 'Habits vs study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study'], ['sleep', null, '🌙', 'Sleep']])}`;
