@@ -26,7 +26,7 @@ function nowView() {
   const pgBits = [];
   if (p?.duty) pgBits.push(`Duty ${dur(p.duty.mins)}`);
   if (p?.study?.total) pgBits.push(`Study ${dur(p.study.total)}`);
-  const sl = sleepHours(d); if (sl) pgBits.push(`Slept ${dur(sl.h * 60)}`);
+  const sl = sleepHours(d); if (sl) pgBits.push(`Slept ${sl.checkin ? '~' : ''}${dur(sl.h * 60)}${sl.checkin ? ' (check-in)' : ''}`);
   const sc = screenMins(d);
   return `<div class="card${r ? ' glow' : ''}" data-key="live">
     ${r ? `<div class="livebar"><span style="font-size:34px">${h(rc?.icon || '⏺')}</span><div class="grow"><div class="small muted">Now · since ${hm(minOfDay(r.a))}</div><div style="font-weight:650;font-size:17px">${h(showName(rc))}</div></div>

@@ -65,6 +65,19 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   moment, Habits vs study, Under cap, Experiments and each pattern. `js/nav.js` holds the stack;
   `js/views/kit.js` the tiles, rows and charts.
 
+## Sleep you can trust (9.1)
+- **Every Watch night is kept.** PG27's Health table holds only the latest Shortcut delivery, so
+  DayPulse now keeps each complete night from every delivery it reads (asleep minutes, when you fell
+  asleep and woke, parts, the intervals). A newer delivery replaces a night (the Watch can sync late
+  after you wake); an older one never does. Past nights stay even if PG27 isn't opened.
+- **Watch first.** A PG27 check-in (the 5h–9h buttons) counts only on a night with no Watch data,
+  marked `~` and "check-in". PG27 no longer offers those buttons once the Watch has sent the night.
+- **Time in bed is not sleep.** On a night the Watch recorded, the rest of your Sleep moment
+  (Shutdown → wake brief) shows on the Map as *In bed, awake*; phone use in bed shows as Screen.
+- **Night by night.** Health → Sleep lists each night with its times and source, draws bedtime →
+  wake for 14 nights (average times, how much bedtime moves), and *All nights* goes back 180 days.
+  Tap a night to open that day on the Map.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

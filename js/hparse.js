@@ -60,7 +60,10 @@ export function sleepDays(ss, se, at = Date.now()) {
     const d0 = dayStart(d), d1 = dayStart(addDays(d, 1)), n0 = d0 - 6 * 36e5, n1 = Math.min(d0 + 18 * 36e5, at);
     const segs = merged.map(([a, b]) => [Math.max(a, d0), Math.min(b, d1)]).filter(([a, b]) => b > a).map(([a, b]) => [Math.round((a - d0) / 6e4), Math.round((b - d0) / 6e4)]);
     const night = Math.round(merged.reduce((t, [a, b]) => t + Math.max(0, Math.min(b, n1) - Math.max(a, n0)), 0) / 6e4);
-    out[d] = { segs, night, complete: n0 >= iv[0][0] };
+    // When you fell asleep and woke, and in how many parts (awake gaps split a night).
+    const inN = merged.filter(([a, b]) => b > n0 && a < n1);
+    out[d] = { segs, night, complete: n0 >= iv[0][0], bed: inN.length ? Math.max(inN[0][0], n0) : null, wake: inN.length ? Math.min(inN[inN.length - 1][1], n1) : null, parts: inN.length,
+      iv: inN.map(([a, b]) => [Math.max(a, n0), Math.min(b, n1)]) };
   }
   return out;
 }

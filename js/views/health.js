@@ -1,11 +1,11 @@
 // Health & Fuel: a 0–100 Recovery Readiness score from the Watch + PG27, Apple Watch metrics,
 // hydration, a 1-tap high-protein food logger, and a 14-day weight trend.
-import { S, h, today, addDays, fmtDay, dur, clock, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, peekDay, touch } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, peekDay, touch } from '../core.js';
 import { ring, bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { days, avg, f1, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
-import { sleepHours, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
+import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
 import { topBar } from './today.js';
 import { openEditor } from './editor.js';
@@ -56,7 +56,7 @@ export function render() {
   ${tiles('h-top', [
     R ? tile({ id: 'ready', icon: '🔋', title: 'Readiness', value: R.score, sub: R.label[0], wide: true, c: R.score < 45 ? 'var(--bad)' : R.score < 62 ? 'var(--warn)' : 'var(--accent)', viz: ring(R.score / 100, '', '', 54, tone(R.score)) })
       : tile({ id: 'ready', icon: '🔋', title: 'Readiness', value: '–', sub: 'Waiting for last night\'s sleep', wide: true }),
-    tile({ id: 'sleep', icon: '🌙', title: 'Sleep', value: sl ? dur(sl.v * 60) : '–', c: 'var(--violet)', sub: sl && sl.d !== d ? 'last known' : '', viz: mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)') }),
+    tile({ id: 'sleep', icon: '🌙', title: 'Sleep', value: sl ? dur(sl.v * 60) : '–', c: 'var(--violet)', sub: sleepSub(sl, d), viz: mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)') }),
     tile({ id: 'water', icon: '💧', title: 'Water', value: (wl / 1000).toFixed(2), unit: `/ ${(wg / 1000).toFixed(1)} L`, c: 'var(--sky)', viz: bar(wl / wg, 'sky'), extra: `<button class="t2-x" data-act="h-water" data-v="${+S.settings.glass || 250}" aria-label="Add ${+S.settings.glass || 250} ml">+${+S.settings.glass || 250}</button>` }),
     tile({ id: 'fuel', icon: '🍳', title: 'Protein', value: pr, unit: `/ ${pg} g`, c: 'var(--warn)', viz: bar(pr / pg, 'warn') }),
     tile({ id: 'weight', icon: '⚖️', title: 'Weight', value: wt ? fmtV('weight', wt.v) : '–', unit: wt ? 'kg' : '', c: 'var(--accent)', viz: mini(days(14).map(x => hval(x, 'weight')).slice(-7), 'var(--accent)') }),
@@ -76,15 +76,72 @@ SCREENS.ready = { title: () => 'Readiness', render() {
     ${related([['sleep', null, '🌙', 'Sleep', sleepHours(d) ? dur(sleepHours(d).h * 60) : ''], ['metric', { k: 'hrv' }, '〰️', 'HRV'], ['metric', { k: 'rhr' }, '❤️', 'Resting HR'], ['pattern', { k: 'duty' }, '🩺', 'Duty load vs HRV']])}`;
 } };
 
+const sleepSub = (sl, d) => { if (!sl) return 'No Watch data yet'; const x = sleepHours(sl.d);
+  return sl.d !== d ? 'last known' : x?.checkin ? 'check-in' : x?.bed ? `${clock(x.bed)}–${clock(x.wake)}` : ''; };
+/* ---------- sleep, night by night ---------- */
+// A night is filed under the morning you woke (6 pm the day before → 6 pm), as Health shows it.
+const H16 = 16 * 36e5, ws = w => dayStart(w) - 4 * 36e5; // the schedule chart runs 8 pm → noon
+// Asleep parts of night w (ms), from the calendar-day segments of the evening before and that day.
+function nightParts(w) {
+  const out = [];
+  for (const x of [addDays(w, -1), w]) { const x0 = dayStart(x); for (const [a, b] of sleepSegs(x) || []) out.push([x0 + a * 6e4, x0 + b * 6e4]); }
+  const n0 = dayStart(w) - 6 * 36e5, n1 = dayStart(w) + 18 * 36e5;
+  return out.filter(([a, b]) => b > n0 && a < n1).sort((x, y) => x[0] - y[0]);
+}
+// The Sleep moment (Shutdown → the wake brief) that ended that morning: time in bed.
+const inBed = w => { const n0 = dayStart(w) - 6 * 36e5, n1 = dayStart(w) + 14 * 36e5;
+  return S.blocks.filter(b => b.c === 'sleep' && b.b && b.b > n0 && b.b <= n1 && b.b - b.a >= 2 * 36e5).map(b => [b.a, b.b]); };
+export function night(w) {
+  const s = sleepHours(w), parts = nightParts(w), bed = inBed(w);
+  const from = s?.bed || parts[0]?.[0] || null, to = s?.wake || parts[parts.length - 1]?.[1] || null;
+  // A night saved with its times but not its segments still draws, from falling asleep to waking.
+  const segs = parts.length ? parts : s && !s.checkin && s.bed && s.wake ? [[s.bed, s.wake]] : [];
+  return { d: w, h: s?.h ?? null, src: s?.src || null, checkin: !!s?.checkin, from, to, parts: s?.parts || parts.length, segs, bed };
+}
+function nightRow(n) {
+  const t = today(), title = n.d === t ? 'Last night' : fmtDay(n.d);
+  const sub = n.h != null && n.from && !n.checkin ? `${clock(n.from)} → ${clock(n.to)}${n.parts > 1 ? ` · ${n.parts} parts` : ''}`
+    : n.checkin ? 'Check-in in PG27, no Watch data'
+    : n.bed.length ? `In bed ${clock(n.bed[0][0])} → ${clock(n.bed[n.bed.length - 1][1])} · no Watch data, not counted`
+    : 'Not recorded';
+  return row({ id: 'day', p: { d: n.d }, key: `nt-${n.d}`, icon: n.h == null ? '·' : n.h < (+S.settings.sleepGoal || 7.5) - 1 ? '🟠' : '🌙', title, sub, value: n.h != null ? `${n.checkin ? '~' : ''}${dur(n.h * 60)}` : '–' });
+}
+// Bed → wake for each night, 8 pm at the top to noon at the bottom: asleep solid, in bed faint.
+function schedule(L) {
+  const pos = (w, a, b) => { const o = ws(w), top = Math.max(0, (a - o) / H16), bot = Math.min(1, (b - o) / H16); return bot > top ? `top:${(top * 100).toFixed(1)}%;height:${((bot - top) * 100).toFixed(1)}%` : ''; };
+  const cols = L.map(w => { const n = night(w); return `<div>${n.bed.map(([a, b]) => pos(w, a, b)).filter(Boolean).map(st => `<i class="bd" style="${st}"></i>`).join('')}${n.checkin ? '' : n.segs.map(([a, b]) => pos(w, a, b)).filter(Boolean).map(st => `<i style="${st}"></i>`).join('')}</div>`; }).join('');
+  const lab = i => L.length <= 7 ? DOW[parseD(L[i]).getDay()][0] : i % 2 === (L.length - 1) % 2 ? `${parseD(L[i]).getDate()}` : '';
+  return `<div class="sch" style="--n:${L.length}"><div class="sch-y"><span>8p</span><span>12a</span><span>4a</span><span>8a</span><span>12p</span></div><div class="sch-p">${cols}</div></div>
+    <div class="ch-x sch-x" style="--n:${L.length}">${L.map((_, i) => `<span>${lab(i)}</span>`).join('')}</div>
+    <div class="hlegend"><span><i style="background:var(--violet)"></i>Asleep (Watch)</span><span><i style="background:color-mix(in srgb, var(--violet) 25%, transparent)"></i>In bed, awake</span></div>`;
+}
+// Average time of falling asleep / waking, and how much bedtime moves night to night.
+function timing(ns) {
+  const off = (n, k) => (n[k] - dayStart(n.d)) / 6e4, ok = ns.filter(n => n.h != null && n.from && !n.checkin);
+  if (ok.length < 3) return null;
+  const b = ok.map(n => off(n, 'from')), wv = ok.map(n => off(n, 'to')), mb = avg(b), mw = avg(wv);
+  const sd = Math.sqrt(avg(b.map(x => (x - mb) ** 2)));
+  return { bed: clock(dayStart(today()) + mb * 6e4), wake: clock(dayStart(today()) + mw * 6e4), sd: Math.round(sd), n: ok.length };
+}
+
 SCREENS.sleep = { title: () => 'Sleep', render() {
-  const L = days(14), L30 = days(30), goal = +S.settings.sleepGoal || 7.5, v = L.map(d => hval(d, 'sleep'));
+  const t = today(), L = days(14), L30 = days(30), goal = +S.settings.sleepGoal || 7.5, v = L.map(d => hval(d, 'sleep'));
   const a7 = avg(days(7).map(d => hval(d, 'sleep'))), a30 = avg(L30.map(d => hval(d, 'sleep')));
   const short = L30.filter(d => { const x = hval(d, 'sleep'); return x != null && x < goal - 1; }).length, nights = L30.filter(d => hval(d, 'sleep') != null).length;
-  const last = latest('sleep', 2);
-  return `${stats([[last ? dur(last.v * 60) : '–', last?.d === today() ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
+  const last = latest('sleep', 2), N = L.slice().reverse().map(night).filter(n => n.h != null || n.bed.length || n.d >= (S.settings.start || n.d)), tm = timing(N);
+  return `${stats([[last ? dur(last.v * 60) : '–', last?.d === t ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
     ${sec('14 nights', 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', fmt: x => `${f1(x)}h` }), 'sl-b')}
-    ${related([['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: today() }, '🗺️', 'Last night on the Map']])}
-    ${note(`From ${last ? sleepHours(last.d).src : 'PG27 or the Watch'}. Goal in Settings → Goals.`)}`;
+    ${sec('When you slept', 'slw', 'bed → wake')}${card(schedule(L), 'sl-s')}
+    ${tm ? stats([[tm.bed, 'asleep, average'], [tm.wake, 'awake, average'], [`±${dur(tm.sd)}`, 'bedtime moves', tm.sd > 60 ? 'warn-t' : '']]) : ''}
+    ${group('Night by night', [...N.map(nightRow), row({ id: 'nights', title: 'All nights', key: 'all-n' })], 'nights')}
+    ${note('Time asleep from your Watch, 6 pm to 6 pm, under the morning you woke: the same as the Health app\'s Sleep. Your Sleep moment is time in bed; the part the Watch didn\'t count as asleep shows on the Map as In bed, awake. A PG27 check-in counts only on a night with no Watch data. Goal in Settings → Goals.')}
+    ${related([['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: t }, '🗺️', 'Last night on the Map']])}`;
+} };
+// Every night since you started (up to 180), newest first, a group per month.
+SCREENS.nights = { title: () => 'All nights', render() {
+  const t = today(), start = S.settings.start || addDays(t, -30), out = new Map();
+  for (let i = 0; i < 180; i++) { const d = addDays(t, -i); const n = night(d); if (d < start && n.h == null) break; const k = `${MON[parseD(d).getMonth()]} ${parseD(d).getFullYear()}`; out.set(k, [...(out.get(k) || []), n]); }
+  return [...out].map(([m, ns]) => { const ok = ns.filter(n => n.h != null && !n.checkin); return group(`${m} · ${ok.length ? `${dur(avg(ok.map(n => n.h)) * 60)} average` : 'no Watch data'}`, ns.map(nightRow), `nm-${m}`); }).join('') || '<div class="empty">No nights yet.</div>';
 } };
 
 const kfmt = (k, x) => x >= 1000 ? `${(x / 1000).toFixed(x >= 1e4 ? 0 : 1)}k` : fmtV(k, x); // 4.0k–10k fits a stat box

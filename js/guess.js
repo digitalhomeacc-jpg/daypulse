@@ -14,7 +14,7 @@ import { slipEvents, trig } from './coach.js';
 
 const DAYS = 28;
 // Measured from Screen Time, never guessed.
-const NO_GUESS = new Set(['screen']);
+const NO_GUESS = new Set(['screen', 'inbed']);
 
 /* ---------- your usual day ---------- */
 // For each minute: the moment you were in on most of the last 4 weeks' mapped days, same

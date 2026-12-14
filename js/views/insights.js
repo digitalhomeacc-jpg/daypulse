@@ -146,7 +146,7 @@ SCREENS.hours = { title: () => 'Your week', render() {
   for (const d of D) { const L = paint(d); for (const [k, v] of Object.entries(L.totals)) tot[k] = (tot[k] || 0) + v; if (tracked(d)) unm += L.unmapped; }
   const cats = active('moments').filter(m => tot[m.id]).sort((a, b) => tot[b.id] - tot[a.id]);
   return `${card(weekStack(tot).replace('class="stack"', 'class="stack lg"'), 'hw-s')}
-    ${group('Last 7 days', cats.map(m => row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
+    ${group('Last 7 days', cats.map(m => row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(tot.inbed ? [row({ id: 'sleep', key: 'inbed', icon: '🛏️', title: 'In bed, awake', sub: `${dur(tot.inbed / 7)} a day, beyond Watch sleep`, value: dur(tot.inbed) })] : [], unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
     ${note(pgLinked() ? 'Sleep, duty and study come straight from PG27.' : '')}
     ${related([['day', { d: today() }, '🗺️', 'Today on the Map'], ['study', null, '📚', 'NEET PG study']])}`;
 } };

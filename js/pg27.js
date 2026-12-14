@@ -1,11 +1,12 @@
 // PG 2027, read only. The same day ledger PG27 draws (neetpg-2027/js/views/duty.js): Apple Watch
 // sleep segments, hospital duty shifts, and study (first watches + focus sessions), worked out
 // per day and cached here, so DayPulse never asks you to log those hours twice.
-import { S, iso, addDays, today, dayOf, minOfDay } from './core.js';
+import { S, iso, addDays, today, dayOf, dayStart, minOfDay } from './core.js';
 import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
 const CACHE = 'daypulse.pg27', RT = 'daypulse.rt';
+export const PGV = 2; // cache shape; an older cache is rebuilt from PG27 on the next sync
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let C = read(CACHE);
 const store = () => { try { localStorage.setItem(CACHE, JSON.stringify(C)); } catch { /* ignore */ } };
@@ -70,7 +71,8 @@ function build(st, rt) {
     const hl = st.health?.[d] || {}, du = dutyOn(st.duty, d), sy = study[d];
     if (!du.mins && !sy && hl.sleep == null && !hl.slp && hl.hrv == null) continue;
     days[d] = {
-      slp: hl.slp || null, sleep: hl.sleep ?? null, hrv: hl.hrv ?? null, rhr: hl.rhr ?? null, steps: hl.steps ?? null, energy: hl.energy ?? null,
+      // src 'health' = the Watch via PG27's Health Shortcut (hat: when that delivery came); else a check-in.
+      slp: hl.slp || null, sleep: hl.sleep ?? null, src: hl.src || null, hat: hl.hat || null, bed: hl.bed ?? null, wake: hl.wake ?? null, parts: hl.parts ?? null, hrv: hl.hrv ?? null, rhr: hl.rhr ?? null, steps: hl.steps ?? null, energy: hl.energy ?? null,
       duty: du.segs.length || du.untimed ? { segs: du.segs, untimed: du.untimed, mins: du.mins } : null,
       study: sy ? { blocks: sy.blocks, total: Math.round(sy.total) } : null,
     };
@@ -79,7 +81,7 @@ function build(st, rt) {
 }
 export async function ingestPg27State(st, stamp, src = 'cloud') {
   const rt = await runtimes();
-  C = { ...(C || {}), at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st) };
+  C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st) };
   store();
 }
 // A focus session (Anki, Q-bank, PYQs, notes) or a video timer running in PG27 right now. Paused
@@ -102,9 +104,27 @@ export function ingestPg27Health(data, at) {
   const t = Date.parse(data?.at || at) || Date.now();
   const hk = { hrv: num(data?.hrv, 1, 300, 'avg'), rhr: num(data?.rhr, 20, 200, 'avg'), at: t, d: dayOf(t) };
   const sl = data?.ss || data?.se ? sleepDays(data.ss, data.se, t) : null;
-  C = { ...(C || {}), hk, raw: sl ? Object.fromEntries(Object.entries(sl).filter(([, x]) => x.complete || x.segs.length)) : C?.raw || null };
+  // An older delivery read after a newer one never replaces it.
+  if (!(C?.hk?.at > t)) C = { ...(C || {}), hk, raw: sl ? Object.fromEntries(Object.entries(sl).filter(([, x]) => x.complete || x.segs.length)) : C?.raw || null };
+  keepNights(sl, t);
   store();
 }
+// pg27_health holds only the latest delivery, so every complete night in it is kept here: asleep
+// minutes (6 pm to 6 pm, under the morning you woke, as the Health app counts), when you fell asleep
+// and woke, in how many parts, and when the delivery came. A newer delivery replaces a night (the
+// Watch can sync late after you wake); an older one never does. No sleep in a night = unknown, not 0h.
+function keepNights(sl, at) {
+  const N = { ...(C?.nights || {}) };
+  for (const [d, x] of Object.entries(sl || {})) {
+    if (!x.complete || !x.night || (N[d] && N[d].at > at)) continue;
+    N[d] = { m: x.night, bed: x.bed, wake: x.wake, parts: x.parts, iv: x.iv, at };
+  }
+  const floor = addDays(dayOf(at), -180);
+  for (const d of Object.keys(N)) if (d < floor) delete N[d];
+  C = { ...(C || {}), nights: N };
+}
+// First run of this version: the last delivery is already cached, so its nights count at once.
+if (C?.raw && !C.nights) { keepNights(C.raw, C.hk?.at || Date.now()); store(); }
 // Signed out: Safari shares storage with PG27 on this origin, so read its local copy.
 export async function ingestLocal() {
   const raw = read('pg27.v1');
@@ -116,15 +136,42 @@ export async function ingestLocal() {
 /* ---------- what the map, health and insights read ---------- */
 // Sleep segments for a calendar day: PG27's processed ones, else the raw Shortcut delivery,
 // else DayPulse's own Watch import.
+// The kept Watch nights that touch day d (the night ending that morning, and the one starting that
+// evening) come first, joined with whatever else has segments for it.
 export function sleepSegs(d) {
-  return pgDay(d)?.slp || C?.raw?.[d]?.segs || S.health[d]?.slp || null;
+  const d0 = dayStart(d), d1 = dayStart(addDays(d, 1)), out = [];
+  for (const w of [d, addDays(d, 1)]) for (const [a, b] of C?.nights?.[w]?.iv || []) { const x = Math.max(a, d0), y = Math.min(b, d1); if (y > x) out.push([Math.round((x - d0) / 6e4), Math.round((y - d0) / 6e4)]); }
+  const rest = pgDay(d)?.slp || C?.raw?.[d]?.segs || S.health[d]?.slp || [];
+  if (!out.length) return rest.length ? rest : null;
+  const all = [...out, ...rest].sort((x, y) => x[0] - y[0]), m = [];
+  for (const x of all) { const l = m[m.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else m.push([...x]); }
+  return m;
 }
+// One night from the Watch: the newest delivery that covered all of it, whichever app saved it.
+export function watchNight(d) {
+  const n = C?.nights?.[d], p = pgDay(d), o = S.health[d];
+  const c = [
+    n && { ...n, by: 'Watch' },
+    p?.sleep != null && p.src === 'health' && { m: Math.round(p.sleep * 60), bed: p.bed, wake: p.wake, parts: p.parts, at: p.hat || 0, by: 'Watch via PG27' },
+    o?.sleep != null && (o.src == null || o.src === 'watch') && { m: Math.round(o.sleep * 60), at: o.at || 0, by: 'Watch (DP Health)' },
+  ].filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return c[0] || null;
+}
+// Hours asleep for the night you woke on day d. The Watch first; a PG27 check-in (the 5h–9h
+// buttons) only when the Watch has nothing for that night. Never guessed.
 export function sleepHours(d) {
-  const p = pgDay(d);
-  if (p?.sleep != null) return { h: +p.sleep, src: 'PG27' };
-  const r = C?.raw?.[d]; if (r?.night && r.complete) return { h: r.night / 60, src: 'Watch' };
-  const own = S.health[d]?.sleep; if (own != null) return { h: +own, src: 'Watch' };
+  const w = watchNight(d); if (w) return { h: w.m / 60, src: w.by, bed: w.bed, wake: w.wake, parts: w.parts };
+  const p = pgDay(d); if (p?.sleep != null) return { h: +p.sleep, src: 'PG27 check-in', checkin: true };
   return null;
+}
+// When the night that ended on day d started and ended (ms), from its times or its segments.
+export function nightSpan(d) {
+  const w = watchNight(d); if (!w) return null;
+  if (w.bed && w.wake) return [w.bed, w.wake];
+  const d0 = dayStart(d), pts = [];
+  for (const x of [addDays(d, -1), d]) { const x0 = dayStart(x); for (const [a, b] of sleepSegs(x) || []) pts.push([x0 + a * 6e4, x0 + b * 6e4]); }
+  const inN = pts.filter(([a, b]) => b > d0 - 6 * 36e5 && a < d0 + 18 * 36e5);
+  return inN.length ? [Math.min(...inN.map(x => x[0])), Math.max(...inN.map(x => x[1]))] : null;
 }
 export function hrvRhr(d) {
   const p = pgDay(d), own = S.health[d] || {}, hk = C?.hk?.d === d ? C.hk : null;

@@ -613,3 +613,15 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .linkrow .faint { margin-left: auto; display: inline-flex; }
 .pgcard.tap { display: block; width: 100%; cursor: pointer; }
 .pgcard .kick .faint { display: inline-flex; margin-left: 4px; } .pgcard .kick svg.ic { width: 14px; height: 14px; }
+
+/* Sleep schedule (9.1): one column per night, 8 pm at the top to noon at the bottom */
+.sch { display: grid; grid-template-columns: 26px 1fr; gap: 6px; height: 210px; }
+.sch-y { display: flex; flex-direction: column; justify-content: space-between; font: 500 10.5px var(--round); color: var(--faint); margin: -6px 0; }
+.sch-p { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px;
+  background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 25% / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 75% / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat; }
+.sch-p > div { position: relative; }
+.sch-p i { position: absolute; left: 0; right: 0; border-radius: 3px; background: var(--violet); min-height: 2px; }
+.sch-p i.bd { background: color-mix(in srgb, var(--violet) 25%, transparent); }
+.sch-x { margin-left: 32px; gap: 4px; }

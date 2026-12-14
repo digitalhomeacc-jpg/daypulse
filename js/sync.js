@@ -6,7 +6,7 @@
 import { S, save, onSave, replaceState, mergeState, addDays, today, screenMins } from './core.js';
 import { SYNC } from './config.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
-import { ingestPg27State, ingestPg27Health } from './pg27.js';
+import { ingestPg27State, ingestPg27Health, pgCache, PGV } from './pg27.js';
 
 const AUTH = 'daypulse.auth', PG_AUTH = 'pg27.auth';
 const conf = () => ({ url: SYNC.url.replace(/\/$/, ''), key: SYNC.anonKey });
@@ -197,8 +197,9 @@ async function pullPg27(tk, uid, light = false) {
   try {
     const head = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=updated_at`, { token: tk });
     const stamp = head?.[0]?.updated_at;
-    if (light && (!stamp || stamp === localStorage.getItem(PG_STAMP))) return;
-    if (stamp && stamp !== localStorage.getItem(PG_STAMP)) {
+    const stale = pgCache()?.v !== PGV; // older cache shape: rebuild it once
+    if (light && !stale && (!stamp || stamp === localStorage.getItem(PG_STAMP))) return;
+    if (stamp && (stale || stamp !== localStorage.getItem(PG_STAMP))) {
       const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch`, { token: tk });
       if (rows?.[0]) { await ingestPg27State(rows[0], stamp); try { localStorage.setItem(PG_STAMP, stamp); } catch { /* ignore */ } }
     }

@@ -1,11 +1,16 @@
 // The 24-hour map: 1,440 minutes painted in order. PG27 first (sleep, study, duty — exactly PG27's
 // order), then the moments you mapped in DayPulse fill what's left. Unmapped = still yours to name.
-import { S, today, dayStart, addDays, moment, active, screenSessions } from './core.js';
-import { sleepSegs, pgDay, pgLive } from './pg27.js';
+import { S, today, dayStart, addDays, dayOf, moment, active, screenSessions } from './core.js';
+import { sleepSegs, pgDay, pgLive, nightSpan } from './pg27.js';
+
+// Your Sleep moment (Shutdown → the wake brief) is time in bed. On a night the Watch recorded, the
+// Watch says when you were asleep; the rest of the moment is this, so the map never pads sleep.
+export const INBED = { id: 'inbed', name: 'In bed, awake', alias: 'In bed, awake', icon: '🛏️', color: '#3b4a63' };
+const onWatchNight = (a, b) => [dayOf(a), addDays(dayOf(a), 1)].some(w => { const n = nightSpan(w); return n && a < n[1] && b > n[0]; });
 
 export function paint(d, now = Date.now()) {
   const t = today(), upTo = d === t ? Math.floor((now - dayStart(d)) / 6e4) : d > t ? 0 : 1440;
-  const cats = active('moments'), idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
+  const cats = [...active('moments'), INBED], idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
   const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time
   const put = (segs, cat, s, limit = 1440) => {
     const i = idx[cat]; if (i == null) return;
@@ -19,12 +24,16 @@ export function paint(d, now = Date.now()) {
   if (lv) put([[Math.max(0, (lv.from - dayStart(d)) / 6e4), upTo]], 'study', 1, upTo);
   put(p?.duty?.segs || [], 'duty', 1); // planned duty shows ahead, faded
   const d0 = dayStart(d), d1 = dayStart(addDays(d, 1));
+  const bed = [];
   for (const b of S.blocks) {
     const end = b.b ?? now; if (end <= d0 || b.a >= d1) continue;
-    put([[(Math.max(b.a, d0) - d0) / 6e4, (Math.min(end, d1) - d0) / 6e4]], b.c, 2, upTo);
+    const seg = [(Math.max(b.a, d0) - d0) / 6e4, (Math.min(end, d1) - d0) / 6e4];
+    if (b.c === 'sleep' && onWatchNight(b.a, end)) bed.push(seg); else put([seg], b.c, 2, upTo);
   }
-  // Screen Time sessions (from the App automations) fill what's still unmapped.
+  // Screen Time sessions (from the App automations) fill what's still unmapped: the phone in bed
+  // shows as Screen, the rest of the time in bed as In bed, awake.
   put(screenSessions(d).map(x => [(x.a - d0) / 6e4, (x.b - d0) / 6e4]), 'screen', 3, upTo);
+  put(bed, 'inbed', 2, upTo);
   // Runs of the same thing → rows for the vertical day view.
   const runs = [], totals = {}; let unmapped = 0, pgMin = 0;
   for (let m = 0; m < 1440;) {
