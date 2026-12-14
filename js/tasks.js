@@ -1,0 +1,708 @@
+// Today's tasks and the Map's timers, linked.
+// • A task is a Floor item, a personality rep, or one you planned for the day (with how long you
+//   think it'll take). Each belongs to a timer on the Map: the one its name points to ("Shower" →
+//   Hygiene / Room / Meals, "guitar" → Guitar / Building), or the one you pick.
+// • Tick it and say how long it took (optional): the time lands on your 24h map as that timer.
+//   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
+// • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
+// • Planned minutes vs the minutes it took is what Plan vs actual learns from.
+import { S, h, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, water, removeBlock, modeOf, tracked } from './core.js';
+import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl } from './pg27.js';
+import { paint } from './ledger.js';
+import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
+import { ACT, INPUT, CHANGE, commit } from './act.js';
+import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
+import { isAdded, addBtn } from './install.js';
+
+/* ---------- which timer a task belongs to ---------- */
+const RULES = [
+  ['duty', /\b(duty|ward|rounds|posting|hospital|opd|casualty|discharge)\b/i],
+  ['study', /\b(study|studying|anki|q-?bank|revis\w*|lecture|neet|pyqs?|mcqs?|notes|chapter|marrow|prepladder)\b/i],
+  ['gym', /\b(gym|lift\w*|barbell|workout|push-?ups?|pull-?ups?|squats?|deadlifts?|bench|cardio|run|running|exercise|training)\b/i],
+  ['craft', /\b(guitar|music|piano|build\w*|code|coding|craft|draw\w*|sketch\w*)\b/i],
+  ['gang', /\b(gang|friends|hang ?out)\b/i],
+  ['poker', /\bpoker\b/i],
+  ['sleep', /\b(sleep|nap)\b/i],
+  ['routine', /\b(brush\w*|teeth|shower|bath|skincare|skin|clean\w*|room|desk|laundry|clothes|shave|groom\w*|hygiene|cook\w*|meals?|dishes|tidy)\b/i],
+];
+const STOP = new Set(['real', 'hours', 'with', 'time', 'playing', 'scrolling', 'screen', 'focus', 'break', 'night', 'game', 'neet', 'and']);
+export const timerable = () => active('moments').filter(m => m.id !== 'screen');
+export function autoTimer(name) {
+  const ms = timerable(), has = id => ms.find(m => m.id === id), low = String(name || '').toLowerCase();
+  for (const [id, re] of RULES) if (re.test(low) && has(id)) return has(id);
+  for (const m of ms) for (const w of `${m.name} ${m.alias || ''}`.toLowerCase().split(/[^a-z]+/)) if (w.length >= 4 && !STOP.has(w) && new RegExp(`\\b${w}`).test(low)) return m;
+  return null;
+}
+// it.m: the timer you picked ('none' = no timer); else the one its name points to.
+export function timerOf(it) {
+  if (!it) return null;
+  if (it.m) return it.m === 'none' ? null : (moment(it.m) || null);
+  if (it.auto === 'fuel' || it.auto === 'up' || it.id === 'up') return null;
+  return autoTimer(it.name) || (it.items?.length ? moment('routine') || null : null);
+}
+// Minutes written in the name: "15+ min guitar", "5-Min Room Reset", "2h reading".
+export const nameMins = n => { const m = /(\d+)\s*\+?\s*-?\s*min/i.exec(n || ''), hh = /(\d+(?:\.\d)?)\s*h(?:ours?|rs?)?\b/i.exec(n || ''); return m ? +m[1] : hh ? Math.round(+hh[1] * 60) : null; };
+
+/* ---------- tasks on a day ---------- */
+// What you planned for the day, then the Floor, then the reps.
+export function tasksOn(d) {
+  const r = peekDay(d), out = [];
+  const rs = repeats().map(rp => ({ rp, due: dueOn(rp, d) })).filter(x => x.due).sort((a, b) => (a.rp.at || '99') < (b.rp.at || '99') ? -1 : 1);
+  for (const { rp, due } of rs) out.push({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name, est: +rp.est || null, since: due.since, at: rp.at || null, wake: rp.when === 'wake' });
+  for (const t of r?.tasks || []) out.push({ key: `t:${t.id}`, kind: 'plan', it: t, name: t.name, est: +t.est || null, at: t.at || null, wake: t.when === 'wake' });
+  out.push(...pgItems(d));
+  for (const f of floorOn(d)) out.push({ key: `f:${f.id}`, kind: 'floor', it: f, name: f.name, est: +f.est || nameMins(f.name) });
+  for (const x of active('reps')) out.push({ key: `reps:${x.id}`, kind: 'rep', it: x, name: x.name, est: +x.est || nameMins(x.name) });
+  return out;
+}
+export const taskBy = (d, key) => tasksOn(d).find(t => t.key === key) || (key.startsWith('f:') ? (f => f && { key, kind: 'floor', it: f, name: f.name, est: nameMins(f.name) })(active('floor').find(f => `f:${f.id}` === key)) : null);
+export const isDone = (d, key) => {
+  if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); return f ? floorDone(d, f) : false; }
+  if (chk(d, key)) return true;
+  if (key.startsWith('pg:')) return pgDone(d, key.slice(3));
+  if (key.startsWith('r:') || key.startsWith('t:')) {
+    const t = taskBy(d, key); if (!t) return false;
+    if (t.it.pg && pgDone(d, t.it.pg)) return true;
+    // A routine is done when each Floor item in it is.
+    const fl = (t.it.items || []).map(id => active('floor').find(f => f.id === id)).filter(Boolean);
+    if (fl.length && fl.every(f => floorDone(d, f))) return true;
+    return !!autoProg(t.it, d)?.done;
+  }
+  return false;
+};
+// Minutes it took: what you said, or what its timer ran (a running one counts up to now).
+export function tookOf(d, key) {
+  let m = +peekDay(d)?.tm?.[key] || 0;
+  const r = running(); if (r?.task === key && dayOf(r.a) === d) m += (Date.now() - r.a) / 6e4;
+  const x = runOf(); if (x?.k === key && x.d === d) m += (Date.now() - x.a) / 6e4;
+  return Math.round(m);
+}
+// How long it usually takes you (median of the last 30 days, two or more times).
+export function usualOf(key, d = today()) {
+  const v = []; for (let i = 1; i <= 30; i++) { const x = +peekDay(addDays(d, -i))?.tm?.[key]; if (x > 0) v.push(x); }
+  if (v.length < 2) return null; v.sort((a, b) => a - b); return v[Math.floor(v.length / 2)];
+}
+// A planned task's own timer, when no Map timer fits it (kept on the day it started).
+export const runOf = () => { for (const d of [today(), addDays(today(), -1)]) { const x = peekDay(d)?.run; if (x?.k) return { ...x, d }; } return null; };
+export const liveTask = () => { const r = running(); if (r?.task) return { key: r.task, a: r.a, d: dayOf(r.a), m: moment(r.c), auto: !!r.auto }; const x = runOf(); return x ? { key: x.k, a: x.a, d: x.d, m: null, auto: !!x.auto } : null; };
+
+function tick(d, key, on = true) {
+  const r = day(d);
+  if (on) r.c[key] = 1; else delete r.c[key];
+  if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
+  // A routine (brush + shower + skincare) done = each of its Floor items done.
+  if (on && key.startsWith('r:')) { const rp = repeats().find(x => `r:${x.id}` === key); for (const id of rp?.items || []) if (active('floor').some(f => f.id === id)) tick(d, `f:${id}`); }
+  stampDay(d);
+}
+const addTook = (d, key, m) => { const r = day(d); r.tm = r.tm || {}; r.tm[key] = (+r.tm[key] || 0) + Math.max(1, Math.round(m)); stampDay(d); };
+// Blocks a "took 15m" answer drew on the map, for that task and day.
+const tickBlocks = (d, key) => S.blocks.filter(b => b.task === key && b.src === 'tick' && dayOf(b.a) === d);
+function setTook(d, key, mins) {
+  const r = day(d), t = taskBy(d, key), m = timerOf(t?.it), now = Date.now();
+  for (const b of tickBlocks(d, key)) { const i = S.blocks.indexOf(b); S.blocks.splice(i, 1); S.gone[b.id] = now; }
+  r.tm = r.tm || {}; r.tm[key] = mins; stampDay(d);
+  // Today: drawn on the map as its timer, in the latest free stretch that fits before now (so it
+  // never sits on top of a timer that really ran), else ending now.
+  if (m && d === today()) {
+    const d0 = new Date(`${d}T00:00`).getTime(), len = mins * 6e4, busy = S.blocks.filter(b => (b.b ?? now) > d0 && b.a < now).map(b => [b.a, b.b ?? now]);
+    let end = now;
+    for (let i = 0; i < 50; i++) { const hit = busy.find(([a, b]) => a < end && b > end - len); if (!hit) break; end = hit[0]; }
+    if (end - len < d0) end = now;
+    S.blocks.push({ id: uid(), c: m.id, a: Math.max(end - len, d0), b: end, task: key, src: 'tick', u: now });
+  }
+}
+// Unticking takes back the time you gave it (not timer minutes, which really happened).
+export function untick(d, key) {
+  const r = day(d); tick(d, key, false);
+  if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
+  stampDay(d);
+}
+
+/* ---------- timers ---------- */
+const later = msg => setTimeout(() => toast(msg), 1300);
+// The task's timer: its Map timer when it has one, else its own.
+export function startTask(key, at = Date.now()) {
+  const d = today(), t = taskBy(d, key); if (!t) return null;
+  endRun(true);
+  const m = timerOf(t.it), r = running();
+  if (r?.task && r.task !== key) { stopMoment(); r.u = Date.now(); }
+  // Back-dated ("on it since 8:00"): never before a timer that was running.
+  if (r && !r.task) at = Math.max(at, r.a + 6e4);
+  if (m) { if (running()?.c === m.id) { const x = stopMoment(at); x.u = Date.now(); } const b = startMoment(m.id, at); b.task = key; b.u = Date.now(); }
+  else { day(d).run = { k: key, a: at }; stampDay(d); }
+  return t;
+}
+function endRun(done) {
+  const x = runOf(); if (!x) return;
+  const r = day(x.d); delete r.run; addTook(x.d, x.k, (Date.now() - x.a) / 6e4);
+  if (done) tick(x.d, x.k);
+  stampDay(x.d);
+}
+// From the Home Screen widget (through the Shortcut inbox): finish a task at the time you tapped.
+export function finishTask(key, at = Date.now()) {
+  const d = dayOf(at); if (d !== today()) return null;
+  const t = taskBy(d, key); if (!t) return null;
+  const r = running();
+  if (r?.task === key) { const x = stopMoment(Math.max(at, r.a + 6e4)); if (x) x.u = Date.now(); return t; }
+  const x = runOf(); if (x?.k === key) { endRun(true); return t; }
+  if (!isDone(d, key)) tick(d, key);
+  return t;
+}
+// Stop the running task: done (ticks it) or pause (keeps the minutes, stays open).
+export function stopTask(done = true) {
+  const r = running();
+  if (r?.task) { if (!done) r.pause = 1; stopMoment(); r.u = Date.now(); return r.task; }
+  const x = runOf(); if (x) { endRun(done); return x.k; }
+  return null;
+}
+// Any Map timer that stops: a task's timer ticks it with the real minutes; a plain one ticks the
+// single open task linked to it, once it ran as long as the task asks ("15+ min guitar").
+hooks.end.push(b => {
+  if (!b.b || b.src === 'tick') return;
+  const d = dayOf(b.a), mins = Math.max(1, Math.round((b.b - b.a) / 6e4));
+  if (b.task) {
+    const t = taskBy(d, b.task); addTook(d, b.task, mins);
+    if (!b.pause) tick(d, b.task);
+    if (t) later(b.pause ? `Paused · ${t.name} · ${dur(tookOf(d, b.task))} so far` : `✓ ${t.name} · ${dur(tookOf(d, b.task))}${t.est ? ` (planned ${dur(t.est)})` : ''}`);
+    return;
+  }
+  if (d !== today() || mins < 3) return;
+  const linked = tasksOn(d).filter(t => timerOf(t.it)?.id === b.c), open = linked.filter(t => !isDone(d, t.key));
+  if (linked.length !== 1 || open.length !== 1) return;
+  const t = open[0], need = nameMins(t.name) ?? (t.kind === 'plan' && t.est ? Math.round(t.est / 2) : 5);
+  if (mins < need) return;
+  addTook(d, t.key, mins); tick(d, t.key); b.task = t.key;
+  later(`✓ Ticked "${t.name}" from your ${showName(moment(b.c))} timer · ${dur(mins)}`);
+});
+
+/* ---------- planned tasks ---------- */
+export function addTask(d, name, est, m, x = {}) {
+  const r = day(d), t = { id: uid(), name: String(name).trim().slice(0, 80), est: est ? Math.round(+est) : null };
+  if (m) t.m = m; if (!t.est) delete t.est;
+  if (x.at) t.at = x.at; if (x.when === 'wake') t.when = 'wake'; if (x.pg) t.pg = x.pg; if (x.icon) t.icon = x.icon;
+  if (d > today()) t.made = today(); // planned the day before: the morning brings it up
+  r.tasks = [...(r.tasks || []), t]; stampDay(d); return t;
+}
+export function dropTask(d, id) { const r = day(d); r.tasks = (r.tasks || []).filter(t => t.id !== id); for (const k of ['c', 'tm']) if (r[k]) delete r[k][`t:${id}`]; if (r.run?.k === `t:${id}`) delete r.run; stampDay(d); }
+// Not done yesterday (or the day before): carried to today, keeping where it started.
+export const leftFrom = (d = today()) => [addDays(d, -1), addDays(d, -2)].flatMap(x => (peekDay(x)?.tasks || []).filter(t => !t.moved && !chk(x, `t:${t.id}`)).map(t => ({ ...t, d: x })));
+export function carry(d = today()) {
+  const L = leftFrom(d); if (!L.length) return 0;
+  for (const t of L) { const n = addTask(d, t.name, t.est, t.m, t); n.from = t.from || t.d; n.moves = (t.moves || 0) + 1; const o = day(t.d).tasks.find(x => x.id === t.id); o.moved = d; stampDay(t.d); }
+  return L.length;
+}
+// What you plan often, with how long it really takes you: one tap adds it with that time.
+export function usualTasks(d = today(), n = 8) {
+  const seen = {};
+  for (let i = 1; i <= 21; i++) { const x = addDays(d, -i), r = peekDay(x); for (const t of r?.tasks || []) { if (t.from && t.from !== x) continue; const k = t.name.toLowerCase(); const s = seen[k] ||= { name: t.name, n: 0, est: t.est, m: t.m, took: [] }; s.n++; const tk = +r.tm?.[`t:${t.id}`]; if (tk) s.took.push(tk); } }
+  const today_ = new Set((peekDay(d)?.tasks || []).map(t => t.name.toLowerCase()));
+  return Object.values(seen).filter(s => !today_.has(s.name.toLowerCase())).sort((a, b) => b.n - a.n).slice(0, n)
+    .map(s => ({ ...s, real: s.took.length ? s.took.sort((a, b) => a - b)[Math.floor(s.took.length / 2)] : null }));
+}
+export const taskIcon = t => t.kind === 'pg' ? PGI[t.pg?.kind] || '📚' : t.it.icon || timerOf(t.it)?.icon || (t.wake ? '☀️' : t.kind === 'plan' ? '📝' : '•');
+
+/* ---------- the sheets ---------- */
+let ask = null; // { key, d, pick }
+export const asking = () => ask;
+// Ticked: how long did it take (optional), or are you only starting?
+export function askTime(d, key) {
+  if (S.settings.askTime === false) return false;
+  ask = { key, d, pick: false }; openSheet(askView, { onClose: () => { ask = null; } }); return true;
+}
+const CHIPS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
+function askView() {
+  if (!ask) return '';
+  const { d, key } = ask, t = taskBy(d, key); if (!t) return '';
+  const m = timerOf(t.it), tm = +peekDay(d)?.tm?.[key] || null, u = usualOf(key, d), live = d === today();
+  const chips = [...new Set([...CHIPS, ...(t.est ? [t.est] : []), ...(u ? [u] : [])])].sort((a, b) => a - b);
+  return `<div class="tk-h"><span class="tk-ok">${CHECK}</span><span class="grow"><b>${h(t.name)}</b><small>${live ? 'Done.' : `Done on ${d}.`} How long did it take?</small></span></div>
+    <div class="chips tk-c">${chips.map(n => `<button class="chip${tm === n ? ' on' : ''}${n === t.est ? ' est' : ''}" data-act="tk-min" data-v="${n}">${dur(n)}</button>`).join('')}</div>
+    <p class="hint tk-u">${[t.est ? `You planned ${dur(t.est)}` : '', u ? `usually ${dur(u)}` : '', 'optional'].filter(Boolean).join(' · ')}${m && live ? `. It goes on your map as ${h(showName(m))}.` : '.'}</p>
+    ${m && live ? `<div class="tk-or"><span>or</span></div><button class="btn block tk-go" data-act="tk-start" style="--c:${m.color || 'var(--accent)'}"><span>${h(m.icon || '⏱')}</span> Just starting · start ${h(showName(m))}</button>
+      <p class="hint" style="text-align:center">It ticks itself when you stop the timer, with the real time.</p>` : ''}
+    <button class="btn primary block" data-act="tk-skip" style="margin-top:10px">Done</button>
+    ${ask.pick ? pickRow(t, m) : `<div class="tk-f"><button class="link small" data-act="tk-pick">⏱ ${m ? h(showName(m)) : 'No timer'} · change</button><button class="link small faint" data-act="tk-noask">Don't ask</button></div>`}`;
+}
+const pickRow = (t, m) => `<div class="lbl" style="margin:14px 0 8px">Which timer is "${h(t.name)}"?</div><div class="chips">${timerable().map(x => `<button class="chip${m?.id === x.id ? ' on' : ''}" data-act="tk-set" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${!m ? ' on' : ''}" data-act="tk-set" data-v="none">No timer</button></div>`;
+// Link a task to a timer: Floor items and reps keep it for good, a planned task for that day.
+export function setLink(d, key, v) {
+  const t = taskBy(d, key); if (!t) return;
+  if (t.kind === 'plan') { t.it.m = v; stampDay(d); } else { t.it.m = v; touch('lists'); }
+}
+ACT['tk-min'] = el => { if (!ask) return; const { d, key } = ask, t = taskBy(d, key), m = timerOf(t?.it); setTook(d, key, +el.dataset.v); haptic(); commit(); closeSheet(); toast(`✓ ${t?.name || 'Done'} · ${dur(+el.dataset.v)}${m && d === today() ? ` on your map as ${showName(m)}` : ''}`); };
+ACT['tk-start'] = () => { if (!ask) return; const { d, key } = ask; untick(d, key); const t = startTask(key); haptic(2); commit(); closeSheet(); const m = timerOf(t?.it); toast(`${m?.icon || '⏱'} ${t?.name} · timer on. Tap it again when you're done.`); };
+ACT['tk-skip'] = () => closeSheet();
+ACT['tk-pick'] = () => { if (ask) { ask.pick = true; haptic(); refreshSheet(); } };
+ACT['tk-set'] = el => { if (!ask) return; setLink(ask.d, ask.key, el.dataset.v); ask.pick = false; haptic(); commit(); refreshSheet(); };
+ACT['tk-noask'] = () => { S.settings.askTime = false; touch('settings'); commit(); closeSheet(); toast('Won\'t ask. Turn it back on in Plan vs actual.'); };
+
+// A row was tapped: a running task stops (done); a fresh tick asks how long it took.
+// Returns true when it handled the tap itself.
+export function beforeTick(d, key) {
+  const lt = liveTask(); if (lt?.key === key && lt.d === d) { stopTask(true); haptic(2); commit(); return true; }
+  return false;
+}
+export function afterTick(d, key, was) {
+  const now = isDone(d, key);
+  // Fixing an older day's missed tick asks nothing: only today's (and last night's) ticks ask how long.
+  if (!was && now) { if (d >= addDays(today(), -1) && !(+peekDay(d)?.tm?.[key])) askTime(d, key); }
+  else if (was && !now) untick(d, key);
+}
+ACT['tk-tick'] = el => {
+  const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), key = el.dataset.k;
+  if (beforeTick(d, key)) return;
+  if (key.startsWith('pg:') && !chk(d, key) && pgDone(d, key.slice(3))) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
+  if (!key.startsWith('pg:') && taskBy(d, key)?.it?.pg && !chk(d, key) && pgDone(d, taskBy(d, key).it.pg)) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
+  const was = isDone(d, key); tick(d, key, !was); haptic(); commit(); afterTick(d, key, was);
+};
+ACT['tk-play'] = el => {
+  const key = el.dataset.k, lt = liveTask();
+  if (lt?.key === key) { stopTask(true); haptic(2); commit(); return; }
+  if (isDone(today(), key)) untick(today(), key);
+  const t = startTask(key); haptic(2); commit();
+  if (t) toast(`${timerOf(t.it)?.icon || '⏱'} ${t.name}${t.est ? ` · planned ${dur(t.est)}` : ''}. Go.`);
+};
+ACT['tk-pause'] = () => { const k = stopTask(false); haptic(); commit(); if (k && !running()?.task) { /* toast comes from the timer hook or here */ const x = taskBy(today(), k); if (x && !x.it.m && !timerOf(x.it)) toast(`Paused · ${x.name} · ${dur(tookOf(today(), k))} so far`); } };
+ACT['tk-done'] = () => { stopTask(true); haptic(2); commit(); };
+
+// Add a task: today or tomorrow, any time / first thing after waking / at a time (with an alarm
+// before it), how long you think it'll take, which timer. PG27's list is one tap away.
+let draft = null;
+export function openAdd(d = today(), x = {}) {
+  const H = new Date().getHours();
+  draft = { d: x.d || (d === today() && H >= 20 && !x.keep ? addDays(d, 1) : d), name: '', est: null, m: null, when: '', at: '', alarm: 10, ...x };
+  openSheet(addView, { onClose: () => { draft = null; } });
+  setTimeout(() => document.querySelector('#sheet [data-in="tk-name"], .sheet [data-in="tk-name"]')?.focus(), 350);
+}
+function addView() {
+  if (!draft) return '';
+  const auto = draft.m ? (draft.m === 'none' ? null : moment(draft.m)) : autoTimer(draft.name), us = usualTasks(draft.d), t0 = today(), tm = addDays(t0, 1);
+  const pg = draft.d === t0 ? pgItems(t0).filter(x => !isDone(t0, x.key)).slice(0, 8) : [];
+  const dayChip = (d, l) => `<button class="chip${draft.d === d ? ' on' : ''}" data-act="tk-day" data-v="${d}">${l}</button>`;
+  return `<h3>${draft.d === tm ? 'Plan tomorrow' : draft.d === t0 ? 'Add to today' : `Add to ${draft.d}`}</h3>
+    ${draft.d >= t0 ? `<div class="chips flat" style="margin:-4px 0 12px">${dayChip(t0, 'Today')}${dayChip(tm, 'Tomorrow')}</div>` : ''}
+    <label class="field"><span>What</span><input class="in" data-in="tk-name" value="${h(draft.name)}" maxlength="80" placeholder="Sudarshan Kriya · Discharge summaries · Laundry" autocomplete="off"></label>
+    ${pg.length && !draft.pg ? `<div class="lbl">From PG27 today</div><div class="chips draft tk-pg" style="padding:6px 0 12px">${pg.map((x, i) => `<button class="chip" data-act="tk-pgp" data-i="${i}">${PGI[x.pg.kind] || '📚'} ${h(x.name.length > 34 ? `${x.name.slice(0, 33)}…` : x.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div>` : ''}
+    ${draft.pg ? `<p class="hint">🔗 Linked to PG27: ticking it here marks it there, and the other way round.</p>` : ''}
+    ${us.length && !draft.pg ? `<div class="chips draft tk-us" style="padding:0 0 12px">${us.map((s, i) => `<button class="chip" data-act="tk-us" data-i="${i}">${h(s.name)}${s.real || s.est ? ` · ${dur(s.real || s.est)}` : ''}</button>`).join('')}</div>` : ''}
+    <div class="lbl">When</div>
+    <div class="chips flat" style="margin:8px 0 8px"><button class="chip${!draft.when && !draft.at ? ' on' : ''}" data-act="tk-when" data-v="">Any time</button><button class="chip${draft.when === 'wake' ? ' on' : ''}" data-act="tk-when" data-v="wake">☀️ First thing after waking</button><button class="chip${draft.at ? ' on' : ''}" data-act="tk-when" data-v="at">🕐 At a time</button></div>
+    ${draft.at !== '' || draft.when === 'at' ? `<input class="in" type="time" data-ch="tk-at" value="${h(draft.at || '')}" style="margin-bottom:8px">
+      <div class="chips flat" style="margin:0 0 10px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${+draft.alarm === v ? ' on' : ''}" data-act="tk-alarm" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
+    ${draft.when === 'wake' ? `<p class="hint">It's the first thing on your screen when you're up (your Sleep timer ends, the Watch sees you wake, or you open the app), and its timer starts by itself. Slept in? It offers a short version instead of letting it slide.</p>` : ''}
+    <div class="lbl">How long will it take?</div>
+    <div class="chips tk-c" style="margin:8px 0 6px">${[10, 15, 20, 30, 45, 60, 90, 120, 180].map(n => `<button class="chip${draft.est === n ? ' on' : ''}" data-act="tk-est" data-v="${n}">${dur(n)}</button>`).join('')}</div>
+    <p class="hint tk-tmr">⏱ Timer: <b data-tk-auto>${auto ? `${h(auto.icon || '')} ${h(showName(auto))}` : 'its own'}</b> · <button class="link small" data-act="tk-apick">change</button> · <button class="link small" data-act="tk-rep">🔁 Repeat it</button></p>
+    ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">Its own timer</button></div>` : ''}
+    <div class="tk-2"><button class="btn primary" data-act="tk-add">${draft.d > t0 ? 'Plan it' : 'Add'}</button>${draft.d === t0 && !draft.at && draft.when !== 'wake' ? '<button class="btn" data-act="tk-add" data-go="1">Add & start now</button>' : ''}</div>`;
+}
+INPUT['tk-name'] = el => { if (!draft) return; draft.name = el.value; const a = draft.m ? null : autoTimer(el.value), b = document.querySelector('[data-tk-auto]'); if (b && !draft.m) b.textContent = a ? `${a.icon || ''} ${showName(a)}` : 'its own'; };
+const keepName = () => { const v = document.querySelector('[data-in="tk-name"]')?.value; if (draft && v != null) draft.name = v; };
+ACT['tk-day'] = el => { if (!draft) return; keepName(); draft.d = el.dataset.v; haptic(); refreshSheet(); };
+ACT['tk-when'] = el => { if (!draft) return; keepName(); const v = el.dataset.v; draft.when = v; if (v !== 'at') draft.at = ''; else if (!draft.at) draft.at = ''; haptic(); refreshSheet(); if (v === 'at') setTimeout(() => document.querySelector('[data-ch="tk-at"]')?.focus(), 200); };
+CHANGE['tk-at'] = el => { if (!draft) return; draft.at = el.value || ''; draft.when = draft.at ? '' : 'at'; };
+ACT['tk-alarm'] = el => { if (!draft) return; keepName(); draft.alarm = +el.dataset.v; haptic(); refreshSheet(); };
+ACT['tk-pgp'] = el => { if (!draft) return; const x = pgItems(today()).filter(y => !isDone(today(), y.key))[+el.dataset.i]; if (!x) return; draft.name = x.name; draft.est = x.est; draft.m = 'study'; draft.pg = x.pg.k; if (x.at) draft.at = x.at; haptic(); refreshSheet(); };
+ACT['tk-rep'] = () => { if (!draft) return; keepName(); const x = { name: draft.name, est: draft.est, m: draft.m || undefined, at: draft.at || '', when: draft.when === 'wake' ? 'wake' : undefined, alarm: draft.at ? draft.alarm : undefined }; closeSheet(); setTimeout(() => openRepeat(null, x), 280); };
+ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); refreshSheet(); };
+ACT['tk-apick'] = () => { if (draft) { keepName(); draft.pick = !draft.pick; refreshSheet(); } };
+ACT['tk-aset'] = el => { if (!draft) return; draft.m = el.dataset.v; draft.pick = false; haptic(); refreshSheet(); };
+ACT['tk-us'] = el => { if (!draft) return; const s = usualTasks(draft.d)[+el.dataset.i]; if (!s) return; draft.name = s.name; draft.est = s.real || s.est || null; draft.m = s.m || null; haptic(); refreshSheet(); };
+ACT['tk-add'] = el => {
+  if (!draft) return; const name = (document.querySelector('[data-in="tk-name"]')?.value || draft.name).trim();
+  if (!name) { toast('Name it first'); return; }
+  const at = document.querySelector('[data-ch="tk-at"]')?.value || draft.at || '';
+  if (draft.when === 'at' && !at) { toast('Pick the time first'); return; }
+  const t = addTask(draft.d, name, draft.est, draft.m, { at, when: draft.when, pg: draft.pg });
+  if (at && +draft.alarm !== 10) t.alarm = +draft.alarm;
+  const key = `t:${t.id}`, go = !!el.dataset.go && draft.d === today();
+  if (go) startTask(key);
+  const d = draft.d; haptic(2); commit(); closeSheet();
+  const when = t.when === 'wake' ? ' · first thing after waking' : at ? ` · ${hm(hhmm(at))}${alarmOf(t) >= 0 ? `, alarm ${alarmOf(t) ? `${alarmOf(t)} min before` : 'at the time'}` : ''}` : '';
+  toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d > today() ? 'Tomorrow' : 'Added'} · ${t.name}${when}`);
+};
+ACT['tk-new'] = el => openAdd(el?.dataset?.d || today());
+ACT['tk-carry'] = () => { const n = carry(); haptic(); commit(); toast(n ? `${n} moved to today` : 'Nothing left over'); };
+ACT['tk-drop'] = el => { const d = el.dataset.d || today(), id = el.dataset.id, t = (peekDay(d)?.tasks || []).find(x => x.id === id); if (!t) return; dropTask(d, id); haptic(); commit(); toast(`Removed · ${t.name}`, () => { const r = day(d); r.tasks = [...(r.tasks || []), t]; stampDay(d); commit(); }); };
+ACT['tk-ask'] = () => { S.settings.askTime = S.settings.askTime === false; touch('settings'); haptic(); commit(); };
+
+// Pick the timer a task belongs to (from its page).
+let linkFor = null;
+export function openLink(d, key) { linkFor = { d, key }; openSheet(linkView, { onClose: () => { linkFor = null; } }); }
+function linkView() {
+  if (!linkFor) return ''; const t = taskBy(linkFor.d, linkFor.key); if (!t) return '';
+  const m = timerOf(t.it), auto = autoTimer(t.name);
+  return `<h3>Which timer?</h3><p class="lead">"${h(t.name)}" belongs to this Map timer: ticking it can put its time there, and stopping this timer can tick it.</p>
+    <div class="chips">${timerable().map(x => `<button class="chip${m?.id === x.id ? ' on' : ''}" data-act="tk-lset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}${auto?.id === x.id ? ' · from its name' : ''}</button>`).join('')}<button class="chip${!m ? ' on' : ''}" data-act="tk-lset" data-v="none">No timer</button></div>`;
+}
+ACT['tk-lset'] = el => { if (!linkFor) return; setLink(linkFor.d, linkFor.key, el.dataset.v); haptic(); commit(); closeSheet(); };
+
+/* ---------- repeats: habits, routines and weekly chores ---------- */
+// S.lists.repeats: { id, name, icon, est (min), m (timer), at ('HH:MM'), days ([0–6], 0 = Sunday;
+// none = every day) or n (every n days), items (Floor ids a routine covers), auto ('steps:8000') }.
+export const repeats = () => active('repeats');
+const dow = d => parseD(d).getDay();
+const lastBefore = (rp, d) => { for (let i = 1; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return x; } return null; };
+// On the list for day d (and since when): every day, on its weekdays, or n days after it was last
+// done. A chore on one or two days a week stays on the list until done, up to its next day.
+export function dueOn(rp, d) {
+  if (rp.start && d < rp.start) return null;
+  if (peekDay(d)?.c?.[`x:r:${rp.id}`]) return null; // skipped today
+  if (rp.n) { if (chk(d, `r:${rp.id}`)) return { since: d }; const L = lastBefore(rp, d); if (!L) return { since: d }; const nx = addDays(L, +rp.n); return nx <= d ? { since: nx } : null; }
+  if (!rp.days?.length) return { since: d };
+  let o = null; for (let i = 0; i < 7; i++) { const x = addDays(d, -i); if (rp.days.includes(dow(x))) { o = x; break; } }
+  if (!o) return null; if (o === d) return { since: d };
+  if (rp.days.length > 2 || (rp.start && o < rp.start)) return null; // not overdue from before it existed
+  for (let x = o; x < d; x = addDays(x, 1)) if (chk(x, `r:${rp.id}`)) return null;
+  return { since: o };
+}
+export const scheduleText = rp => {
+  const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], at = rp.at ? ` · ${rp.at}` : '';
+  if (rp.n) return `Every ${rp.n} days${at}`;
+  if (!rp.days?.length || rp.days.length === 7) return `Every day${at}`;
+  const s = [...rp.days].sort(); if (s.join() === '1,2,3,4,5') return `Weekdays${at}`; if (s.join() === '0,6') return `Weekends${at}`;
+  return `${s.map(i => W[i]).join(', ')}${at}`;
+};
+
+/* ---------- habits that track themselves ---------- */
+// From the name ("Study 3h", "8k steps", "140g protein", "3L water", "Gym", "Duty", "Sleep 7h"),
+// or it.auto. Done by itself when PG27, the Watch, your meals or your timers say so.
+// Duty and gym only when the name is the thing itself ("Duty", "Hospital duty", "Gym"), so
+// "Write duty notes" or "Buy gym shoes" stay plain to-dos you tick yourself.
+const AUTO = [['duty', /^\W*((go to|on|hospital|ward|opd|casualty|night|morning|evening)\s+)?duty\b/i], ['study', /\b(study|studying|anki|q-?bank|revis\w*)\b/i], ['steps', /\bsteps?\b/i], ['protein', /\bprotein\b/i], ['water', /\bwater\b/i], ['sleep', /\bsleep\b/i], ['gym', /^\W*((go to( the)?|hit the|morning|evening|push|pull|leg|upper|lower|chest|back|arms?)\s+)?(gym|workout|lift\w*|training)\b/i]];
+const goalFrom = (k, n) => {
+  const num = re => { const m = re.exec(n); return m ? +m[1] : null; };
+  if (k === 'study' || k === 'sleep') return nameMins(n);
+  if (k === 'steps') { const kk = num(/(\d+(?:\.\d+)?)\s*k\b/i); return kk ? Math.round(kk * 1000) : num(/(\d{3,6})\s*steps/i); }
+  if (k === 'protein') return num(/(\d{2,3})\s*g\b/i);
+  if (k === 'water') { const l = num(/(\d+(?:\.\d+)?)\s*l\b/i); return l ? Math.round(l * 1000) : num(/(\d{3,4})\s*ml\b/i); }
+  return null;
+};
+export function autoOf(it) {
+  if (!it || it.auto === 'none') return null;
+  if (it.auto) { const [k, v] = String(it.auto).split(':'); return { k, v: +v || null }; }
+  for (const [k, re] of AUTO) if (re.test(it.name || '')) { const v = goalFrom(k, it.name); if (k === 'gym' || k === 'duty' || v) return { k, v }; }
+  return null;
+}
+const loc = n => Math.round(n).toLocaleString('en-IN');
+export function autoProg(it, d) {
+  const a = autoOf(it); if (!a) return null;
+  const P = (have, need, text, src) => ({ have, need, done: need ? have >= need : have > 0, text, src, frac: need ? Math.min(1, have / need) : have > 0 ? 1 : 0 });
+  switch (a.k) {
+    case 'study': { const m = paint(d).totals.study || 0; return P(m, a.v, `${dur(m)} of ${dur(a.v)}`, 'PG27 + timers'); }
+    case 'steps': { const v = +S.health[d]?.steps || 0; return P(v, a.v, `${loc(v)} of ${loc(a.v)} steps`, 'Apple Watch'); }
+    case 'protein': { const v = protein(d); return P(v, a.v, `${v} of ${a.v} g`, 'your meals'); }
+    case 'water': { const v = water(d); return P(v, a.v, `${(v / 1000).toFixed(1)} of ${(a.v / 1000).toFixed(1)} L`, 'your water'); }
+    case 'sleep': { const s = sleepHours(d), v = s ? Math.round(s.h * 60) : 0; return P(v, a.v, s ? `${dur(v)} of ${dur(a.v)}` : 'No night yet', s?.src || 'Apple Watch'); }
+    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.workouts || 0, g = (peekDay(d)?.gym || []).length; return { ...P(m >= 30 || w > 0 || g > 0 ? 1 : 0, 0, g ? 'Workout logged' : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
+    case 'duty': { const x = dutyAttend(d); return { ...P(x?.s === 'in' ? 1 : 0, 0, x ? (x.s === 'in' ? (x.part ? `On duty ${dur(x.part.mins)}` : 'On duty') : x.s === 'leave' ? 'On leave' : 'Missed') : 'No answer in PG27 yet', 'PG27') }; }
+  }
+  return null;
+}
+
+/* ---------- the doctor you're building: six things, this week ---------- */
+// Each day of the week: 1 done · 2 halfway · 0 missed · 3 still ahead today · 4 on leave ·
+// 5 duty with no answer in PG27 · null nothing to count (a rest day, no data, a day to come).
+export const PILLARS = [['duty', '🩺', 'Duty'], ['gym', '🏋️', 'Gym'], ['fuel', '🍗', 'Fuel'], ['sleep', '😴', 'Sleep'], ['study', '📚', 'Study'], ['clean', '🧼', 'Clean']];
+const wkMemo = { key: '', v: null };
+export function doctorWeek(d = today()) {
+  const key = `${d}|${S.events.length}|${S.blocks.length}|${Object.keys(S.days).length}|${S.days[d]?.t || 0}|${Math.floor(Date.now() / 6e5)}`;
+  if (wkMemo.key === key) return wkMemo.v;
+  const mon = addDays(d, -((parseD(d).getDay() + 6) % 7)), cur = week(mon, d), prev = week(addDays(mon, -7), addDays(mon, -1));
+  wkMemo.key = key; wkMemo.v = { ...cur, last: prev.score };
+  return wkMemo.v;
+}
+function week(mon, d) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)), t = today();
+  const pg = +S.settings.proteinGoal || 140, sg = +S.settings.sleepGoal || 7.5, sd = Math.max(1, +S.settings.studyWeek || 14) * 60 / 7;
+  const gymRp = repeats().find(rp => autoOf(rp)?.k === 'gym');
+  const gymDay = x => !!gymRp && (!gymRp.days?.length || gymRp.days.includes(parseD(x).getDay())) && (!gymRp.start || x >= gymRp.start);
+  const on = x => x >= (S.settings.start || '0000');
+  const ahead = (x, v) => x === t && x <= d ? 3 : v;
+  const F = {
+    duty: x => { const a = dutyAttend(x), pl = dutyPlanned(x); if (a?.s === 'in') return 1; if (a?.s === 'leave') return 4; if (a) return 0; if (!pl) return null; return x < t ? 5 : 3; },
+    gym: x => autoProg({ auto: 'gym' }, x)?.done ? 1 : gymDay(x) ? (x < t ? 0 : 3) : null,
+    fuel: x => { if (x > t) return null; const v = protein(x); return v >= pg * 0.9 ? 1 : ahead(x, v >= pg / 2 ? 2 : 0); },
+    sleep: x => { if (x > t) return null; const s = sleepHours(x); return !s ? null : s.h >= sg - 0.25 ? 1 : s.h >= sg - 1.5 ? 2 : 0; },
+    study: x => { if (x > t) return null; const m = paint(x).totals.study || 0; return m >= sd ? 1 : ahead(x, m >= sd / 2 ? 2 : 0); },
+    clean: x => { if (x > t) return null; const fl = floorOn(x); if (!fl.length) return null; const n = fl.filter(f => floorDone(x, f)).length; return n >= fl.length ? 1 : ahead(x, n * 2 >= fl.length ? 2 : 0); },
+  };
+  let have = 0, need = 0;
+  const p = PILLARS.map(([k, i, n]) => {
+    const v = days.map(x => (x > d || !on(x) || (x < t && !tracked(x) && k !== 'duty' && k !== 'sleep')) ? (k === 'duty' || k === 'gym') && x > t && x <= addDays(t, 6) ? F[k](x) : null : F[k](x));
+    const got = v.reduce((a, x) => a + (x === 1 ? 1 : x === 2 ? 0.5 : 0), 0);
+    // The goal for the week: every day for fuel, sleep, study and clean; the days you have duty or gym.
+    const goal = k === 'duty' ? v.filter(x => x != null && x !== 4).length : k === 'gym' ? (gymRp ? days.filter(gymDay).length : 4) : 7;
+    const due = v.filter(x => x === 0 || x === 1 || x === 2 || x === 5).length;
+    have += got; need += due;
+    return { k, i, n, v, got, goal, now: d === t ? nowOf(k, t, { pg, sg, sd, gymAt: gymDay(t) && gymRp.at }) : '' };
+  });
+  return { mon, p, score: need ? Math.round(have / need * 100) : null };
+}
+// Where each one stands today, in a few words.
+function nowOf(k, t, { pg, sd, gymAt }) {
+  if (k === 'duty') { const a = dutyAttend(t), pl = dutyPlanned(t); return a ? (a.s === 'in' ? 'on duty ✓' : a.s === 'leave' ? 'on leave' : 'missed') : pl ? 'answer in PG27 after duty' : 'no duty today'; }
+  if (k === 'gym') { const a = autoProg({ auto: 'gym' }, t); return a?.done ? a.text.toLowerCase() : gymAt ? `at ${hm(hhmm(gymAt))}` : 'not yet'; }
+  if (k === 'fuel') return `${protein(t)} of ${pg} g protein`;
+  if (k === 'sleep') { const s = sleepHours(t); return s ? `${dur(Math.round(s.h * 60))} last night` : 'no night yet'; }
+  if (k === 'study') return `${dur(paint(t).totals.study || 0)} of ${dur(Math.round(sd))}`;
+  const fl = floorOn(t); return `${fl.filter(f => floorDone(t, f)).length} of ${fl.length} on the Floor`;
+}
+// Today's to-dos for the widget: what's planned, repeats and PG27, timed ones by time (no Floor, no reps).
+export function widgetTasks(d = today()) {
+  // Auto habits you can't start (steps, protein, water, sleep, duty) are left to the app.
+  const tl = tasksOn(d).filter(t => t.kind === 'repeat' || t.kind === 'plan' || t.kind === 'pg').filter(t => !timerOf(t.it)?.vault && !['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k));
+  const at = t => { const a = laterOf(d, t.key) || t.at; return a ? hhmm(a) : null; };
+  return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
+    .sort((a, b) => a.ok - b.ok || b.w - a.w || (a.at ?? 9999) - (b.at ?? 9999)).slice(0, 8);
+}
+
+/* ---------- making repeats ---------- */
+export const PRESETS = [
+  { name: 'Morning routine', icon: '🌅', at: '08:00', est: 25, items: ['brush', 'shower', 'am'] },
+  { name: 'Night routine', icon: '🌙', at: '23:30', est: 10, items: ['brush', 'pm'] },
+  { name: 'Laundry', icon: '🧺', days: [0], est: 60 },
+  { name: 'Room deep clean', icon: '🧹', days: [6], est: 45 },
+  { name: 'Change bedsheets', icon: '🛏️', n: 14, est: 15 },
+  { name: 'Groceries & protein stock', icon: '🛒', days: [6], est: 40 },
+  { name: 'Nails & grooming', icon: '✂️', days: [0], est: 15 },
+  { name: 'Haircut', icon: '💈', n: 28, est: 45 },
+  { name: 'Gym', icon: '🏋️', days: [1, 2, 4, 5], at: '18:30', est: 75 },
+  { name: 'Study 3h', icon: '📚', est: 180 },
+  { name: 'Walk 8k steps', icon: '👣' },
+  { name: '140g protein', icon: '🍗' },
+  { name: '3L water', icon: '💧' },
+];
+let rdraft = null;
+export function openRepeat(id, pre = {}) {
+  const rp = id ? repeats().find(x => x.id === id) : null;
+  rdraft = rp ? JSON.parse(JSON.stringify(rp)) : JSON.parse(JSON.stringify({ name: '', days: [], est: null, at: '', items: [], ...pre }));
+  openSheet(repeatView, { onClose: () => { rdraft = null; } });
+}
+function repeatView() {
+  if (!rdraft) return '';
+  const R = rdraft, W = ['S', 'M', 'T', 'W', 'T', 'F', 'S'], m = timerOf(R), a = autoOf(R), fl = active('floor').filter(f => f.id !== 'up' && f.auto !== 'fuel');
+  const isNew = !repeats().some(x => x.id === R.id);
+  return `<h3>${isNew ? 'New repeat' : 'Edit repeat'}</h3>
+    ${isNew ? `<div class="chips draft" style="padding:0 0 12px">${PRESETS.map((p, i) => `<button class="chip" data-act="rp-pre" data-i="${i}">${p.icon} ${h(p.name)}</button>`).join('')}</div>` : ''}
+    <label class="field"><span>What</span><input class="in" data-in="rp-name" value="${h(R.name)}" maxlength="60" placeholder="Laundry · Morning routine · Study 3h"></label>
+    <div class="lbl">When</div>
+    <div class="chips flat" style="margin:8px 0"><button class="chip${!R.n && !R.days?.length ? ' on' : ''}" data-act="rp-every" data-v="day">Every day</button>${W.map((w, i) => `<button class="chip rp-d${!R.n && R.days?.includes(i) ? ' on' : ''}" data-act="rp-day" data-v="${i}">${w}</button>`).join('')}</div>
+    <div class="chips flat" style="margin:0 0 10px">${[2, 3, 7, 14, 28].map(n => `<button class="chip${+R.n === n ? ' on' : ''}" data-act="rp-n" data-v="${n}">Every ${n} days</button>`).join('')}</div>
+    <div class="chips flat" style="margin:0 0 8px"><button class="chip${R.when === 'wake' ? ' on' : ''}" data-act="rp-wake">☀️ First thing after waking</button></div>
+    <label class="field"><span>Or at a time: its timer starts by itself then and asks if you're on it</span><input class="in" type="time" data-ch="rp-at" value="${h(R.at || '')}"></label>
+    ${R.at ? `<div class="chips flat" style="margin:-4px 0 12px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${alarmOf(R) === v ? ' on' : ''}" data-act="rp-alarm" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
+    ${R.at || R.when === 'wake' ? `<label class="tgl-row"><span>Start its timer by itself</span><button class="chip${R.noauto ? '' : ' on'}" data-act="rp-auto">${R.noauto ? 'Off' : 'On'}</button></label>` : ''}
+    <div class="lbl">How long</div>
+    <div class="chips flat" style="margin:8px 0 12px">${[5, 10, 15, 25, 30, 45, 60, 75, 90, 120, 180].map(n => `<button class="chip${+R.est === n ? ' on' : ''}" data-act="rp-est" data-v="${n}">${dur(n)}</button>`).join('')}</div>
+    <div class="lbl">Covers these Floor items (a routine)</div>
+    <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => `<button class="chip${R.items?.includes(f.id) ? ' on' : ''}" data-act="rp-item" data-v="${f.id}">${h(f.icon || '')} ${h(f.name)}</button>`).join('')}</div>
+    <p class="hint">⏱ Timer: <b>${m ? `${h(m.icon || '')} ${h(showName(m))}` : 'its own'}</b>${a ? ` · ✓ ticks itself: ${({ study: 'PG27 + study timers', steps: 'Watch steps', protein: 'protein from your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}` : ''}</p>
+    <div class="tk-2" style="margin-top:12px"><button class="btn primary" data-act="rp-save">Save</button>${isNew ? '' : `<button class="btn danger" data-act="rp-del">Delete</button>`}</div>`;
+}
+const rr = () => { keepRName(); refreshSheet(); };
+INPUT['rp-name'] = el => { if (rdraft) rdraft.name = el.value; };
+ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, ...p }))); if (!p.n) delete rdraft.n; haptic(); rr(); };
+ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; haptic(); rr(); };
+ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
+ACT['rp-n'] = el => { if (!rdraft) return; rdraft.n = +el.dataset.v; rdraft.days = []; haptic(); rr(); };
+ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === 'wake') delete rdraft.when; else { rdraft.when = 'wake'; rdraft.at = ''; } haptic(); rr(); };
+ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
+ACT['rp-auto'] = () => { if (!rdraft) return; keepRName(); if (rdraft.noauto) delete rdraft.noauto; else rdraft.noauto = 1; haptic(); rr(); };
+const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]')?.value; if (rdraft && v != null) rdraft.name = v; };
+ACT['rp-est'] = el => { if (!rdraft) return; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
+ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v; rdraft.items = rdraft.items?.includes(v) ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; haptic(); rr(); };
+CHANGE['rp-at'] = el => { if (rdraft) { rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; } };
+ACT['rp-save'] = () => {
+  if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
+  const at = document.querySelector('[data-ch="rp-at"]')?.value; if (at) { rdraft.at = at; delete rdraft.when; }
+  const x = { ...rdraft, name }; if (!x.id) { x.id = uid(); x.start = today(); } if (!x.at) { delete x.at; delete x.alarm; } if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm; if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.n) delete x.n; if (!x.days?.length) delete x.days;
+  if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
+  const L = S.lists.repeats = S.lists.repeats || [], i = L.findIndex(y => y.id === x.id); if (i >= 0) L[i] = x; else L.push(x);
+  touch('lists'); haptic(2); commit(); closeSheet(); toast(`${x.icon} ${x.name} · ${scheduleText(x)}`);
+};
+ACT['rp-del'] = () => { if (!rdraft) return; const id = rdraft.id, L = S.lists.repeats || [], i = L.findIndex(y => y.id === id); if (i < 0) return; const [gone] = L.splice(i, 1); touch('lists'); haptic(); commit(); closeSheet(); toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); }); };
+ACT['rp-new'] = () => openRepeat(null);
+ACT['rp-edit'] = el => openRepeat(el.dataset.id);
+ACT['rp-skip'] = el => { const d = today(), r = day(d); r.c[`x:${el.dataset.k}`] = 1; stampDay(d); haptic(); commit(); toast('Skipped today', () => { delete day(d).c[`x:${el.dataset.k}`]; stampDay(d); commit(); }); };
+
+/* ---------- PG27: today's revisions, lectures and study blocks, both ways ---------- */
+// PG27 hands over its list for the day (revisions due, lectures planned, study blocks, mistakes).
+// Each shows here as a task: done in PG27 = done here; ticked here = marked in PG27 on its next sync.
+const PGI = { rev: '🧠', new: '🎬', blk: '📚', mis: '🎯' };
+export const PG_KIND = { rev: 'Revision', new: 'New lecture', blk: 'Study block', mis: 'Mistakes' };
+function pgItems(d) {
+  const g = pgToday(d); if (!g) return [];
+  const pinned = new Set((peekDay(d)?.tasks || []).map(t => t.pg).filter(Boolean));
+  return (g.items || []).filter(x => x?.k && !pinned.has(x.k)).map(x => ({ key: `pg:${x.k}`, kind: 'pg', it: { name: x.t, m: 'study', pg: x.k }, name: x.t, est: +x.m || null, at: x.at || null, pg: x }));
+}
+export const pgItem = (d, k) => (pgToday(d)?.items || []).find(x => x.k === k) || null;
+export function pgDone(d, k) {
+  const x = pgItem(d, k); if (!x) return false;
+  if (x.done) return true;
+  return x.kind === 'blk' && x.m ? (+x.got || 0) >= x.m : false;
+}
+// What this app ticked, for PG27 to mark on its side (last 14 days; unticking takes it back).
+export function pgDoneOut(t = today()) {
+  const o = {};
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(t, -i), r = peekDay(d); if (!r) continue;
+    for (const k of Object.keys(r.c || {})) if (k.startsWith('pg:')) o[k.slice(3)] = { d, m: +r.tm?.[k] || null };
+    for (const x of r.tasks || []) if (x.pg && r.c?.[`t:${x.id}`]) o[x.pg] = { d, m: +r.tm?.[`t:${x.id}`] || null };
+  }
+  return o;
+}
+export const pgLink = k => pgUrl(k);
+
+/* ---------- waking up, and what's due now ---------- */
+const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+// When you got up today: the Sleep timer's end or the Watch's wake time; else the first time you
+// opened DayPulse this morning. Null while Sleep is still running.
+export function wakeAt(d = today()) {
+  if (running()?.c === 'sleep') return null;
+  const d0 = dayStart(d), real = [];
+  for (const b of S.blocks) if (b.c === 'sleep' && b.b && b.b > d0 + 3 * 36e5 && b.b < d0 + 15 * 36e5) real.push(b.b);
+  const ns = nightSpan(d); if (ns?.[1] > d0 + 3 * 36e5 && ns[1] < d0 + 15 * 36e5) real.push(ns[1]);
+  if (real.length) return Math.max(...real);
+  const seen = +peekDay(d)?.seen; return seen > d0 + 4 * 36e5 ? seen : null;
+}
+// Your usual wake time (median of the last 14 mornings), in minutes of the day.
+export function usualWake(d = today()) {
+  const v = []; for (let i = 1; i <= 14; i++) { const x = addDays(d, -i), w = wakeAt(x); if (w) v.push(minOfDay(w)); }
+  if (v.length < 4) return null; v.sort((a, b) => a - b); return v[Math.floor(v.length / 2)];
+}
+// How late you got up compared with usual (minutes; 0 when not late or unknown).
+export const lateBy = (d = today()) => { const w = wakeAt(d), u = usualWake(d); return w && u != null ? Math.max(0, minOfDay(w) - u) : 0; };
+// A shorter version that still counts: a third of it, at least 5 minutes.
+export const shortOf = t => t.est ? Math.max(5, Math.round(t.est / 3 / 5) * 5) : 10;
+const laterOf = (d, key) => peekDay(d)?.c?.[`l:${key}`] || null;
+// The tasks that are due now by the clock (their time, or the later time you moved them to) or by
+// waking (first thing), and the ones that didn't happen: { t, how: 'at' | 'wake' | 'missed', a }.
+export function dueNow(now = Date.now()) {
+  const d = today(), M = minOfDay(now), lt = liveTask(), w = wakeAt(d), out = [];
+  for (const t of tasksOn(d)) {
+    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`]) continue;
+    const at = laterOf(d, t.key) || t.at;
+    if (at) {
+      const a = hhmm(at), win = Math.max(+t.est || 30, 30) + 30;
+      if (M >= a - 5 && M < a + win) out.push({ t, how: 'at', a });
+      else if (M >= a + win && M < a + win + 300) out.push({ t, how: 'missed', a });
+    } else if (t.wake) {
+      if (w && now - w < 4 * 36e5) out.push({ t, how: 'wake', a: minOfDay(w) });
+      else if (w && M < 22 * 60) out.push({ t, how: 'missed', a: minOfDay(w) });
+    }
+  }
+  return out;
+}
+// At its time (or when you're up, for first-thing tasks) a task's timer starts by itself, once,
+// and asks whether you're on it. Never while another timer or a PG27 session is running.
+export function autoStart(now = Date.now()) {
+  if (S.settings.autoStart === false || running() || liveTask() || pgLive()) return null;
+  const d = today();
+  for (const { t, how, a } of dueNow(now)) {
+    if (how === 'missed' || t.it.noauto) continue;
+    const f = `a:${t.key}:${laterOf(d, t.key) || t.at || 'wake'}`;
+    if (peekDay(d)?.c?.[f]) continue;
+    day(d).c[f] = 1; stampDay(d);
+    startTask(t.key, now);
+    const b = running(); if (b?.task === t.key) b.auto = 1; else if (day(d).run?.k === t.key) day(d).run.auto = 1;
+    return { t, how, a };
+  }
+  return null;
+}
+// "Yes, I'm on it" keeps the timer; "Not now" takes it back (no time counted) and asks when.
+export function confirmAuto(yes) {
+  const r = running(), d = today();
+  if (r?.task && r.auto) { delete r.auto; r.u = Date.now(); if (!yes) { const k = r.task; removeBlock(r.id); return k; } return r.task; }
+  const x = peekDay(d)?.run; if (x?.auto) { const k = x.k; if (yes) delete x.auto; else delete day(d).run; stampDay(d); return k; }
+  return null;
+}
+// Started earlier than the app knew ("since 8:00"): the running task moves its start back.
+export function startedAt(ms) {
+  const r = running(), d = today();
+  if (r?.task) { const prev = S.blocks.filter(b => b.b && b.b <= r.a).reduce((m, b) => Math.max(m, b.b), 0); r.a = Math.max(ms, prev, dayStart(d)); delete r.auto; r.u = Date.now(); return true; }
+  const x = peekDay(d)?.run; if (x) { x.a = Math.max(ms, dayStart(d)); delete x.auto; stampDay(d); return true; }
+  return false;
+}
+
+/* ---------- not now: when, then? ---------- */
+let laterFor = null;
+export function openLater(key) { laterFor = key; openSheet(laterView, { onClose: () => { laterFor = null; } }); }
+function laterView() {
+  const d = today(), t = laterFor && taskBy(d, laterFor); if (!t) return '';
+  const M = minOfDay(Date.now()), opts = [[30, 'In 30 min'], [60, 'In 1 hour'], [120, 'In 2 hours']].map(([n, l]) => [hm(Math.ceil((M + n) / 15) * 15), l]);
+  for (const [x, l] of [['19:00', 'At 7 pm'], ['21:30', 'Before bed · 9:30 pm']]) if (hhmm(x) > M + 30) opts.push([x, l]);
+  return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
+    <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}</div>
+    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
+}
+ACT['tk-later'] = el => {
+  const d = today(), key = laterFor, t = key && taskBy(d, key), v = el.dataset.v; if (!t) return;
+  const r = day(d);
+  if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
+  else if (v === 'tmr') {
+    r.c[`x:${key}`] = 1;
+    if (t.kind === 'plan') { const n = addTask(addDays(d, 1), t.name, t.est, t.it.m, { ...t.it, when: 'wake', at: null }); n.from = t.it.from || d; n.moves = (t.it.moves || 0) + 1; t.it.moved = addDays(d, 1); }
+    else if (t.kind === 'pg') addTask(addDays(d, 1), t.name, t.est, 'study', { when: 'wake' });
+    toastAfter(`Tomorrow, first thing · ${t.name}`);
+  } else { r.c[`l:${key}`] = v; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
+  stampDay(d); haptic(); commit(); closeSheet();
+};
+const toastAfter = m => setTimeout(() => toast(m), 50);
+ACT['tk-yes'] = () => { confirmAuto(true); haptic(2); commit(); };
+ACT['tk-no'] = () => { const k = confirmAuto(false); haptic(); commit(); if (k) openLater(k); };
+ACT['tk-since'] = el => { if (startedAt(+el.dataset.v)) { haptic(2); commit(); toast(`Counting from ${hm(minOfDay(+el.dataset.v))}`); } };
+// Start it now (the short version on a slept-in or low-battery morning).
+ACT['tk-go'] = el => {
+  const key = el.dataset.k, d = today(), t = taskBy(d, key); if (!t) return;
+  if (el.dataset.short) { day(d).c[`s:${key}`] = +el.dataset.short; stampDay(d); }
+  if (el.dataset.since) { startTask(key, +el.dataset.since); } else startTask(key);
+  haptic(2); commit(); toast(`${taskIcon(t)} ${t.name}${el.dataset.short ? ` · short version, ${dur(+el.dataset.short)}` : t.est ? ` · ${dur(t.est)}` : ''}. Go.`);
+};
+ACT['tk-later-open'] = el => openLater(el.dataset.k);
+
+/* ---------- alarms before timed tasks ---------- */
+// it.alarm: minutes before its time (10 unless you chose; 0 = at the time, -1 = none). Up to 6 at a
+// time go to the Clock app through DP Alarms, one tap; PG27's alarm Shortcut picks up the rest.
+export const alarmOf = it => it?.alarm == null ? 10 : +it.alarm;
+const pad2 = n => String(n).padStart(2, '0');
+const sentFar = () => { try { return new Set(JSON.parse(localStorage.getItem('daypulse.alsent')) || []); } catch { return new Set(); } };
+export function alarmsAhead(now = Date.now()) {
+  const out = [], far = sentFar();
+  for (const d of [today(), addDays(today(), 1)]) for (const t of tasksOn(d)) {
+    if (t.kind === 'floor' || t.kind === 'rep' || t.kind === 'pg') continue;
+    const at = laterOf(d, t.key) || t.at, b = alarmOf(t.it); if (!at || b < 0) continue;
+    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`]) continue;
+    const ms = dayStart(d) + (hhmm(at) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+    const id = `${d}|dp|${t.key}|${at}|${b}`, x = new Date(ms);
+    out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${d} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
+  }
+  return out.sort((a, b) => a.ms - b.ms);
+}
+// For PG27's alarm Shortcut (the ones not set from here yet).
+export const alarmsOutDp = () => alarmsAhead().filter(a => !a.sent).map(({ id, at, local, label }) => ({ id, at, local, label: `DayPulse: ${label}` }));
+export function alarmRow() {
+  const L = alarmsAhead(), todo = L.filter(a => !a.sent); if (!L.length) return '';
+  const code = alarmsCode(), names = todo.slice(0, 3).map(a => `${a.name.length > 22 ? `${a.name.slice(0, 21)}…` : a.name} ${hm(minOfDay(a.ms))}`).join(' · ');
+  if (!todo.length) return `<div class="row al-row" data-key="al"><span class="em">⏰</span><span class="grow"><div class="t">${L.length === 1 ? 'Alarm set' : `${L.length} alarms set`}</div><div class="s">${h(L.slice(0, 3).map(a => `${a.name} ${hm(minOfDay(a.ms))}`).join(' · '))}</div></span><button class="link small" data-act="al-again">Set again</button></div>`;
+  return `<div class="row al-row" data-key="al"><span class="em">⏰</span><span class="grow"><div class="t">${todo.length === 1 ? 'An alarm to set' : `${todo.length} alarms to set`}</div><div class="s">${h(names)}${todo.length > 3 ? ` +${todo.length - 3}` : ''}</div></span>
+    ${isAdded(code) ? `<button class="btn sm primary" data-act="al-set">Set</button>` : addBtn(code, 'Add DP Alarms', 'btn sm')}</div>`;
+}
+ACT['al-set'] = () => {
+  const L = alarmsAhead().filter(a => !a.sent).slice(0, ALARM_MAX); if (!L.length) return toast('No alarms to set');
+  for (const a of L) { const r = day(a.d); r.al = { ...(r.al || {}), [a.id]: 1 }; stampDay(a.d); }
+  commit(); haptic(2);
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(ALARMS)}&input=text&text=${encodeURIComponent(L.map(a => `${a.local}|${a.label}`).join('|'))}`;
+};
+ACT['al-again'] = () => { for (const d of [today(), addDays(today(), 1)]) { const r = peekDay(d); if (r?.al) { delete day(d).al; stampDay(d); } } commit(); toast('Tap Set to send them to the Clock app again'); };
+
+/* ---------- for PG27: a line about your day ---------- */
+// The Floor, the next thing planned and what's running, so PG27's Today can show it and link here.
+export function briefOut(d = today()) {
+  const fl = floorOn(d), nd = fl.filter(f => floorDone(d, f)).length;
+  const todo = tasksOn(d).filter(t => t.kind === 'plan' || t.kind === 'repeat'), open = todo.filter(t => !isDone(d, t.key));
+  const timed = open.filter(t => t.wake || laterOf(d, t.key) || t.at).sort((a, b) => (b.wake ? 1 : 0) - (a.wake ? 1 : 0) || hhmm(laterOf(d, a.key) || a.at || '0') - hhmm(laterOf(d, b.key) || b.at || '0'));
+  const nx = timed[0] || open[0], lt = liveTask(), lk = lt && taskBy(lt.d, lt.key);
+  return { d, at: Date.now(), floor: [nd, fl.length], done: todo.length - open.length, n: todo.length,
+    next: nx ? { t: nx.name, at: laterOf(d, nx.key) || nx.at || null, wake: !!nx.wake } : null, live: lk ? { t: lk.name, a: lt.a } : null };
+}

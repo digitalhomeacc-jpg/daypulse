@@ -1,5 +1,5 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
-import { S, save, today, vault, dur, markSeen, screenSeen, running } from './core.js';
+import { S, save, today, vault, dur, markSeen, screenSeen, running, ended } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
@@ -14,6 +14,8 @@ import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
 import * as insightsV from './views/insights.js';
 import './views/day.js';
+import { autoStart } from './tasks.js';
+import './views/plan.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';
@@ -77,9 +79,13 @@ setInterval(() => {
   if (document.visibilityState !== 'visible') return;
   tick();
   const m = new Date().getMinutes();
-  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen() | builtBack()) save(); } app.render(); }
+  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen() | builtBack()) save(); } autoGo(); app.render(); }
 }, 1000);
 
+// A task's time (or you getting up, for first-thing ones): its timer starts by itself and asks.
+function autoGo() {
+  try { const x = autoStart(); if (x) { save(); haptic(2); setTimeout(() => toast(`${x.t.name}: timer on. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
+}
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
 const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];
 function route() {
@@ -108,7 +114,7 @@ document.addEventListener('visibilitychange', () => {
     if (vault.open) { vault.open = false; }
     if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
     hideBar();
-  } else { if (markSeen() | autoTag() | screenSeen()) save(); app.render(); }
+  } else { if (markSeen() | autoTag() | screenSeen()) save(); autoGo(); app.render(); }
 });
 
 /* ---------- sync events ---------- */
@@ -116,7 +122,7 @@ document.addEventListener('visibilitychange', () => {
 function handoff() {
   const lv = pgLive(), r = running();
   if (!lv || r?.c !== 'study') return false;
-  r.b = Math.max(r.a + 6e4, Math.min(lv.from, Date.now())); r.u = Date.now(); return true;
+  r.b = Math.max(r.a + 6e4, Math.min(lv.from, Date.now())); r.u = Date.now(); ended(r); return true;
 }
 document.addEventListener('dp:render', () => { if (handoff()) save(); app.render(); });
 document.addEventListener('dp:sync', () => app.render());
@@ -130,6 +136,7 @@ sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true;
 function builtBack() { const back = reviewBuilt(); if (back.length) setTimeout(() => toast(`${back.map(f => f.name).join(', ')}: missed 3 times this week, so ${back.length === 1 ? "it's" : "they're"} back on the Floor.`, null, 6000), 900); return back.length; }
 { const seen = markSeen() | screenSeen(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
+autoGo();
 render();
 route();
 sync.startSync();
@@ -146,7 +153,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController) return; pending = true; apply(); });
   setInterval(apply, 3000);
   navigator.serviceWorker.register('sw.js').then(reg => {
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg.update().catch(() => {}); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg?.update?.().catch(() => {}); } });
   }).catch(() => {});
 }
 try { const was = sessionStorage.getItem('dp.updated'); if (was) { sessionStorage.removeItem('dp.updated'); if (String(APP_VERSION.v) !== was) setTimeout(() => toast(`Updated to DayPulse ${APP_VERSION.v}`), 600); } } catch { /* ignore */ }

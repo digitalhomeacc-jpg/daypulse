@@ -7,6 +7,7 @@ import { S, save, onSave, replaceState, mergeState, addDays, today, screenMins }
 import { SYNC } from './config.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import { ingestPg27State, ingestPg27Health, pgCache, PGV } from './pg27.js';
+import { pgDoneOut, alarmsOutDp, briefOut } from './tasks.js';
 
 const AUTH = 'daypulse.auth', PG_AUTH = 'pg27.auth';
 const conf = () => ({ url: SYNC.url.replace(/\/$/, ''), key: SYNC.anonKey });
@@ -84,6 +85,9 @@ function strip(st) {
   // Open-the-app menu items carry their URL so the Shortcut can open it straight away.
   o.actionMap = (st.actionMap || []).map(a => a.open ? { ...a, url: `${appUrl()}#${ROUTE[a.kind] || 'today'}` } : a);
   // Screen Time per day, iPhone + iPad added together: PG27 reads this (read only) for "Wasted".
+  // Tasks ticked here that PG27 should mark (revisions, lectures, mistakes), and the alarms for
+  // PG27's alarm Shortcut to hand to the Clock app.
+  try { o.pgDone = pgDoneOut(); o.alarmsOut = alarmsOutDp(); o.brief = briefOut(); } catch (e) { console.warn(e); }
   o.screenDays = {};
   for (let i = 0; i < 45; i++) { const d = addDays(today(), -i), m = screenMins(d); if (m.total) o.screenDays[d] = { total: m.total, iphone: m.iphone, ipad: m.ipad }; }
   return o;
@@ -200,11 +204,13 @@ async function pullPg27(tk, uid, light = false) {
     const stale = pgCache()?.v !== PGV; // older cache shape: rebuild it once
     if (light && !stale && (!stamp || stamp === localStorage.getItem(PG_STAMP))) return;
     if (stamp && (stale || stamp !== localStorage.getItem(PG_STAMP))) {
-      const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch,attend:data->attend`, { token: tk });
+      const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch,attend:data->attend,digest:data->digest`, { token: tk });
       if (rows?.[0]) { await ingestPg27State(rows[0], stamp); try { localStorage.setItem(PG_STAMP, stamp); } catch { /* ignore */ } }
     }
     const hr = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=key,data,updated_at`, { token: tk });
     status.key = hr?.[0]?.key || null;
+    // Alarms PG27's alarm Shortcut already handed to the Clock app: not offered again here.
+    try { const as = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=alarms_sent`, { token: tk }); const L = as?.[0]?.alarms_sent; if (Array.isArray(L)) localStorage.setItem('daypulse.alsent', JSON.stringify(L.filter(x => String(x).includes('|dp|')))); } catch { /* no alarms set up: fine */ }
     if (hr?.[0]?.data) ingestPg27Health(hr[0].data, hr[0].updated_at);
     status.pg = { at: new Date(), error: '' };
     document.dispatchEvent(new Event('dp:render'));

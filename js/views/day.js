@@ -10,6 +10,8 @@ import { pgDay, sleepHours, hrvRhr, pgLinked, dutyAttend, dutyPlanned, pgCache }
 import { tlCard, runsBlock } from './map.js';
 import { trig, slipEvents, studyWeek, mondayOf } from '../coach.js';
 import { night } from './health.js';
+import { planGroup } from './plan.js';
+import { tookOf } from '../tasks.js';
 import { MOODS, COACH, edgeFor } from './today.js';
 
 const FULLMON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -74,7 +76,7 @@ function floorRows(d) {
   const t = today();
   const r = f => {
     const done = floorDone(d, f), subs = f.sub ? active(f.sub) : [], nSub = subs.filter(s => chk(d, `${f.sub}:${s.id}`)).length, why = floorWhy(d, f);
-    const hint = why ? `From your day · ${h(why)}` : f.auto === 'fuel' ? `${(water(d) / 1000).toFixed(1)} L · ${plural(meals(d).length, 'meal')}` : subs.length && nSub && !done ? `${nSub}/${subs.length} steps` : !done && d < t && tracked(d) ? '<span class="warn-t">Missed</span>' : '';
+    const hint = why ? `From your day · ${h(why)}` : f.auto === 'fuel' ? `${(water(d) / 1000).toFixed(1)} L · ${plural(meals(d).length, 'meal')}` : subs.length && nSub && !done ? `${nSub}/${subs.length} steps` : !done && d < t && tracked(d) ? '<span class="warn-t">Missed</span>' : done && tookOf(d, `f:${f.id}`) ? `⏱ ${dur(tookOf(d, `f:${f.id}`))}` : '';
     return `<div class="frow" data-key="df-${f.id}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-d="${d}" data-id="${h(f.id)}"><span class="chk">${CHECK}</span><span class="em">${h(f.icon || '•')}</span>
       <span class="grow"><div class="t">${h(f.name)}</div>${hint ? `<div class="s">${hint}</div>` : ''}</span></button><button class="fx" ${go('fitem', { id: f.id })} aria-label="${h(f.name)}: history"><span class="faint">${ICON.chev}</span></button></div>`;
   };
@@ -149,7 +151,7 @@ SCREENS.day = {
     const d = p.d && p.d <= today() ? p.d : today();
     return `${weekStrip(d)}${hero(d)}${grid(d)}
       ${sec('24 hours', 'd24')}${tlCard(d).replace('style="margin-top:12px"', '')}
-      ${floorRows(d)}${habitRows(d)}${workRows(d)}${bodyRows(d)}${screenRows(d)}${mindRows(d)}
+      ${planGroup(d)}${floorRows(d)}${habitRows(d)}${workRows(d)}${bodyRows(d)}${screenRows(d)}${mindRows(d)}
       ${sec('Hour by hour', 'dhh')}${runsBlock(d)}
       ${related([['week', { w: mondayOf(d) }, '📅', mondayOf(d) === mondayOf(today()) ? 'This week' : `Week of ${short(mondayOf(d))}`], ['calendar', { m: d.slice(0, 7) }, '🗓️', 'All your days']])}`;
   },

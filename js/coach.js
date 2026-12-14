@@ -1,6 +1,7 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
-import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel } from './core.js';
+import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon } from './tasks.js';
+import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog } from './core.js';
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
@@ -305,12 +306,25 @@ export function serverExtras(top = []) {
   const duty = pgDay(d)?.duty?.segs?.[0];
   const yFloor = floorOn(addDays(d, -1)).filter(f => floorDone(addDays(d, -1), f)).length;
   const sd = T != null ? shutdownEv(addDays(d, -1)) : null, wf = focusFor(mondayOf(d));
-  const wake = [pin ? `First move: ${pin}.` : 'First move: feet on the floor, cold water, then the Get-Up Reset.',
+  // Planned the night before for first thing: named in the wake brief, then waiting on Today.
+  let first = [], timed = [];
+  try { first = tasksOn(d).filter(t => t.wake && !isDone(d, t.key)).map(t => t.name); } catch { /* never block the brief */ }
+  const wake = [first.length ? `First thing: ${first.join(', ')}. Open DayPulse and its timer starts.` : '', pin ? `First move: ${pin}.` : first.length ? '' : 'First move: feet on the floor, cold water, then the Get-Up Reset.',
     duty ? `Duty ${hm(duty[0])}–${hm(duty[1])}.` : '',
     sd ? `Shutdown last night ${hm(minOfDay(sd.at))}${onTime(sd) ? ', on time' : ` (target ${hm(T)})`}.` : '',
     peekDay(addDays(d, -1)) ? `Floor yesterday ${yFloor}/${floorOn(addDays(d, -1)).length}.` : '',
     wf ? `This week: ${wf.text.replace(/[.\s]+$/, "")}.` : '',
     parseD(d).getDay() === 0 ? 'Tonight: your 5-minute week review.' : ''].filter(Boolean).join(' ');
+  // Timed tasks: a nudge in the hour before each (today's from now on, then tomorrow morning's).
+  try {
+    const H = now.getHours();
+    for (const [dd, keep] of [[today(), hr => hr >= H], [addDays(today(), 1), hr => hr < H]]) for (const t of tasksOn(dd)) {
+      if (!t.at || t.kind === 'floor' || t.kind === 'rep' || isDone(dd, t.key)) continue;
+      const m = +t.at.slice(0, 2) * 60 + +t.at.slice(3), hr = Math.floor(((m - 15 + 1440) % 1440) / 60); if (!keep(hr)) continue;
+      const msg = `${t.name} at ${hm(m)}${t.est ? ` (${t.est} min)` : ''}. Open DayPulse at ${hm(m)}: its timer starts by itself.`;
+      timed.push(msg); hours[hr] = hours[hr] ? { ...hours[hr], t: `${msg}\n${hours[hr].t}` } : { t: msg, k: '' };
+    }
+  } catch { /* never block the nudges */ }
   const t = today();
   return {
     nudges: { hours, wake, at: Date.now() },
@@ -325,7 +339,7 @@ function widgetSnap(t, top) {
   const q = Math.floor(Date.now() / 6e5) * 6e5, P = paint(t, q), d0 = dayStart(t), run = running(), rm = run && moment(run.c);
   const T = shutdownMin(), tr = tier(), sl = sleepHours(t);
   return {
-    v: 2, d: t, at: Date.now(),
+    v: 3, d: t, at: Date.now(),
     scrL: screenModel().L, scrU: screenModel().U,
     floorDone: floorOn(t).filter(f => floorDone(t, f)).map(f => f.id),
     floor: floorOn(t).map(f => ({ id: f.id, i: f.icon || '', n: floorShort(f) })),
@@ -338,6 +352,11 @@ function widgetSnap(t, top) {
     shut: T, shutDone: T != null && !!shutdownEv(tonight()),
     spent: active('habits').filter(hb => !hb.vault).reduce((a, hb) => a + spentOn(t, hb.id), 0),
     lvl: `Lv ${tr.level} ${tr.name}`, mood: peekDay(t)?.mood ?? null,
+    // v3: the widget's buttons and the doctor week. Task names are yours; vault timers are left out.
+    todo: widgetTasks(t), task: liveTaskSnap(), wk: wkSnap(t),
+    last: Object.fromEntries(active('habits').filter(hb => !hb.vault).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
   };
 }
+const liveTaskSnap = () => { const lt = liveTask(), t = lt && taskBy(lt.d, lt.key); return t && !lt.m?.vault ? { k: lt.key, i: taskIcon(t), n: t.name, a: lt.a, e: t.est || null, auto: lt.auto ? 1 : 0 } : null; };
+const wkSnap = t => { const W = doctorWeek(t); return { mon: W.mon, s: W.score, ls: W.last, p: W.p.map(x => [x.i, x.n, x.v, x.got, x.goal]) }; };
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1).replace(/[\s,.;:]+\S*$/, '')}…` : s; };

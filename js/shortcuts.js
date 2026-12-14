@@ -219,3 +219,95 @@ export const extras = [
   { name: 'DP Nudge', kind: 'nudge', glyph: 'bell', color: 'yellow', why: 'Automation → Time of Day (your danger hour) → this' },
   { name: 'DP Wake Brief', kind: 'nudge:wake', glyph: 'alarmClock', color: 'orange', why: 'Automation → Alarm → Is Stopped → this' },
 ];
+
+// Food to Apple Health: DayPulse runs it with "kcal|protein|carbs|fat" (what you logged since the
+// last send) and it writes Dietary Energy, Protein, Carbohydrates and Total Fat to the Health app.
+export const FOOD_HEALTH = 'DP Food to Health';
+export const foodHealthCode = () => `#define name DP Food to Health
+#define color orange
+#define glyph utensils
+#include 'actions/text'
+#include 'actions/device'
+
+// From DayPulse: "kcal|protein|carbs|fat" for the food logged since the last send.
+@parts = splitText("{ShortcutInput}", "|")
+@a = getListItem(@parts, 1)
+@kc = number(@a)
+@b = getListItem(@parts, 2)
+@pr = number(@b)
+@c = getListItem(@parts, 3)
+@cb = number(@c)
+@d = getListItem(@parts, 4)
+@ft = number(@d)
+if @kc > 0 {
+    logHealthSample("Dietary Energy", qty(@kc, "kcal"))
+}
+if @pr > 0 {
+    logHealthSample("Protein", qty(@pr, "g"))
+}
+if @cb > 0 {
+    logHealthSample("Carbohydrates", qty(@cb, "g"))
+}
+if @ft > 0 {
+    logHealthSample("Total Fat", qty(@ft, "g"))
+}
+vibrate()
+
+// Apple Health's Log Health Sample (Cherri has no built-in for it yet).
+enum hkUnit { 'kcal', 'g' }
+action 'health.quantity.log' logHealthSample(text type: 'WFQuantitySampleType', #hkUnit amount: 'WFQuantitySampleQuantity')
+`;
+
+// DP Alarms: real Clock alarms before your timed tasks (they ring through silent mode). DayPulse
+// sends up to 6 at a time from the ⏰ button: "2026-12-15 06:20|Sudarshan Kriya in 10 min|…".
+// Unrolled, not a loop: the Playground's compiler drops every action of a Shortcut with a loop.
+export const ALARMS = 'DP Alarms';
+export const ALARM_MAX = 6;
+export const alarmsCode = () => `#define name DP Alarms
+#define color orange
+#define glyph alarmClock
+#include 'actions/text'
+#include 'actions/calendar'
+#include 'actions/device'
+
+// From DayPulse: up to 6 alarms, "2026-12-15 06:20|Sudarshan Kriya in 10 min|2026-12-15 18:20|Gym in 10 min".
+@parts = splitText("{ShortcutInput}", "|")
+@n = count(@parts)
+if @n > 0 {
+    @w1 = getListItem(@parts, 1)
+    @l1 = getListItem(@parts, 2)
+    @d1 = getDates(@w1)
+    createAlarm("{@l1}", "{@d1}")
+}
+if @n > 2 {
+    @w2 = getListItem(@parts, 3)
+    @l2 = getListItem(@parts, 4)
+    @d2 = getDates(@w2)
+    createAlarm("{@l2}", "{@d2}")
+}
+if @n > 4 {
+    @w3 = getListItem(@parts, 5)
+    @l3 = getListItem(@parts, 6)
+    @d3 = getDates(@w3)
+    createAlarm("{@l3}", "{@d3}")
+}
+if @n > 6 {
+    @w4 = getListItem(@parts, 7)
+    @l4 = getListItem(@parts, 8)
+    @d4 = getDates(@w4)
+    createAlarm("{@l4}", "{@d4}")
+}
+if @n > 8 {
+    @w5 = getListItem(@parts, 9)
+    @l5 = getListItem(@parts, 10)
+    @d5 = getDates(@w5)
+    createAlarm("{@l5}", "{@d5}")
+}
+if @n > 10 {
+    @w6 = getListItem(@parts, 11)
+    @l6 = getListItem(@parts, 12)
+    @d6 = getDates(@w6)
+    createAlarm("{@l6}", "{@d6}")
+}
+vibrate()
+`;

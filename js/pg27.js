@@ -6,7 +6,7 @@ import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
 const CACHE = 'daypulse.pg27', RT = 'daypulse.rt';
-export const PGV = 4; // cache shape; an older cache is rebuilt from PG27 on the next sync
+export const PGV = 5; // cache shape; an older cache is rebuilt from PG27 on the next sync
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let C = read(CACHE);
 const store = () => { try { localStorage.setItem(CACHE, JSON.stringify(C)); } catch { /* ignore */ } };
@@ -85,7 +85,7 @@ function build(st, rt) {
 }
 export async function ingestPg27State(st, stamp, src = 'cloud') {
   const rt = await runtimes();
-  C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st), away: awayOf(st) };
+  C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st), away: awayOf(st), today: st.digest?.d ? st.digest : C?.today || null };
   store();
 }
 // Days away from duty (Leave + Missed in PG27) since the internship started, against the limit.
@@ -100,6 +100,11 @@ export function dutyAttend(d) {
   const p = pgDay(d); if (!p?.att) return null;
   return { s: p.att, part: p.att === 'in' && p.duty?.from ? { a: p.duty.segs[0][0], b: p.duty.segs[0][1], mins: p.duty.mins } : null };
 }
+// PG27's list for day d (revisions due, lectures planned, study blocks, mistakes), as PG27 last
+// saved it: { d, items: [{ k, t, s, m, kind, at?, done?, got? }] }.
+export const pgToday = d => { const x = C?.today; return x?.d === d ? x : null; };
+// Open PG27 right at an item: "rev:<video>:r1", "new:<video>", "blk:<id>", "mis".
+export const pgUrl = k => `${PG27_PATH}${k ? `?open=${encodeURIComponent(k)}` : ''}`;
 export const dutyPlanned = d => pgDay(d)?.planned || pgDay(d)?.duty || null;
 // A focus session (Anki, Q-bank, PYQs, notes) or a video timer running in PG27 right now. Paused
 // ones aren't live; their minutes arrive with the saved session.

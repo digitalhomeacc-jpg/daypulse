@@ -3,6 +3,7 @@
 import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf } from './core.js';
 import { num, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
+import { startTask, finishTask } from './tasks.js';
 
 const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift', gum: 'urge_resisted:nrt', nrt: 'urge_resisted:nrt' };
 export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'app' }) {
@@ -55,6 +56,18 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();
     if (r) r.u = Date.now();
     return r ? `${showName(m)} started · ${clock(at)}` : `${showName(m)} stopped · ${clock(at)}`;
+  }
+  // The widget's ▶ and ✓ on a to-do: "task" + note "<task key>" starts its timer at the tap,
+  // "task_done" finishes it (or ticks it). Only on the day it was tapped.
+  if (kind === 'task' || kind === 'task_done') {
+    // "r:abc@10" = I started it 10 minutes before the tap.
+    const [key, back] = note.split('@'), t0 = at - Math.min(180, Math.max(0, +back || 0)) * 6e4;
+    if (!key || dayOf(at) !== dayOf(Date.now())) return null;
+    if (!addEvent(kind, 1, { ...opt, key })) return null;
+    const t = kind === 'task' ? startTask(key, t0) : finishTask(key, at);
+    for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();
+    const r = running(); if (r) r.u = Date.now();
+    return t ? `${t.name} · ${kind === 'task' ? `started ${clock(t0)}` : 'done ✓'}` : null;
   }
   if (verb === 'meal') {
     const f = S.lists.foods.find(x => x.id === arg); if (!f) return `No food called "${arg}"`;

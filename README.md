@@ -106,6 +106,42 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   bar. The Day page shows the answer and your days away against the 15-day limit. When a shift has
   started, PG27 has no answer and no Duty timer is on, NOW says *Get to duty*.
 
+## Plans that happen (9.4)
+- **Three kinds of to-do on Today.** *The Floor* (the basics: brushing, showering, the room, with
+  2-minute versions on Low-Battery days), routines that bundle them (Morning routine 8:00, Night
+  routine), then *To do*: what you planned, today's PG27 list folded into one row (tap to open it;
+  ↗ opens PG27 right at that revision, lecture or block), and *This week*: laundry, room deep clean,
+  bedsheets, groceries, haircut, gym days, as repeats you add in one tap.
+- **First thing after waking.** Plan Sudarshan Kriya tonight as *☀️ first thing*. When you're up
+  (the Watch's wake time, the end of the Sleep timer, or the first time you open DayPulse), its timer
+  starts by itself and asks *Are you on it?* Up 45 min or more later than usual: a short version.
+  *Not now* offers later today, tonight or tomorrow first thing, so nothing silently drops.
+- **At a time, with an alarm before it.** A timed to-do starts its timer at that time and asks the
+  same question. Its alarm (10 or 30 min before, or at the time) goes to the Clock app through the
+  one-tap *DP Alarms* Shortcut, and also through PG27's alarm Shortcut. The morning nudge names the
+  first-thing task; the hourly nudges name what's coming.
+- **Auto-tracked habits.** Study (PG27 + timers), steps (Watch), protein and water (your logs),
+  sleep (Watch), gym (Gym timer, Watch workout or the gym log) and duty (PG27 attendance) tick
+  themselves with a progress bar.
+- **PG27, both ways.** PG27's list for today shows in DayPulse; ticking one there marks it in PG27
+  on its next sync (unticking takes it back, only if DayPulse wrote it). PG27's Today shows a
+  DayPulse line: the Floor, to-dos, what's next.
+- **Last logged, before you log again.** Every watchlist habit shows when you last logged it; a tap
+  within 3 minutes of the last one asks before logging a second.
+
+## Doctor mode and a widget you can tap (9.4)
+- **Doctor mode.** Six things make the doctor you're building: duty (PG27 attendance), gym, fuel
+  (protein against your goal), sleep, study and clean (the Floor). Today shows the week as a dot a day
+  for each, this week's score against last week's, and what's still open today with where it stands.
+- **The Scriptable widget is now a remote.** Tap a habit tile to log one (each tile has a live
+  stopwatch since the last one, and asks first if that was under 10 minutes ago), 💧 for a glass, 🛡
+  for an urge you beat, a Floor item to tick it, ▶ to start your next to-do's timer (or *I started 10
+  min ago*), ✓ to finish it. Large: *Now* (next move with the Floor ring, next to-do with a countdown,
+  one-tap logs, six rings for the week) and *Your week* (the dot grid, today's 24-hour bar, the Floor).
+  Taps go to your Shortcut inbox and land in DayPulse when you open it. Stealth names only; the
+  private habit is never on the widget, in its menu or loggable from a widget link. Re-copy the
+  script from Settings → Widgets & Shortcuts, and run the server update once.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

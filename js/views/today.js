@@ -1,6 +1,8 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
+import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn } from '../tasks.js';
+import { planCard, routineRow, tierOf, doctorCard } from './plan.js';
 import { ACT, app, commit } from '../act.js';
 import * as sync from '../sync.js';
 import { openReset, openDebrief, openShield } from './flows.js';
@@ -30,17 +32,20 @@ ACT.settings = () => openSettings();
 
 export const edgeFor = d => { const e = active('edge'); if (!e.length) return null; const off = peekDay(d)?.edgeShift || 0; return e[(Math.floor(parseD(d).getTime() / 864e5) + off) % e.length]; };
 
+// The smallest version that still counts, shown on a Low-Battery day.
+const MINI = { up: 'Feet on the floor. Sit up first if that\'s all there is.', brush: 'Two minutes. That\'s all.', shower: 'A 2-minute rinse counts.', room: 'Make the bed. That\'s it.', am: 'Splash of water and moisturiser.', pm: 'Brush and wash your face.', fuel: 'One glass of water and one real meal.' };
 // A Floor row: tap it to tick; the streak on the right opens the habit (steps, history, Strength).
 function floorRow(d, f) {
   const done = floorDone(d, f), subs = f.sub ? active(f.sub) : [];
   const nSub = subs.filter(s => chk(d, `${f.sub}:${s.id}`)).length, why = floorWhy(d, f), n = streakOf(f, d);
   const twice = !done && missedYesterday(f, d);
   const steps = subs.length && nSub && !done ? `${nSub}/${subs.length} steps` : '';
-  const hint = why ? `Ticked from your day · ${h(why)}` : f.auto === 'fuel' ? `${water(d)} ml · ${meals(d).length} ${meals(d).length === 1 ? 'meal' : 'meals'}`
-    : [twice ? '<span class="warn-t">Missed yesterday · don\'t miss twice</span>' : '', steps].filter(Boolean).join(' · ');
+  const key = `f:${f.id}`, lt = liveTask(), live = lt?.key === key && lt.d === d, took = tookOf(d, key);
+  const hint = live ? `<span class="tk-live">⏱ <span class="num" data-since="${lt.a}"></span> · tap when done</span>` : why ? `Ticked from your day · ${h(why)}` : f.auto === 'fuel' ? `${water(d)} ml · ${meals(d).length} ${meals(d).length === 1 ? 'meal' : 'meals'}`
+    : [twice ? '<span class="warn-t">Missed yesterday · don\'t miss twice</span>' : '', steps, done && took ? `⏱ ${dur(took)}` : '', !done && !steps && !twice && modeOf(d) === 'low' && MINI[f.id] ? `🔋 ${MINI[f.id]}` : ''].filter(Boolean).join(' · ');
   const side = f.auto === 'fuel' ? `<button class="fx" data-act="water" aria-label="Add ${S.settings.glass} ml water">+${S.settings.glass}<small>ml</small></button>`
     : `<button class="fx" data-act="habit" data-id="${h(f.id)}" aria-label="${h(f.name)}: streak and history">${n >= 2 ? `🔥 ${n}` : ''}<span class="faint">${ICON.chev}</span></button>`;
-  return `<div class="frow" data-key="f-${f.id}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-id="${f.id}">
+  return `<div class="frow${live ? ' tk-r run' : ''}" data-key="f-${f.id}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-id="${f.id}">
       <span class="chk">${CHECK}</span><span class="em">${h(f.icon || '•')}</span>
       <span class="grow"><div class="t">${h(f.name)}</div>${hint ? `<div class="s">${hint}</div>` : ''}</span></button>${side}</div>`;
 }
@@ -49,19 +54,22 @@ export function render() {
   const mood = rec?.mood, edge = edgeFor(d), hour = new Date().getHours();
   const floor = floorOn(d), built = builtOn(d), reps = active('reps'), fp = floorPct(d);
   const coach = mood ? COACH[mood] : null, nDone = floor.filter(f => floorDone(d, f)).length;
+  const routines = tasksOn(d).filter(t => tierOf(t) === 'routine'), inRt = new Set(routines.flatMap(t => t.it.items || [])), lt = liveTask();
   const wins = Math.round(pct * 100) >= 100;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`)}
   ${setupCard()}
   ${nowCard()}
-  ${pgCard(d)}
   <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${wins ? '<b class="good-t">100% day</b>' : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
-  ${morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : ''}
-  <div class="card flush" data-key="floor">${floor.map(f => floorRow(d, f)).join('')}
+  ${!routines.length && morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : ''}
+  <div class="card flush" data-key="floor">${routines.map(t => routineRow(d, t, lt)).join('')}${floor.filter(f => !inRt.has(f.id)).map(f => floorRow(d, f)).join('')}
     <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button></div>
   ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
     <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
   ${mode === 'full' ? `${group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
     edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full')}` : ''}
+  ${planCard(d)}
+  ${pgCard(d)}
+  ${doctorCard(d)}
   ${coach && !pickMood ? `<button class="card tap slim" data-key="mood" data-act="mood-again"><span class="em">${MOODS[mood - 1][1]}</span><span class="grow"><b>${coach[0]}.</b> <span class="muted">${coach[1]}</span></span></button>`
     : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
     <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}
@@ -105,6 +113,7 @@ ACT.mode = el => { const d = today(); day(d).mode = el.dataset.v; stampDay(d); h
 ACT.floor = el => {
   const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), f = active('floor').find(x => x.id === el.dataset.id); if (!f) return;
   const r = day(d), was = floorDone(d, f);
+  if (beforeTick(d, `f:${f.id}`)) return;
   // Ticked from evidence ("Out of bed" from a duty start): unticking it keeps it off today.
   if (was && floorWhy(d, f)) { r.c[`x:${f.id}`] = 1; stampDay(d); haptic(); commit(); return; }
   if (!was) delete r.c[`x:${f.id}`];
@@ -112,10 +121,11 @@ ACT.floor = el => {
   if (was) delete r.c[`f:${f.id}`]; else r.c[`f:${f.id}`] = 1;
   if (was && f.auto === 'fuel' && floorDone(d, f)) { toast('Ticked automatically: water ≥ 1 L and a real meal'); }
   stampDay(d); haptic(was ? 1 : 1); commit();
+  afterTick(d, `f:${f.id}`, was);
   if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); toast('The Floor is won. That\'s a 100% day.'); }, 250);
 };
 ACT.sub = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `${el.dataset.l}:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
-ACT.rep = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `reps:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
+ACT.rep = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `reps:${el.dataset.id}`; if (beforeTick(d, k)) return; const was = !!r.c[k]; if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); afterTick(d, k, was); };
 ACT['pin-done'] = () => { const d = today(), r = day(d); if (r.c.pin) delete r.c.pin; else { r.c.pin = 1; toast('First move done. Momentum is real.'); } stampDay(d); haptic(); commit(); };
 ACT.mood = el => { const d = today(), r = day(d), v = +el.dataset.v; r.mood = r.mood === v ? undefined : v; pickMood = false; stampDay(d); haptic(); commit(); };
 ACT['mood-again'] = () => { pickMood = true; haptic(); app.render(); };

@@ -1,6 +1,7 @@
 // The Floor in depth: the whole Floor over 30 days, one screen per Floor item (today's steps,
 // streaks, Strength, 12 weeks), the Full-Build reps, and this week's NEET PG study.
-import { S, h, today, addDays, active, chk, floorDone, floorStats, floorOn, builtOn, floorPct, repsPct, modeOf, tracked, parseD, fmtDay, touch, dur, DOW } from '../core.js';
+import { S, h, today, addDays, active, chk, floorDone, floorStats, floorOn, builtOn, floorPct, repsPct, modeOf, tracked, parseD, fmtDay, touch, dur, DOW, peekDay, showName } from '../core.js';
+import { timerOf, usualOf, liveTask, openLink } from '../tasks.js';
 import { haptic, toast, CHECK } from '../ui.js';
 import { ACT, commit } from '../act.js';
 import { SCREENS, push } from '../nav.js';
@@ -34,7 +35,12 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
   // Which weekdays it gets missed on (8 weeks).
   const L = days(56).filter(x => x < d && x >= S.settings.start && tracked(x));
   const wk = [0, 1, 2, 3, 4, 5, 6].map(i => { const ds = L.filter(x => parseD(x).getDay() === i); return ds.length ? Math.round(ds.filter(x => floorDone(x, f)).length / ds.length * 100) : null; });
-  return `<button class="btn ${done ? '' : 'primary '}block" data-key="hs-t" data-act="hs-tick" data-id="${h(f.id)}">${done ? '✓ Done today · undo' : 'Done today'}</button>
+  const key = `f:${f.id}`, tm = timerOf(f), u = usualOf(key, d), lt = liveTask(), on = lt?.key === key;
+  const T = days(30).map(x => +peekDay(x)?.tm?.[key] || null);
+  return `<div class="tk-2" data-key="hs-t"><button class="btn ${done ? '' : 'primary '}" data-act="hs-tick" data-id="${h(f.id)}">${done ? '✓ Done today · undo' : 'Done today'}</button>${tm ? `<button class="btn${on ? ' primary' : ''}" data-act="tk-play" data-k="${key}">${on ? '■ Stop timer' : `▶ Start ${h(tm.icon || '')}`}</button>` : ''}</div>
+    ${group('', [row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Timer', sub: tm ? 'Ticking it can put its time on your map; this timer ticks it when it ran long enough' : 'Pick the Map timer this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
+      u ? row({ key: 'hs-u', icon: '⌛', title: 'It usually takes you', value: dur(u), chev: false }) : ''], 'hs-tmr')}
+    ${T.filter(Boolean).length >= 2 ? `${sec('Time it took', 'hstt', '30 days')}${card(bars(T, { dayList: days(30), color: tm?.color || 'var(--accent)', tip: v => dur(v) }), 'hs-tt')}` : ''}
     ${subs.length ? `${sec('Steps today')}<div class="chips flat" data-key="hs-s">${subs.map(s => `<button class="chip${chk(d, `${f.sub}:${s.id}`) ? ' on' : ''}" data-act="sub" data-l="${f.sub}" data-id="${s.id}">${h(s.name)}</button>`).join('')}</div>` : ''}
     ${stats([[st.cur, 'day streak'], [st.best, 'best streak'], [st.pct30 == null ? '–' : pct(st.pct30), 'last 30 days'], [pct(st.strength), 'strength']])}
     ${card(`<p class="small" style="margin:0;line-height:1.45">${line}</p>`, 'hs-l')}
@@ -85,6 +91,7 @@ SCREENS.study = { title: () => 'NEET PG study', render() {
     ${related([['studylink', null, '📚', 'Habits vs study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study'], ['sleep', null, '🌙', 'Sleep']])}`;
 } };
 
+ACT['fl-tmr'] = el => openLink(today(), `f:${el.dataset.id}`);
 ACT['hs-tick'] = el => ACT.floor({ dataset: { id: el.dataset.id } });
 ACT['hs-grad'] = el => {
   const f = item(el.dataset.id); if (!f) return;

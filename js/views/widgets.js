@@ -46,12 +46,12 @@ export function widgetsSec() {
     <li>Swipe to a new screen: <b>Scriptable</b> medium widget (step 6), then a <b>large</b> Shortcuts widget → <b>DP Floor & Fuel</b>.</li>
     <li>Optional: Control Center and Lock Screen → <b>Add a Control → Shortcuts</b> → DP Air Break or DP Beat an urge, for one-tap logging without unlocking.</li></ol></div>
   <div class="card"><h2>6 · Live widgets (Scriptable)</h2>
-    <p class="hint" style="margin:0 0 10px">One script, three sizes. <b>Large</b>: a full Home Screen page as two widgets, <b>Now</b> on top (next move, counts, water, screens) and <b>Your day</b> below (24-hour bar, the Floor, sleep, study, a live shutdown countdown). <b>Medium</b>: today at a glance. Stealth names only; the private habit is never shown.</p>
+    <p class="hint" style="margin:0 0 10px">One script, every size, and you can <b>tap it</b>: a habit tile logs one (each tile shows a live stopwatch since your last one, and asks first if that was under 10 minutes ago), 💧 adds a glass, 🛡 counts an urge you beat, a Floor item ticks, <b>▶ Start</b> runs your next to-do's timer (or "I started 10 min ago") and <b>✓</b> finishes it. <b>Large</b> makes a full Home Screen page: <b>Now</b> on top (next move, next to-do with a countdown, one-tap logs, six rings for the week) and <b>Your week</b> below (duty, gym, fuel, sleep, study and clean as a dot a day, today's 24-hour bar, the Floor). A tap opens Scriptable for a moment; DayPulse picks it up next time you open it. Stealth names only; the private habit is never shown or logged from it.</p>
     <div class="btns"><button class="btn sm primary" data-act="w-copy-script">Copy widget script</button><a class="btn sm" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Get Scriptable</a></div>
-    <ol class="steps"><li>Scriptable → <b>+</b> → paste → name it <b>DayPulse</b>.${key ? ' Your key is already inside the copied script.' : ' Run it once: it asks for your key.'} Already have it? Open it, select all, paste over.</li>
-      <li>Full page: on an empty Home Screen page, add the <b>Scriptable</b> widget in <b>Large</b> size twice. Touch and hold each → <b>Edit Widget</b> → Script <b>DayPulse</b>. On the bottom one, Parameter: <b>day</b>.</li>
+    <ol class="steps"><li>Scriptable → <b>+</b> → paste → name it <b>DayPulse</b>. Allow notifications when it asks: that's how a tap tells you what it logged.${key ? ' Your key is already inside the copied script.' : ' Run it once: it asks for your key.'} Already have it? Open it, select all, paste over.</li>
+      <li>Full page: on an empty Home Screen page, add the <b>Scriptable</b> widget in <b>Large</b> size twice. Touch and hold each → <b>Edit Widget</b> → Script <b>DayPulse</b>. On the bottom one, Parameter: <b>week</b>.</li>
       <li>Or a <b>medium</b> Scriptable widget for the compact view, and the rectangular one on the Lock Screen.</li></ol>
-    <p class="hint"><b>Once, for the Large pages:</b> ${serverState() === 'ok' ? 'your server is up to date ✓' : `<span>${sqlBtn('Copy server update', 'link small')}</span> → <a class="link small" href="${sqlLink()}" target="_blank" rel="noopener">Supabase SQL Editor</a> → paste → <b>Run</b>.`}</p></div>
+    <p class="hint"><b>Once, after this update</b> (so taps from the widget show up in its counts and stopwatches straight away): ${serverState() === 'ok' ? 'your server is up to date ✓' : `<span>${sqlBtn('Copy server update', 'link small')}</span> → <a class="link small" href="${sqlLink()}" target="_blank" rel="noopener">Supabase SQL Editor</a> → paste → <b>Run</b>.`}</p></div>
   <div class="card"><h2>If the Playground ever fails</h2><ol class="steps">
     <li><b>DP Core by hand:</b> New shortcut → <b>Get Contents of URL</b> → URL from the Back Tap tab, Method <b>POST</b>, Body <b>JSON</b>: <b>k</b> = your key, <b>kind</b> = <b>Shortcut Input</b>, <b>val</b> (Number) = 1 → <b>Show Notification</b>: Contents of URL.</li>
     <li><b>Each button:</b> New shortcut → <b>Text</b> (e.g. <code>cigs:25</code>) → <b>Run Shortcut</b> DP Core, Input = Text. Then long-press → <b>Duplicate</b> and change the text: about 15 seconds each.</li></ol></div>`;
@@ -102,7 +102,7 @@ export function serverState() {
   if (!srv && key) {
     srv = 'checking'; const c = conf();
     fetch(`${c.url}/rest/v1/rpc/daypulse_widget?apikey=${c.apikey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k: key }) })
-      .then(r => r.json()).then(j => { srv = j && 'snap' in j ? 'ok' : j?.error ? 'err' : 'old'; }, () => { srv = 'err'; }).finally(() => refreshSheet());
+      .then(r => r.json()).then(j => { srv = j && 'snap' in j && j.wv >= 3 ? 'ok' : j?.error ? 'err' : 'old'; }, () => { srv = 'err'; }).finally(() => refreshSheet());
   }
   return srv;
 }
@@ -115,8 +115,10 @@ ACT['w-copy-sql'] = () => { if (!SQLW) { warmSql(); return toast('Getting it. Ta
 export function scriptableScript(key) {
   const c = conf();
   return `// DayPulse · live widgets for Scriptable. Stealth names only; the private habit is never shown.
-// Medium: today at a glance. Large: a full page as two widgets: Parameter empty = Now, "day" = Your day.
-const URL = "${c.url}/rest/v1/rpc/daypulse_widget?apikey=${c.apikey}";
+// Tap the widget: a habit tile logs one (it asks first if you logged one under 10 min ago), 💧 adds
+// a glass, 🛡 counts an urge you beat, a Floor item ticks, ▶ / ✓ start or finish your next to-do.
+// Small, Medium, Large (Parameter empty = Now, "week" = Your week) and the Lock Screen.
+const API = "${c.url}/rest/v1/rpc/", AK = "?apikey=${c.apikey}";
 let KEY = "${key || ''}";
 if (!KEY) KEY = Keychain.contains("daypulse_key") ? Keychain.get("daypulse_key") : "";
 if (!KEY && !config.runsInWidget) {
@@ -124,22 +126,128 @@ if (!KEY && !config.runsInWidget) {
   a.addTextField("key"); a.addAction("Save"); await a.present();
   KEY = a.textFieldValue(0).trim(); if (KEY) Keychain.set("daypulse_key", KEY);
 }
+const Q = args.queryParameters || {};
+const SELF = URLScheme.forRunningScript();
+const go = (a, o) => { let u = SELF + "?a=" + a; for (const k in (o || {})) if (o[k] != null) u += "&" + k + "=" + encodeURIComponent(o[k]); return u; };
+// What this phone tapped since DayPulse last synced: shown straight away, then DayPulse takes over.
+const FM = FileManager.local(), MEM = FM.joinPath(FM.documentsDirectory(), "daypulse-widget.json");
+let mem = {}; try { if (FM.fileExists(MEM)) mem = JSON.parse(FM.readString(MEM)) || {}; } catch (e) { mem = {}; }
+mem.taps = mem.taps || {}; mem.done = mem.done || {};
+const keep = () => { try { FM.writeString(MEM, JSON.stringify(mem)); } catch (e) {} };
+const dayKey = () => { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0"); };
+const rpc = async (fn, body) => { const r = new Request(API + fn + AK); r.method = "POST"; r.headers = { "Content-Type": "application/json" }; r.body = JSON.stringify(body); r.timeoutInterval = 15; return r; };
+const load = async () => { const r = await rpc("daypulse_widget", { k: KEY }); return await r.loadJSON(); };
+const log = async (kind, val, note) => { const r = await rpc("daypulse_quick_log", { k: KEY, kind: kind, val: val == null ? 1 : val, note: note || "" }); let s = await r.loadString(); try { s = JSON.parse(s); } catch (e) {} return String(s || "ok"); };
 const dur = m => { m = Math.max(0, Math.round(m)); const H = Math.floor(m / 60), M = m % 60; return H ? H + "h " + String(M).padStart(2, "0") + "m" : M + "m"; };
 const at12 = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; const H = Math.floor(m / 60); return ((H % 12) || 12) + ":" + String(m % 60).padStart(2, "0") + (H < 12 ? " am" : " pm"); };
+const clock = ms => { const t = new Date(ms); return at12(t.getHours() * 60 + t.getMinutes()); };
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : dur(m) + " ago"; };
+const minNow = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const atToday = m => { const t = new Date(); t.setHours(0, 0, 0, 0); return new Date(t.getTime() + m * 60000); };
+const val = x => x.unit === "min" ? dur(x.n) : String(x.n);
+const capOf = x => x.unit === "min" ? dur(x.cap) : String(x.cap);
+const over = x => Number(x.cap) > 0 && Number(x.n) > Number(x.cap);
+const lastOf = (x, snap) => Math.max(Number(x.last) || 0, Number(snap && snap.last && snap.last[x.id]) || 0, Number(mem.taps[x.id]) || 0) || null;
+const banner = async (title, body) => { try { const n = new Notification(); n.title = title; n.body = body || ""; n.threadIdentifier = "daypulse"; await n.schedule(); } catch (e) {} };
+const sorry = async e => { const a = new Alert(); a.title = "Not logged"; a.message = "No connection right now. Nothing was saved: tap it again in a moment."; a.addAction("OK"); await a.present(); };
+
+/* ---------- a tap on the widget opens this script with ?a=… ---------- */
+async function act(a) {
+  let d = null; try { d = await load(); if (d && d.error) d = null; } catch (e) {}
+  const hs = d && d.habits ? d.habits.filter(x => !x.vault) : [], snap = d && d.snap && d.snap.v >= 3 ? d.snap : null;
+  try {
+    if (a === "log") {
+      const x = hs.find(y => y.id === Q.h); if (!x) return;
+      const last = lastOf(x, snap);
+      if (last && Date.now() - last < 10 * 60000 && x.unit !== "min") {
+        const al = new Alert(); al.title = x.icon + " " + x.name + " · " + val(x) + " today";
+        al.message = "You logged one " + ago(last) + " (" + clock(last) + "). Another one?";
+        al.addAction("Yes, log another"); al.addCancelAction("No, that was it");
+        if (await al.presentAlert() < 0) return;
+      }
+      const r = await log(x.id); mem.taps[x.id] = Date.now(); keep();
+      await banner(x.icon + " " + x.name, r + (last ? " · last one was " + clock(last) : ""));
+    } else if (a === "water") {
+      const r = await log("water"); await banner("💧 Water", r);
+    } else if (a === "urge") {
+      const r = await log("urge_resisted"); await banner("🛡 Urge beaten", r);
+    } else if (a === "floor") {
+      const r = await log("floor:" + Q.f); await banner("✓ " + (Q.n || "Floor"), r);
+      mem.done["f:" + Q.f] = dayKey(); keep();
+    } else if (a === "task") {
+      const al = new Alert(); al.title = (Q.i ? Q.i + " " : "") + Q.n;
+      al.message = (Q.e ? Q.e + " min. " : "") + "Its timer runs in DayPulse from the time you pick.";
+      al.addAction("▶ Start now"); al.addAction("I started 10 min ago"); al.addAction("I started 30 min ago"); al.addCancelAction("Not now");
+      const i = await al.presentAlert(); if (i < 0) return;
+      const back = [0, 10, 30][i];
+      await log("task", 1, Q.k + (back ? "@" + back : ""));
+      mem.run = { k: Q.k, n: Q.n, i: Q.i, e: Q.e ? Number(Q.e) : null, a: Date.now() - back * 60000, t: Date.now(), d: dayKey() }; keep();
+      await banner("▶ " + Q.n, "Timer on since " + clock(mem.run.a) + ". Tap ✓ on the widget when you're done.");
+    } else if (a === "done") {
+      await log("task_done", 1, Q.k);
+      mem.done[Q.k] = dayKey(); if (mem.run && mem.run.k === Q.k) mem.run = null; keep();
+      await banner("✓ " + (Q.n || "Done"), "Ticked. DayPulse keeps the minutes.");
+    } else if (a === "week" && snap && snap.wk) {
+      const W = snap.wk, col = (new Date().getDay() + 6) % 7;
+      const open = W.p.filter(p => p[2][col] === 3).map(p => p[0] + " " + p[1]);
+      const al = new Alert(); al.title = "Doctor mode · " + (W.s == null ? "–" : W.s + "%") + " this week";
+      al.message = W.p.map(p => p[0] + " " + p[1] + "  " + fmt(p[3]) + "/" + p[4]).join("\\n") + (open.length ? "\\n\\nStill open today: " + open.join(", ") : "") + (W.ls != null ? "\\n\\nLast week: " + W.ls + "%" : "");
+      al.addAction("OK"); await al.present();
+    } else {
+      // The menu: everything the widget can do, in one list.
+      const opts = [], run = runOf(snap);
+      const nx = nextOf(snap);
+      if (run) opts.push(["✓ Done: " + run.n, () => { Q.k = run.k; Q.n = run.n; return act("done"); }]);
+      else if (nx) opts.push(["▶ Start: " + nx.n, () => { Q.k = nx.k; Q.n = nx.n; Q.i = nx.i; Q.e = nx.e; return act("task"); }]);
+      for (const x of hs) if (x.unit !== "min") { const l = lastOf(x, snap); opts.push([x.icon + " +1 " + x.name + " · " + val(x) + " today" + (l ? " · last " + ago(l) : ""), () => { Q.h = x.id; return act("log"); }]); }
+      opts.push(["💧 +1 glass of water", () => act("water")], ["🛡 I beat an urge", () => act("urge")]);
+      const fdone = new Set((d && d.floorIds) || []);
+      for (const f of (snap && snap.floor) || []) if (!fdone.has(f.id) && mem.done["f:" + f.id] !== dayKey()) opts.push(["○ " + (f.i ? f.i + " " : "") + f.n, () => { Q.f = f.id; Q.n = f.n; return act("floor"); }]);
+      if (snap && snap.wk) opts.push(["Doctor mode · this week", () => act("week")]);
+      const al = new Alert(); al.title = "DayPulse"; if (d && d.next) al.message = "Now: " + d.next;
+      for (const o of opts) al.addAction(o[0]); al.addCancelAction("Close");
+      const i = await al.presentSheet(); if (i >= 0) await opts[i][1]();
+    }
+  } catch (e) { await sorry(e); }
+}
+const fmt = n => String(Math.round(n * 10) / 10);
+// The timer a to-do is on: DayPulse's last sync, or a ▶ tapped here since.
+function runOf(snap) {
+  const m = mem.run && mem.run.d === dayKey() ? mem.run : null;
+  if (m && snap && Number(snap.at) > (m.t || m.a) + 90000) { mem.run = null; keep(); return snap.task; }
+  return m || (snap && snap.task) || null;
+}
+function todoOf(snap) {
+  return ((snap && snap.todo) || []).map(t => Object.assign({}, t, { ok: t.ok || mem.done[t.k] === dayKey() ? 1 : 0 }));
+}
+function nextOf(snap) {
+  const open = todoOf(snap).filter(t => !t.ok), nm = minNow();
+  return open.find(t => t.w) || open.filter(t => t.at != null && t.at >= nm - 30).sort((a, b) => a.at - b.at)[0] || open.find(t => t.at == null) || open[0] || null;
+}
+
+if (Q.a && !config.runsInWidget) {
+  await act(Q.a);
+  Script.complete();
+} else {
+  await draw();
+}
+
+async function draw() {
 // Colours keep working when the Home Screen is set to Clear or Tinted: iOS then paints everything in
 // one colour and keeps only its opacity, so fills are see-through (a solid fill turns into a white block).
-const C = { bg: new Color("#1c1c1e"), card: new Color("#ffffff", 0.1), track: new Color("#ffffff", 0.14), text: Color.white(), muted: new Color("#ebebf5", 0.6), faint: new Color("#ebebf5", 0.35), accent: new Color("#4cc9c0"), bad: new Color("#ff453a"), warn: new Color("#ff9f0a"), sky: new Color("#64d2ff") };
+const C = { bg: new Color("#1c1c1e"), card: new Color("#ffffff", 0.1), track: new Color("#ffffff", 0.14), text: Color.white(), muted: new Color("#ebebf5", 0.6), faint: new Color("#ebebf5", 0.35), accent: new Color("#4cc9c0"), bad: new Color("#ff453a"), warn: new Color("#ff9f0a"), sky: new Color("#64d2ff"), pill: new Color("#4cc9c0", 0.22) };
+const PC = { "Duty": "#64d2ff", "Gym": "#ff9f0a", "Fuel": "#30d158", "Sleep": "#bf5af2", "Study": "#4cc9c0", "Clean": "#ffd60a" };
 let d = null, err = "";
-try {
-  const r = new Request(URL); r.method = "POST"; r.headers = { "Content-Type": "application/json" }; r.body = JSON.stringify({ k: KEY });
-  d = await r.loadJSON(); if (d.error) { err = d.error; d = null; }
-} catch (e) { err = "offline"; }
+try { d = await load(); if (d.error) { err = d.error; d = null; } } catch (e) { err = "offline"; }
 const fam = config.widgetFamily || (args.widgetParameter ? "large" : "medium");
-const page = String(args.widgetParameter || "").trim().toLowerCase().startsWith("d") || String(args.widgetParameter || "").trim() === "2" ? "day" : "now";
+const pr = String(args.widgetParameter || "").trim().toLowerCase();
+const page = pr.startsWith("d") || pr.startsWith("w") || pr === "2" ? "week" : "now";
 const w = new ListWidget(); w.backgroundColor = C.bg; w.refreshAfterDate = new Date(Date.now() + 10 * 60 * 1000);
 const txt = (s, t, size, color, weight, lines) => { const x = s.addText(String(t)); x.font = weight === "bold" ? Font.boldRoundedSystemFont(size) : weight === "semi" ? Font.semiboldSystemFont(size) : weight === "heavy" ? Font.heavySystemFont(size) : Font.systemFont(size); x.textColor = color; x.lineLimit = lines || 1; x.minimumScaleFactor = 0.7; return x; };
 const hstack = (s, sp) => { const x = s.addStack(); x.layoutHorizontally(); x.centerAlignContent(); if (sp != null) x.spacing = sp; return x; };
 const vstack = (s, sp) => { const x = s.addStack(); x.layoutVertically(); if (sp != null) x.spacing = sp; return x; };
+const timer = (s, date, size, color) => { const t = s.addDate(date); t.applyTimerStyle(); t.font = Font.semiboldSystemFont(size); t.textColor = color; t.lineLimit = 1; t.minimumScaleFactor = 0.7; return t; };
+const pill = (s, label, url, color) => { const p = hstack(s); p.backgroundColor = color || C.pill; p.cornerRadius = 11; p.setPadding(5, 10, 5, 10); txt(p, label, 12, C.text, "semi"); if (url) p.url = url; return p; };
 // A rounded progress bar, drawn as an image.
 const bar = (s, frac, color, width, h) => {
   const g = new DrawContext(); g.size = new Size(width, h); g.opaque = false; g.respectScreenScale = true;
@@ -148,137 +256,251 @@ const bar = (s, frac, color, width, h) => {
   if (f > 0) { const p = new Path(); p.addRoundedRect(new Rect(0, 0, Math.max(h, width * f), h), h / 2, h / 2); g.addPath(p); g.setFillColor(color); g.fillPath(); }
   const img = s.addImage(g.getImage()); img.imageSize = new Size(width, h); return img;
 };
-const W = 300; // content width: a Large widget is 329 pt wide on the smallest iPhones, minus padding
-const minNow = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
-const nextShutdown = m => { const n = new Date(), t = new Date(n); t.setHours(Math.floor(m / 60), m % 60, 0, 0); if (m < 360 && n.getHours() >= 12) t.setDate(t.getDate() + 1); return t; };
+// A progress ring with a number in it.
+const ring = (s, frac, size, color, label, sub) => {
+  const g = new DrawContext(); g.size = new Size(size, size); g.opaque = false; g.respectScreenScale = true;
+  const lw = Math.max(4, Math.round(size / 9)), c = size / 2, r = c - lw / 2 - 1;
+  const pt = f => { const t = -Math.PI / 2 + 2 * Math.PI * f; return new Point(c + r * Math.cos(t), c + r * Math.sin(t)); };
+  const arc = (f, col) => {
+    if (f <= 0) return; const p = new Path(), n = Math.max(2, Math.ceil(90 * f));
+    for (let i = 0; i <= n; i++) { if (i) p.addLine(pt(f * i / n)); else p.move(pt(0)); }
+    g.addPath(p); g.setStrokeColor(col); g.setLineWidth(lw); g.strokePath();
+    if (f < 1) { g.setFillColor(col); for (const e of [pt(0), pt(f)]) g.fillEllipse(new Rect(e.x - lw / 2, e.y - lw / 2, lw, lw)); }
+  };
+  arc(1, C.track); arc(Math.max(0, Math.min(1, frac || 0)), color);
+  g.setTextAlignedCenter(); g.setTextColor(C.text); g.setFont(Font.boldRoundedSystemFont(Math.round(size * (sub ? 0.27 : 0.3))));
+  g.drawTextInRect(label, new Rect(0, c - size * (sub ? 0.24 : 0.18), size, size * 0.34));
+  if (sub) { g.setTextColor(C.muted); g.setFont(Font.semiboldSystemFont(Math.round(size * 0.14))); g.drawTextInRect(sub, new Rect(0, c + size * 0.07, size, size * 0.2)); }
+  const img = s.addImage(g.getImage()); img.imageSize = new Size(size, size); return img;
+};
+// The doctor week: six rows (duty, gym, fuel, sleep, study, clean), a dot per day.
+const weekGrid = (s, wk, width, rowH) => {
+  const head = 13, lw = 62, cw = 34, cell = (width - lw - cw) / 7, H = head + wk.p.length * rowH, col = (new Date().getDay() + 6) % 7;
+  const g = new DrawContext(); g.size = new Size(width, H); g.opaque = false; g.respectScreenScale = true;
+  g.setFont(Font.semiboldSystemFont(9)); g.setTextAlignedCenter();
+  "MTWTFSS".split("").forEach((l, i) => { g.setTextColor(i === col ? C.accent : C.faint); g.drawTextInRect(l, new Rect(lw + cell * i, 0, cell, 12)); });
+  wk.p.forEach((p, r) => {
+    const y = head + r * rowH, cy = y + rowH / 2, dot = Math.min(10, rowH - 5), pc = new Color(PC[p[1]] || "#4cc9c0");
+    g.setTextAlignedLeft(); g.setTextColor(C.muted); g.setFont(Font.semiboldSystemFont(11)); g.drawTextInRect(p[0] + " " + p[1], new Rect(0, cy - 7, lw, 14));
+    p[2].forEach((v, i) => {
+      const cx = lw + cell * i + cell / 2, R = new Rect(cx - dot / 2, cy - dot / 2, dot, dot);
+      if (v === 1) { g.setFillColor(pc); g.fillEllipse(R); }
+      else if (v === 2) { g.setFillColor(new Color(PC[p[1]] || "#4cc9c0", 0.45)); g.fillEllipse(R); }
+      else if (v === 0) { g.setStrokeColor(new Color("#ff453a", 0.85)); g.setLineWidth(1.5); g.strokeEllipse(R); }
+      else if (v === 3) { g.setStrokeColor(pc); g.setLineWidth(1.5); g.strokeEllipse(R); }
+      else if (v === 5) { g.setStrokeColor(C.warn); g.setLineWidth(1.5); g.strokeEllipse(R); }
+      else if (v === 4) { g.setFillColor(C.faint); g.fillRect(new Rect(cx - 3, cy - 0.75, 6, 1.5)); }
+      else { g.setFillColor(C.track); g.fillEllipse(new Rect(cx - 1.5, cy - 1.5, 3, 3)); }
+    });
+    g.setTextAlignedRight(); g.setFont(Font.semiboldSystemFont(10)); g.setTextColor(p[3] >= p[4] && p[4] > 0 ? C.accent : C.muted);
+    g.drawTextInRect(fmt(p[3]) + "/" + p[4], new Rect(width - cw, cy - 6, cw, 12));
+  });
+  const img = s.addImage(g.getImage()); img.imageSize = new Size(width, H); return img;
+};
+// The week as six small rings (duty, gym, fuel, sleep, study, clean): how far to this week's goal.
+const pillarRings = (s, wk, width) => {
+  const n = wk.p.length, cell = width / n, R = 30, H = R + 14, g = new DrawContext(); g.size = new Size(width, H); g.opaque = false; g.respectScreenScale = true;
+  wk.p.forEach((p, i) => {
+    const cx = cell * i + cell / 2, cy = R / 2, lw = 3.5, r = R / 2 - lw / 2, f = p[4] ? Math.min(1, p[3] / p[4]) : 0, col = new Color(PC[p[1]] || "#4cc9c0");
+    const pt = t => { const a = -Math.PI / 2 + 2 * Math.PI * t; return new Point(cx + r * Math.cos(a), cy + r * Math.sin(a)); };
+    const arc = (t, c) => { if (t <= 0) return; const P = new Path(), k = Math.max(2, Math.ceil(60 * t)); for (let j = 0; j <= k; j++) { if (j) P.addLine(pt(t * j / k)); else P.move(pt(0)); } g.addPath(P); g.setStrokeColor(c); g.setLineWidth(lw); g.strokePath(); };
+    arc(1, C.track); arc(f, col);
+    g.setTextAlignedCenter(); g.setFont(Font.systemFont(13)); g.setTextColor(C.text); g.drawTextInRect(p[0], new Rect(cx - R / 2, cy - 9, R, 18));
+    g.setFont(Font.semiboldSystemFont(10)); g.setTextColor(f >= 1 ? C.accent : C.muted); g.drawTextInRect(fmt(p[3]) + "/" + p[4], new Rect(cx - cell / 2, R + 2, cell, 12));
+  });
+  const img = s.addImage(g.getImage()); img.imageSize = new Size(width, H); return img;
+};
+// Content width: the widget's width on this iPhone (Medium and Large share it), minus padding.
+let SW = 390; try { SW = Math.min(Device.screenSize().width, Device.screenSize().height); } catch (e) {}
+const WW = SW >= 428 ? 364 : SW >= 414 ? 360 : SW >= 390 ? 338 : SW >= 375 ? 329 : 292, W = WW - 28;
 
 if (!d) {
   txt(w, "DayPulse", 13, C.accent, "bold"); txt(w, err || "No data", 12, C.muted);
-} else {
-  const hs = d.habits.filter(x => !x.vault);
-  const val = x => x.unit === "min" ? dur(x.n) : String(x.n);
-  const capOf = x => x.unit === "min" ? dur(x.cap) : String(x.cap);
-  const over = x => Number(x.n) > Number(x.cap || 0);
-  const snap = d.snap && d.snap.v >= 2 ? d.snap : null;
-  const fresh = snap && Number(snap.at) > Date.now() - 3 * 3600 * 1000;
-  if (fam.startsWith("accessory")) {
+  if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium(); Script.complete(); return;
+}
+w.url = go("menu");
+const hs = d.habits.filter(x => !x.vault);
+const snap = d.snap && d.snap.v >= 2 ? d.snap : null, s3 = snap && snap.v >= 3 ? snap : null;
+const fresh = snap && Number(snap.at) > Date.now() - 3 * 3600 * 1000;
+const run = s3 ? runOf(s3) : null, nx = s3 ? nextOf(s3) : null, wk = s3 && s3.wk;
+const fl = d.floor, flFrac = fl.total ? fl.done / fl.total : 0;
+const score = wk && wk.s != null ? wk.s + "%" : null;
+const delta = wk && wk.s != null && wk.ls != null ? wk.s - wk.ls : null;
+const nowText = d.next || (fresh && snap.next) || "";
+// The to-do line: a timer that's on, or the next one with a countdown.
+const taskLine = (s, big, cw) => {
+  // Fixed widths: a live timer on iOS takes all the room it's given, so it gets a set width.
+  const card = hstack(s, 8); card.backgroundColor = C.card; card.cornerRadius = 14; card.setPadding(7, 10, 7, 8); card.size = new Size(cw, 0);
+  const vw = cw - 18 - (big ? 26 : 22) - 16 - (big ? 74 : 34);
+  const btn = (label, url) => { if (big) pill(card, label, url); else { const b = hstack(card); b.backgroundColor = C.pill; b.cornerRadius = 15; b.size = new Size(34, 30); txt(b, label.split(" ")[0], 14, C.text, "bold"); b.url = url; } };
+  if (run) {
+    txt(card, run.i || "▶", big ? 18 : 15, C.text);
+    const v = vstack(card, 1); v.size = new Size(vw, 0); txt(v, run.n, big ? 14 : 13, C.text, "semi");
+    const r2 = hstack(v, 3); r2.size = new Size(vw, 0); txt(r2, "▶ on" + (run.e ? " · " + dur(run.e) + " plan ·" : ""), 11, C.accent, "semi"); timer(r2, new Date(run.a), 11, C.accent);
+    btn("✓ Done", go("done", { k: run.k, n: run.n }));
+    card.url = go("done", { k: run.k, n: run.n });
+  } else if (nx) {
+    txt(card, nx.i || "•", big ? 18 : 15, C.text);
+    const v = vstack(card, 1); v.size = new Size(vw, 0); txt(v, nx.n, big ? 14 : 13, C.text, "semi");
+    const r2 = hstack(v, 3), nm = minNow(); r2.size = new Size(vw, 0);
+    if (nx.w) txt(r2, "☀️ First thing" + (nx.e ? " · " + dur(nx.e) : ""), 11, C.muted, "semi");
+    else if (nx.at != null && nx.at > nm) { txt(r2, at12(nx.at) + " · in", 11, C.muted, "semi"); timer(r2, atToday(nx.at), 11, C.text); }
+    else if (nx.at != null) txt(r2, "Was " + at12(nx.at) + " · still on?", 11, C.warn, "semi");
+    else { const todo = todoOf(s3); txt(r2, "To do · " + todo.filter(t => t.ok).length + " of " + todo.length + " done" + (nx.e ? " · " + dur(nx.e) : ""), 11, C.muted, "semi"); }
+    btn("▶ Start", go("task", { k: nx.k, n: nx.n, i: nx.i, e: nx.e }));
+    card.url = go("task", { k: nx.k, n: nx.n, i: nx.i, e: nx.e });
+  } else {
+    const todo = todoOf(s3);
+    txt(card, todo.length ? "✓" : "＋", 15, C.accent, "bold");
+    txt(card, todo.length ? "All " + todo.length + " to-dos done today" : "Nothing planned. Plan tomorrow tonight in DayPulse.", 12, C.muted, "semi", 2);
+    card.addSpacer();
+  }
+  return card;
+};
+// A habit tile: today's count, the cap, and a stopwatch since the last one. Tap = log one.
+const tile = (row, x, tw, small) => {
+  const o = row.addStack(); o.size = new Size(tw, 0); o.backgroundColor = C.card; o.cornerRadius = 12; o.url = go("log", { h: x.id });
+  const s = vstack(o, 2); s.setPadding(7, 8, 7, 6); o.addSpacer();
+  const top = hstack(s, 3); txt(top, x.icon, small ? 13 : 14, C.text); txt(top, val(x), small ? 15 : 17, over(x) ? C.bad : C.text, "bold");
+  txt(s, x.name, 9, C.muted);
+  bar(s, Number(x.cap) ? Number(x.n) / Number(x.cap) : 0, over(x) ? C.bad : C.accent, tw - 14, 3);
+  const l = x.unit === "min" ? null : lastOf(x, snap);
+  const b = hstack(s, 2); b.size = new Size(tw - 14, 0);
+  if (l && Date.now() - l < 864e5) { txt(b, "⏱", 9, C.faint); timer(b, new Date(l), 9, Date.now() - l < 10 * 60000 ? C.warn : C.faint); }
+  else txt(b, x.unit === "min" ? "cap " + capOf(x) : "none today · +1", 9, C.faint);
+};
+const actTile = (row, tw, icon, big, label, url, frac, color) => {
+  const o = row.addStack(); o.size = new Size(tw, 0); o.backgroundColor = C.card; o.cornerRadius = 12; o.url = url;
+  const s = vstack(o, 2); s.setPadding(7, 8, 7, 6); o.addSpacer();
+  const top = hstack(s, 3); txt(top, icon, 14, C.text); txt(top, big, 15, C.text, "bold");
+  txt(s, label, 9, C.muted);
+  if (frac != null) bar(s, frac, color, tw - 14, 3);
+  txt(s, "tap +1", 9, C.faint);
+};
+const header = (s, title) => {
+  const top = hstack(s, 6); top.url = go("menu");
+  txt(top, title, 14, C.accent, "bold"); if (snap && snap.lvl) txt(top, snap.lvl, 11, C.faint, "semi"); top.addSpacer();
+  if (score) { const p = hstack(top, 3); p.url = go("week"); txt(p, "🩺 " + score, 12, C.text, "semi"); if (delta) txt(p, (delta > 0 ? "↑" : "↓") + Math.abs(delta), 11, delta > 0 ? C.accent : C.warn, "semi"); }
+  return top;
+};
+
+if (fam.startsWith("accessory")) {
+  if (fam === "accessoryCircular") {
+    const s = vstack(w); s.centerAlignContent(); txt(s, fl.done + "/" + fl.total, 14, Color.white(), "bold"); txt(s, "Floor", 9, Color.white());
+  } else if (fam === "accessoryRectangular") {
+    if (run) { txt(w, (run.i || "▶") + " " + run.n, 13, Color.white(), "bold"); const r = hstack(w, 3); txt(r, "on for", 12, Color.white()); timer(r, new Date(run.a), 12, Color.white()); }
+    else if (nx) { txt(w, (nx.i || "•") + " " + nx.n, 13, Color.white(), "bold"); const r = hstack(w, 3); if (nx.at != null && nx.at > minNow()) { txt(r, at12(nx.at) + " · in", 12, Color.white()); timer(r, atToday(nx.at), 12, Color.white()); } else txt(r, nx.w ? "First thing" : "Next to-do", 12, Color.white()); }
+    else txt(w, "DayPulse", 13, Color.white(), "bold");
+    txt(w, "Floor " + fl.done + "/" + fl.total + (score ? " · 🩺 " + score : ""), 11, Color.white());
+  } else {
     const c = hs.find(x => x.unit !== "min");
     txt(w, (c ? c.icon + " " + val(c) + "/" + c.cap : "") + "  💧" + (d.water / 1000).toFixed(1) + "L", 13, Color.white(), "bold");
-    if (fam === "accessoryRectangular") { txt(w, "Floor " + d.floor.done + "/" + d.floor.total + " · 📱" + dur(d.screen), 12, Color.white()); if (d.next) txt(w, d.next, 11, Color.white()); }
-  } else if ((fam === "large" || fam === "extraLarge") && page === "now") {
-    // ---------- Large · Now: the next move, what's after it, today's counts ----------
-    w.setPadding(14, 14, 12, 14);
-    const top = hstack(w); txt(top, "DayPulse", 14, C.accent, "bold"); top.addSpacer();
-    txt(top, (snap ? snap.lvl + " · " : "") + "Floor " + d.floor.done + "/" + d.floor.total, 12, C.muted, "semi");
-    w.addSpacer(10);
-    const next = d.next || (fresh && snap.next) || "";
-    if (next) {
-      txt(w, ((fresh && snap.tag) ? "NOW · " + snap.tag : "NOW").toUpperCase(), 11, C.accent, "semi");
-      w.addSpacer(2); txt(w, next, 20, C.text, "bold", 2);
-      if (fresh && snap.why) { w.addSpacer(3); txt(w, snap.why, 12, C.muted, null, 2); }
-      if (fresh && snap.then && snap.then.length) { w.addSpacer(6); for (const t of snap.then.slice(0, 2)) txt(w, "→  " + t, 13, C.text, null); }
-    } else txt(w, "Open DayPulse to plan the next move", 15, C.muted, "semi", 2);
-    w.addSpacer();
-    const n = Math.min(4, hs.length);
-    if (n) {
-      const row = hstack(w, 6), tw = Math.floor((W - 6 * (n - 1)) / n);
-      for (const x of hs.slice(0, n)) {
-        // The tile's size and its padding go on separate stacks, so the content always fits inside.
-        const o = row.addStack(); o.size = new Size(tw, 0); o.backgroundColor = C.card; o.cornerRadius = 12;
-        const s = vstack(o, 3); s.setPadding(8, 8, 8, 8); o.addSpacer();
-        txt(s, x.icon + " " + val(x), 17, over(x) ? C.bad : C.text, "bold");
-        txt(s, x.name, 10, C.muted);
-        bar(s, Number(x.cap) ? Number(x.n) / Number(x.cap) : 0, over(x) ? C.bad : C.accent, tw - 16, 4);
-        txt(s, "cap " + capOf(x), 9, C.faint);
-      }
-    }
-    w.addSpacer(10);
-    const line = (icon, label, frac, color) => { const r = hstack(w, 8); txt(r, icon, 13, C.text); const l = txt(r, label, 12, C.muted, "semi"); r.addSpacer(); bar(r, frac, color, 120, 6); };
-    line("💧", (d.water / 1000).toFixed(2) + " / " + (d.waterGoal / 1000).toFixed(1) + " L", d.water / d.waterGoal, C.sky);
-    w.addSpacer(5);
-    line("📱", dur(d.screen) + " / " + dur(d.screenCap) + " screens", d.screen / d.screenCap, d.screen > d.screenCap ? C.warn : C.accent);
-    w.addSpacer(6);
-    const b = hstack(w, 6);
-    txt(b, "🛡 " + d.urges + " beaten" + (snap ? "  ·  ₹" + snap.spent + " today" : ""), 12, C.muted, "semi");
-    b.addSpacer();
-    if (snap && snap.run) { txt(b, "▶ " + snap.run.n + " ", 12, C.accent, "semi"); const t = b.addDate(new Date(snap.run.since)); t.applyTimerStyle(); t.font = Font.semiboldSystemFont(12); t.textColor = C.accent; t.lineLimit = 1; }
-  } else if (fam === "large" || fam === "extraLarge") {
-    // ---------- Large · Your day: the 24h bar, the Floor, sleep, study, shutdown ----------
-    w.setPadding(14, 14, 12, 14);
-    const top = hstack(w); txt(top, "Your day", 14, C.text, "bold"); top.addSpacer();
-    txt(top, "Floor " + d.floor.done + "/" + d.floor.total, 12, d.floor.done >= d.floor.total ? C.accent : C.muted, "semi");
-    w.addSpacer(10);
-    if (!snap) {
-      txt(w, "One step left for this page: DayPulse → Settings → Widgets & Shortcuts → Widgets → Copy server update, then paste it in Supabase → SQL Editor → Run.", 13, C.muted, null, 5);
-    } else {
-      // 24h bar: past in full colour, planned duty faded, a line at now.
-      const H = 24, g = new DrawContext(); g.size = new Size(W, H + 14); g.opaque = false; g.respectScreenScale = true;
-      const X = m => Math.round(m / 1440 * W), nm = minNow();
-      const tr = new Path(); tr.addRoundedRect(new Rect(0, 0, W, H), 6, 6); g.addPath(tr); g.setFillColor(C.card); g.fillPath();
-      const paint = (a, b, col, alpha) => { if (b <= a) return; g.setFillColor(new Color(col, alpha)); g.fillRect(new Rect(X(a), 0, Math.max(1, X(b) - X(a)), H)); };
-      for (const r of snap.runs || []) paint(r[0], r[3] ? r[1] : Math.min(r[1], nm), r[2], r[3] ? 0.35 : 1);
-      if (snap.run) { const s0 = new Date(); s0.setHours(0, 0, 0, 0); paint(Math.max(0, (snap.run.since - s0.getTime()) / 60000), nm, snap.run.c, 1); }
-      g.setFillColor(Color.white()); g.fillRect(new Rect(Math.min(W - 2, X(nm)), 0, 2, H));
-      g.setFont(Font.systemFont(9)); g.setTextColor(C.muted); g.setTextAlignedCenter();
-      [[0, "12a"], [360, "6a"], [720, "12p"], [1080, "6p"], [1440, "12a"]].forEach(([m, l]) => g.drawTextInRect(l, new Rect(Math.max(0, Math.min(W - 24, X(m) - 12)), H + 2, 24, 12)));
-      const im = w.addImage(g.getImage()); im.imageSize = new Size(W, H + 14);
-      const T4 = (snap.tot || []).slice(0, 4);
-      for (let i = 0; i < T4.length; i += 2) {
-        w.addSpacer(i ? 2 : 4); const lg = hstack(w, 8);
-        for (const t of T4.slice(i, i + 2)) { const it = hstack(lg, 5); it.size = new Size(Math.floor((W - 8) / 2), 0); txt(it, "●", 9, new Color(t[3])); txt(it, t[1] + "  " + dur(t[2]), 11, C.muted, "semi"); it.addSpacer(); }
-      }
-      w.addSpacer(12);
-      txt(w, "THE FLOOR", 11, C.muted, "semi"); w.addSpacer(5);
-      const done = new Set(d.floorIds || snap.floorDone || []), F = snap.floor || [], half = Math.ceil(F.length / 2);
-      for (let i = 0; i < half; i++) {
-        const r = hstack(w, 8);
-        for (const f of [F[i], F[i + half]]) {
-          const cell = hstack(r, 6); cell.size = new Size(Math.floor((W - 8) / 2), 0);
-          if (!f) continue;
-          const ok = done.has(f.id);
-          txt(cell, ok ? "✓" : "○", 13, ok ? C.accent : C.faint, "bold");
-          txt(cell, (f.i ? f.i + " " : "") + f.n, 13, ok ? C.text : C.muted, ok ? "semi" : null);
-          cell.addSpacer();
-        }
-        if (i < half - 1) w.addSpacer(4);
-      }
-      w.addSpacer();
-      const st = hstack(w, 14);
-      if (snap.sleep != null) txt(st, "😴 " + snap.sleep + " h sleep", 12, C.muted, "semi");
-      txt(st, "📚 " + dur(snap.study) + " study", 12, C.muted, "semi");
-      st.addSpacer();
-      w.addSpacer(6);
-      const sd = hstack(w, 4);
-      if (snap.shut != null) {
-        if (snap.shutDone) txt(sd, "🌙 Shutdown done", 12, C.accent, "semi");
-        else {
-          const t = nextShutdown(snap.shut);
-          txt(sd, "🌙 Shutdown " + at12(snap.shut), 12, C.text, "semi");
-          if (t > new Date()) { txt(sd, " · in ", 12, C.muted); const x = sd.addDate(t); x.applyRelativeStyle(); x.font = Font.semiboldSystemFont(12); x.textColor = C.text; x.lineLimit = 1; }
-        }
-      }
-      sd.addSpacer();
-      if (snap.run) { w.addSpacer(6); const rr = hstack(w, 4); txt(rr, "▶ " + snap.run.i + " " + snap.run.n + " · ", 12, C.accent, "semi"); const t = rr.addDate(new Date(snap.run.since)); t.applyTimerStyle(); t.font = Font.semiboldSystemFont(12); t.textColor = C.accent; t.lineLimit = 1; rr.addSpacer(); }
-    }
+  }
+} else if (fam === "small") {
+  w.setPadding(12, 12, 12, 12);
+  const top = hstack(w, 8); ring(top, flFrac, 46, flFrac >= 1 ? C.accent : C.sky, fl.done + "/" + fl.total, "floor");
+  const v = vstack(top, 2); txt(v, "DayPulse", 12, C.accent, "bold"); if (score) txt(v, "🩺 " + score, 12, C.text, "semi"); if (delta) txt(v, (delta > 0 ? "↑ " : "↓ ") + Math.abs(delta) + " vs last wk", 9, C.muted);
+  w.addSpacer();
+  if (run) { txt(w, (run.i || "▶") + " " + run.n, 13, C.text, "semi", 2); const r = hstack(w, 3); txt(r, "▶", 11, C.accent); timer(r, new Date(run.a), 12, C.accent); }
+  else if (nx) { txt(w, (nx.i || "•") + " " + nx.n, 13, C.text, "semi", 2); const r = hstack(w, 3); if (nx.at != null && nx.at > minNow()) { txt(r, "in", 11, C.muted); timer(r, atToday(nx.at), 12, C.text); } else txt(r, nx.w ? "☀️ first thing" : "tap to start", 11, C.muted); }
+  else txt(w, nowText || "Tap for the menu", 12, C.muted, "semi", 3);
+} else if (fam === "medium") {
+  w.setPadding(12, 13, 12, 13);
+  const top = hstack(w, 10);
+  const rs = top.addStack(); rs.url = go("menu"); ring(rs, flFrac, 50, flFrac >= 1 ? C.accent : C.sky, fl.done + "/" + fl.total, "floor");
+  const rt = vstack(top, 0); rt.size = new Size(W + 2 - 60, 0);
+  if (s3) taskLine(rt, false, W + 2 - 60); else txt(rt, nowText || "DayPulse", 13, C.text, "semi", 2);
+  w.addSpacer(8);
+  const tiles = hs.filter(x => x.unit !== "min").slice(0, 2), n = tiles.length + 2, tw = Math.floor((W + 2 - 6 * (n - 1)) / n);
+  const row = hstack(w, 6);
+  for (const x of tiles) tile(row, x, tw, true);
+  actTile(row, tw, "💧", (d.water / 1000).toFixed(1), "of " + (d.waterGoal / 1000).toFixed(1) + " L", go("water"), d.water / d.waterGoal, C.sky);
+  actTile(row, tw, "🛡", String(d.urges), "urges beaten", go("urge"), null);
+} else if (page === "now") {
+  // ---------- Large · Now: what to do, your next to-do, one-tap logs, the week ----------
+  w.setPadding(13, 14, 12, 14);
+  header(w, "DayPulse"); w.addSpacer(8);
+  const hero = hstack(w, 10); hero.backgroundColor = C.card; hero.cornerRadius = 16; hero.setPadding(9, 10, 9, 10); hero.url = go("menu");
+  ring(hero, flFrac, 54, flFrac >= 1 ? C.accent : C.sky, fl.done + "/" + fl.total, "floor");
+  const hv = vstack(hero, 2);
+  if (nowText) {
+    txt(hv, ((fresh && snap.tag) ? "NOW · " + snap.tag : "NOW").toUpperCase(), 10, C.accent, "semi");
+    txt(hv, nowText, 15, C.text, "bold", 2);
+    if (fresh && snap.why) txt(hv, snap.why, 11, C.muted, null, 1);
+  } else txt(hv, fl.done >= fl.total && fl.total ? "Floor done. The day is yours." : "Open DayPulse to plan the next move", 14, C.text, "semi", 2);
+  hero.addSpacer();
+  w.addSpacer(7);
+  if (s3) { taskLine(w, true, W); w.addSpacer(7); }
+  const tl = hs.slice(0, 4), n = tl.length;
+  if (n) { const row = hstack(w, 6), tw = Math.floor((W - 6 * (n - 1)) / n); for (const x of tl) tile(row, x, tw, n > 3); w.addSpacer(7); }
+  const ar = hstack(w, 6);
+  const wa = hstack(ar, 6); wa.size = new Size(Math.floor((W - 6) / 2), 0); wa.backgroundColor = C.card; wa.cornerRadius = 12; wa.setPadding(7, 9, 7, 9); wa.url = go("water");
+  txt(wa, "💧", 13, C.text); const wv = vstack(wa, 3); txt(wv, (d.water / 1000).toFixed(2) + " / " + (d.waterGoal / 1000).toFixed(1) + " L", 12, C.text, "semi"); bar(wv, d.water / d.waterGoal, C.sky, 70, 3); wa.addSpacer(); txt(wa, "＋", 15, C.sky, "bold");
+  const ur = hstack(ar, 6); ur.size = new Size(Math.floor((W - 6) / 2), 0); ur.backgroundColor = C.card; ur.cornerRadius = 12; ur.setPadding(7, 9, 7, 9); ur.url = go("urge");
+  txt(ur, "🛡", 13, C.text); const uv = vstack(ur, 1); txt(uv, d.urges + " urges beaten", 12, C.text, "semi"); txt(uv, snap ? "₹" + snap.spent + " spent today" : "tap when you win one", 9, C.muted); ur.addSpacer(); txt(ur, "＋", 15, C.accent, "bold");
+  w.addSpacer();
+  if (wk) {
+    const ws = w.addStack(); ws.url = go("week"); pillarRings(ws, wk, W);
+  } else if (snap) {
+    const b = hstack(w, 6); txt(b, "🛡 " + d.urges + " beaten  ·  ₹" + snap.spent + " today", 12, C.muted, "semi"); b.addSpacer();
+  }
+} else {
+  // ---------- Large · Your week: the doctor you're building, today's 24h bar, the Floor ----------
+  w.setPadding(13, 14, 12, 14);
+  header(w, "Your week"); w.addSpacer(8);
+  if (!s3) {
+    txt(w, snap ? "Open DayPulse once: this page fills in when it syncs." : "One step left for this page: DayPulse → Settings → Widgets & Shortcuts → Widgets → Copy server update, then paste it in Supabase → SQL Editor → Run.", 13, C.muted, null, 6);
   } else {
-    w.setPadding(12, 14, 12, 14);
-    const top = w.addStack(); top.centerAlignContent();
-    txt(top, "DayPulse", 13, C.accent, "bold"); top.addSpacer();
-    txt(top, "Floor " + d.floor.done + "/" + d.floor.total, 12, d.floor.done >= d.floor.total ? C.accent : C.muted, "bold");
-    w.addSpacer(8);
-    const row = w.addStack(); row.spacing = 6;
-    for (const x of hs.slice(0, fam === "small" ? 2 : 4)) {
-      const s = row.addStack(); s.layoutVertically(); s.backgroundColor = C.card; s.cornerRadius = 12; s.setPadding(6, 8, 6, 8);
-      txt(s, x.icon + " " + val(x), 15, over(x) ? C.bad : C.text, "bold");
-      txt(s, x.name + " · cap " + capOf(x), 9, C.muted);
+    const gs = w.addStack(); gs.url = go("week"); weekGrid(gs, wk, W, 16);
+    w.addSpacer(10);
+    // 24h bar: past in full colour, planned duty faded, a line at now.
+    const H = 18, g = new DrawContext(); g.size = new Size(W, H + 13); g.opaque = false; g.respectScreenScale = true;
+    const X = m => Math.round(m / 1440 * W), nm = minNow();
+    const tr = new Path(); tr.addRoundedRect(new Rect(0, 0, W, H), 5, 5); g.addPath(tr); g.setFillColor(C.card); g.fillPath();
+    const paint = (a, b, col, alpha) => { if (b <= a) return; g.setFillColor(new Color(col, alpha)); g.fillRect(new Rect(X(a), 0, Math.max(1, X(b) - X(a)), H)); };
+    for (const r of snap.runs || []) paint(r[0], r[3] ? r[1] : Math.min(r[1], nm), r[2], r[3] ? 0.35 : 1);
+    if (snap.run) { const s0 = new Date(); s0.setHours(0, 0, 0, 0); paint(Math.max(0, (snap.run.since - s0.getTime()) / 60000), nm, snap.run.c, 1); }
+    g.setFillColor(Color.white()); g.fillRect(new Rect(Math.min(W - 2, X(nm)), 0, 2, H));
+    g.setFont(Font.systemFont(9)); g.setTextColor(C.muted); g.setTextAlignedCenter();
+    [[0, "12a"], [360, "6a"], [720, "12p"], [1080, "6p"], [1440, "12a"]].forEach(([m, l]) => g.drawTextInRect(l, new Rect(Math.max(0, Math.min(W - 24, X(m) - 12)), H + 1, 24, 12)));
+    const im = w.addImage(g.getImage()); im.imageSize = new Size(W, H + 13);
+    const T3 = (snap.tot || []).slice(0, 3);
+    if (T3.length) { w.addSpacer(2); const lg = hstack(w, 10); for (const t of T3) { const it = hstack(lg, 4); txt(it, "●", 8, new Color(t[3])); txt(it, t[1] + " " + dur(t[2]), 10, C.muted, "semi"); } lg.addSpacer(); }
+    w.addSpacer(9);
+    txt(w, "THE FLOOR · TAP TO TICK", 10, C.muted, "semi"); w.addSpacer(4);
+    const done = new Set(d.floorIds || snap.floorDone || []), F = snap.floor || [], half = Math.ceil(F.length / 2);
+    for (let i = 0; i < half; i++) {
+      const r = hstack(w, 8);
+      for (const f of [F[i], F[i + half]]) {
+        const cell = hstack(r, 6); cell.size = new Size(Math.floor((W - 8) / 2), 0);
+        if (!f) continue;
+        const ok = done.has(f.id) || mem.done["f:" + f.id] === dayKey();
+        if (!ok) cell.url = go("floor", { f: f.id, n: f.n });
+        txt(cell, ok ? "✓" : "○", 13, ok ? C.accent : C.faint, "bold");
+        txt(cell, (f.i ? f.i + " " : "") + f.n, 12, ok ? C.text : C.muted, ok ? "semi" : null);
+        cell.addSpacer();
+      }
+      if (i < half - 1) w.addSpacer(3);
     }
-    w.addSpacer(8);
-    txt(w, "💧 " + (d.water / 1000).toFixed(2) + "/" + (d.waterGoal / 1000).toFixed(1) + " L   📱 " + dur(d.screen) + "/" + dur(d.screenCap) + "   🛡 " + d.urges, 11, d.screen > d.screenCap ? C.warn : C.muted);
-    if (d.next && fam !== "small") { w.addSpacer(4); txt(w, "NOW · " + d.next, 11, C.text, "bold"); }
+    w.addSpacer();
+    const st = hstack(w, 12);
+    if (snap.sleep != null) txt(st, "😴 " + snap.sleep + " h", 12, C.muted, "semi");
+    txt(st, "📚 " + dur(snap.study), 12, C.muted, "semi");
+    if (snap.shut != null) {
+      if (snap.shutDone) txt(st, "🌙 Shutdown done", 12, C.accent, "semi");
+      else {
+        const n = new Date(), t = new Date(n); t.setHours(Math.floor(snap.shut / 60), snap.shut % 60, 0, 0); if (snap.shut < 360 && n.getHours() >= 12) t.setDate(t.getDate() + 1);
+        txt(st, "🌙 Shutdown " + at12(snap.shut), 12, C.text, "semi");
+        if (t > n && t - n < 4 * 3600 * 1000) { const sd = hstack(w, 3); sd.size = new Size(W, 0); txt(sd, "Phone across the room in", 11, C.muted); timer(sd, t, 11, C.text); }
+      }
+    }
+    st.addSpacer();
   }
 }
-if (config.runsInWidget) Script.setWidget(w); else if (page === "day" || args.widgetParameter) await w.presentLarge(); else await w.presentMedium();
+if (config.runsInWidget) Script.setWidget(w);
+else if (fam === "small") await w.presentSmall(); else if (args.widgetParameter || page === "week") await w.presentLarge(); else await w.presentMedium();
 Script.complete();
+}
 `;
 }
 CHANGE['w-shut'] = el => { S.settings.shutdown = /^\d{2}:\d{2}$/.test(el.value) ? el.value : ''; touch('settings'); haptic(); commit(); toast(S.settings.shutdown ? `Shutdown at ${hm(shutdownMin())}` : 'Shutdown off'); };

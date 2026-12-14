@@ -303,7 +303,7 @@ grant execute on function public.daypulse_health_push(text, jsonb) to anon, auth
 -- The Scriptable Home Screen widget reads today's numbers with your key (read only).
 create or replace function public.daypulse_widget(k text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare uid uuid; st jsonb; upd timestamptz; z text; d text; hs jsonb := '[]'::jsonb; h jsonb; n numeric;
+declare uid uuid; st jsonb; upd timestamptz; z text; d text; hs jsonb := '[]'::jsonb; h jsonb; n numeric; lt timestamptz;
         scr numeric; fdone int := 0; ftotal int := 0; snap jsonb; fids jsonb;
 begin
   if k is null or length(k) < 20 then return jsonb_build_object('error', 'missing key'); end if;
@@ -315,11 +315,12 @@ begin
   begin d := to_char(now() at time zone z, 'YYYY-MM-DD'); exception when others then z := 'Asia/Kolkata'; d := to_char(now() at time zone z, 'YYYY-MM-DD'); end;
   scr := public.daypulse_screen_today(uid);
   for h in select x from jsonb_array_elements(coalesce(st->'lists'->'habits', '[]'::jsonb)) x where coalesce(x->>'archived', 'false') <> 'true' loop
-    select coalesce(sum(e.val), 0) into n from public.daypulse_today_events(uid) e where e.kind = h->>'id';
+    select coalesce(sum(e.val), 0), max(e.at) into n, lt from public.daypulse_today_events(uid) e where e.kind = h->>'id';
     if h->>'unit' = 'min' and coalesce(st->'settings'->>'screenAsDrift', 'true') <> 'false' then n := n + scr; end if;
     hs := hs || jsonb_build_object('id', h->>'id', 'name', coalesce(nullif(h->>'alias', ''), 'Habit'), 'icon', coalesce(h->>'icon', ''),
                                    'unit', coalesce(h->>'unit', ''), 'cap', h->'cap', 'n', n, 'color', coalesce(h->>'color', '#4cc9c0'),
-                                   'vault', coalesce(h->>'vault', 'false') = 'true');
+                                   'vault', coalesce(h->>'vault', 'false') = 'true',
+                                   'last', case when coalesce(h->>'vault', 'false') = 'true' or lt is null then null else (extract(epoch from lt) * 1000)::bigint end);
   end loop;
   -- The Floor: what DayPulse last synced for today, plus items ticked from a widget since.
   snap := st->'widget';
@@ -346,7 +347,7 @@ begin
     -- The full-page widget: today as DayPulse last synced it (the Floor list, next moves, the 24h
     -- bar, sleep, study, shutdown). Stealth names only; the private habit is never in it.
     'snap', case when snap->>'d' = d then snap end,
-    'synced', upd);
+    'synced', upd, 'wv', 3);
 end $$;
 revoke all on function public.daypulse_widget(text) from public;
 grant execute on function public.daypulse_widget(text) to anon, authenticated;

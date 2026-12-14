@@ -180,11 +180,11 @@ export let S = load();
 export let P = (() => { try { return JSON.parse(localStorage.getItem(PRIV)) || {}; } catch { return {}; } })();
 export const savePriv = () => { try { localStorage.setItem(PRIV, JSON.stringify(P)); } catch { /* ignore */ } };
 
-const hooks = [];
-export const onSave = fn => hooks.push(fn);
+const saveHooks = [];
+export const onSave = fn => saveHooks.push(fn);
 export function save(opts = {}) {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: keep going in memory */ }
-  if (!opts.quiet) for (const fn of hooks) { try { fn(); } catch (e) { console.warn(e); } }
+  if (!opts.quiet) for (const fn of saveHooks) { try { fn(); } catch (e) { console.warn(e); } }
 }
 export function replaceState(n) { S = n; evVer++; save({ quiet: true }); }
 export const touch = k => { S.t[k] = Date.now(); };
@@ -197,7 +197,7 @@ export const modeOf = d => peekDay(d)?.mode || S.settings.mode;
 // A tracked day: on or after your start, and DayPulse was opened or something was logged.
 // Days with no data are "no data", never "zero".
 export const tracked = d => d >= S.settings.start && d <= today() && (!!peekDay(d)?.seen || eventsOn(d).length > 0);
-export function markSeen() { const d = today(); if (!peekDay(d)?.seen) { day(d).seen = 1; stampDay(d); return true; } return false; }
+export function markSeen() { const d = today(); if (!peekDay(d)?.seen) { day(d).seen = Date.now(); stampDay(d); return true; } return false; }
 export const active = k => (S.lists[k] || []).filter(x => !x.archived);
 
 /* ---------- names under Stealth ---------- */
@@ -234,6 +234,8 @@ export function addEvent(k, v = 1, extra = {}) {
   S.events.push(e); evVer++;
   return e;
 }
+// The last log of a kind (any day), for "last one 12 min ago" next to every log button.
+export const lastLog = k => { for (let i = S.events.length - 1; i >= 0; i--) if (S.events[i].k === k) return S.events[i]; return null; };
 export function removeEvent(id) {
   const i = S.events.findIndex(e => e.id === id);
   if (i < 0) return null;
@@ -413,12 +415,15 @@ export function capStreak(hb) {
 
 /* ---------- moments (24h map) ---------- */
 export const running = () => S.blocks.find(b => b.b == null) || null;
+// Called with each timer block as it stops (tasks.js ticks the task a timer belongs to).
+export const hooks = { end: [] };
+export const ended = b => { for (const f of hooks.end) { try { f(b); } catch (e) { console.warn(e); } } };
 export function startMoment(c, at = Date.now()) {
   const r = running();
-  if (r) { if (r.c === c) return r; r.b = at; }
+  if (r) { if (r.c === c) return r; r.b = at; ended(r); }
   const b = { id: uid(), c, a: at, b: null };
   S.blocks.push(b); return b;
 }
-export function stopMoment(at = Date.now()) { const r = running(); if (r) r.b = Math.max(r.a + 60000, at); return r; }
+export function stopMoment(at = Date.now()) { const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); ended(r); } return r; }
 export function toggleMoment(c, at = Date.now()) { const r = running(); if (r && r.c === c) { stopMoment(at); return null; } return startMoment(c, at); }
 export function removeBlock(id) { const i = S.blocks.findIndex(b => b.id === id); if (i >= 0) { S.blocks.splice(i, 1); S.gone[id] = Date.now(); } }

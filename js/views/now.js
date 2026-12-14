@@ -1,8 +1,10 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf } from '../core.js';
+import { dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend } from '../pg27.js';
 import { paint } from '../ledger.js';
+import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon } from '../tasks.js';
+import { liveTaskCard, autoAskRef } from './plan.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
 import { ACT, app, commit } from '../act.js';
@@ -32,7 +34,7 @@ export function fillNow(d) {
 }
 // Letting the held message go: deleted from this phone, and counted.
 export function letGo() { delete P.sosDraft; delete P.sosAt; P.held = (P.held || 0) + 1; savePriv(); haptic(2); app.render(); toast(`Let go. ${P.held === 1 ? 'The first one you held a full day.' : `${P.held} held a full day so far.`}`); }
-const endAt = (o, at) => { o.r.b = Math.max(o.r.a + 6e4, Math.min(Date.now(), at)); o.r.u = Date.now(); commit(); haptic(2); toast(`${showName(o.m)} ended at ${clock(o.r.b)} · ${dur((o.r.b - o.r.a) / 6e4)}`); };
+const endAt = (o, at) => { o.r.b = Math.max(o.r.a + 6e4, Math.min(Date.now(), at)); o.r.u = Date.now(); ended(o.r); commit(); haptic(2); toast(`${showName(o.m)} ended at ${clock(o.r.b)} · ${dur((o.r.b - o.r.a) / 6e4)}`); };
 // "Days with it: next-day study 50m vs 2h 10m without." Only when the cost is clear.
 const costLine = hid => { const r = studyCost(hid); return r ? ` ${r.next ? 'Next-day study' : 'Study'} ${r.mode === 'any' ? 'after days with it' : 'after over-cap days'}: ${dur(r.a)}, vs ${dur(r.b)} ${r.mode === 'any' ? 'without' : 'within cap'}.` : ''; };
 function wakeMin(d) {
@@ -87,6 +89,36 @@ export function moves(now = new Date()) {
       go: ['I\'m at the hospital', () => { startMoment('duty'); commit(); haptic(2); toast('Duty started. Say yes in PG27 so it counts.'); }],
       alt: ['On my way', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [snz]: Date.now() + 30 * 6e4 }; commit(); toast('Go. Asking again in 30 minutes.'); }] });
   }
+  // A task running past what you planned for it.
+  const lt = liveTask(), ltk = lt && taskBy(lt.d, lt.key);
+  if (ltk?.est) { const took = tookOf(lt.d, lt.key); if (took >= ltk.est + 10 && !(S.ui.snooze?.[`tk-over-${lt.key}`] > Date.now()))
+    add({ k: `tk-over-${lt.key}`, pri: 70, icon: '⏱️', tag: `${dur(took - ltk.est)} over`, title: `${ltk.name}: planned ${dur(ltk.est)}, now ${dur(took)}`,
+      why: 'Finish it, or keep going on purpose. Either way the plan learns how long this really takes you.',
+      go: ['Done', () => { stopTask(true); commit(); haptic(2); }], alt: ['Keep going', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`tk-over-${lt.key}`]: Date.now() + 30 * 6e4 }; commit(); }] }); }
+  // Planned for a time or for first thing after waking: due now, or it didn't happen (yet).
+  if (!lt) for (const { t, how, a } of dueNow(now.getTime())) {
+    const sh = shortOf(t), atMs = dayStart(d) + a * 6e4, ic = taskIcon(t), est = t.est ? dur(t.est) : '';
+    const goNow = (o = {}) => () => ACT['tk-go']({ dataset: { k: t.key, ...o } });
+    if (how === 'wake') {
+      const late = lateBy(d);
+      add({ k: `wake-${t.key}-${d}`, pri: 89, icon: ic, tag: late >= 45 ? `Up ${dur(late)} later than usual` : 'First thing', title: t.name,
+        why: late >= 45 ? `Slept in? It still counts. The short version is ${dur(sh)}${est ? `, or all ${est} now` : ''}.` : `${t.it.made ? 'You planned it last night. ' : ''}Do it before the phone gets a vote.${est ? ` ${est}.` : ''}`,
+        go: late >= 45 ? [`Short version · ${dur(sh)}`, goNow({ short: sh })] : ['Start now', goNow()],
+        alt: late >= 45 ? [`All of it${est ? ` · ${est}` : ''}`, goNow()] : ['Not now', () => openLater(t.key)] });
+    } else if (how === 'at') {
+      add({ k: `at-${t.key}-${d}-${a}`, pri: 88, icon: ic, tag: M >= a ? `${hm(a)} · now` : `At ${hm(a)}`, title: t.name,
+        why: `${est ? `${est}. ` : ''}${M - a >= 5 ? 'Already on it? It counts from when you started.' : 'Its timer starts the moment you say go.'}`,
+        go: M - a >= 5 ? [`Yes, since ${hm(a)}`, goNow({ since: atMs })] : ['Start', goNow()],
+        alt: M - a >= 5 ? ['Starting now', goNow()] : ['Not now', () => openLater(t.key)] });
+    } else {
+      add({ k: `miss-${t.key}-${d}`, pri: 63, icon: '↩️', tag: "Didn't happen yet", title: t.name,
+        why: `Planned ${t.wake ? 'for first thing' : `for ${hm(a)}`}. Today still counts: ${dur(sh)} is enough, or give it a new time.`,
+        go: [`${dur(sh)} now`, goNow({ short: sh })], alt: ['New time', () => openLater(t.key)] });
+    }
+  }
+  // Morning with nothing planned: two minutes now saves the day from drifting.
+  if (H >= 6 && H < 12 && !(peekDay(d)?.tasks || []).length && !(S.ui.snooze?.[`plan-${d}`] > Date.now()))
+    add({ k: `plan-${d}`, pri: 52, icon: '🗒️', tag: 'Morning', title: 'Plan today: 3 things, with times', why: 'Write what today needs and how long each should take. Start a timer when you begin one; tonight you\'ll see planned vs real.', go: ['Plan now', () => openAdd(d)], alt: ['Later', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`plan-${d}`]: Date.now() + 3 * 36e5 }; commit(); }] });
   // PG27 duty within 2 hours and you're not ready.
   const duty = (pgDay(d)?.duty?.segs || []).find(([a]) => a > M && a - M <= 120);
   if (duty) {
@@ -199,6 +231,12 @@ export function moves(now = new Date()) {
   return list;
 }
 
+// A timer that started by itself at a task's time (or when you got up): are you on it?
+export function autoAsk(tk, a, mo) {
+  const d = today(), at = peekDay(d)?.c?.[`l:${tk.key}`] || tk.at, am = at ? dayStart(d) + (+at.slice(0, 2) * 60 + +at.slice(3)) * 6e4 : null;
+  return `<div class="card live ask" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(taskIcon(tk))}</span><span class="grow"><b>${h(tk.name)}</b><small>Timer started by itself · <span class="num" data-since="${a}"></span>${tk.est ? ` of ${dur(tk.est)}` : ''}${am && a - am > 5 * 6e4 ? ` · <button class="link small" data-act="tk-since" data-v="${am}">I started at ${hm((am - dayStart(d)) / 6e4)}</button>` : ''}</small><small class="muted">Are you on it?</small></span><button class="btn sm" data-act="tk-no">Not now</button><button class="btn sm primary" data-act="tk-yes">Yes, on it</button></div>`;
+}
+autoAskRef.fn = autoAsk;
 // A tapped "then" row comes to the top with its own buttons: a row never acts by itself.
 let pick = null;
 export function nowCard() {
@@ -208,7 +246,10 @@ export function nowCard() {
   const [top, ...rest] = list, r = running(), x = expStatus(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
   const btn = (m, w, cls) => m[w] ? `<button class="btn ${cls}" data-act="mv" data-k="${h(m.k)}" data-w="${w}">${h(m[w][0])}</button>` : '';
   const lv = pgLive(), sm = moment('study');
-  const live = r ? (() => { const mo = moment(r.c); return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(showName(mo))}</b><small class="num" data-since="${r.a}"></small></span><button class="btn sm" data-act="mv-stop">Stop</button></div>`; })()
+  const live = r ? (() => { const mo = moment(r.c), tk = r.task ? taskBy(dayOf(r.a), r.task) : null;
+      if (tk && r.auto) return autoAsk(tk, r.a, mo);
+      return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(tk ? tk.name : showName(mo))}</b><small>${tk ? `${h(showName(mo))} · ` : ''}<span class="num" data-since="${r.a}"></span>${tk?.est ? ` of ${dur(tk.est)}` : ''}</small></span>${tk ? '<button class="btn sm" data-act="tk-pause">Pause</button><button class="btn sm primary" data-act="tk-done">Done</button>' : '<button class="btn sm" data-act="mv-stop">Stop</button>'}</div>`; })()
+    : liveTask() ? liveTaskCard()
     : lv ? `<div class="card live" data-key="live" style="--c:${sm?.color || 'var(--accent)'}"><span class="em">${h(sm?.icon || '📚')}</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><small><span class="num" data-since="${lv.from}"></span> · counts here by itself</small></span></div>` : '';
   return `${live}<div class="card now" data-key="now">
     <div class="kick"><span>NOW</span><span class="dotsep">·</span><span>${h(top.tag)}</span>${top.k !== 'clear' ? `<button class="link small end" data-act="mv-later" data-k="${h(top.k)}">Later</button>` : ''}</div>

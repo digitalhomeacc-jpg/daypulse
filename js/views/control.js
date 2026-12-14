@@ -1,6 +1,6 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
-import { S, P, h, plural, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, tracked } from '../core.js';
+import { S, P, h, plural, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, tracked, lastLog } from '../core.js';
 import { bar, seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
@@ -14,6 +14,8 @@ import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib,
 import { askTrigger, openTagger } from './tag.js';
 import { tagGuess, guessedTags } from '../guess.js';
 
+// "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
+const lastTxt = hb => { if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); return e ? ` · last <span class="num${Date.now() - e.at < 10 * 6e4 ? ' warn-t' : ''}" data-ago="${e.at}"></span>` : ''; };
 // One watchlist row: tap the name for its screen; + and − log without opening anything.
 function habitRow(hb, d) {
   const n = countOn(d, hb.id), cap = +hb.cap || 0, over = n > cap, streak = capStreak(hb);
@@ -23,7 +25,7 @@ function habitRow(hb, d) {
     : `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button>`;
   return `<div class="wrow" data-key="hb-${hb.id}" style="--c:${hb.color}">
     <button class="grow wmain" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}${lock}</b>
-      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${streak ? ` · ${streak}d under cap` : ''}</small>
+      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${lastTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
       <span class="wbar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</span></span></button>
     <span class="wbtns"><button class="minus sm" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button>${plus}</span></div>`;
 }
@@ -155,8 +157,16 @@ function scrNote(sc) {
   return `~ means estimated. Locking the phone inside an app doesn't tell iOS you left, so a session with no close counts as your usual ${M.U} min. ${fit || "Type Apple's number in the Night Debrief on two nights and DayPulse fits itself to it."}`;
 }
 ACT['c-screen'] = () => openStudio('screen');
+// A second tap within 3 minutes of the last log asks first: tap + again within 6 seconds to log it.
+let dupe = null;
 ACT['hb-plus'] = el => {
   const hb = habit(el.dataset.id), v = hb.unit === 'min' ? +hb.step || 15 : 1;
+  const last = lastLog(hb.id), ago = last ? Date.now() - last.at : Infinity;
+  if (hb.unit !== 'min' && ago < 3 * 6e4 && !(dupe?.id === hb.id && Date.now() - dupe.at < 6000)) {
+    dupe = { id: hb.id, at: Date.now() }; haptic();
+    return toast(`${showName(hb)}: you logged one ${ago < 60000 ? `${Math.max(1, Math.round(ago / 1000))} s` : `${Math.round(ago / 6e4)} min`} ago. Another one? Tap + again.`, null, 6000);
+  }
+  dupe = null;
   const cost = el.dataset.p ? +el.dataset.p : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
   const e = addEvent(hb.id, v, cost != null ? { cost } : {});
   if (e && hb.unit !== 'min') tagGuess(e);
