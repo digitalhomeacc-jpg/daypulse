@@ -6,7 +6,7 @@ import { ring, ICON, CHECK } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { go, row, group, card, sec, stats, note, related, bars, hours, avg, pct } from './kit.js';
 import { paint } from '../ledger.js';
-import { pgDay, sleepHours, hrvRhr, pgLinked, dutyAttend, dutyPlanned, pgCache } from '../pg27.js';
+import { pgDay, sleepHours, hrvRhr, pgLinked, dutyAttend, dutyPlanned, pgCache, internBalance } from '../pg27.js';
 import { tlCard, runsBlock } from './map.js';
 import { trig, slipEvents, studyWeek, mondayOf } from '../coach.js';
 import { night } from './health.js';
@@ -109,11 +109,12 @@ function workRows(d) {
 }
 // Duty: the shift PG27 planned, and your answer there (on duty, part of it, leave or missed).
 function dutyRow(d) {
-  const pl = dutyPlanned(d), at = dutyAttend(d), a = at && ATT[at.s], away = pgCache()?.away;
+  const pl = dutyPlanned(d), at = dutyAttend(d), a = at && ATT[at.s], B = internBalance();
   const shift = pl ? pl.segs.map(([x, y]) => `${hm(x)}–${hm(y)}`).join(', ') || `${dur(pl.mins)}, untimed` : '';
   if (!pl && !at) return pgLinked() ? row({ key: 'dduty', icon: '🩺', title: 'Duty', sub: 'No shift planned in PG27', value: 'Off', chev: false }) : '';
   const how = at?.part ? `there ${hm(at.part.a)}–${hm(at.part.b)}, ${dur(at.part.mins)}${pl ? ` of ${dur(pl.mins)}` : ''}` : at ? (at.s === 'in' ? 'full shift, your answer in PG27' : 'your answer in PG27') : d < today() ? 'No answer in PG27 yet' : 'PG27 asks once it starts';
-  const sub = [pl ? shift : 'Not planned in PG27', how, at && at.s !== 'in' && away ? `${away.n} of ${away.limit} days away` : ''].filter(Boolean).join(' · ');
+  const balTxt = !B || !at || at.s === 'in' ? '' : at.s === 'leave' ? `${B.leaves} of ${B.limit} allowed leaves` : `${plural(B.missed, 'missed day')}${B.over ? ` (+${B.over}d)` : ''}`;
+  const sub = [pl ? shift : 'Not planned in PG27', how, balTxt].filter(Boolean).join(' · ');
   return row({ key: 'dduty', icon: '🩺', title: 'Duty', sub, value: a ? `<span class="${a[1]}">${a[0]}</span>` : pl ? `<span class="${d < today() ? 'warn-t' : ''}">${d < today() ? 'No answer' : dur(pl.mins)}</span>` : '', chev: false });
 }
 function bodyRows(d) {
