@@ -89,11 +89,19 @@ export async function ingestPg27State(st, stamp, src = 'cloud') {
   store();
 }
 // Days away from duty (Leave + Missed in PG27) since the internship started, against the limit.
+// Counted from "Tracking from" when you started with an opening balance (the days away before it
+// are added once), else from the internship start. Also the projected last day of internship.
 function awayOf(st) {
-  const from = st.settings?.internStart || '', limit = st.settings?.leaveLimit ?? 15; let n = 0;
+  const g = st.settings || {}, from = [g.attendFrom, g.internStart].filter(Boolean).sort().pop() || '', limit = +(g.leaveLimit ?? 15);
+  const b0 = Math.max(0, Math.round(+g.leave0 || 0)) + Math.max(0, Math.round(+g.missed0 || 0)); let n = b0;
   for (const [d, x] of Object.entries(st.attend || {})) if (d >= from && (x?.s === 'missed' || x?.s === 'leave')) n++;
-  return { n, limit: +limit };
+  let end0 = g.internEnd || null; if (!end0 && g.internStart) { const [y, m, d] = g.internStart.split('-'); end0 = addDays(`${+y + 1}-${m}-${d}`, -1); }
+  const over = Math.max(0, n - limit);
+  return { n, limit, before: b0, over, end0, end: end0 ? addDays(end0, over) : null, finishBy: g.finishBy || null };
 }
+// Your internship's balance, from PG27: days away of the limit (opening balance included) and the
+// last day of internship, which moves one day for every day past the limit.
+export const internBalance = () => C?.away || null;
 // Were you on duty that day: your answer in PG27 (on duty, with the hours if it was part of the
 // shift; on leave; missed), or null while it's unanswered.
 export function dutyAttend(d) {

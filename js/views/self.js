@@ -7,7 +7,7 @@ import { ACT, INPUT, commit } from '../act.js';
 import { SCREENS, goTo } from '../nav.js';
 import { avg, pct, go, row, group, related, note, stats, bars, card, sec, mini } from './kit.js';
 import { dayName } from './day.js';
-import { pgUrl, pgLinked } from '../pg27.js';
+import { pgUrl, pgLinked, internBalance } from '../pg27.js';
 import { fx, score, scoreTone, PARTS, pastDays, ROWS, usualOf, bestWorst, weeks12, dutyLog, drivers, strength, showVal, questions, openQs, answerOf, answered, qaText, reasons, topReason, QL, PG_WHY, visible, f1, pctOf, SG } from '../analysis.js';
 
 const ord = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
@@ -207,7 +207,11 @@ SCREENS['sa-duty'] = {
     if (!pgLinked() && !W.rows.length) return say('Duty comes from PG27: plan it there, answer "on duty / on leave / missed" after it, and this screen counts every day.', 'du-e');
     const L = W.rows.filter(r => r.d <= today()).slice(-42);
     const ctx = r => { const x = fx(r.d), y = fx(addDays(r.d, -1)), bits = []; if (x.sleep != null) bits.push(`${dur(x.sleep * 60)} sleep`); if (x.late >= 30) bits.push(`up ${dur(x.late)} late`); if (y.over) bits.push('over a cap the day before'); if (y.screen >= 120) bits.push(`${dur(y.screen)} screens the day before`); const a = answerOf(r.d, 'duty'); if (a?.c?.length) bits.push(`“${a.c.join(', ')}”`); else if (r.why) bits.push(`PG27: ${PG_WHY[r.why] || r.why}`); return bits.join(' · '); };
-    return `${stats([[W.rate == null ? '–' : pct(W.rate), 'attended, 90 days', W.rate >= 0.95 ? 'good-t' : W.rate < 0.85 ? 'bad-t' : 'warn-t'], [W.in, 'on duty'], [W.missed, 'missed', W.missed ? 'bad-t' : ''], [W.streak, 'in a row now']])}
+    const B = internBalance(), bf = B && B.limit ? Math.min(1, B.n / B.limit) : 0;
+    const bal = B ? card(`<div class="ib ${B.over ? 'bad' : B.limit - B.n <= 3 ? 'warn' : 'good'}"><div class="ib-n"><b class="num">${B.n}</b><span> of ${B.limit} days away</span>${B.end ? `<span class="ib-end">🎓 ends ${fmtDay(B.end)}</span>` : ''}</div>
+      <div class="ib-bar"><i style="width:${(bf * 100).toFixed(1)}%"></i>${B.before ? `<i class="b0" style="width:${(Math.min(1, B.before / B.limit) * 100).toFixed(1)}%"></i>` : ''}</div>
+      <p class="small" style="margin:8px 0 0">${B.before ? `${B.before} from before you started tracking · ` : ''}${B.over ? `<b class="bad-t">${plural(B.over, 'day')} over the limit</b>: the internship ends ${plural(B.over, 'day')} later than ${B.end0 ? fmtDay(B.end0) : 'scheduled'}.` : `<b>${plural(B.limit - B.n, 'day')} left</b> before any day is added to your internship.`}${B.finishBy && B.end ? ` ${B.end <= B.finishBy ? `${plural(Math.round((parseD(B.finishBy) - parseD(B.end)) / 864e5), 'day')} to spare before ${fmtDay(B.finishBy)}.` : `<b class="bad-t">Past your ${fmtDay(B.finishBy)} cut-off.</b>`}` : ''}</p></div>`, 'du-ib') : '';
+    return `${bal}${stats([[W.rate == null ? '–' : pct(W.rate), 'attended, 90 days', W.rate >= 0.95 ? 'good-t' : W.rate < 0.85 ? 'bad-t' : 'warn-t'], [W.in, 'on duty'], [W.missed, 'missed', W.missed ? 'bad-t' : ''], [W.streak, 'in a row now']])}
       ${W.missed ? say(`<b class="bad-t">${plural(W.missed, 'missed day')}</b> in 90 days. Each one can extend the internship, so this screen is about the evening before as much as the morning.`, 'du-w') : W.in ? say('No missed duty in 90 days. Keep the evenings before duty the way they are.', 'du-g') : ''}
       ${W.open ? card(`<p class="small" style="margin:0">${plural(W.open, 'duty day')} still without an answer. <a class="link small" href="${pgUrl()}">Answer in PG27 ›</a></p>`, 'du-o') : ''}
       ${L.length ? `${sec('Duty days', 'dud', `last ${L.length}`)}${card(`<div class="du-cells">${L.map(r => `<i class="a-${r.a || 'open'}" title="${fmtDay(r.d)}" ${go('sa-day', { d: r.d })}></i>`).join('')}</div><div class="du-l"><span><i class="a-in"></i>On duty</span><span><i class="a-missed"></i>Missed</span><span><i class="a-leave"></i>Leave</span><span><i class="a-open"></i>No answer</span></div>`, 'du-b')}` : ''}

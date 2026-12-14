@@ -1,9 +1,9 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended } from '../core.js';
-import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend } from '../pg27.js';
+import { tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
+import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
-import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon } from '../tasks.js';
+import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon, addTask } from '../tasks.js';
 import { liveTaskCard, autoAskRef } from './plan.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
@@ -19,6 +19,7 @@ import { openSetup } from './setup.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
 const REG = new Map();
+const SGh = () => +S.settings.sleepGoal || 7.5;
 const tickFloor = id => ACT.floor?.({ dataset: { id } });
 const logWater = () => ACT.water?.();
 const startStudy = () => { if (pgLive()) return toast('Already studying in PG27. It counts here by itself.'); const m = moment('study'); if (!m) return; startMoment('study'); commit(); haptic(2); toast(`${showName(m)} started. 25 minutes, phone in the other room.${pgLinked() ? ' Start PG27 too and this one ends by itself.' : ''}`); };
@@ -87,7 +88,7 @@ export function moves(now = new Date()) {
   if (started && !dutyAttend(d) && !S.blocks.some(b => b.c === 'duty' && dayOf(b.a) === d) && running()?.c !== 'duty' && !(S.ui.snooze?.[snz] > Date.now())) {
     const aw = pgCache()?.away, left = aw ? aw.limit - aw.n : null;
     add({ k: snz, pri: 94, icon: '🩺', tag: `Duty started ${dur(M - started[0])} ago`, title: 'Get to duty',
-      why: `PG27 has duty from ${hm(started[0])} to ${hm(started[1])}.${aw ? ` ${aw.n} of your ${aw.limit} days away are used${left <= 3 ? `: only ${Math.max(0, left)} left` : ''}.` : ''} Every day past the limit is a day added to your internship.`,
+      why: `PG27 has duty from ${hm(started[0])} to ${hm(started[1])}.${aw ? ` ${aw.n} of your ${aw.limit} days away are used${left < 0 ? `: ${plural(-left, 'day')} over already` : left <= 3 ? `: only ${left} left` : ''}.` : ''} ${aw?.end && aw.n + 1 > aw.limit ? `Missing today moves your last day of internship from ${fmtDay(aw.end)} to ${fmtDay(addDays(aw.end, 1))}.` : 'Every day past the limit is a day added to your internship.'}`,
       go: ['I\'m at the hospital', () => { startMoment('duty'); commit(); haptic(2); toast('Duty started. Say yes in PG27 so it counts.'); }],
       alt: ['On my way', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [snz]: Date.now() + 30 * 6e4 }; commit(); toast('Go. Asking again in 30 minutes.'); }] });
   }
@@ -162,6 +163,16 @@ export function moves(now = new Date()) {
   if ((H >= 21 || H < 3) && !peekDay(dd)?.debrief?.at) {
     let n = 0; for (let i = 1; i <= 7; i++) if (peekDay(addDays(dd, -i))?.debrief?.at) n++;
     add({ k: `debrief-${dd}`, pri: 65, icon: '🌙', tag: 'Tonight\'s page', title: '60-second Night Debrief', why: `It pins tomorrow's first move to the top of Today. Written ${n} of the last 7 nights${jStreak(addDays(dd, -1)) >= 2 ? `, ${jStreak(addDays(dd, -1))} in a row: keep it going` : ''}.`, go: ['Start', openDebrief] });
+  }
+  // Duty tomorrow: the evening before is where a missed shift is decided. When to be up, so when to
+  // be asleep, and one tap puts "Up for duty" on tomorrow with an alarm at that time.
+  const dtm = addDays(d, 1), seg = (pgDay(dtm)?.duty?.segs || [])[0];
+  if (seg && H >= 19 && !(peekDay(dtm)?.tasks || []).some(x => x.duty) && !(S.ui.snooze?.[`duty-tmr-${dtm}`] > Date.now())) {
+    const prep = +S.settings.dutyPrep || 75, up = ((seg[0] - prep) % 1440 + 1440) % 1440, bed = ((up - Math.round(SGh() * 60)) % 1440 + 1440) % 1440, B = internBalance();
+    add({ k: `duty-tmr-${dtm}`, pri: 72, icon: '🩺', tag: 'Duty tomorrow', title: `Duty at ${hm(seg[0])} tomorrow`,
+      why: `Up by ${hm(up)} (${prep} min to get ready and get there), so asleep by ${hm(bed)} for ${SGh()} h.${B ? ` ${B.n} of ${B.limit} days away used${B.n >= B.limit ? `; a miss moves your last day to ${fmtDay(addDays(B.end || dtm, 1))}` : ''}.` : ''}`,
+      go: [`Alarm ${hm(up)}`, () => { const t = addTask(dtm, 'Up for duty', 15, 'none', { at: `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`, icon: '🩺' }); t.alarm = 0; t.duty = 1; commit(); haptic(2); toast(`Tomorrow ${hm(up)}: Up for duty, alarm at the time. Asleep by ${hm(bed)}.`); }],
+      alt: ['Got it', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`duty-tmr-${dtm}`]: Date.now() + 12 * 36e5 }; commit(); }] });
   }
   // The morning after an unwritten night: the page stays open until it's written (30 seconds).
   const jy = addDays(d, -1);
