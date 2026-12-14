@@ -1,7 +1,9 @@
 // Insights: 30-day consistency, where the hours go, and correlations from your own data.
 // Each one says how many days it's based on, and stays quiet until there's enough.
-import { S, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak } from '../core.js';
 import { ICON } from '../ui.js';
+import { SCREENS } from '../nav.js';
+import { days, pct, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
 import { paint } from '../ledger.js';
 import { sleepHours, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
 import { readiness } from './health.js';
@@ -22,35 +24,38 @@ function compare(days, split, val, min = 3) {
   return A.length >= min && B.length >= min ? { a: avg(A), b: avg(B), na: A.length, nb: B.length } : { need: Math.max(0, min - A.length) + Math.max(0, min - B.length), na: A.length, nb: B.length };
 }
 const f1 = x => (Math.round(x * 10) / 10).toString();
-function insights() {
+// Each pattern: { k, em, title, short (one line for the list), text (full), c (the comparison), go (related) }
+export function insights() {
   const D = range(45).filter(d => d < today() && tracked(d)), out = [];
-  const short = (+S.settings.sleepGoal || 7.5) - 1;
-  // 1. Sleep → next-day slips (sleep is filed under the day you woke, so same-day)
+  const short = (+S.settings.sleepGoal || 7.5) - 1, wait = c => `Needs ${c.need} more ${c.need === 1 ? 'day' : 'days'}`;
   let c = compare(D, d => { const s = sleepHours(d); return s ? s.h < short : null; }, slips);
-  out.push(['😴', 'Sleep vs slips', c.need != null ? `Needs ${c.need} more nights with sleep data on both sides of ${f1(short)} h.` : c.a > c.b ? `After nights under ${f1(short)} h you slip <b class="bad-t">${f1(c.a)}×</b> a day, vs <b>${f1(c.b)}×</b> after better sleep. Sleep is your cheapest defence.` : `Short nights haven't raised your slips (${f1(c.a)} vs ${f1(c.b)} a day). Good control.`, c]);
-  // 2. Floor → mood
+  out.push({ k: 'sleep', em: '😴', title: 'Sleep vs slips', c, A: `Nights under ${f1(short)} h`, B: 'Better nights', unit: 'slips a day', go: ['sleep', null, '🌙', 'Sleep'],
+    short: c.need != null ? wait(c) : `${f1(c.a)} vs ${f1(c.b)} slips a day`,
+    text: c.need != null ? `Needs ${c.need} more nights with sleep data on both sides of ${f1(short)} h.` : c.a > c.b ? `After nights under ${f1(short)} h you slip <b class="bad-t">${f1(c.a)}×</b> a day, vs <b>${f1(c.b)}×</b> after better sleep. Sleep is your cheapest defence.` : `Short nights haven't raised your slips (${f1(c.a)} vs ${f1(c.b)} a day). Good control.` });
   c = compare(D, d => peekDay(d) ? floorPct(d) >= 0.85 : null, d => peekDay(d)?.mood ?? null);
-  out.push(['🧹', 'The Floor vs mood', c.need != null ? `Rate your battery on a few more days (${c.na + c.nb} so far).`
-    : Math.abs(c.a - c.b) < 0.3 ? `No clear difference yet: mood ${f1(c.a)}/5 on Floor days vs ${f1(c.b)}/5 on the rest (${c.na} vs ${c.nb} days).`
-    : `Days you win The Floor average mood <b class="${c.a > c.b ? 'good-t' : 'bad-t'}">${f1(c.a)}/5</b>, vs <b>${f1(c.b)}/5</b> on days you don't (${c.na} vs ${c.nb} days).${c.a > c.b ? ' The basics move how you feel.' : ''}`, c]);
-  // 3. PG27 duty load → next-day HRV / readiness
+  out.push({ k: 'floor', em: '🧹', title: 'The Floor vs mood', c, A: 'Floor days', B: 'Other days', unit: 'mood out of 5', go: ['floor', null, '🧱', 'The Floor'],
+    short: c.need != null ? `Rate your battery on more days` : `${f1(c.a)} vs ${f1(c.b)} mood`,
+    text: c.need != null ? `Rate your battery on a few more days (${c.na + c.nb} so far).` : Math.abs(c.a - c.b) < 0.3 ? `No clear difference yet: mood ${f1(c.a)}/5 on Floor days vs ${f1(c.b)}/5 on the rest (${c.na} vs ${c.nb} days).` : `Days you win The Floor average mood <b class="${c.a > c.b ? 'good-t' : 'bad-t'}">${f1(c.a)}/5</b>, vs <b>${f1(c.b)}/5</b> on days you don't (${c.na} vs ${c.nb} days).${c.a > c.b ? ' The basics move how you feel.' : ''}` });
   if (pgLinked()) {
     c = compare(D, d => dutyMins(addDays(d, -1)) >= 480, d => hrvRhr(d).hrv);
-    out.push(['🩺', 'Duty load vs HRV', c.need != null ? `Needs HRV on more days after long (8h+) and short duty.` : `After 8h+ duty your HRV runs <b class="${c.a < c.b ? 'bad-t' : 'good-t'}">${Math.round(c.a)} ms</b> vs <b>${Math.round(c.b)} ms</b> after lighter days. ${c.a < c.b * 0.92 ? 'Treat post-duty days as Low-Battery days.' : ''}`, c]);
-    const r = compare(D, d => dutyMins(addDays(d, -1)) >= 480, d => readiness(d)?.score ?? null);
-    if (r.need == null) out.push(['🔋', 'Duty load vs readiness', `Readiness after heavy duty: <b>${Math.round(r.a)}</b> vs <b>${Math.round(r.b)}</b>.`, r]);
+    out.push({ k: 'duty', em: '🩺', title: 'Duty load vs HRV', c, A: 'After 8h+ duty', B: 'After lighter days', unit: 'ms HRV', fmt: v => Math.round(v), go: ['metric', { k: 'hrv' }, '〰️', 'HRV'],
+      short: c.need != null ? wait(c) : `${Math.round(c.a)} vs ${Math.round(c.b)} ms`,
+      text: c.need != null ? 'Needs HRV on more days after long (8h+) and short duty.' : `After 8h+ duty your HRV runs <b class="${c.a < c.b ? 'bad-t' : 'good-t'}">${Math.round(c.a)} ms</b> vs <b>${Math.round(c.b)} ms</b> after lighter days. ${c.a < c.b * 0.92 ? 'Treat post-duty days as Low-Battery days.' : ''}` });
   }
-  // 4. Gym → slips
   c = compare(D, d => (paint(d).totals.gym || 0) >= 20, slips);
-  out.push(['🏋️', 'Lifting vs slips', c.need != null ? `Map a few more gym sessions to see this.` : `On lifting days: <b>${f1(c.a)}</b> slips vs <b>${f1(c.b)}</b> on rest days.`, c]);
-  // 5. Screen Time → study
-  c = compare(D, d => screenMins(d).total >= 120, d => { const p = paint(d).totals.study; return p ?? 0; });
-  if (c.need == null) out.push(['📱', 'Screen Time vs study', `Days with 2h+ scrolling: <b>${dur(c.a)}</b> studied, vs <b>${dur(c.b)}</b> on lighter days.`, c]);
-  // 6. Hardest weekday
+  out.push({ k: 'gym', em: '🏋️', title: 'Lifting vs slips', c, A: 'Lifting days', B: 'Rest days', unit: 'slips a day', go: ['moment', { id: 'gym' }, '🏋️', 'Gym time'],
+    short: c.need != null ? 'Map a few more gym sessions' : `${f1(c.a)} vs ${f1(c.b)} slips a day`,
+    text: c.need != null ? 'Map a few more gym sessions to see this.' : `On lifting days: <b>${f1(c.a)}</b> slips vs <b>${f1(c.b)}</b> on rest days.` });
+  c = compare(D, d => screenMins(d).total >= 120, d => paint(d).totals.study ?? 0);
+  out.push({ k: 'screen', em: '📱', title: 'Screen Time vs study', c, A: 'Days with 2h+ scrolling', B: 'Lighter days', unit: 'studied', fmt: dur, go: ['screen', null, '📱', 'Screen Time'],
+    short: c.need != null ? wait(c) : `${dur(c.a)} vs ${dur(c.b)} study`,
+    text: c.need != null ? 'Needs a few more days on both sides of 2 hours of Screen Time.' : `Days with 2h+ scrolling: <b>${dur(c.a)}</b> studied, vs <b>${dur(c.b)}</b> on lighter days.` });
   const wd = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];
   for (const d of D) { const i = parseD(d).getDay(); wd[i] += slips(d); wn[i]++; }
   const rates = wd.map((v, i) => wn[i] ? v / wn[i] : 0), worst = rates.indexOf(Math.max(...rates));
-  if (D.length >= 14 && rates[worst] > 0) out.push(['📅', 'Hardest day', `<b>${DOW[worst]}days</b> average ${f1(rates[worst])} slips. Pre-plan that evening: gym, the gang, or the guitar.`, {}]);
+  out.push({ k: 'weekday', em: '📅', title: 'Hardest day', rates, wn, go: ['danger', null, '⏰', 'Danger hours'],
+    short: D.length >= 14 && rates[worst] > 0 ? `${DOW[worst]}days · ${f1(rates[worst])} slips` : `Needs ${Math.max(1, 14 - D.length)} more days`,
+    text: D.length >= 14 && rates[worst] > 0 ? `<b>${DOW[worst]}days</b> average ${f1(rates[worst])} slips. Pre-plan that evening: gym, the gang, or the guitar.` : 'Two weeks of tracked days show which weekday is hardest.' });
   return out;
 }
 function calibCard(c) {
@@ -87,60 +92,92 @@ function expCard() {
     ${past.length ? `<div class="divider"></div>${past.map(p => { const hb = habit(p.hb), a = p.before?.days ? p.before.total / p.before.days : null, b = p.during?.days ? p.during.total / p.during.days : null; return `<div class="small" style="padding:4px 0">${p.keep ? '✅' : '✖️'} ${h(p.plan)} <span class="muted">· ${h(showName(hb))} ${a == null ? '—' : a.toFixed(1)} → ${b == null ? '—' : b.toFixed(1)}/day</span></div>`; }).join('')}` : ''}</div>`;
 }
 // Does each habit cost you study? Next-day study (same day for drift), days with vs without.
-function studyCard() {
-  const L = studyLink();
-  if (!L.src) return `<div class="card" data-key="study"><h2>Habits vs NEET PG study</h2><p class="hint" style="margin:0">Link PG27 (Settings → Cloud & PG27) or map Study moments, and this shows what each habit costs you in study time.</p></div>`;
-  const ok = L.rows.filter(r => r.ok), wait = L.rows.filter(r => !r.ok);
-  return `<div class="card" data-key="study"><h2>Habits vs NEET PG study</h2>
-    ${ok.map(r => `<div class="insight"><span class="em">${h(r.hb.icon)}</span><div><b>${h(showName(r.hb))}</b><div class="small muted" style="margin-top:3px;line-height:1.45">${Math.abs(r.diff) < 20 ? `No clear difference yet: ${dur(r.a)} vs ${dur(r.b)} of ${r.next ? 'next-day ' : ''}study (${r.na} vs ${r.nb} days).` : `${h(studyLine(r))}${r.diff < 0 ? ` <b class="bad-t">${dur(-r.diff)} less.</b>` : ''}`}</div></div></div>`).join('')}
-    ${wait.length ? `<p class="hint">${ok.length ? 'Still waiting: ' : ''}${wait.map(r => `${h(showName(r.hb))} (${r.na} vs ${r.nb} days)`).join(' · ')}. Needs 3+ finished days on each side${wait.some(r => r.next) ? ', with the next day tracked too' : ''}.</p>` : ''}</div>`;
-}
 // The week review: due on Sunday evening and Monday; any other day it shows the week so far.
-function reviewCard() {
-  const due = reviewDue(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
-  if (!due && !wf) return '';
-  return `<div class="card${due ? ' glow' : ''}" data-key="review"><h2>🗓️ Week review</h2>
-    ${wf ? `<p style="margin:0 0 6px;font-weight:600">This week: ${h(wf.text)}</p>${fm ? `<p class="hint" style="margin-top:0">${fm.got} of ${fm.of} finished days so far, target ${fm.need}.</p>` : ''}` : ''}
-    ${due ? '<p class="hint" style="margin-top:0">Five minutes: this week vs last, what worked, one change for next week.</p>' : ''}
-    <button class="btn${due ? ' primary' : ''}" data-act="i-review" data-v="${due || mon}">${due ? 'Start the review' : 'The week so far'}</button></div>`;
-}
-function riskCard() {
-  const ws = windows(), tc = triggerCounts(null, 30);
-  if (!ws.length && !tc.list.length) return '';
-  return `<div class="card" data-key="risk"><h2>Danger hours & triggers</h2>
-    ${ws.map(w => { const wt = windowTrigger(w, [w.hb.id]); return `<div class="insight"><span class="em">${h(w.hb.icon)}</span><div><b>${h(showName(w.hb))} · ${winLabel(w)}</b><div class="small muted" style="margin-top:3px;line-height:1.45">${w.n} of ${w.total} logs in 3 weeks.${wt?.t ? ` Mostly "${h(wt.t.name.toLowerCase())}": ${h(wt.t.plan)}` : ''}</div></div></div>`; }).join('')}
-    ${tc.list.length ? `<p class="hint">Top trigger overall: <b>${h(tc.list[0].t.icon)} ${h(tc.list[0].t.name)}</b> (${tc.list[0].n} of ${tc.tagged} tagged logs).</p>` : ''}</div>`;
-}
 export function render() {
-  const days = range(30), t = today(), c = calib(), rc = reclaimed(30), sp = spent(30);
-  const tdays = days.filter(tracked), full = tdays.filter(d => dayPct(d) >= 0.999).length;
-  const done = tdays.filter(d => d < today());
-  const urges30 = days.reduce((a, d) => a + sumOn(d, 'urge_resisted'), 0);
-  const week = range(7), tot = {}; let unm = 0;
-  for (const d of week) { const L = paint(d); for (const [k, v] of Object.entries(L.totals)) tot[k] = (tot[k] || 0) + v; if (tracked(d)) unm += L.unmapped; }
-  const cats = active('moments').filter(c2 => tot[c2.id]).sort((a, b) => tot[b.id] - tot[a.id]), maxT = Math.max(1, ...cats.map(c2 => tot[c2.id]));
-  const noSleep = !sleepHours(t), total = sp.reduce((a, x) => a + x.money, 0);
+  const t = today(), D30 = range(30), c = calib(), sp = spent(30), tdays = D30.filter(tracked), full = tdays.filter(d => dayPct(d) >= 0.999).length;
+  const week = range(7), tot = {};
+  for (const d of week) { const L = paint(d); for (const [k, v] of Object.entries(L.totals)) tot[k] = (tot[k] || 0) + v; }
+  const topCat = active('moments').filter(m => tot[m.id] && m.id !== 'sleep').sort((a, b) => tot[b.id] - tot[a.id])[0];
+  const L = studyLink(), sl = L.rows?.filter(r => r.ok) || [], done = tdays.filter(d => d < t);
+  const caps = active('habits').map(hb => ({ hb, ok: done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length })), capsOk = caps.reduce((a, x) => a + x.ok, 0), capsAll = caps.length * done.length;
+  const x = expStatus(), sx = !x && suggestExp(), due = reviewDue(), money = sp.reduce((a, y) => a + y.money, 0), ws = windows();
   return `${topBar('Insights', 'From your own data only')}
-  ${calibCard(c)}
-  ${reviewCard()}
-  ${expCard()}
-  <div class="card" data-key="heat"><h2>30-day consistency <span class="end num">${full} of ${tdays.length} tracked ${tdays.length === 1 ? 'day' : 'days'} full</span></h2>
-    <div class="heat">${days.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i class="${d === t ? 't ' : ''}${tr ? '' : d < S.settings.start ? 'pre' : 'gap'}" style="background:${tr && p ? `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}" title="${fmtDay(d)} ${tr ? `${Math.round(p * 100)}%` : 'no data'}"></i>`; }).join('')}</div>
-    <div class="ticks"><span>${fmtDay(days[0])}</span><span>Today</span></div>
-    <p class="hint">Striped = before you started. Outlined = no data that day (not counted as a zero).</p></div>
-  <div class="card" data-key="hours"><h2>Last 7 days · where the hours went</h2>
-    <div class="bars">${cats.map(c2 => `<div class="r"><span>${h(c2.icon)} ${h(showName(c2))}</span><div class="pbar"><i style="transform:scaleX(${(tot[c2.id] / maxT).toFixed(3)});background:${c2.color}"></i></div><span class="num">${dur(tot[c2.id])}</span></div>`).join('') || '<div class="empty">Nothing mapped yet.</div>'}
-      ${unm ? `<div class="r"><span class="faint">Unmapped</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, unm / maxT).toFixed(3)});background:var(--line-2)"></i></div><span class="num">${dur(unm)}</span></div>` : ''}</div>
-    <p class="hint">${pgLinked() ? 'Sleep, duty and study come straight from PG27. ' : ''}${noSleep ? 'Last night\'s sleep hasn\'t arrived yet: it comes with the Watch Health Shortcut (or PG27\'s), so the early hours count as unmapped until then.' : ''}</p></div>
-  <div class="card" data-key="recl"><h2>Money & urges · 30 days</h2>
-    <div class="hstack" style="gap:22px"><div><div class="big num">${rupee(total)}</div><div class="small muted">spent (logged)</div></div>
-      <div><div class="big num ${rc.calibrating ? '' : rc.money < 0 ? 'bad-t' : 'good-t'}">${rc.calibrating ? '—' : rupee(Math.abs(Math.round(rc.money)))}</div><div class="small muted">${rc.calibrating ? `reclaimed: day ${rc.have}/7` : rc.money < 0 ? 'spent above week 1' : 'saved vs. week 1'}</div></div>
-      <div><div class="big num">${urges30}</div><div class="small muted">urges beaten</div></div></div></div>
-  ${riskCard()}
-  ${studyCard()}
-  <div class="card" data-key="corr"><h2>Your patterns</h2>${insights().map(([em, title, text]) => `<div class="insight"><span class="em">${em}</span><div><b>${title}</b><div class="small muted" style="margin-top:3px;line-height:1.45">${text}</div></div></div>`).join('')}</div>
-  <div class="card" data-key="caps"><h2>Under cap · finished days</h2>${active('habits').map(hb => { const ok = done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length; return `<div class="hstack small" style="padding:6px 0"><span style="width:26px">${h(hb.icon)}</span><span class="grow">${h(showName(hb))}</span><span class="num">${done.length ? `${ok}/${done.length} days` : '—'}</span></div>`; }).join('')}${done.length ? '' : '<p class="hint">Today only counts once it\'s over.</p>'}</div>`;
+  ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `Day ${c.days.length} of 7 · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
+  ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
+  ${x || sx ? group('', [row({ id: 'exp', icon: '🧪', title: x ? `Experiment · day ${Math.min(7, x.day)} of 7` : 'An experiment is ready', sub: x ? h(S.exp.plan) : `${sx.n} ${h(showName(sx.hb))} logs came "${h(sx.t.name.toLowerCase())}"` })], 'exp') : ''}
+  ${tiles('i-tiles', [
+    tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: 'full days, 30d', viz: heatStrip(range(14)) }),
+    tile({ id: 'hours', icon: '⏱️', title: 'Your week', value: topCat ? dur(tot[topCat.id]) : '–', sub: topCat ? `${h(showName(topCat))}, 7 days` : 'Nothing mapped', c: topCat?.color || 'var(--accent)', viz: weekStack(tot) }),
+    tile({ id: 'studylink', icon: '📚', title: 'Habits vs study', value: sl.length || '–', sub: sl.length ? `${sl.length === 1 ? 'habit' : 'habits'} measured` : 'Collecting days', c: 'var(--blue)' }),
+    tile({ id: 'caps', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' }),
+    tile({ id: 'money', icon: '₹', title: 'Money', value: rupee(money), sub: 'spent, 30d', c: 'var(--accent-2)' }),
+    tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : '–', sub: ws[0] ? h(showName(ws[0].hb)) : 'No window yet', c: 'var(--bad)' })])}
+  ${group('Your patterns', insights().map(p => row({ id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
 }
+// The last 14 days as squares, for a tile.
+const heatStrip = list => `<span class="hstrip">${list.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i style="${tr && p ? `background:rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}"></i>`; }).join('')}</span>`;
+const weekStack = tot => { const cats = active('moments').filter(m => tot[m.id]), all = cats.reduce((a, m) => a + tot[m.id], 0) || 1; return `<span class="stack">${cats.map(m => `<i style="width:${(tot[m.id] / all * 100).toFixed(1)}%;background:${m.color}"></i>`).join('')}</span>`; };
+
+/* ---------- screens ---------- */
+SCREENS.pattern = { title: p => insights().find(x => x.k === p.k)?.title || 'Pattern', render(p) {
+  const x = insights().find(y => y.k === p.k); if (!x) return '<div class="empty">Not enough data for this one yet.</div>';
+  const fmt = x.fmt || f1;
+  const pic = x.rates ? card(bars(x.rates, { color: 'var(--bad)', hi: x.rates.indexOf(Math.max(...x.rates)) }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'pt-w')
+    : x.c && x.c.need == null ? card(versus([x.A, x.c.a, `${x.c.na} days`], [x.B, x.c.b, `${x.c.nb} days`], fmt) + `<div class="small muted" style="margin-top:8px">${x.unit}</div>`, 'pt-v')
+    : x.c ? card(`<div class="kv small"><span class="muted">${x.A}</span><span class="num">${x.c.na} days</span><span class="muted">${x.B}</span><span class="num">${x.c.nb} days</span></div>`, 'pt-n') : '';
+  return `${card(`<p style="margin:0;line-height:1.5">${x.text}</p>`, 'pt-t')}${pic}
+    ${note('From your last 45 tracked days. Each side needs 3+ days before DayPulse says anything.')}
+    ${related([x.go, ...insights().filter(y => y.k !== x.k).slice(0, 2).map(y => ['pattern', { k: y.k }, y.em, y.title, y.short])])}`;
+} };
+
+SCREENS.consistency = { title: () => 'Consistency', render() {
+  const t = today(), D = range(30), tdays = D.filter(tracked), full = tdays.filter(d => dayPct(d) >= 0.999).length, a = avg(tdays.map(dayPct));
+  let run = 0, best = 0; for (const d of D) { if (tracked(d) && dayPct(d) >= 0.999) best = Math.max(best, ++run); else if (d !== t) run = 0; }
+  const wk = [0, 0, 0, 0, 0, 0, 0].map((_, i) => avg(tdays.filter(d => parseD(d).getDay() === i).map(dayPct)));
+  return `${stats([[`${full}/${tdays.length}`, 'full days'], [pct(a), 'average day'], [best, 'best run']])}
+    ${sec('30 days')}${card(`<div class="heat">${D.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i class="${d === t ? 't ' : ''}${tr ? '' : d < S.settings.start ? 'pre' : 'gap'}" style="background:${tr && p ? `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}" title="${fmtDay(d)} ${tr ? `${Math.round(p * 100)}%` : 'no data'}"></i>`; }).join('')}</div>${xrange(D)}`, 'heat')}
+    ${sec('By weekday')}${card(bars(wk.map(v => v == null ? null : Math.round(v * 100)), { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100 }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'cwk')}
+    ${note('A Low-Battery day is full when the Floor is done; a Full-Build day also counts the reps. Days the app was never opened are left out, not counted as zero.')}
+    ${related([['floor', null, '🧱', 'The Floor'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
+} };
+
+SCREENS.hours = { title: () => 'Your week', render() {
+  const D = range(7), tot = {}; let unm = 0;
+  for (const d of D) { const L = paint(d); for (const [k, v] of Object.entries(L.totals)) tot[k] = (tot[k] || 0) + v; if (tracked(d)) unm += L.unmapped; }
+  const cats = active('moments').filter(m => tot[m.id]).sort((a, b) => tot[b.id] - tot[a.id]);
+  return `${card(weekStack(tot).replace('class="stack"', 'class="stack lg"'), 'hw-s')}
+    ${group('Last 7 days', cats.map(m => row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
+    ${note(pgLinked() ? 'Sleep, duty and study come straight from PG27.' : '')}
+    ${related([['day', { d: today() }, '🗺️', 'Today on the Map'], ['study', null, '📚', 'NEET PG study']])}`;
+} };
+
+SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Moment'; }, render(p) {
+  const m = active('moments').find(x => x.id === p.id); if (!m) return '<div class="empty">Not a moment any more.</div>';
+  const L = days(14), v = L.map(d => tracked(d) || d === today() ? paint(d).totals[m.id] || 0 : null), a = avg(v.slice(0, -1).filter(x => x != null));
+  return `${stats([[dur(v[v.length - 1] || 0), 'today'], [a == null ? '–' : dur(a), 'a day, 2 weeks'], [v.filter(x => x).length, 'days with it']])}
+    ${sec('14 days')}${card(bars(v, { dayList: L, color: m.color, fmt: dur }), 'mo-b')}
+    ${related([['hours', null, '⏱️', 'Your week'], ['day', { d: today() }, '🗺️', 'Today on the Map']])}`;
+} };
+
+SCREENS.studylink = { title: () => 'Habits vs study', render() {
+  const L = studyLink();
+  if (!L.src) return `${card('<p class="hint" style="margin:0">Link PG27 (Settings → Cloud & PG27) or map Study moments, and this shows what each habit costs you in study time.</p>', 'sl-0')}`;
+  const ok = L.rows.filter(r => r.ok), wait = L.rows.filter(r => !r.ok);
+  return `${ok.map(r => card(`<div class="hstack" style="margin-bottom:10px"><span style="font-size:22px">${h(r.hb.icon)}</span><b class="grow">${h(showName(r.hb))}</b>${r.diff < -20 ? `<span class="pill warn">${dur(-r.diff)} less</span>` : '<span class="pill">No clear cost</span>'}</div>
+      ${versus([r.mode === 'any' ? 'With it' : 'Over cap', r.a, `${r.na} days`], [r.mode === 'any' ? 'Without' : 'Within cap', r.b, `${r.nb} days`], dur)}<div class="small muted" style="margin-top:8px">${r.next ? 'Next-day study' : 'Same-day study'}</div>`, `sl-${r.hb.id}`)).join('')}
+    ${wait.length ? group('Still collecting', wait.map(r => row({ id: 'watch', p: { id: r.hb.id }, icon: h(r.hb.icon), title: h(showName(r.hb)), sub: `${r.na} vs ${r.nb} days · needs 3 on each side` })), 'sl-w') : ''}
+    ${related([['study', null, '📚', 'NEET PG study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study']])}`;
+} };
+
+SCREENS.caps = { title: () => 'Under cap', render() {
+  const done = range(30).filter(d => d < today() && tracked(d));
+  return `${group('Finished days at or under the cap · 30 days', active('habits').map(hb => { const ok = done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length; return row({ id: 'watch', p: { id: hb.id }, icon: h(hb.icon), title: h(showName(hb)), sub: `${capStreak(hb)} days in a row now`, value: done.length ? `${ok}/${done.length}` : '–' }); }), 'caps')}
+    ${note(done.length ? '' : 'Today only counts once it\'s over.')}`;
+} };
+
+SCREENS.exp = { title: () => 'Experiments', render() { return expCard().replace('class="card glow"', 'class="card"'); } };
+SCREENS.calib = { title: () => 'Calibration', render() { return calibCard(calib()) || card('<p class="hint" style="margin:0">Done: every insight has its baseline.</p>', 'cal-d'); } };
+
 ACT['i-review'] = el => openReview(el.dataset.v);
 ACT['i-exp-start'] = el => { startExp(el.dataset.h, el.dataset.t); haptic(2); commit(); toast('Experiment on. Day 1 of 7.'); };
 ACT['i-exp-end'] = el => { endExp(el.dataset.v === '1'); haptic(); commit(); toast(el.dataset.v === '1' ? 'Kept. It\'s part of your plan now.' : 'Experiment ended.'); };

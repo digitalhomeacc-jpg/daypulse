@@ -10,6 +10,8 @@ import { openEditor } from './editor.js';
 import * as sync from '../sync.js';
 import { dayGuesses, guessedMins, guessAt, dropGuess } from '../guess.js';
 import { fillNow } from './now.js';
+import { SCREENS } from '../nav.js';
+import { go } from './kit.js';
 
 const SRC = ['', 'PG27', '', 'Screen'];
 // The unmapped hours as guesses from your usual day: drop any that are wrong, fill the rest.
@@ -33,7 +35,7 @@ function nowView() {
     : `<div class="hstack"><span style="font-size:28px">⏺</span><div class="grow"><b>Nothing running</b><div class="small muted">Tap a moment to start it. Tap again to stop.</div></div></div>`}
   </div>
   ${pgBits.length || sc.total || G.length ? `<div class="card" data-key="auto"><h2>Mapped for you <span class="end">${pgBits.length ? '<span class="pill pg">PG27</span>' : ''}</span></h2>
-    ${pgBits.length || sc.total ? `<div class="small">${[...pgBits, sc.total ? `Screen ${sc.est ? '~' : ''}${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
+    ${pgBits.length || sc.total ? `<button class="small linkrow" ${go('day', { d })}>${[...pgBits, sc.total ? `Screen ${sc.est ? '~' : ''}${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}<span class="faint">${ICON.chev}</span></button>` : ''}
     ${G.length ? guessBlock(d, G) : `<p class="hint">Only the hours left over are yours to map. ${dur(L.unmapped)} unmapped so far.</p>`}</div>` : !sync.account() && !pgLinked() ? `<div class="card" data-key="auto"><h2>Link PG27</h2><p class="hint" style="margin:0">Sign in once (Settings → Cloud & PG27) and your Watch sleep, duty shifts and study sessions paint themselves here.</p></div>` : ''}
   <div class="tiles" data-key="tiles">${cats.map(c => {
     const live = r?.c === c.id, mins = L.totals[c.id] || 0, auto = ['duty', 'study', 'sleep'].includes(c.id) && pgLinked();
@@ -50,20 +52,20 @@ function timeline(L, d) {
   return `<div class="tl">${L.runs.filter(s => s.cat).map(sw).join('')}${dots}${isToday ? `<b style="left:${(L.upTo / 14.4).toFixed(2)}%"></b>` : ''}</div>
     <div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`;
 }
-function dayView() {
-  const d = S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today(), L = paint(d);
+function dayView(only) {
+  const d = only || (S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today()), L = paint(d);
   const mapped = L.upTo ? 1 - L.unmapped / L.upTo : 0;
   const used = L.cats.filter(c => L.totals[c.id]);
   const rows = L.runs.filter(s => !s.future && (s.cat || s.b - s.a >= 10)), G = dayGuesses(d);
-  return `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><b>${d === today() ? 'Today' : fmtDay(d)}</b><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>
+  return `${only ? '' : `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><b>${d === today() ? 'Today' : fmtDay(d)}</b><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>`}
   <div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
     <div class="legend">${used.map(c => `<span><i style="background:${c.color}"></i>${h(showName(c))} <b class="num">${dur(L.totals[c.id])}</b></span>`).join('')}</div>
     <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>
   ${G.length ? `<button class="card tap bundle" data-key="fillday" data-act="g-fill" data-d="${d}"><span class="em">🪄</span><span class="grow"><b>Fill ${dur(guessedMins(G))} from your usual day</b><small>${G.length} ${G.length === 1 ? 'gap' : 'gaps'} below show the guess. Tap a gap to change it.</small></span><span class="btn sm">Fill</span></button>` : ''}
   <div class="card flush runs" data-key="runs">${rows.length ? rows.map(s => {
     const len = s.b - s.a, blk = s.src === 2 ? blockAt(d, s.a) : null;
-    if (!s.cat) { const g = G.find(x => x.a < s.b && x.b > s.a); return `<button class="row gap" data-key="g-${s.a}" data-act="m-gap" data-a="${s.a}" data-b="${s.b}"><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw"${g ? ` style="background:${g.m.color};opacity:.35"` : ''}></span><span class="grow"><div class="t">${g ? `Probably ${h(g.m.icon)} ${h(showName(g.m))}` : 'Unmapped · tap to name it'}</div>${g ? '<div class="s">From your usual days · tap to confirm or change</div>' : ''}</span><span class="small faint num">${dur(len)}</span></button>`; }
-    return `<button class="row" data-key="r-${s.a}" ${blk ? `data-act="m-block" data-id="${blk.id}"` : ''}><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw" style="background:${s.cat.color}"></span>
+    if (!s.cat) { const g = G.find(x => x.a < s.b && x.b > s.a); return `<button class="row gap" data-key="g-${s.a}" data-act="m-gap" data-d="${d}" data-a="${s.a}" data-b="${s.b}"><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw"${g ? ` style="background:${g.m.color};opacity:.35"` : ''}></span><span class="grow"><div class="t">${g ? `Probably ${h(g.m.icon)} ${h(showName(g.m))}` : 'Unmapped · tap to name it'}</div>${g ? '<div class="s">From your usual days · tap to confirm or change</div>' : ''}</span><span class="small faint num">${dur(len)}</span></button>`; }
+    return `<button class="row" data-key="r-${s.a}" ${blk ? `data-act="m-block" data-d="${d}" data-id="${blk.id}"` : ''}><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw" style="background:${s.cat.color}"></span>
       <span class="grow"><div class="t">${h(s.cat.icon)} ${h(showName(s.cat))} ${SRC[s.src] ? `<span class="pill ${s.src === 1 ? 'pg' : ''}">${SRC[s.src]}</span>` : ''}${blk?.g ? '<span class="pill">Filled</span>' : ''}</div>${blk?.note ? `<div class="s">${h(blk.note)}</div>` : ''}</span><span class="small muted num">${dur(len)}</span></button>`;
   }).join('') : '<div class="empty">Nothing yet. The day fills in as you go.</div>'}</div>
   ${!pgLinked() ? '<p class="hint" data-key="pgh">Sign in under Settings → Cloud & PG27 to pre-paint Watch sleep, duty and study from PG27.</p>' : `<p class="hint" data-key="pgh">PG27 data as of ${pgCache()?.at ? new Date(pgCache().at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) : '—'}. Striped = from PG27. Edit duty and study in PG27.</p>`}`;
@@ -104,13 +106,13 @@ function blockSheet() {
 }
 ACT['m-past'] = () => { const n = minOfDay(Date.now()); B = { d: today(), a: Math.max(0, n - 60), b: n, c: null }; openSheet(blockSheet); };
 ACT['m-gap'] = el => {
-  const d = S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today(), a = +el.dataset.a, b = +el.dataset.b, g = guessAt(d, a, b);
+  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today()), a = +el.dataset.a, b = +el.dataset.b, g = guessAt(d, a, b);
   // The guess for this gap comes pre-picked, so confirming it is one tap on Save.
   B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 }; openSheet(blockSheet);
 };
 ACT['g-fill'] = el => fillNow(el.dataset.d || today());
 ACT['g-drop'] = el => { dropGuess(el.dataset.d, el.dataset.k); haptic(); commit(); };
-ACT['m-block'] = el => { const x = S.blocks.find(b => b.id === el.dataset.id); if (!x) return; const d0 = dayStart(S.ui.mapDay || today()); B = { id: x.id, d: S.ui.mapDay || today(), a: Math.max(0, Math.round((x.a - d0) / 6e4)), b: Math.min(1440, Math.round(((x.b ?? Date.now()) - d0) / 6e4)), c: x.c, note: x.note }; openSheet(blockSheet); };
+ACT['m-block'] = el => { const x = S.blocks.find(b => b.id === el.dataset.id); if (!x) return; const dd = el.dataset.d || S.ui.mapDay || today(), d0 = dayStart(dd); B = { id: x.id, d: dd, a: Math.max(0, Math.round((x.a - d0) / 6e4)), b: Math.min(1440, Math.round(((x.b ?? Date.now()) - d0) / 6e4)), c: x.c, note: x.note }; openSheet(blockSheet); };
 ACT['m-note'] = () => { const r = running(); if (!r) return; const d0 = dayStart(today()); B = { id: r.id, d: today(), a: Math.round((r.a - d0) / 6e4), b: minOfDay(Date.now()), c: r.c, note: r.note, live: true }; openSheet(blockSheet); };
 ACT['b-cat'] = el => { B.c = el.dataset.id; haptic(); refreshSheet(); };
 INPUT['b-time'] = el => { if (el.value) B[el.dataset.f] = fromHM(el.value); };
@@ -125,3 +127,6 @@ ACT['b-save'] = () => {
 };
 ACT['b-del'] = () => { removeBlock(B.id); B = null; commit(); closeSheet(); toast('Block deleted'); };
 export const _parse = parseD;
+
+// One day's 24 hours, as a screen other screens link to ("last night on the Map").
+SCREENS.day = { title: p => p.d === today() ? 'Today' : fmtDay(p.d), render: p => dayView(p.d || today()) };

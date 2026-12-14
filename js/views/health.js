@@ -2,6 +2,8 @@
 // hydration, a 1-tap high-protein food logger, and a 14-day weight trend.
 import { S, h, today, addDays, fmtDay, dur, clock, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, peekDay, touch } from '../core.js';
 import { ring, bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { SCREENS } from '../nav.js';
+import { days, avg, f1, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import { sleepHours, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
@@ -10,7 +12,6 @@ import { openEditor } from './editor.js';
 import { openStudio } from './settings.js';
 
 /* ---------- readiness ---------- */
-const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 function baseline(d, f) { const v = []; for (let i = 1; i <= 14; i++) { const x = f(addDays(d, -i)); if (x != null) v.push(x); } return v.length >= 3 ? avg(v) : null; }
 export function readiness(d = today()) {
   // A score only when last night's sleep is known, and HRV / resting HR count only once there are
@@ -30,52 +31,106 @@ export function readiness(d = today()) {
   return { score, parts, label, wait };
 }
 
-/* ---------- view ---------- */
-const M = [['move', 'Move', 'kcal'], ['exercise', 'Exercise', 'min'], ['stand', 'Stand', 'h'], ['steps', 'Steps', ''], ['sleep', 'Sleep', ''], ['hrv', 'HRV', 'ms'], ['rhr', 'Resting HR', 'bpm'], ['vo2', 'VO₂ max', ''], ['spo2', 'SpO₂', '%'], ['weight', 'Weight', 'kg']];
-function metric(d, k) {
-  const r = S.health[d] || {};
-  if (k === 'sleep') { const s = sleepHours(d); return s ? `${dur(s.h * 60)}` : null; }
-  if (k === 'hrv' || k === 'rhr') { const v = hrvRhr(d)[k]; return v ?? null; }
-  if (k === 'weight') return peekDay(d)?.weight ?? r.weight ?? null;
-  const v = r[k]; return v == null ? null : k === 'steps' ? Math.round(v).toLocaleString('en-IN') : v;
+/* ---------- the Health page: one tile per measure; each opens its own screen ---------- */
+const WM = { steps: ['Steps', '', 'var(--accent-2)', '👣'], hrv: ['HRV', 'ms', 'var(--violet)', '〰️'], rhr: ['Resting HR', 'bpm', 'var(--bad)', '❤️'], move: ['Move', 'kcal', '#ff375f', '🔥'], exercise: ['Exercise', 'min', 'var(--accent-2)', '🏃'], stand: ['Stand', 'h', 'var(--sky)', '🧍'], vo2: ['VO₂ max', '', 'var(--sky)', '🫁'], spo2: ['SpO₂', '%', 'var(--sky)', '🩸'] };
+// A number for any day: null when there's nothing that day.
+export function hval(d, k) {
+  if (k === 'sleep') return sleepHours(d)?.h ?? null;
+  if (k === 'hrv' || k === 'rhr') return hrvRhr(d)[k] ?? null;
+  if (k === 'weight') return peekDay(d)?.weight ?? S.health[d]?.weight ?? null;
+  if (k === 'ready') return readiness(d)?.score ?? null;
+  const v = S.health[d]?.[k]; return v == null || v === '' ? null : +v;
 }
-function weightSeries() { const out = []; for (let i = 13; i >= 0; i--) { const d = addDays(today(), -i), w = peekDay(d)?.weight ?? S.health[d]?.weight; out.push([d, w ?? null]); } return out; }
-function spark(series) {
-  const pts = series.map(([, v], i) => [i, v]).filter(p => p[1] != null);
-  if (pts.length < 2) return '<div class="empty">Log your weight a few mornings to see the trend.</div>';
-  const vs = pts.map(p => p[1]), lo = Math.min(...vs) - 0.4, hi = Math.max(...vs) + 0.4, W = 320, H = 90;
-  const x = i => 6 + i * (W - 12) / 13, y = v => 8 + (hi - v) / (hi - lo) * (H - 20);
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4cc9c0" stop-opacity=".28"/><stop offset="1" stop-color="#4cc9c0" stop-opacity="0"/></linearGradient></defs>
-    <path class="a" d="${line}L${x(pts[pts.length - 1][0]).toFixed(1)},${H}L${x(pts[0][0]).toFixed(1)},${H}Z"/><path class="l" d="${line}"/>${pts.map(p => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.6"/>`).join('')}</svg>`;
-}
+const fmtV = (k, v) => v == null ? '–' : k === 'sleep' ? dur(v * 60) : k === 'steps' ? Math.round(v).toLocaleString('en-IN') : k === 'weight' ? (+v).toFixed(1) : Math.round(v);
+const latest = (k, n = 3) => { for (let i = 0; i < n; i++) { const d = addDays(today(), -i), v = hval(d, k); if (v != null) return { d, v }; } return null; };
+const has = k => days(14).some(d => hval(d, k) != null);
+const tone = s => s == null ? '' : s < 45 ? 'bad' : s < 62 ? 'warn' : '';
+
 export function render() {
   const d = today(), R = readiness(d), wl = water(d), wg = +S.settings.waterGoal || 3000, pr = protein(d), pg = +S.settings.proteinGoal || 140;
-  const ws = weightSeries(), wNow = [...ws].reverse().find(x => x[1] != null), wOld = ws.find(x => x[1] != null);
+  const w7 = days(7), sl = latest('sleep', 2), wt = latest('weight', 14);
+  const watchTile = k => { const [t, u, c, ic] = WM[k], L = latest(k); return tile({ id: 'metric', p: { k }, icon: ic, title: t, value: L ? fmtV(k, L.v) : '–', unit: u, c, viz: mini(w7.map(x => hval(x, k)), c) }); };
+  const shown = ['steps', 'hrv', 'rhr'].filter(has), more = Object.keys(WM).filter(k => !shown.includes(k) && has(k));
   const last = S.health[d]?.at || S.health[addDays(d, -1)]?.at;
   return `${topBar('Health', 'Recovery · fuel · body')}
-  <div class="card hero" data-key="ready">${R ? `<div class="heroline">${ring(R.score / 100, R.score, 'Readiness', 112, R.score < 45 ? 'bad' : R.score < 62 ? 'warn' : '')}
-      <div class="grow"><div class="mid">${R.label[0]}</div><p class="hint" style="margin-top:4px">${R.label[1]}</p></div></div>
-      <div class="comp" style="margin-top:14px">${R.parts.map(p => `<span class="muted">${p[0]}</span>${bar(p[2] / 100, p[2] < 45 ? 'bad' : p[2] < 62 ? 'warn' : '')}<span class="small num">${h(p[3])}</span>`).join('')}</div>
-      <p class="hint">Weighted from ${R.parts.map(p => p[0].toLowerCase()).join(', ')}.${R.wait.length ? ` Not counted yet: ${h(R.wait.join('; '))}.` : ''}</p>`
-    : `<div class="mid">Readiness · waiting for sleep</div><p class="hint">No score without last night's sleep: it comes from PG27 (Settings → Cloud & PG27) or the Watch Health Shortcut. DayPulse won't guess it.</p>`}</div>
-  <div class="card" data-key="watch"><h2>Apple Watch · today <span class="end"><button class="link" data-act="h-import">Import</button></span></h2>
-    <div class="metrics">${M.map(([k, l, u]) => { const v = metric(d, k); return `<div class="metric${v == null ? ' none' : ''}"><small>${l}</small><b>${v == null ? '—' : `${v}${u ? `<i>${u}</i>` : ''}`}</b></div>`; }).join('')}</div>
-    <p class="hint">${last ? `Last Watch delivery ${clock(last)}.` : 'No Watch delivery yet.'} <button class="link small" data-act="h-studio">Set up the silent Health automation</button></p></div>
-  <div class="card" data-key="water"><h2>Hydration <span class="end num">${Math.round(wl / wg * 100)}%</span></h2>
-    <div class="hstack"><span class="big num">${(wl / 1000).toFixed(2)}<small class="muted" style="font-size:15px"> / ${(wg / 1000).toFixed(1)} L</small></span></div>
-    <div style="margin:12px 0">${bar(wl / wg, 'sky')}</div>
-    <div class="btns"><button class="btn" data-act="h-water" data-v="250">+250</button><button class="btn" data-act="h-water" data-v="500">+500</button><button class="btn" data-act="h-water" data-v="1000">+1 L</button><button class="btn" data-act="h-water-undo" aria-label="Undo last">${ICON.minus}</button></div></div>
-  <div class="card" data-key="fuel"><h2>Fuel · protein <span class="end num">${pr} / ${pg} g · ${kcal(d)} kcal</span></h2>
-    <div style="margin-bottom:12px">${bar(pr / pg)}</div>
-    <div class="foods">${active('foods').map(f => `<button class="food" data-key="fd-${f.id}" data-act="h-food" data-id="${f.id}"><span class="em">${h(f.icon || '🍽️')}</span><span><b>${h(f.name)}</b><small class="num">${+f.p || 0} g · ${+f.kcal || 0} kcal</small></span></button>`).join('')}</div>
-    ${meals(d).length ? `<div style="margin-top:12px">${meals(d).map(m => `<div class="hstack small" data-key="ml-${m.id}" style="padding:6px 0;border-top:1px solid var(--line)"><span class="faint num" style="width:48px">${clock(m.at)}</span><span class="grow">${h(m.name)}</span><span class="num muted">${m.p} g</span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`).join('')}</div>` : ''}
-    <button class="link small" style="margin-top:10px" data-act="h-foods">Customize foods</button></div>
-  <div class="card" data-key="weight"><h2>Body weight · 14 days <span class="end num">${wNow ? `${wNow[1]} kg${wOld && wOld !== wNow ? ` · ${wNow[1] - wOld[1] >= 0 ? '+' : ''}${(wNow[1] - wOld[1]).toFixed(1)}` : ''}` : ''}</span></h2>
-    ${spark(ws)}
-    <div class="hstack" style="margin-top:10px"><input class="in sm" type="number" step="0.1" inputmode="decimal" placeholder="kg this morning" data-in="h-w" value="${peekDay(d)?.weight ?? ''}"><button class="btn sm" data-act="h-w-save">Save</button></div>
-    <p class="hint">184 cm. Weigh after waking, before food, same scale.</p></div>`;
+  ${tiles('h-top', [
+    R ? tile({ id: 'ready', icon: '🔋', title: 'Readiness', value: R.score, sub: R.label[0], wide: true, c: R.score < 45 ? 'var(--bad)' : R.score < 62 ? 'var(--warn)' : 'var(--accent)', viz: ring(R.score / 100, '', '', 54, tone(R.score)) })
+      : tile({ id: 'ready', icon: '🔋', title: 'Readiness', value: '–', sub: 'Waiting for last night\'s sleep', wide: true }),
+    tile({ id: 'sleep', icon: '🌙', title: 'Sleep', value: sl ? dur(sl.v * 60) : '–', c: 'var(--violet)', sub: sl && sl.d !== d ? 'last known' : '', viz: mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)') }),
+    tile({ id: 'water', icon: '💧', title: 'Water', value: (wl / 1000).toFixed(2), unit: `/ ${(wg / 1000).toFixed(1)} L`, c: 'var(--sky)', viz: bar(wl / wg, 'sky'), extra: `<button class="t2-x" data-act="h-water" data-v="${+S.settings.glass || 250}" aria-label="Add ${+S.settings.glass || 250} ml">+${+S.settings.glass || 250}</button>` }),
+    tile({ id: 'fuel', icon: '🍳', title: 'Protein', value: pr, unit: `/ ${pg} g`, c: 'var(--warn)', viz: bar(pr / pg, 'warn') }),
+    tile({ id: 'weight', icon: '⚖️', title: 'Weight', value: wt ? fmtV('weight', wt.v) : '–', unit: wt ? 'kg' : '', c: 'var(--accent)', viz: mini(days(14).map(x => hval(x, 'weight')).slice(-7), 'var(--accent)') }),
+    ...shown.map(watchTile)])}
+  ${group(more.length ? 'More from the Watch' : '', more.map(k => row({ id: 'metric', p: { k }, icon: WM[k][3], title: WM[k][0], value: `${fmtV(k, latest(k)?.v)}${WM[k][1] ? ` ${WM[k][1]}` : ''}` })), 'h-more')}
+  ${group('Apple Watch data', [row({ act: 'h-studio', icon: '⌚', title: 'Silent Health automation', sub: last ? `Last delivery ${clock(last)}` : 'No delivery yet', chev: true }), row({ act: 'h-import', icon: '📥', title: 'Import a Health export', chev: true })], 'h-data')}`;
 }
+
+/* ---------- screens ---------- */
+SCREENS.ready = { title: () => 'Readiness', render() {
+  const d = today(), R = readiness(d), L = days(14);
+  if (!R) return `${card(`<div class="mid">Waiting for last night's sleep</div>`, 'rd-w')}${note('It comes from PG27 or the Watch Health Shortcut. DayPulse never guesses it.')}${related([['sleep', null, '🌙', 'Sleep']])}`;
+  return `${card(`<div class="heroline">${ring(R.score / 100, R.score, 'Readiness', 112, tone(R.score))}<div class="grow"><div class="mid">${R.label[0]}</div><p class="hint" style="margin-top:4px">${R.label[1]}</p></div></div>`, 'rd-h', 'hero')}
+    ${sec('What it\'s made of')}${card(`<div class="comp">${R.parts.map(p => `<span class="muted">${p[0]}</span>${bar(p[2] / 100, p[2] < 45 ? 'bad' : p[2] < 62 ? 'warn' : '')}<span class="small num">${h(p[3])}</span>`).join('')}</div>`, 'rd-p')}
+    ${sec('14 days')}${card(line(L.map(x => readiness(x)?.score ?? null), { color: 'var(--accent)', pad: 4 }) + xrange(L), 'rd-l')}
+    ${R.wait.length ? note(`Not counted yet: ${h(R.wait.join('; '))}.`) : ''}
+    ${related([['sleep', null, '🌙', 'Sleep', sleepHours(d) ? dur(sleepHours(d).h * 60) : ''], ['metric', { k: 'hrv' }, '〰️', 'HRV'], ['metric', { k: 'rhr' }, '❤️', 'Resting HR'], ['pattern', { k: 'duty' }, '🩺', 'Duty load vs HRV']])}`;
+} };
+
+SCREENS.sleep = { title: () => 'Sleep', render() {
+  const L = days(14), L30 = days(30), goal = +S.settings.sleepGoal || 7.5, v = L.map(d => hval(d, 'sleep'));
+  const a7 = avg(days(7).map(d => hval(d, 'sleep'))), a30 = avg(L30.map(d => hval(d, 'sleep')));
+  const short = L30.filter(d => { const x = hval(d, 'sleep'); return x != null && x < goal - 1; }).length, nights = L30.filter(d => hval(d, 'sleep') != null).length;
+  const last = latest('sleep', 2);
+  return `${stats([[last ? dur(last.v * 60) : '–', last?.d === today() ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
+    ${sec('14 nights', 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', fmt: x => `${f1(x)}h` }), 'sl-b')}
+    ${related([['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: today() }, '🗺️', 'Last night on the Map']])}
+    ${note(`From ${last ? sleepHours(last.d).src : 'PG27 or the Watch'}. Goal in Settings → Goals.`)}`;
+} };
+
+const kfmt = (k, x) => x >= 1000 ? `${(x / 1000).toFixed(x >= 1e4 ? 0 : 1)}k` : fmtV(k, x); // 4.0k–10k fits a stat box
+SCREENS.metric = { title: p => (WM[p.k] || ['Metric'])[0], render(p) {
+  const k = p.k, [t, u, c] = WM[k] || ['', '', 'var(--accent)'], L = days(14), v = L.map(d => hval(d, k)), L30 = days(30).map(d => hval(d, k));
+  const last = latest(k, 14), a7 = avg(days(7).map(d => hval(d, k))), a30 = avg(L30), lo = Math.min(...L30.filter(x => x != null)), hi = Math.max(...L30.filter(x => x != null));
+  const trend = ['hrv', 'rhr', 'vo2', 'spo2'].includes(k);
+  return `${stats([[last ? fmtV(k, last.v) : '–', last?.d === today() ? 'today' : last ? fmtDay(last.d) : 'no data'], [fmtV(k, a7), '7-day average'], [fmtV(k, a30), '30-day average'], [Number.isFinite(lo) ? `${kfmt(k, lo)}–${kfmt(k, hi)}` : '–', '30-day range']])}
+    ${sec('14 days', `m14${k}`, u)}${card((trend ? line(v, { color: c, pad: 2 }) + xrange(L) : bars(v, { dayList: L, color: c })), `m-${k}`)}
+    ${k === 'hrv' ? note('Higher than your own average means you have recovered. Compare it with yourself, never with others.') : k === 'rhr' ? note('Lower than your own average is better. A jump of 5+ bpm often means poor sleep, illness or a heavy duty.') : ''}
+    ${related([['ready', null, '🔋', 'Readiness'], k === 'steps' || k === 'exercise' || k === 'move' ? ['pattern', { k: 'gym' }, '🏋️', 'Lifting vs slips'] : ['sleep', null, '🌙', 'Sleep'], ['metrics', null, '⌚', 'Everything from the Watch']])}`;
+} };
+SCREENS.metrics = { title: () => 'Apple Watch', render() {
+  return `${group('', Object.keys(WM).map(k => row({ id: 'metric', p: { k }, icon: WM[k][3], title: WM[k][0], value: `${fmtV(k, latest(k, 3)?.v)}${WM[k][1] ? ` ${WM[k][1]}` : ''}` })), 'all-m')}
+    ${group('', [row({ act: 'h-studio', icon: '⌚', title: 'Silent Health automation', chev: true }), row({ act: 'h-import', icon: '📥', title: 'Import a Health export', chev: true })], 'm-set')}`;
+} };
+
+SCREENS.water = { title: () => 'Water', render() {
+  const d = today(), wl = water(d), wg = +S.settings.waterGoal || 3000, L = days(14), v = L.map(x => water(x) / 1000), hit = L.slice(0, -1).filter(x => water(x) >= wg).length;
+  return `${card(`<div class="hstack"><span class="big num">${(wl / 1000).toFixed(2)}<small class="muted" style="font-size:15px"> / ${(wg / 1000).toFixed(1)} L</small></span><span class="grow"></span><span class="num muted">${Math.round(wl / wg * 100)}%</span></div>
+      <div style="margin:12px 0">${bar(wl / wg, 'sky')}</div>
+      <div class="btns"><button class="btn" data-act="h-water" data-v="250">+250</button><button class="btn" data-act="h-water" data-v="500">+500</button><button class="btn" data-act="h-water" data-v="1000">+1 L</button><button class="btn" data-act="h-water-undo" aria-label="Undo last">${ICON.minus}</button></div>`, 'w-now')}
+    ${stats([[f1(avg(v.slice(0, -1))), 'L a day, 2 weeks'], [`${hit}/13`, 'days at goal']])}
+    ${sec('14 days', 'w14', `goal ${(wg / 1000).toFixed(1)} L`)}${card(bars(v, { goal: wg / 1000, dayList: L, color: 'var(--sky)', fmt: x => `${f1(x)}L` }), 'w-b')}
+    ${related([['fuel', null, '🍳', 'Protein & meals'], ['floor', null, '🧱', 'The Floor', 'Water + 1 real meal is a Floor item']])}`;
+} };
+
+SCREENS.fuel = { title: () => 'Protein & meals', action: () => `<button class="link" data-act="h-foods">Edit</button>`, render() {
+  const d = today(), pr = protein(d), pg = +S.settings.proteinGoal || 140, L = days(14), v = L.map(x => protein(x) || null);
+  return `${card(`<div class="hstack"><span class="big num">${pr}<small class="muted" style="font-size:15px"> / ${pg} g</small></span><span class="grow"></span><span class="num muted">${kcal(d)} kcal</span></div><div style="margin-top:12px">${bar(pr / pg, 'warn')}</div>`, 'f-now')}
+    ${sec('Tap to log')}<div class="foods" data-key="foods">${active('foods').map(f => `<button class="food" data-key="fd-${f.id}" data-act="h-food" data-id="${f.id}"><span class="em">${h(f.icon || '🍽️')}</span><span><b>${h(f.name)}</b><small class="num">${+f.p || 0} g · ${+f.kcal || 0} kcal</small></span></button>`).join('')}</div>
+    ${meals(d).length ? group('Today', meals(d).map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="em num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div></span><span class="rv num">${m.p} g</span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`), 'meals') : ''}
+    ${sec('14 days', 'p14', `goal ${pg} g`)}${card(bars(v, { goal: pg, dayList: L, color: 'var(--warn)', fmt: x => `${x}g` }), 'p-b')}
+    ${related([['water', null, '💧', 'Water'], ['weight', null, '⚖️', 'Weight']])}`;
+} };
+
+SCREENS.weight = { title: () => 'Weight', render() {
+  const d = today(), L = days(30), v = L.map(x => hval(x, 'weight')), pts = v.filter(x => x != null);
+  const ch = (n) => { const a = days(n).map(x => hval(x, 'weight')).filter(x => x != null); return a.length >= 2 ? a[a.length - 1] - a[0] : null; };
+  const sg = x => x == null ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+  return `${stats([[pts.length ? pts[pts.length - 1].toFixed(1) : '–', 'kg, latest'], [sg(ch(7)), 'kg, 7 days'], [sg(ch(30)), 'kg, 30 days']])}
+    ${card(`<div class="hstack"><input class="in sm" type="number" step="0.1" inputmode="decimal" placeholder="kg this morning" data-in="h-w" value="${peekDay(d)?.weight ?? ''}"><button class="btn sm" data-act="h-w-save">Save</button></div>`, 'wt-in')}
+    ${sec('30 days')}${card(line(v, { color: 'var(--accent)', pad: 0.4 }) + xrange(L), 'wt-l')}
+    ${note('Weigh after waking, before food, on the same scale.')}
+    ${related([['fuel', null, '🍳', 'Protein & meals'], ['metric', { k: 'steps' }, '👣', 'Steps']])}`;
+} };
 
 /* ---------- actions ---------- */
 ACT['h-water'] = el => { const v = +el.dataset.v, e = addEvent('water', v); haptic(); commit(); toast(`+${v} ml`, () => { removeEvent(e.id); commit(); }); };

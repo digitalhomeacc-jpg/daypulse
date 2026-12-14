@@ -19,6 +19,7 @@ import { openReview } from './views/review.js';
 import { openSetup } from './views/setup.js';
 import { autoTag, reviewBuilt } from './guess.js';
 import { APP_VERSION } from './version.js';
+import * as nav from './nav.js';
 
 const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
 const VIEWS = { today: todayV.render, map: mapV.render, health: healthV.render, control: controlV.render, insights: insightsV.render };
@@ -31,14 +32,21 @@ function paintTabs() { for (const b of tabsEl.children) { if (b.dataset.tab === 
 let raf = 0;
 function render() {
   raf = 0;
-  try { morph(view, VIEWS[S.ui.tab]()); } catch (e) { console.error(e); view.innerHTML = `<div class="card alert"><b>Something broke on this screen.</b><p class="hint">${String(e.message)}</p></div>`; }
+  const cur = nav.current();
+  try { morph(view, cur ? nav.frame(cur) : nav.rootFrame(S.ui.tab, VIEWS[S.ui.tab]())); }
+  catch (e) { console.error(e); view.innerHTML = `<div class="screen">${cur ? '<header class="navbar"><button class="nb-back" data-act="nav-back">‹ Back</button></header>' : ''}<div class="card alert"><b>Something broke on this screen.</b><p class="hint">${String(e.message)}</p></div></div>`; }
+  // A pushed screen slides in from the right; going back slides the page underneath in from the left.
+  const m = nav.takeMotion(), el = view.firstElementChild;
+  if (m && el) { el.classList.remove('in-push', 'in-pop'); void el.offsetWidth; el.classList.add(m === 'push' ? 'in-push' : 'in-pop'); }
+  const y = nav.takeScroll(); if (y != null) window.scrollTo(0, y);
   paintTabs(); refreshSheet(); tick();
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
 const scrolls = {};
 app.go = tab => {
   if (!VIEWS[tab]) return;
-  if (tab === S.ui.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  // The current tab again: back to its first page, then to the top.
+  if (tab === S.ui.tab) { if (!nav.popToRoot()) window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   scrolls[S.ui.tab] = window.scrollY; S.ui.tab = tab; save({ quiet: true });
   cancelAnimationFrame(raf); render(); window.scrollTo(0, scrolls[tab] || 0);
 };

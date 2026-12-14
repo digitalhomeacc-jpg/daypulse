@@ -51,6 +51,20 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
 - **Silent app tracking (8.9).** DP Core no longer shows a banner when an automation logs an app
   opening or closing, or when a nudge has nothing to say. Add DP Core again once (tap Replace).
 
+## App-like (9.0)
+- **Tiles, not walls of text.** Health, Control and Insights are grids of tiles: one number and a
+  small chart each. Tap a tile (or any row with a ›) and a full screen slides in with the detail:
+  30-day charts, streaks, when and why, what it costs.
+- **Screens link to each other.** Every screen ends with *Related*: Sleep → Readiness → Sleep vs
+  slips; a habit → its danger hours → its triggers; NEET PG study → Habits vs study → Screen Time.
+- **Back like iOS.** The back button, a swipe from the left edge, or tapping the tab again. Each tab
+  keeps its own place, and an open screen survives the app being reloaded.
+- **Screens:** NEET PG study, The Floor, each Floor habit, Personality reps, a day on the Map,
+  Readiness, Sleep, Water, Protein & meals, Weight, any Watch metric, each watchlist habit (and all
+  its logs), Screen Time, Danger hours, Triggers, Money & time, Sound, Consistency, Your week, each
+  moment, Habits vs study, Under cap, Experiments and each pattern. `js/nav.js` holds the stack;
+  `js/views/kit.js` the tiles, rows and charts.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

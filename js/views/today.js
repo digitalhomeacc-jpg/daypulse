@@ -10,6 +10,7 @@ import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
 import { studyWeek, studyMovers } from '../coach.js';
 import './habit.js';
+import { go, row, group } from './kit.js';
 
 const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 const COACH = {
@@ -52,18 +53,14 @@ export function render() {
   ${setupCard()}
   ${nowCard()}
   ${pgCard(d)}
-  <div class="sec" data-key="floor-h">The Floor <span class="end num">${wins ? '<b class="good-t">100% day</b>' : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
+  <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${wins ? '<b class="good-t">100% day</b>' : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
   ${morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : ''}
   <div class="card flush" data-key="floor">${floor.map(f => floorRow(d, f)).join('')}
     <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button></div>
-  ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><span class="grow"><b>Built habits</b><small>Off the Floor: done 21 days straight. Miss one 3 times in a week and it comes back.</small></span>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
+  ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
     <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
-  ${mode === 'full' ? `<div class="sec" data-key="reps-h">Personality reps <span class="end num">${Math.round(repsPct(d) * 100)}%</span></div>
-  <div class="card flush" data-key="reps">${reps.map(r => `<button class="row${chk(d, `reps:${r.id}`) ? ' on done' : ''}" data-key="r-${r.id}" data-act="rep" data-id="${r.id}"><span class="chk">${CHECK}</span><span class="em">${h(r.icon || '•')}</span><span class="grow t">${h(r.name)}</span><span class="faint small num">+${+r.xp || 0}</span></button>`).join('')}
-    <button class="row" data-act="edit-reps"><span class="em faint">${ICON.edit}</span><span class="link">Customize reps</span></button></div>
-  ${edge ? `<div class="card" data-key="edge"><h2>Daily edge <span class="end"><button class="link" data-act="edge-next">Another</button></span></h2>
-    <div style="font-weight:600;font-size:16px;line-height:1.4">${h(edge.name)}</div>
-    <div class="hstack" style="margin-top:12px"><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Mark done'}</button><span class="grow"></span><button class="link small" data-act="edit-edge">Edit prompts</button></div></div>` : ''}` : ''}
+  ${mode === 'full' ? `${group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
+    edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full')}` : ''}
   ${coach && !pickMood ? `<button class="card tap slim" data-key="mood" data-act="mood-again"><span class="em">${MOODS[mood - 1][1]}</span><span class="grow"><b>${coach[0]}.</b> <span class="muted">${coach[1]}</span></span></button>`
     : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
     <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}`;
@@ -75,11 +72,11 @@ let pickMood = false;
 function pgCard(d) {
   const W = studyWeek(d), mv = studyMovers(), max = Math.max(60, ...W.days.map(x => x.m || 0)), gap = W.done - W.pace;
   const status = W.done >= W.goal ? '<span class="pill good">Target hit</span>' : Math.abs(gap) < 30 ? '<span class="pill">On pace</span>' : gap > 0 ? `<span class="pill good">${dur(gap)} ahead</span>` : `<span class="pill warn">${dur(-gap)} behind</span>`;
-  return `<div class="card pgcard" data-key="pg">
-    <div class="kick"><span>NEET PG · THIS WEEK</span><span class="end">${status}</span></div>
+  return `<div class="card pgcard tap" data-key="pg" role="button" ${go('study')}>
+    <div class="kick"><span>NEET PG · THIS WEEK</span><span class="end">${status}<span class="faint">${ICON.chev}</span></span></div>
     <div class="pg-n"><b class="num">${dur(W.done)}</b><span class="muted"> of ${dur(W.goal)}</span></div>
     <div class="pg-days">${W.days.map(x => `<div class="${x.d === d ? 'on' : ''}${x.m == null ? ' fut' : ''}"><i style="height:${x.m ? Math.max(6, Math.round(x.m / max * 100)) : 4}%"></i><span>${DOW[parseD(x.d).getDay()][0]}</span></div>`).join('')}</div>
-    ${mv.length ? `<p class="hint" style="margin:10px 0 0"><b>What moves it:</b> ${mv.map(m => h(m.line)).join(' ')}</p>` : `<p class="hint" style="margin:10px 0 0">PG27 study and your Study moments count here. Target in Settings → Goals.</p>`}
+    ${mv.length ? `<p class="hint" style="margin:10px 0 0">${h(mv[0].k === 'sleep' ? 'Short nights cost you study' : 'One habit is costing you study')} · tap for more</p>` : ''}
   </div>`;
 }
 // The morning items still open, for one "Morning routine done" tap.
