@@ -48,6 +48,8 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
 - **Calm Today.** NOW, NEET PG and the Floor. Each Floor row shows its streak; tap it for that
   habit's steps, streaks, Strength and last 12 weeks. A habit you just missed once gets a "don't
   miss twice" nudge. The mode is one pill; Daily edge shows on Full-Build days.
+- **Silent app tracking (8.9).** DP Core no longer shows a banner when an automation logs an app
+  opening or closing, or when a nudge has nothing to say. Add DP Core again once (tap Replace).
 
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.

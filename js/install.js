@@ -30,9 +30,16 @@ const kindOf = code => (String(code).match(/@kind = "([^"{}]*)"/) || [])[1]?.rep
 // DP Core works once any button's log has arrived; a button once its own kind has.
 export const isWorking = code => { const k = kindOf(code); return k ? !!setup.seen[k] : /name DP Core$/m.test(code) && Object.keys(setup.seen).length > 0; };
 
-// The Add button. Shows what's known: Add, Added, or Working.
+// DP Core changed on 14 Dec 2026: opening or closing an app no longer shows a banner. One added
+// before that (or before setup kept track) is out of date until it's added again.
+export const CORE_AT = Date.parse('2026-12-14T06:00:00Z');
+export const needsCoreUpdate = () => { const a = setup.added['DP Core']; return !(setup.coreOk >= CORE_AT) && (a ? a < CORE_AT : Object.keys(setup.seen).length > 0); };
+const stale = code => /name DP Core$/m.test(code) && needsCoreUpdate();
+
+// The Add button. Shows what's known: Add, Added, or Working (Update for an old DP Core).
 export function addBtn(code, label = 'Add', cls = 'btn sm') {
-  const k = reg(code), working = isWorking(code), added = working || isAdded(code);
+  const old = stale(code), k = reg(code), working = !old && isWorking(code), added = !old && (working || isAdded(code));
+  if (old) label = 'Update';
   warm(code);
   return `<button class="${cls}${working ? ' is-working' : added ? ' is-added' : ''}" data-act="sc-add" data-h="${k}" aria-label="${h(`${label} ${nameOf(code)}`)}">${working ? `${ICON.check}<span>Working</span>` : added ? `${ICON.check}<span>Added</span>` : h(label)}</button>`;
 }

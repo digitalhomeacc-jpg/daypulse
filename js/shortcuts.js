@@ -18,6 +18,7 @@ export const signedFile = code => SIGNED[codeHash(code)] || null;
 export const getLink = code => playLink(code);
 
 // DP Core: input "cigs:10" (log), "cigs:10~" (log, vibrate only), "nudge" / "nudge:wake".
+// "app_open" / "app_close" log without any banner (an automation runs them on every app switch).
 // The wake brief also ends the Sleep moment (only Sleep: nothing else is stopped).
 export function dpCore({ url, apikey }) {
   const rpc = fn => `${url}/rest/v1/rpc/${fn}?apikey=${apikey}`;
@@ -47,7 +48,9 @@ if @kind contains "nudge" {
     }
     const nudge = jsonRequest("${q(rpc('daypulse_nudge'))}", "POST", {"k": "{keyText}", "slot": "{@slot}"})
     const nudgeText = text("{nudge}")
-    if nudgeText {
+    // "Has any value" is true even for an empty reply, so count its words instead.
+    const nudgeWords = count(nudgeText, "Words")
+    if nudgeWords > 0 {
         showNotification(nudgeText, "DayPulse", true)
     }
     if @slot == "wake" {
@@ -70,8 +73,12 @@ if @kind contains "nudge" {
         if @quiet == "yes" {
             vibrate()
         } else {
-            if msg {
-                showNotification(msg, "DayPulse", false)
+            // Opening or closing an app is logged without a banner. An empty reply shows nothing.
+            if @kind !contains "app_" {
+                const msgWords = count(msg, "Words")
+                if msgWords > 0 {
+                    showNotification(msg, "DayPulse", false)
+                }
             }
         }
     }

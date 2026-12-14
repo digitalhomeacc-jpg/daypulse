@@ -5,7 +5,7 @@ import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON } from '
 import { ACT, INPUT, app } from '../act.js';
 import * as sync from '../sync.js';
 import { button, extras, handsFree, handsFreeCode } from '../shortcuts.js';
-import { setup, persist, addBtn, isAdded, isWorking, tile } from '../install.js';
+import { setup, persist, addBtn, isAdded, isWorking, tile, needsCoreUpdate } from '../install.js';
 import { groups, buttonCode, coreCode, silentCode, menuCode, scriptableScript, phone, sqlBtn, serverState, sqlLink } from './widgets.js';
 import { windows, shutdownMin } from '../coach.js';
 
@@ -100,11 +100,12 @@ function core() {
     <p class="sa-p">The engine every button runs, and the only Shortcut that holds your key.</p>
     <ol class="sa-steps">
       <li><span>Copy your key.</span>${k ? `<button class="btn sm" data-act="sa-copy">${ICON.copy}<span>Copy</span></button>` : ''}</li>
-      <li><span>Tap <b>Add</b>. In the share sheet, tap <b>Shortcuts</b>. Not in the row of apps? Swipe it to the end and tap <b>More</b>.</span>${addBtn(c)}</li>
-      <li><span>Tap <b>Add Shortcut</b>. Paste your key when it asks.</span></li>
+      <li><span>Tap <b>${needsCoreUpdate() ? 'Update' : 'Add'}</b>. In the share sheet, tap <b>Shortcuts</b>. Not in the row of apps? Swipe it to the end and tap <b>More</b>.</span>${addBtn(c)}</li>
+      <li><span>Tap <b>Add Shortcut</b>. Paste your key when it asks.${needsCoreUpdate() ? ' Then tap <b>Replace</b>.' : ''}</span></li>
       <li><span>Tap <b>◀</b> at the top left to come back here.</span></li>
     </ol>
-    ${isWorking(c) ? status(true, 'Working: a button has already logged through it.') : '<p class="sa-note">Already added DP Core earlier today? Keep it. You don\'t need it twice.</p>'}
+    ${needsCoreUpdate() ? '<p class="sa-note"><b>Updating?</b> Add it again and tap <b>Replace</b> when Shortcuts asks. The new one stays silent when you open or close an app. Your buttons and automations keep working.</p>'
+      : isWorking(c) ? status(true, 'Working: a button has already logged through it.') : '<p class="sa-note">Already added DP Core earlier today? Keep it. You don\'t need it twice.</p>'}
     ${foot()}`;
 }
 

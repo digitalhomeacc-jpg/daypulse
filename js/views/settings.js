@@ -140,7 +140,7 @@ function studioView() {
   }
   if (SEC === 'screen') sec = `<div class="card"><h2>Ready-made</h2><p class="hint" style="margin:0 0 10px">Needs DP Core. On the iPad too: DP Core notices it's an iPad, and both devices are added together.</p>
       <div class="btns">${extraGet(0)}${extraGet(1)}</div>
-      <ol class="steps"><li>Shortcuts → <b>Automation → + → App</b> → pick Instagram, YouTube, X, Reddit… → <b>Is Opened</b> → <b>Run Immediately</b> → Run Shortcut <b>DP App Opened</b>.</li><li>Again with <b>Is Closed</b> → <b>DP App Closed</b>.</li><li>Past half your daily limit, opening one of those apps shows how much screen time you've had today.</li></ol></div>
+      <ol class="steps"><li>Shortcuts → <b>Automation → + → App</b> → pick Instagram, YouTube, X, Reddit… → <b>Is Opened</b> → <b>Run Immediately</b>, <b>Notify When Run</b> off → Run Shortcut <b>DP App Opened</b>.</li><li>Again with <b>Is Closed</b> → <b>DP App Closed</b>.</li><li>Both log in the background with no banner. Your total shows on Control and the 24h map.</li></ol></div>
     <div class="card"><h2>Screen Time → time wasted</h2>
       <p class="hint" style="margin:0 0 10px">iOS never shares Screen Time with web apps or Shortcuts. What works automatically: an automation that fires when a time-sink app opens and closes. DayPulse times every session, adds them up for iPhone and iPad, paints them on the 24h map and counts them as Idle / Drift.</p>
       <div class="field"><span>URL (both automations)</span><code>${h(U('daypulse_quick_log'))}</code></div>${cp(U('daypulse_quick_log'), 'URL')}

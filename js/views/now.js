@@ -10,7 +10,7 @@ import * as audio from '../audio.js';
 import { openShield, openReset, openDebrief, openShutdown, openSOS } from './flows.js';
 import { openReview } from './review.js';
 import { askTrigger, openTagger } from './tag.js';
-import { setup, persist } from '../install.js';
+import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
 import { openSetup } from './setup.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
@@ -167,6 +167,9 @@ export function moves(now = new Date()) {
   if (gr) add({ k: `grad-${gr.id}`, pri: 31, icon: '🎓', tag: '21 days straight', title: `${gr.name}: make it a built habit?`, why: 'It moves off the Floor into one line at the bottom, so the Floor shows only what is still hard. Miss it 3 times in a week and it comes back.',
     go: ['Make it built', () => { graduate(gr); commit(); haptic(2); toast(`${gr.name} is a built habit now`, () => { delete gr.grad; touch('lists'); commit(); }); }],
     alt: ['Keep it on the Floor', () => { gr.keep = Date.now() + 30 * 864e5; touch('lists'); commit(); }] });
+  // The old DP Core pops a banner on every app switch: swap it once for the silent one.
+  if (needsCoreUpdate()) add({ k: 'core-upd', pri: 57, icon: '🔕', tag: '1 minute', title: 'Update DP Core', why: 'The new one stays silent when you open or close an app. Copy your key, tap Update, paste the key, then tap Replace.',
+    go: ['Update it', () => openSetup('core')], alt: ['Already did', () => { setup.coreOk = CORE_AT; persist(); app.render(); toast('OK. DayPulse won\'t ask again.'); }] });
   // New: hands-free logging, until it's set up (or skipped in the Setup Assistant).
   if (setup.complete && !setup.done?.free && !setup.skipFree) add({ k: 'free-intro', pri: 33, icon: '📍', tag: 'New · 2 minutes', title: 'Log Duty and the gym without tapping', why: 'Arriving at the hospital starts Duty and leaving ends it; the same for the gym. The charger at night runs your Shutdown.', go: ['Set it up', () => openSetup('free')], alt: ['Not for me', () => { setup.skipFree = 1; persist(); app.render(); }] });
   // Logs from Back Tap / widgets waiting for a trigger.
