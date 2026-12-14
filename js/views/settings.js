@@ -216,6 +216,7 @@ INPUT['s-start'] = el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value 
 /* ---------- Data ---------- */
 function dataView() {
   return `<div class="shead">${back('s-main')}<h3>Data & backup</h3></div>
+  <div class="card"><h2>Share for analysis</h2><p class="hint">One file with your logs, days, Map, health numbers and the PG27 days DayPulse has. Habit names go out as their Stealth names, the private habit only as its alias, and its notes, your private notes, PIN and keys stay on this phone. Save it to Google Drive (or attach it in the chat) and Claude can read it.</p><button class="btn block primary" data-act="s-share-ai">Share for analysis…</button></div>
   <div class="card"><div class="vstack"><button class="btn block" data-act="s-export">Export backup (JSON)</button>
     <label class="btn block">Import backup<input type="file" accept="application/json,.json" data-ch="s-import" hidden></label>
     <button class="btn block" data-act="s-health-import">Import Apple Health / CSV / Health Connect</button></div>
@@ -225,6 +226,24 @@ function dataView() {
 ACT['s-export'] = () => {
   const blob = new Blob([JSON.stringify({ ...S, ui: undefined, sync: undefined }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daypulse-${today()}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+// One file for a deeper look at your real numbers. Built before share() so the tap still counts as the
+// user's gesture; falls back to a plain download where the share sheet can't take files.
+ACT['s-share-ai'] = () => {
+  const vault = new Set((S.lists.habits || []).filter(x => x.vault).map(x => x.id));
+  const habits = (S.lists.habits || []).map(x => ({ ...x, name: x.vault ? (x.alias || 'Rest · Z') : showName(x), note: undefined }));
+  const events = S.events.map(e => vault.has(e.k) ? { ...e, note: undefined, n: undefined } : e);
+  const out = {
+    app: 'daypulse', kind: 'analysis', version: APP_VERSION.v, at: new Date().toISOString(), today: today(),
+    state: { ...S, ui: undefined, sync: undefined, settings: { ...S.settings, pinHash: undefined }, lists: { ...S.lists, habits }, events },
+    pg27: pgCache() || null,
+  };
+  const name = `daypulse-analysis-${today()}.json`;
+  const body = JSON.stringify(out);
+  const file = typeof File === 'function' ? new File([body], name, { type: 'application/json' }) : null;
+  const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  if (file && navigator.canShare?.({ files: [file] })) navigator.share({ files: [file], title: name }).then(() => toast('Shared')).catch(e => { if (e?.name !== 'AbortError') download(); });
+  else download();
 };
 CHANGE['s-import'] = async el => {
   try { const j = JSON.parse(await el.files[0].text()); if (j.app !== 'daypulse') throw new Error('Not a DayPulse backup'); const n = mergeState(j); n.ui = S.ui; n.sync = { lastPulled: null, dirty: true }; replaceState(n); save(); toast('Backup restored'); closeSheet(); app.render(); }

@@ -196,6 +196,10 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   a line if you like; the Night Debrief links to them. *Your reasons* adds the answers up over 90 days.
   The words stay on the phone while private notes are local; never a question about the private habit.
 
+**Share for analysis** (Settings → Data & Backup): one file with your logs, days, Map, health numbers and
+PG27's days, for a deeper look with Claude. Habit names go out as their Stealth names and the private habit
+only as its alias; its notes, your private notes, the PIN and keys stay on the phone.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 
