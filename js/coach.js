@@ -350,11 +350,13 @@ function widgetSnap(t, top) {
     run: rm && !rm.vault ? { i: rm.icon || '', n: showName(rm), c: rm.color || '#4cc9c0', since: Math.max(run.a, d0 - 864e5) } : null,
     study: Math.round(P.totals.study || 0), sleep: sl ? Math.round(sl.h * 10) / 10 : null,
     shut: T, shutDone: T != null && !!shutdownEv(tonight()),
-    spent: active('habits').filter(hb => !hb.vault).reduce((a, hb) => a + spentOn(t, hb.id), 0),
+    spent: Math.round(active('habits').filter(hb => !hb.vault).reduce((a, hb) => a + spentOn(t, hb.id), 0)),
     lvl: `Lv ${tr.level} ${tr.name}`, mood: peekDay(t)?.mood ?? null,
     // v3: the widget's buttons and the doctor week. Task names are yours; vault timers are left out.
     todo: widgetTasks(t), task: liveTaskSnap(), wk: wkSnap(t),
     last: Object.fromEntries(active('habits').filter(hb => !hb.vault).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
+    // Habits that are sometimes shared: the widget asks who with.
+    sh: active('habits').filter(hb => hb.share && !hb.vault && hb.unit !== 'min').map(hb => hb.id),
   };
 }
 const liveTaskSnap = () => { const lt = liveTask(), t = lt && taskBy(lt.d, lt.key); return t && !lt.m?.vault ? { k: lt.key, i: taskIcon(t), n: t.name, a: lt.a, e: t.est || null, auto: lt.auto ? 1 : 0 } : null; };

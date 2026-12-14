@@ -142,6 +142,28 @@ Debrief is drafted from the day's numbers. New versions install themselves at th
   private habit is never on the widget, in its menu or loggable from a widget link. Re-copy the
   script from Settings → Widgets & Shortcuts, and run the server update once.
 
+## Alone or with people, and a body to build (9.5)
+- **Who with.** Evening Break · J asks *Alone · 2 of us · 3 · 4 · 5 or more* when you tap +, in the app
+  and on the widget. Each one still counts once; the group size is mapped with it, and a shared one is
+  tagged 👥 With friends. Its page splits the last 30 days into alone and with people (how often,
+  usual time, usual group) and says so when alone sessions climb week on week. Any habit can do this:
+  Edit → *Sometimes shared*. Shortcuts can log `joints:w1` (alone) or `joints:w3` (3 of you).
+- **Targets from your body.** Height, age, activity and how fast to gain give calories (what you burn
+  plus a surplus), protein at 2 g per kg, and carbs and fat. Fuel → *Targets from your body* → *Use*.
+- **Fuel.** Calories, protein, carbs and fat against those targets, with what's left to eat. An Indian
+  food library (mess thali, roti, rice, dal, rajma, eggs, milk, curd, soya, paneer, poha, idli, dosa,
+  paratha, peanut butter, banana and more): tap to log a serving, ☆ to keep one in your foods.
+- **Apple Health.** *Send* puts today's unsent food into Health as one entry (Dietary Energy, Protein,
+  Carbohydrates, Total Fat) through the DP Food to Health Shortcut.
+- **Weight.** Set a goal; the pace is fitted through every weigh-in over 3 weeks. Under 0.15 kg a week
+  on a bulk, it says so and offers +250 kcal a day in one tap. Too fast, it offers less. BMI uses the
+  Asian-Indian cut-offs.
+- **Gym.** Upper A → Lower A → Upper B → Lower B (or full body), one tap to load the session. Each
+  exercise shows last time and the next set: double progression (every set at the top of the range →
+  add the smallest plate), 10% off after missing the bottom twice. ✓ logs the suggested set, ✎ any
+  other. PRs by estimated 1-rep max, a rest clock, sets per muscle for the week (10–20 grows it), and a
+  page per lift. Doctor mode's Gym counts logged sets; Fuel counts calories once you have a target.
+
 Everything (Floor items, zones, skincare steps, reps, moments, habits, foods, prompts, swaps, the
 Action Button menu) is editable in the app: Settings → Customize.
 

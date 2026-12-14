@@ -1,0 +1,205 @@
+// Fuel, weight and the gym: what to eat for a lean bulk (targets from your own body, an Indian food
+// library with macros, a send to Apple Health), whether the scale agrees, and what to lift next.
+import { S, h, today, addDays, fmtDay, dur, clock, plural, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, peekDay, touch, moment, showName, running, startMoment } from '../core.js';
+import { bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet, seg } from '../ui.js';
+import { SCREENS, push } from '../nav.js';
+import { days, avg, f1, go, row, group, related, note, stats, bars, line, xrange, card, sec } from './kit.js';
+import { ACT, CHANGE, INPUT, commit } from '../act.js';
+import { openEditor } from './editor.js';
+import { FOOD_HEALTH, foodHealthCode } from '../shortcuts.js';
+import { isAdded, addBtn } from '../install.js';
+import { ACTS, SURPLUS, bodyOf, latestWeight, weightOn, targets, bmiOf, bmiLabel, kcalGoal, carbs, fat, macroGoals, paceVerdict, FOOD_LIB, libFood, mealFields, unsent, healthText,
+  MUSCLES, allEx, exOf, PLANS, gymOn, setsOn, volOn, nextPlan, nextSet, lastSets, prOf, weekSets, sessions7, history, addSet, delSet, addExercise, dropExercise, startPlan, addCustomLift, fmtKg, e1rm } from '../body.js';
+
+const K = n => Math.round(n).toLocaleString('en-IN');
+const macroBar = (label, v, g, cls) => `<div class="mc"><div class="mc-h"><span>${label}</span><span class="num">${K(v)}${g ? `<small> / ${K(g)} g</small>` : ' g'}</span></div>${bar(g ? v / g : 0, cls)}</div>`;
+
+/* ---------- fuel ---------- */
+SCREENS.fuel = { title: () => 'Fuel', action: () => `<button class="link" data-act="h-foods">Edit</button>`, render() {
+  const d = today(), kc = kcal(d), pr = protein(d), G = macroGoals(), kg = kcalGoal(), pg = +S.settings.proteinGoal || 140, L = days(14), us = unsent(d);
+  const ms = meals(d).slice().reverse();
+  return `${card(`<div class="hstack"><span class="big num">${K(kc)}<small class="muted" style="font-size:15px"> / ${kg ? K(kg) : '–'} kcal</small></span><span class="grow"></span><span class="num muted">${kg ? `${Math.round(kc / kg * 100)}%` : ''}</span></div>
+      <div style="margin:12px 0 14px">${bar(kg ? kc / kg : 0, 'accent')}</div>
+      <div class="mcs">${macroBar('Protein', pr, pg, 'warn')}${macroBar('Carbs', carbs(d), G?.c, 'sky')}${macroBar('Fat', fat(d), G?.f, 'violet')}</div>
+      ${kg && kc < kg ? `<p class="hint" style="margin:12px 0 0">${K(kg - kc)} kcal and ${Math.max(0, pg - pr)} g protein to go. ${fuelTip(kg - kc, pg - pr)}</p>` : kg ? '<p class="hint" style="margin:12px 0 0">Target reached. That\'s how the weight goes on.</p>' : ''}`, 'f-now')}
+    ${group('', [row({ act: 'bd-body', key: 'bd-t', icon: '🎯', title: 'Targets from your body', sub: G?.t ? `${G.t.w} kg · burns ~${K(G.t.tdee)} kcal a day · +${G.t.surplus} to gain` : 'Height, age and activity → your calories and macros', value: kg ? `${K(kg)} kcal` : 'Set up', chev: true }),
+      us.length ? `<div class="row" data-key="bd-hs"><span class="em">❤️</span><span class="grow"><div class="t">Apple Health</div><div class="s">${plural(us.length, 'food')} not sent yet · ${K(us.reduce((a, e) => a + (+e.kcal || 0), 0))} kcal</div></span>${isAdded(foodHealthCode()) ? '<button class="btn sm primary" data-act="bd-send">Send</button>' : addBtn(foodHealthCode(), 'Add DP Food to Health', 'btn sm')}</div>`
+        : meals(d).length ? row({ key: 'bd-hs', icon: '❤️', title: 'Apple Health', sub: 'Today\'s food is in the Health app', value: '✓', chev: false }) : ''], 'f-rows')}
+    ${sec('Your foods · tap to log', 'fsec', '<button class="link" data-act="bd-lib">Food library</button>')}<div class="foods" data-key="foods">${active('foods').map(f => foodBtn(f, 'h-food')).join('')}</div>
+    <button class="btn block" style="margin-top:10px" data-key="bd-lib2" data-act="bd-lib">🍛 Indian food library · roti, dal, eggs, milk…</button>
+    ${ms.length ? group('Today', ms.map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="ml-t num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div><div class="s num">${K(+m.kcal || 0)} kcal · ${f1(+m.p || 0)} g protein${m.hs ? ' · ❤️' : ''}</div></span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`), 'meals') : ''}
+    ${sec('14 days · calories', 'k14', kg ? `goal ${K(kg)}` : '')}${card(bars(L.map(x => kcal(x) || null), { goal: kg, dayList: L, color: 'var(--accent)', fmt: x => K(x) }), 'k-b')}
+    ${sec('14 days · protein', 'p14', `goal ${pg} g`)}${card(bars(L.map(x => protein(x) || null), { goal: pg, dayList: L, color: 'var(--warn)', fmt: x => `${Math.round(x)}g` }), 'p-b')}
+    ${related([['weight', null, '⚖️', 'Weight', paceVerdict()?.k === 'slow' ? 'Not gaining yet' : ''], ['gym', null, '🏋️', 'Gym'], ['water', null, '💧', 'Water']])}`;
+} };
+const fuelTip = (k, p) => p >= 30 && k >= 500 ? 'One Power Shake covers a big part of both.' : p >= 20 ? 'Eggs, whey, soya or paneer close the protein gap.' : k >= 400 ? 'Milk + banana + peanut butter is an easy 450.' : 'Nearly there.';
+const foodBtn = (f, act) => `<button class="food" data-key="fd-${f.id}" data-act="${act}" data-id="${f.id}"><span class="em">${h(f.icon || '🍽️')}</span><span><b>${h(f.name)}</b><small class="num">${f1(+f.p || 0)} g · ${K(+f.kcal || 0)} kcal</small></span></button>`;
+function logFood(f) {
+  const e = addEvent('meal', 1, mealFields(f)); haptic(); commit();
+  const d = today(), kg = kcalGoal();
+  toast(`${f.name} · ${K(kcal(d))}${kg ? ` / ${K(kg)}` : ''} kcal · ${protein(d)} g protein`, () => { if (e) removeEvent(e.id); commit(); refreshSheet(); });
+  return e;
+}
+ACT['h-food'] = el => { const f = S.lists.foods.find(x => x.id === el.dataset.id); if (f) logFood(f); };
+ACT['h-meal-del'] = el => { removeEvent(el.dataset.id); haptic(); commit(); };
+ACT['h-foods'] = () => openEditor('foods');
+// Today's food not yet in Health → the DP Food to Health Shortcut, as one entry.
+ACT['bd-send'] = () => {
+  const list = unsent(today()); if (!list.length) return toast('Nothing new to send');
+  const txt = healthText(list), now = Date.now();
+  for (const e of list) { e.hs = now; e.u = now; }
+  commit(); haptic(2);
+  out.open(`shortcuts://run-shortcut?name=${encodeURIComponent(FOOD_HEALTH)}&input=text&text=${encodeURIComponent(txt)}`);
+};
+export const out = { open: u => { location.href = u; } };
+
+/* ---------- the food library ---------- */
+let libQ = '';
+ACT['bd-lib'] = () => { libQ = ''; openSheet(libView, { cls: 'tall' }); };
+INPUT['bd-q'] = el => { libQ = el.value; clearTimeout(INPUT._lq); INPUT._lq = setTimeout(refreshSheet, 150); };
+function libView() {
+  const q = libQ.trim().toLowerCase(), d = today(), kg = kcalGoal(), have = new Set(S.lists.foods.map(f => f.name.toLowerCase()));
+  const groups = FOOD_LIB.map(([g, list]) => [g, list.filter(f => !q || f.name.toLowerCase().includes(q))]).filter(([, l]) => l.length);
+  return `<div class="shead"><h3>Food library</h3><button class="navbtn" data-act="bd-lib-done">Done</button></div>
+    <p class="lead num" data-key="lib-now">Today ${K(kcal(d))}${kg ? ` / ${K(kg)}` : ''} kcal · ${protein(d)} g protein. Tap to log one serving; tap again for another. ☆ keeps it in your foods.</p>
+    <input class="in sm" data-in="bd-q" placeholder="Search: roti, egg, dal…" value="${h(libQ)}" autocomplete="off" data-key="lib-q">
+    ${groups.map(([g, list]) => `<div class="sec" data-key="lg-${g}">${h(g)}</div><div class="card flush lst" data-key="lgl-${g}">${list.map(f => { const n = meals(d).filter(m => m.f === f.id).length; return `<div class="row lib" data-key="lb-${f.id}"><button class="grow lnk" data-act="bd-libfood" data-id="${f.id}"><span class="em">${h(f.icon)}</span><span class="grow"><div class="t">${h(f.name)}${n ? ` <span class="pill-n">×${n}</span>` : ''}</div><div class="s num">${f1(f.p)} g protein · ${K(f.kcal)} kcal · C ${f1(f.cb)} · F ${f1(f.ft)}</div></span></button><button class="minus" data-act="bd-star" data-id="${f.id}" aria-label="Keep in your foods">${have.has(f.name.toLowerCase()) ? '★' : '☆'}</button></div>`; }).join('')}</div>`).join('') || '<div class="empty">Nothing by that name. Add your own with Edit on the Fuel page.</div>'}
+    <p class="hint">Values are one typical serving (IFCT and pack labels). Mess food varies with the oil: treat it as ±20%.</p>`;
+}
+ACT['bd-lib-done'] = () => closeSheet();
+ACT['bd-libfood'] = el => { const f = libFood(el.dataset.id); if (!f) return; logFood(f); refreshSheet(); };
+ACT['bd-star'] = el => {
+  const f = libFood(el.dataset.id); if (!f) return;
+  const i = S.lists.foods.findIndex(x => x.name.toLowerCase() === f.name.toLowerCase());
+  if (i >= 0) S.lists.foods = S.lists.foods.filter((_, j) => j !== i);
+  else S.lists.foods = [...S.lists.foods, { id: f.id.replace('lib:', 'f-'), name: f.name, icon: f.icon, p: f.p, kcal: f.kcal, cb: f.cb, ft: f.ft, ...(f.meal ? { meal: true } : {}) }];
+  touch('lists'); haptic(); commit(); refreshSheet(); toast(i >= 0 ? `${f.name} removed from your foods` : `${f.name} is in your foods now`);
+};
+
+/* ---------- targets from your body ---------- */
+export function openBody() { openSheet(bodyView, { cls: 'tall' }); }
+ACT['bd-body'] = () => openBody();
+function bodyView() {
+  const b = bodyOf(), w = latestWeight(), t = targets(), bmi = bmiOf();
+  return `<div class="shead"><h3>Targets from your body</h3><button class="navbtn" data-act="bd-body-done">Done</button></div>
+    <p class="lead">What you burn in a day, plus a small surplus, is what puts muscle on with training. Protein at 2 g per kg of you.</p>
+    <div class="card" data-key="bd-in">
+      <label class="field"><span>Height (cm)</span><input class="in sm" type="number" inputmode="decimal" data-ch="bd-f" data-p="h" value="${b.h ?? ''}" placeholder="e.g. 172"></label>
+      <label class="field"><span>Age</span><input class="in sm" type="number" inputmode="numeric" data-ch="bd-f" data-p="age" value="${b.age ?? ''}" placeholder="e.g. 24"></label>
+      <div class="field"><span>Body</span>${seg('bd-sex', b.sex || 'm', [['m', 'Male'], ['f', 'Female']])}</div>
+      <div class="field"><span>Weight</span><span class="num">${w ? `${w.v.toFixed(1)} kg · ${fmtDay(w.d)}` : '<button class="link" data-act="bd-weigh">Add today\'s weight</button>'}</span></div>
+      <div class="lbl" style="margin:12px 0 6px">How active</div>${seg('bd-act', String(+b.act || 1.55), ACTS.map(([v, l]) => [String(v), l]))}<p class="hint" style="margin:6px 0 0">${h((ACTS.find(a => a[0] === (+b.act || 1.55)) || ACTS[1])[2])}</p>
+      <div class="lbl" style="margin:12px 0 6px">How fast to gain</div>${seg('bd-sur', String(b.surplus ?? 350), SURPLUS.map(([v, l]) => [String(v), l]))}<p class="hint" style="margin:6px 0 0">+${b.surplus ?? 350} kcal a day · ${h((SURPLUS.find(a => a[0] === +(b.surplus ?? 350)) || SURPLUS[1])[2])}</p></div>
+    ${t ? `${stats([[K(t.kcal), 'kcal a day'], [`${t.p} g`, 'protein'], [`${t.c} g`, 'carbs'], [`${t.f} g`, 'fat']])}
+      <p class="hint" data-key="bd-why">Burns ~${K(t.tdee)} kcal a day (${K(t.bmr)} at rest × ${+b.act || 1.55}). BMI ${f1(bmi)}: ${bmiLabel(bmi).toLowerCase()}.</p>
+      <button class="btn primary block" data-act="bd-use" data-key="bd-use">${+S.settings.kcalGoal === t.kcal && +S.settings.proteinGoal === t.p ? '✓ These are your targets' : `Use ${K(t.kcal)} kcal · ${t.p} g protein`}</button>
+      <p class="hint" style="text-align:center">The Weight page checks it against the scale every week and says when to eat more.</p>`
+      : `<div class="empty" data-key="bd-need">Height, age and a weight give your numbers.</div>`}`;
+}
+ACT['bd-body-done'] = () => closeSheet();
+CHANGE['bd-f'] = el => { const v = parseFloat(el.value); S.settings.body = { ...bodyOf(), [el.dataset.p]: Number.isFinite(v) ? v : null }; touch('settings'); commit(); refreshSheet(); };
+ACT['bd-sex'] = el => { S.settings.body = { ...bodyOf(), sex: el.dataset.v }; touch('settings'); haptic(); commit(); refreshSheet(); };
+ACT['bd-act'] = el => { S.settings.body = { ...bodyOf(), act: +el.dataset.v }; touch('settings'); haptic(); commit(); refreshSheet(); };
+ACT['bd-sur'] = el => { S.settings.body = { ...bodyOf(), surplus: +el.dataset.v }; touch('settings'); haptic(); commit(); refreshSheet(); };
+ACT['bd-use'] = () => { const t = targets(); if (!t) return; S.settings.kcalGoal = t.kcal; S.settings.proteinGoal = t.p; touch('settings'); haptic(2); commit(); refreshSheet(); toast(`Targets: ${K(t.kcal)} kcal · ${t.p} g protein a day`); };
+ACT['bd-weigh'] = () => { closeSheet(); push('weight'); };
+
+/* ---------- weight ---------- */
+let wDraft = null, gDraft = null;
+SCREENS.weight = { title: () => 'Weight', render() {
+  const d = today(), L = days(60), v = L.map(weightOn), pts = v.filter(x => x != null), V = paceVerdict(), g = +S.settings.weightGoal || null, w = latestWeight(), bmi = bmiOf(), kg = kcalGoal();
+  const ch = n => { const a = days(n).map(weightOn).filter(x => x != null); return a.length >= 2 ? a[a.length - 1] - a[0] : null; };
+  const sg = x => x == null ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+  return `${stats([[pts.length ? pts[pts.length - 1].toFixed(1) : '–', 'kg, latest'], [sg(ch(7)), 'kg, 7 days'], [sg(ch(30)), 'kg, 30 days'], [bmi ? f1(bmi) : '–', bmi ? bmiLabel(bmi).toLowerCase() : 'BMI (add height)', bmi && bmi < 18.5 ? 'warn-t' : '']])}
+    ${card(`<div class="hstack"><input class="in sm" type="number" step="0.1" inputmode="decimal" placeholder="kg this morning" data-in="h-w" value="${peekDay(d)?.weight ?? ''}"><button class="btn sm" data-act="h-w-save">Save</button></div>`, 'wt-in')}
+    ${card(`<div class="hstack"><span class="grow"><b>Goal</b><small class="muted" style="display:block">${g && w ? `${f1(Math.abs(g - w.v))} kg to ${g > w.v ? 'gain' : 'lose'}${V?.eta ? ` · about ${plural(V.eta, 'week')} at this pace` : ''}` : 'Where you want the scale to be'}</small></span><input class="in sm" style="width:90px" type="number" step="0.5" inputmode="decimal" placeholder="kg" data-in="bd-g" value="${g ?? ''}"><button class="btn sm" data-act="bd-g-save">Set</button></div>
+      ${V ? `<p class="hint ${V.k === 'ok' ? 'good-t' : 'warn-t'}" style="margin:12px 0 0" data-key="wt-v">${h(V.text)}</p>${V.add && kg ? `<button class="btn block" style="margin-top:10px" data-act="bd-adjust" data-v="${V.add}">${V.add > 0 ? `Eat ${V.add} more a day: ${K(kg + V.add)} kcal` : `Ease off: ${K(kg + V.add)} kcal a day`}</button>` : ''}`
+        : `<p class="hint" style="margin:12px 0 0">Weigh in 4 mornings over a week or more and the pace shows here, with what to change.</p>`}`, 'wt-goal')}
+    ${sec('60 days')}${card(line(v, { color: 'var(--accent)', pad: 0.4, dayList: L, tip: x => `${(+x).toFixed(1)} kg` }) + xrange(L), 'wt-l')}
+    ${note('Weigh after waking and the toilet, before food, on the same scale. The pace is fitted through every weigh-in, so one heavy morning doesn\'t swing it.')}
+    ${related([['fuel', null, '🍛', 'Fuel', kg ? `${K(kcal(d))} of ${K(kg)} kcal today` : ''], ['gym', null, '🏋️', 'Gym'], ['metric', { k: 'steps' }, '👣', 'Steps']])}`;
+} };
+INPUT['h-w'] = el => { wDraft = el.value; };
+INPUT['bd-g'] = el => { gDraft = el.value; };
+ACT['h-w-save'] = () => { const v = parseFloat(wDraft ?? document.querySelector('[data-in="h-w"]')?.value); if (!(v >= 30 && v <= 250)) return toast('Enter kg, e.g. 58.4'); const d = today(); day(d).weight = Math.round(v * 10) / 10; stampDay(d); wDraft = null; haptic(); commit(); toast(`Weight ${v} kg`); };
+ACT['bd-g-save'] = () => { const v = parseFloat(gDraft ?? document.querySelector('[data-in="bd-g"]')?.value); if (!(v >= 30 && v <= 250)) return toast('Enter kg, e.g. 65'); S.settings.weightGoal = Math.round(v * 10) / 10; gDraft = null; touch('settings'); haptic(); commit(); toast(`Goal ${S.settings.weightGoal} kg`); };
+ACT['bd-adjust'] = el => { const kg = kcalGoal(); if (!kg) return; S.settings.kcalGoal = Math.round((kg + +el.dataset.v) / 50) * 50; touch('settings'); haptic(2); commit(); toast(`New target ${K(S.settings.kcalGoal)} kcal a day. Check again in a week.`); };
+
+/* ---------- the gym ---------- */
+SCREENS.gym = { title: () => 'Gym', render() {
+  const d = today(), G = gymOn(d), NP = nextPlan(d), m = moment('gym'), r = running(), on = r?.c === 'gym';
+  const prs = G.filter(e => prOf(e.x, d).pr), ws = weekSets(d), wmax = 20, n7 = sessions7(d);
+  const plans = PLANS.filter(p => p[0] !== NP[0]);
+  return `${stats([[`${n7}`, 'sessions, 7 days'], [setsOn(d) || '–', 'sets today'], [volOn(d) ? `${K(volOn(d))}` : '–', 'kg lifted today'], [prs.length || '–', prs.length === 1 ? 'PR today' : 'PRs today', prs.length ? 'good-t' : '']])}
+    ${m && !on ? group('', [row({ act: 'gy-timer', key: 'gy-tm', icon: h(m.icon || '⏱'), title: `Start ${h(showName(m))}`, sub: 'Maps the session on your day. Arriving at the gym can start it by itself (DP At Gym).', chev: false })], 'gy-t') : on ? `<p class="hint" data-key="gy-on">⏱ ${h(showName(m))} on · <span class="num" data-since="${r.a}"></span></p>` : ''}
+    ${!G.length ? card(`<div class="lbl" style="margin:0 0 6px">Next in your rotation</div><button class="btn primary block" data-act="gy-plan" data-v="${NP[0]}">${h(NP[1])} · ${NP[2].map(x => exOf(x)?.n).filter(Boolean).slice(0, 3).join(', ')}…</button>
+        <div class="chips" style="margin-top:10px">${plans.map(p => `<button class="chip" data-act="gy-plan" data-v="${p[0]}">${h(p[1])}</button>`).join('')}<button class="chip" data-act="gy-add">+ One exercise</button></div>
+        <p class="hint" style="margin:10px 0 0">Upper A → Lower A → Upper B → Lower B, 4 days a week. 3 days? Full body each time.</p>`, 'gy-start') : ''}
+    ${G.map(e => exCard(e, d)).join('')}
+    ${G.length ? `<button class="btn block" data-key="gy-add" data-act="gy-add" style="margin-top:4px">${ICON.plus} Add an exercise</button>` : ''}
+    ${sec('Sets per muscle · 7 days', 'gy-w', '10–20 grows it')}${card(`<div class="bars">${MUSCLES.map(mu => `<button class="r" data-key="wm-${mu}"><span>${mu}</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, (ws[mu] || 0) / wmax).toFixed(3)});background:${(ws[mu] || 0) >= 10 ? 'var(--accent-2)' : 'var(--warn)'}"></i></div><span class="num">${ws[mu] || 0}</span></button>`).join('')}</div>`, 'gy-wb')}
+    ${recent(d)}
+    ${note('Double progression: stay at a weight until every set reaches the top of its rep range, then add the smallest plate and start again at the bottom. Eat to the Fuel target on training days, or the weight doesn\'t go on.')}
+    ${related([['fuel', null, '🍛', 'Fuel'], ['weight', null, '⚖️', 'Weight'], m ? ['moment', { id: 'gym' }, h(m.icon || '⏱'), `${showName(m)} timer`] : null])}`;
+} };
+function exCard(e, d) {
+  const E = exOf(e.x) || { n: e.x, m: 'Other', lo: 8, hi: 12 }, N = nextSet(e.x, d), L = lastSets(e.x, d), P = prOf(e.x, d), s = e.s || [];
+  const lastAt = s.length ? s[s.length - 1][2] : null, kg = N.kg;
+  const setTxt = x => `${E.bw && !+x[0] ? 'BW' : `${fmtKg(+x[0])} kg`} × ${x[1]}`;
+  return `<div class="card gy-x" data-key="gx-${e.x}"><div class="hstack"><button class="grow lnk" ${go('lift', { x: e.x })}><b>${h(E.n)}</b>${P.pr ? ' <span class="pill-n good">PR</span>' : ''}<small class="muted" style="display:block">${h(E.m)} · ${E.lo}–${E.hi} reps${L ? ` · last: ${L.s.map(setTxt).join(', ')}` : ''}</small></button>${!s.length ? `<button class="minus" data-act="gy-drop" data-x="${e.x}" aria-label="Remove">${ICON.x}</button>` : ''}</div>
+    ${s.length ? `<div class="gy-sets">${s.map((x, i) => `<span class="gy-s" data-key="s${i}"><b class="num">${i + 1}</b> ${setTxt(x)}<button data-act="gy-del" data-x="${e.x}" data-i="${i}" aria-label="Delete set">${ICON.x}</button></span>`).join('')}</div>` : ''}
+    <p class="hint gy-why" style="margin:8px 0">${N.up ? '⬆️ ' : N.down ? '↘️ ' : ''}${h(N.why)}${lastAt && Date.now() - lastAt < 6 * 6e4 ? ` · rest <span class="num" data-since="${lastAt}"></span>` : ''}</p>
+    <div class="btns"><button class="btn sm primary" data-act="gy-set" data-x="${e.x}" data-kg="${kg ?? ''}" data-r="${N.reps}">${kg == null ? `✓ Set ${s.length + 1}: type it` : `✓ ${E.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${N.reps}`}</button><button class="btn sm" data-act="gy-edit" data-x="${e.x}">✎ Other</button></div></div>`;
+}
+function recent(d) {
+  const list = []; for (let i = 1; i <= 60 && list.length < 6; i++) { const x = addDays(d, -i); if (setsOn(x)) list.push(x); }
+  if (!list.length) return '';
+  return group('Recent sessions', list.map(x => { const r = peekDay(x), p = PLANS.find(q => q[0] === r?.gymT); return row({ id: 'day', p: { d: x }, key: `gs-${x}`, icon: '🏋️', title: `${fmtDay(x)}${p ? ` · ${h(p[1])}` : ''}`, sub: gymOn(x).map(e => exOf(e.x)?.n || e.x).slice(0, 4).join(' · '), value: `${setsOn(x)} sets` }); }), 'gy-rec');
+}
+ACT['gy-timer'] = () => { if (!moment('gym')) return; startMoment('gym'); commit(); haptic(2); toast(`${showName(moment('gym'))} started`); };
+ACT['gy-plan'] = el => { startPlan(el.dataset.v); haptic(); commit(); const p = PLANS.find(q => q[0] === el.dataset.v); toast(`${p[1]}: ${p[2].length} exercises. First set when you're warm.`); };
+ACT['gy-drop'] = el => { dropExercise(el.dataset.x); haptic(); commit(); };
+ACT['gy-del'] = el => { delSet(el.dataset.x, +el.dataset.i); haptic(); commit(); };
+ACT['gy-set'] = el => {
+  if (el.dataset.kg === '') return ACT['gy-edit'](el);
+  logSet(el.dataset.x, +el.dataset.kg, +el.dataset.r);
+};
+// "40 8" or "40x8" or "40 × 8"; bodyweight: "0 12" or just "12".
+ACT['gy-edit'] = el => {
+  const x = el.dataset.x, N = nextSet(x), E = exOf(x);
+  const v = prompt(`${E?.n || 'Set'}: kg × reps${E?.bw ? ' (bodyweight: 0 × reps)' : ''}`, N.kg != null ? `${fmtKg(N.kg)} x ${N.reps}` : `x ${N.reps}`); if (v == null) return;
+  const m = String(v).replace(',', '.').match(/^\s*(\d+(?:\.\d+)?)?\s*[x×*\s]\s*(\d{1,3})\s*$/i) || String(v).match(/^\s*()(\d{1,3})\s*$/);
+  if (!m) return toast('Type it like 40 x 8');
+  logSet(x, +(m[1] || 0), +m[2]);
+};
+function logSet(x, kg, reps) {
+  if (!(reps > 0 && reps < 200) || !(kg >= 0 && kg < 500)) return toast('That set looks off');
+  const before = prOf(x).now;
+  addSet(x, kg, reps); haptic(); commit();
+  const P = prOf(x), E = exOf(x);
+  if (P.pr && P.now > before + 0.01 && e1rm(kg, reps) >= P.now - 0.01) { haptic(2); toast(`🏆 PR on ${E?.n || 'it'}: ${fmtKg(kg)} × ${reps} (≈${f1(P.now)} kg for one)`, null, 5000); }
+  else toast(`${E?.n || 'Set'} · ${E?.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${reps} · rest 2 min`);
+}
+// Pick an exercise: by muscle, or your own.
+ACT['gy-add'] = () => openSheet(pickView, { cls: 'tall' });
+function pickView() {
+  const d = today(), have = new Set(gymOn(d).map(e => e.x)), all = allEx();
+  return `<div class="shead"><h3>Add an exercise</h3><button class="navbtn" data-act="gy-pick-done">Done</button></div>
+    ${[...MUSCLES, 'Other'].map(mu => { const l = all.filter(x => (x.m || 'Other') === mu); return l.length ? `<div class="sec">${mu}</div><div class="chips">${l.map(x => `<button class="chip${have.has(x.id) ? ' on' : ''}" data-act="gy-pick" data-x="${x.id}">${h(x.n)}</button>`).join('')}</div>` : ''; }).join('')}
+    <button class="btn block" style="margin-top:14px" data-act="gy-custom">${ICON.plus} Your own exercise</button>`;
+}
+ACT['gy-pick-done'] = () => closeSheet();
+ACT['gy-pick'] = el => { addExercise(el.dataset.x); haptic(); commit(); refreshSheet(); };
+ACT['gy-custom'] = () => { const n = prompt('Exercise name'); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); addExercise(id); haptic(); commit(); refreshSheet(); };
+
+// One exercise over time: the estimated one-rep max, best set, every session.
+SCREENS.lift = { title: p => h(exOf(p.x)?.n || 'Exercise'), render(p) {
+  const E = exOf(p.x); if (!E) return '<div class="empty">This exercise is gone.</div>';
+  const H = history(p.x), N = nextSet(p.x, addDays(today(), 1)), bestS = H.flatMap(x => x.s).reduce((b, s) => !b || e1rm(s[0], s[1]) > e1rm(b[0], b[1]) ? s : b, null);
+  const e1 = H.map(x => x.e1), first = e1[0], last = e1[e1.length - 1];
+  return `${stats([[H.length ? f1(Math.max(...e1)) : '–', 'kg est. 1-rep max'], [bestS ? `${fmtKg(bestS[0])}×${bestS[1]}` : '–', 'best set'], [H.length, 'sessions'], [H.length >= 2 ? `${last >= first ? '+' : ''}${f1((last - first) / first * 100)}%` : '–', 'stronger since first']])}
+    ${card(`<p class="hint" style="margin:0">Next time: <b>${N.kg == null ? `${N.reps} reps` : `${E.bw && !N.kg ? 'BW' : `${fmtKg(N.kg)} kg`} × ${N.reps}`}</b>. ${h(N.why)}</p>`, 'lf-n')}
+    ${H.length >= 2 ? `${sec('Strength', 'lf-s', 'estimated 1-rep max')}${card(line(e1, { color: 'var(--accent)', pad: 1, tip: x => `${f1(x)} kg` }), 'lf-l')}` : ''}
+    ${group('Sessions', H.slice().reverse().slice(0, 20).map(x => row({ id: 'day', p: { d: x.d }, key: `lh-${x.d}`, title: fmtDay(x.d), sub: x.s.map(s => `${E.bw && !+s[0] ? 'BW' : fmtKg(+s[0])}×${s[1]}`).join(', '), value: `${f1(x.e1)}` })), 'lf-h') || '<div class="empty">Not done yet.</div>'}
+    ${related([['gym', null, '🏋️', 'Gym']])}`;
+} };

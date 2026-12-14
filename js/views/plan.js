@@ -186,7 +186,7 @@ ACT['rp-padd'] = el => {
 };
 
 /* ---------- Doctor mode: the six things that make the doctor, this week ---------- */
-const DW_GO = { gym: ['moment', { id: 'gym' }], fuel: ['fuel', null], sleep: ['sleep', null], study: ['study', null], clean: ['floor', null] };
+const DW_GO = { gym: ['gym', null], fuel: ['fuel', null], sleep: ['sleep', null], study: ['study', null], clean: ['floor', null] };
 const DW_C = { duty: '#64d2ff', gym: '#ff9f0a', fuel: '#30d158', sleep: '#bf5af2', study: '#4cc9c0', clean: '#ffd60a' };
 const DW_T = ['missed', 'done', 'halfway', 'today, still open', 'leave', 'no answer in PG27'];
 export function doctorCard(d = today()) {

@@ -1,7 +1,7 @@
 // Every day has a page: what you slept, did, ate, logged and wrote, all on one screen, and each line
 // opens the screen that explains it. Plus a calendar of every day, a page per week, a page per hour of
 // the day (when slips land) and a page per trigger. Swipe the top of a day sideways for the next one.
-import { S, h, today, addDays, fmtDay, parseD, DOW, MON, dur, hm, clock, rupee, plural, peekDay, active, chk, floorDone, floorWhy, floorOn, builtOn, floorPct, repsPct, dayPct, dayXp, modeOf, tracked, eventsOn, sumOn, countOn, habit, showName, vault, water, meals, protein, kcal, screenMins, screenSessions, spentOn, costOf, dayOf } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, DOW, MON, dur, hm, clock, rupee, plural, peekDay, active, chk, floorDone, floorWhy, floorOn, builtOn, floorPct, repsPct, dayPct, dayXp, modeOf, tracked, eventsOn, sumOn, countOn, habit, showName, vault, water, meals, protein, kcal, screenMins, screenSessions, spentOn, costOf, paidOf, withOf, qty, dayOf } from '../core.js';
 import { ring, ICON, CHECK } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { go, row, group, card, sec, stats, note, related, bars, hours, avg, pct } from './kit.js';
@@ -90,8 +90,8 @@ function floorRows(d) {
 function habitRows(d) {
   const r = hb => {
     const es = eventsOn(d, hb.id), n = countOn(d, hb.id), cap = +hb.cap || 0, isMin = hb.unit === 'min', locked = hb.vault && !vault.open;
-    const times = locked ? (n ? 'Locked' : '') : es.slice(0, 8).map(e => `${clock(e.at)}${e.tr && trig(e.tr) ? ` ${h(trig(e.tr).icon)}` : ''}`).join(' · ') + (es.length > 8 ? ` +${es.length - 8}` : '');
-    const money = spentOn(d, hb.id), shown = isMin ? dur(n) : n;
+    const times = locked ? (n ? 'Locked' : '') : es.slice(0, 8).map(e => `${clock(e.at)}${withOf(e) ? ` ${withOf(e) === 1 ? '🧍' : `👥${withOf(e)}`}` : ''}${e.tr && trig(e.tr) ? ` ${h(trig(e.tr).icon)}` : ''}`).join(' · ') + (es.length > 8 ? ` +${es.length - 8}` : '');
+    const money = spentOn(d, hb.id), shown = isMin ? dur(n) : qty(n);
     return row({ id: 'watch', p: { id: hb.id }, key: `dh-${hb.id}`, icon: h(hb.icon), title: h(showName(hb)), sub: [times, money ? rupee(money) : ''].filter(Boolean).join(' · ') || 'None', value: `<span class="${n > cap ? 'bad-t' : n ? '' : 'good-t'}">${shown}</span><small class="faint"> / ${isMin ? dur(cap) : cap}</small>` });
   };
   const urges = eventsOn(d, 'urge_resisted');
@@ -222,7 +222,7 @@ const lockedCard = id => card(`<p class="hint" style="margin:0">Locked. Unlock t
 const hidden = e => habit(e.k)?.vault && !vault.open;
 function logsByDay(ev, max = 40) {
   const by = new Map(); for (const e of ev.slice().sort((a, b) => b.at - a.at).slice(0, max)) { const d = dayOf(e.at); by.set(d, [...(by.get(d) || []), e]); }
-  return [...by].map(([d, es]) => row({ id: 'day', p: { d }, key: `ld-${d}`, title: dayName(d), sub: es.map(e => `${clock(e.at)} ${h(habit(e.k)?.icon || '')}${costOf(e) ? ` ₹${costOf(e)}` : ''}${e.tr && trig(e.tr) ? ` ${h(trig(e.tr).icon)}` : ''}`).join(' · '), value: es.length }));
+  return [...by].map(([d, es]) => row({ id: 'day', p: { d }, key: `ld-${d}`, title: dayName(d), sub: es.map(e => `${clock(e.at)} ${h(habit(e.k)?.icon || '')}${paidOf(e) ? ` ${rupee(paidOf(e))}` : ''}${withOf(e) ? ` ${withOf(e) === 1 ? '🧍' : `👥${withOf(e)}`}` : ''}${e.tr && trig(e.tr) ? ` ${h(trig(e.tr).icon)}` : ''}`).join(' · '), value: es.length }));
 }
 SCREENS.hour = {
   title: p => `${hm(p.h * 60)}–${hm((p.h + 1) * 60)}`,

@@ -1,9 +1,10 @@
 // One place that applies a quick event, wherever it came from: a tap in the app, a deep link
 // (#quick?kind=cigs&val=1, works offline), or the Shortcut inbox (Back Tap / Action Button).
-import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf } from './core.js';
+import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf, qty, paidOf, shareTxt } from './core.js';
 import { num, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
 import { startTask, finishTask } from './tasks.js';
+import { libFood, mealFields } from './body.js';
 
 const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift', gum: 'urge_resisted:nrt', nrt: 'urge_resisted:nrt' };
 export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'app' }) {
@@ -17,17 +18,23 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
   }
   const opt = { id: id || uid(), at, src };
   // "cigs:25" = one cigarette at ₹25; plain "cigs" uses the habit's default price.
-  const [hk, price] = kind.split(':'), hb = habit(hk);
+  let [hk, price] = kind.split(':'); const hb = habit(hk);
+  // "joints:w3" = with 3 of you; "joints:w1" = alone. Each counts as one.
+  const wm = /^w(\d{1,2})$/.exec(price || ''); let w = null;
+  if (hb && wm) { w = Math.max(1, +wm[1]); price = undefined; }
   if (hb && (price == null || /^\d+(\.\d+)?$/.test(price))) {
     kind = hk;
     // For a minutes habit (drift) the number after ":" is minutes; otherwise it's the price.
-    if (hb.unit === 'min') { if (price != null) v = +price; else if (v === 1) v = +hb.step || 15; }
-    const cost = hb.unit === 'min' ? null : price != null ? +price : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : null;
-    const e = addEvent(kind, v, cost != null ? { ...opt, cost } : opt); if (!e) return null;
+    if (hb.unit === 'min') { if (price != null) v = +price; else if (v === 1) v = +hb.step || 15; w = null; }
+    // Alone or shared, it's one session: the group size is mapped with it (and splits the price).
+    if (w) v = 1;
+    let cost = hb.unit === 'min' ? null : price != null ? +price : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : w > 1 && +hb.cost ? +hb.cost : null;
+    if (cost != null && w > 1) cost = Math.round(cost / w * 100) / 100;
+    const e = addEvent(kind, v, { ...opt, ...(cost != null ? { cost } : {}), ...(w ? { w } : {}) }); if (!e) return null;
     // What set it off, from what was happening (after a meal, with the gang, late night…).
     if (hb.unit !== 'min') tagGuess(e);
     if (note && note !== 'test') { if (S.settings.privLocal) { P[e.id] = note; savePriv(); } else e.n = note; }
-    return `${showName(hb)} +${hb.unit === 'min' ? `${v}m` : v}${e.cost != null ? ` · ₹${e.cost}` : ''} · ${clock(at)}`;
+    return `${showName(hb)} +${hb.unit === 'min' ? `${v}m` : qty(v)}${w ? ` · ${w === 1 ? 'alone' : shareTxt(w)}` : ''}${!w && paidOf(e) ? ` · ₹${Math.round(paidOf(e))}` : ''} · ${clock(at)}`;
   }
   const d = dayOf(at);
   const [verb, arg] = kind.split(':');
@@ -70,8 +77,9 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     return t ? `${t.name} · ${kind === 'task' ? `started ${clock(t0)}` : 'done ✓'}` : null;
   }
   if (verb === 'meal') {
-    const f = S.lists.foods.find(x => x.id === arg); if (!f) return `No food called "${arg}"`;
-    return addEvent('meal', 1, { ...opt, f: f.id, name: f.name, p: +f.p || 0, kcal: +f.kcal || 0, meal: !!f.meal }) ? `${f.name} · ${f.p}g protein` : null;
+    // "meal:shake" = one of your foods; "meal:lib:roti" = one from the Indian food library.
+    const fid = kind.slice(5), f = S.lists.foods.find(x => x.id === fid) || libFood(fid); if (!f) return `No food called "${fid}"`;
+    return addEvent('meal', 1, { ...opt, ...mealFields(f) }) ? `${f.name} · ${f.p}g protein` : null;
   }
   if (verb === 'floor') { if (!addEvent(kind, 1, opt)) return null; day(d).c[`f:${arg}`] = 1; stampDay(d); return 'Floor item ticked'; }
   if (verb === 'app_open' || verb === 'app_close') { // "app_open:2" = on the iPad

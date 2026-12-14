@@ -102,7 +102,7 @@ export function serverState() {
   if (!srv && key) {
     srv = 'checking'; const c = conf();
     fetch(`${c.url}/rest/v1/rpc/daypulse_widget?apikey=${c.apikey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k: key }) })
-      .then(r => r.json()).then(j => { srv = j && 'snap' in j && j.wv >= 3 ? 'ok' : j?.error ? 'err' : 'old'; }, () => { srv = 'err'; }).finally(() => refreshSheet());
+      .then(r => r.json()).then(j => { srv = j && 'snap' in j && j.wv >= 4 ? 'ok' : j?.error ? 'err' : 'old'; }, () => { srv = 'err'; }).finally(() => refreshSheet());
   }
   return srv;
 }
@@ -144,7 +144,10 @@ const clock = ms => { const t = new Date(ms); return at12(t.getHours() * 60 + t.
 const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : dur(m) + " ago"; };
 const minNow = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
 const atToday = m => { const t = new Date(); t.setHours(0, 0, 0, 0); return new Date(t.getTime() + m * 60000); };
-const val = x => x.unit === "min" ? dur(x.n) : String(x.n);
+// Shares of a shared one show as fractions: ½, 1⅓.
+const FR = [[1 / 2, "½"], [1 / 3, "⅓"], [2 / 3, "⅔"], [1 / 4, "¼"], [3 / 4, "¾"], [1 / 5, "⅕"], [2 / 5, "⅖"], [3 / 5, "⅗"], [4 / 5, "⅘"], [1 / 6, "⅙"], [5 / 6, "⅚"]];
+const qty = n => { n = Number(n) || 0; const w = Math.floor(n + 1e-6), f = n - w; if (f < 0.006) return String(w); const g = FR.find(p => Math.abs(p[0] - f) < 0.006); return g ? (w || "") + g[1] : String(Math.round(n * 100) / 100); };
+const val = x => x.unit === "min" ? dur(x.n) : qty(x.n);
 const capOf = x => x.unit === "min" ? dur(x.cap) : String(x.cap);
 const over = x => Number(x.cap) > 0 && Number(x.n) > Number(x.cap);
 const lastOf = (x, snap) => Math.max(Number(x.last) || 0, Number(snap && snap.last && snap.last[x.id]) || 0, Number(mem.taps[x.id]) || 0) || null;
@@ -159,6 +162,19 @@ async function act(a) {
     if (a === "log") {
       const x = hs.find(y => y.id === Q.h); if (!x) return;
       const last = lastOf(x, snap);
+      // Sometimes shared (a J): who with? Each one counts once; the group size is mapped with it.
+      if (x.unit !== "min" && (x.share || (snap && (snap.sh || []).indexOf(x.id) >= 0))) {
+        const al = new Alert(); al.title = x.icon + " " + x.name + " · " + val(x) + " today";
+        al.message = "Who with?" + (last && Date.now() - last < 15 * 60000 ? "\\nYou logged one " + ago(last) + " (" + clock(last) + ")." : "");
+        const N = [1, 2, 3, 4, 5];
+        for (const k of N) al.addAction(k === 1 ? "🧍 Alone" : "👥 " + (k === 5 ? "5 or more of us" : k + " of us"));
+        al.addCancelAction("Cancel");
+        const i = await al.presentAlert(); if (i < 0) return;
+        const k = N[i], r = await log(x.id + ":w" + k, 1);
+        mem.taps[x.id] = Date.now(); keep();
+        await banner(x.icon + " " + x.name, r + (last ? " · last one was " + clock(last) : ""));
+        return;
+      }
       if (last && Date.now() - last < 10 * 60000 && x.unit !== "min") {
         const al = new Alert(); al.title = x.icon + " " + x.name + " · " + val(x) + " today";
         al.message = "You logged one " + ago(last) + " (" + clock(last) + "). Another one?";
@@ -199,7 +215,7 @@ async function act(a) {
       const nx = nextOf(snap);
       if (run) opts.push(["✓ Done: " + run.n, () => { Q.k = run.k; Q.n = run.n; return act("done"); }]);
       else if (nx) opts.push(["▶ Start: " + nx.n, () => { Q.k = nx.k; Q.n = nx.n; Q.i = nx.i; Q.e = nx.e; return act("task"); }]);
-      for (const x of hs) if (x.unit !== "min") { const l = lastOf(x, snap); opts.push([x.icon + " +1 " + x.name + " · " + val(x) + " today" + (l ? " · last " + ago(l) : ""), () => { Q.h = x.id; return act("log"); }]); }
+      for (const x of hs) if (x.unit !== "min") { const l = lastOf(x, snap); opts.push([x.icon + (x.share || (snap && (snap.sh || []).indexOf(x.id) >= 0) ? " + " : " +1 ") + x.name + " · " + val(x) + " today" + (l ? " · last " + ago(l) : ""), () => { Q.h = x.id; return act("log"); }]); }
       opts.push(["💧 +1 glass of water", () => act("water")], ["🛡 I beat an urge", () => act("urge")]);
       const fdone = new Set((d && d.floorIds) || []);
       for (const f of (snap && snap.floor) || []) if (!fdone.has(f.id) && mem.done["f:" + f.id] !== dayKey()) opts.push(["○ " + (f.i ? f.i + " " : "") + f.n, () => { Q.f = f.id; Q.n = f.n; return act("floor"); }]);

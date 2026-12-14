@@ -754,3 +754,37 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .dw-dots i.vn { width: 4px; height: 4px; background: var(--line, rgba(127,127,127,.3)); }
 .dw-n { flex: 0 0 40px; text-align: right; font-size: 13px; color: var(--muted); }
 .dw-open { margin: 8px 0 0; line-height: 1.5; }
+
+/* Who with: alone, or a share of a group's (9.5) */
+.sh-g { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sh-o { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid transparent; text-align: left; min-height: 76px; }
+.sh-o:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 10px; min-height: 56px; }
+.sh-o:first-child small { margin-left: auto; }
+.sh-o .sh-e { font-size: 20px; line-height: 1; }
+.sh-o b { font-size: 16px; }
+.sh-o small { color: var(--muted); font-size: 13px; }
+.sh-o.last { border-color: rgba(76, 201, 192, .55); }
+.sh-o:active { background: var(--surface-3); }
+.sh-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 12px; }
+.sh-bar i { display: block; }
+
+/* Fuel, weight and the gym (9.5) */
+.pbar.accent i { background: var(--accent); } .pbar.violet i { background: var(--violet); }
+.mcs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.mc-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); margin-bottom: 6px; gap: 4px; }
+.mc-h .num { color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.mc-h small { color: var(--faint); font-weight: 400; font-size: 11px; }
+.mc .pbar { height: 6px; }
+.pill-n { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: var(--surface-3); color: var(--muted); vertical-align: 2px; }
+.pill-n.good { background: rgba(48, 209, 88, .2); color: var(--accent-2); }
+.row.lib .lnk { display: flex; align-items: center; gap: 12px; text-align: left; }
+.gy-x .lnk { text-align: left; }
+.gy-x b { font-size: 17px; }
+.gy-sets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gy-s { display: inline-flex; align-items: center; gap: 6px; padding: 5px 4px 5px 10px; border-radius: 10px; background: var(--surface-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.gy-s b { color: var(--faint); font-size: 12px; }
+.gy-s button { width: 22px; height: 22px; display: grid; place-items: center; color: var(--faint); }
+.gy-s button .ic { width: 12px; height: 12px; }
+.ml-t { flex: none; width: 58px; }
+.mc-h { justify-content: flex-start; }
+.mc-h .num { margin-left: auto; }

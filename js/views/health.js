@@ -7,6 +7,7 @@ import { days, avg, f1, go, tile, tiles, row, group, related, note, stats, bars,
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
+import { kcalGoal, paceVerdict, sessions7, setsOn, nextPlan } from '../body.js';
 import { topBar } from './today.js';
 import { openEditor } from './editor.js';
 import { openStudio } from './settings.js';
@@ -48,7 +49,7 @@ const tone = s => s == null ? '' : s < 45 ? 'bad' : s < 62 ? 'warn' : '';
 
 export function render() {
   const d = today(), R = readiness(d), wl = water(d), wg = +S.settings.waterGoal || 3000, pr = protein(d), pg = +S.settings.proteinGoal || 140;
-  const w7 = days(7), sl = latest('sleep', 2), wt = latest('weight', 14);
+  const w7 = days(7), sl = latest('sleep', 2), wt = latest('weight', 14), kg = kcalGoal(), pv = paceVerdict();
   const watchTile = k => { const [t, u, c, ic] = WM[k], L = latest(k); return tile({ id: 'metric', p: { k }, icon: ic, title: t, value: L ? fmtV(k, L.v) : '–', unit: u, c, viz: mini(w7.map(x => hval(x, k)), c) }); };
   const shown = ['steps', 'hrv', 'rhr'].filter(has), more = Object.keys(WM).filter(k => !shown.includes(k) && has(k));
   const last = S.health[d]?.at || S.health[addDays(d, -1)]?.at;
@@ -58,8 +59,10 @@ export function render() {
       : tile({ id: 'ready', icon: '🔋', title: 'Readiness', value: '–', sub: 'Waiting for last night\'s sleep', wide: true }),
     tile({ id: 'sleep', icon: '🌙', title: 'Sleep', value: sl ? dur(sl.v * 60) : '–', c: 'var(--violet)', sub: sleepSub(sl, d), viz: mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)') }),
     tile({ id: 'water', icon: '💧', title: 'Water', value: (wl / 1000).toFixed(2), unit: `/ ${(wg / 1000).toFixed(1)} L`, c: 'var(--sky)', viz: bar(wl / wg, 'sky'), extra: `<button class="t2-x" data-act="h-water" data-v="${+S.settings.glass || 250}" aria-label="Add ${+S.settings.glass || 250} ml">+${+S.settings.glass || 250}</button>` }),
-    tile({ id: 'fuel', icon: '🍳', title: 'Protein', value: pr, unit: `/ ${pg} g`, c: 'var(--warn)', viz: bar(pr / pg, 'warn') }),
-    tile({ id: 'weight', icon: '⚖️', title: 'Weight', value: wt ? fmtV('weight', wt.v) : '–', unit: wt ? 'kg' : '', c: 'var(--accent)', viz: mini(days(14).map(x => hval(x, 'weight')).slice(-7), 'var(--accent)') }),
+    kg ? tile({ id: 'fuel', icon: '🍛', title: 'Fuel', value: Math.round(kcal(d)).toLocaleString('en-IN'), unit: `/ ${kg.toLocaleString('en-IN')} kcal`, sub: `${pr} of ${pg} g protein`, c: 'var(--warn)', viz: bar(kcal(d) / kg, 'warn') })
+      : tile({ id: 'fuel', icon: '🍛', title: 'Protein', value: pr, unit: `/ ${pg} g`, c: 'var(--warn)', sub: 'Set calories: Fuel → Targets', viz: bar(pr / pg, 'warn') }),
+    tile({ id: 'weight', icon: '⚖️', title: 'Weight', value: wt ? fmtV('weight', wt.v) : '–', unit: wt ? 'kg' : '', c: 'var(--accent)', sub: pv ? `${pv.kgWk >= 0 ? '+' : '−'}${Math.abs(pv.kgWk).toFixed(2)} kg a week` : '', tone: pv && pv.k !== 'ok' ? 'over' : '', viz: mini(days(14).map(x => hval(x, 'weight')).slice(-7), 'var(--accent)') }),
+    tile({ id: 'gym', icon: '🏋️', title: 'Gym', value: sessions7(d), unit: 'this week', c: 'var(--accent-2)', sub: setsOn(d) ? `${setsOn(d)} sets today` : `Next: ${nextPlan(d)[1]}`, viz: mini(days(7).map(x => setsOn(x) || null), 'var(--accent-2)') }),
     ...shown.map(watchTile)])}
   ${group(more.length ? 'More from the Watch' : '', more.map(k => row({ id: 'metric', p: { k }, icon: WM[k][3], title: WM[k][0], value: `${fmtV(k, latest(k)?.v)}${WM[k][1] ? ` ${WM[k][1]}` : ''}` })), 'h-more')}
   ${group('Apple Watch data', [row({ act: 'h-studio', icon: '⌚', title: 'Silent Health automation', sub: last ? `Last delivery ${clock(last)}` : 'No delivery yet', chev: true }), row({ act: 'h-import', icon: '📥', title: 'Import a Health export', chev: true })], 'h-data')}`;
@@ -176,40 +179,10 @@ SCREENS.water = { title: () => 'Water', render() {
     ${related([['fuel', null, '🍳', 'Protein & meals'], ['floor', null, '🧱', 'The Floor', 'Water + 1 real meal is a Floor item']])}`;
 } };
 
-SCREENS.fuel = { title: () => 'Protein & meals', action: () => `<button class="link" data-act="h-foods">Edit</button>`, render() {
-  const d = today(), pr = protein(d), pg = +S.settings.proteinGoal || 140, L = days(14), v = L.map(x => protein(x) || null);
-  return `${card(`<div class="hstack"><span class="big num">${pr}<small class="muted" style="font-size:15px"> / ${pg} g</small></span><span class="grow"></span><span class="num muted">${kcal(d)} kcal</span></div><div style="margin-top:12px">${bar(pr / pg, 'warn')}</div>`, 'f-now')}
-    ${sec('Tap to log')}<div class="foods" data-key="foods">${active('foods').map(f => `<button class="food" data-key="fd-${f.id}" data-act="h-food" data-id="${f.id}"><span class="em">${h(f.icon || '🍽️')}</span><span><b>${h(f.name)}</b><small class="num">${+f.p || 0} g · ${+f.kcal || 0} kcal</small></span></button>`).join('')}</div>
-    ${meals(d).length ? group('Today', meals(d).map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="em num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div></span><span class="rv num">${m.p} g</span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`), 'meals') : ''}
-    ${sec('14 days', 'p14', `goal ${pg} g`)}${card(bars(v, { goal: pg, dayList: L, color: 'var(--warn)', fmt: x => `${x}g` }), 'p-b')}
-    ${related([['water', null, '💧', 'Water'], ['weight', null, '⚖️', 'Weight']])}`;
-} };
-
-SCREENS.weight = { title: () => 'Weight', render() {
-  const d = today(), L = days(30), v = L.map(x => hval(x, 'weight')), pts = v.filter(x => x != null);
-  const ch = (n) => { const a = days(n).map(x => hval(x, 'weight')).filter(x => x != null); return a.length >= 2 ? a[a.length - 1] - a[0] : null; };
-  const sg = x => x == null ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
-  return `${stats([[pts.length ? pts[pts.length - 1].toFixed(1) : '–', 'kg, latest'], [sg(ch(7)), 'kg, 7 days'], [sg(ch(30)), 'kg, 30 days']])}
-    ${card(`<div class="hstack"><input class="in sm" type="number" step="0.1" inputmode="decimal" placeholder="kg this morning" data-in="h-w" value="${peekDay(d)?.weight ?? ''}"><button class="btn sm" data-act="h-w-save">Save</button></div>`, 'wt-in')}
-    ${sec('30 days')}${card(line(v, { color: 'var(--accent)', pad: 0.4, dayList: L, tip: x => `${(+x).toFixed(1)} kg` }) + xrange(L), 'wt-l')}
-    ${note('Weigh after waking, before food, on the same scale.')}
-    ${related([['fuel', null, '🍳', 'Protein & meals'], ['metric', { k: 'steps' }, '👣', 'Steps']])}`;
-} };
-
 /* ---------- actions ---------- */
 ACT['h-water'] = el => { const v = +el.dataset.v, e = addEvent('water', v); haptic(); commit(); toast(`+${v} ml`, () => { removeEvent(e.id); commit(); }); };
 ACT['h-water-undo'] = () => { const w = S.events.filter(e => e.k === 'water' && e.at >= new Date().setHours(0, 0, 0, 0)).pop(); if (!w) return; removeEvent(w.id); haptic(); commit(); toast(`Removed ${w.v} ml`); };
-ACT['h-food'] = el => {
-  const f = S.lists.foods.find(x => x.id === el.dataset.id); if (!f) return;
-  const e = addEvent('meal', 1, { f: f.id, name: f.name, p: +f.p || 0, kcal: +f.kcal || 0, meal: !!f.meal }); haptic(); commit();
-  toast(`${f.name} · ${protein(today())} g today`, () => { removeEvent(e.id); commit(); });
-};
-ACT['h-meal-del'] = el => { removeEvent(el.dataset.id); haptic(); commit(); };
-ACT['h-foods'] = () => openEditor('foods');
 ACT['h-studio'] = () => openStudio('health');
-let wDraft = null;
-INPUT['h-w'] = el => { wDraft = el.value; };
-ACT['h-w-save'] = () => { const v = parseFloat(wDraft ?? document.querySelector('[data-in="h-w"]')?.value); if (!(v >= 30 && v <= 250)) return toast('Enter kg, e.g. 78.4'); const d = today(); day(d).weight = Math.round(v * 10) / 10; stampDay(d); wDraft = null; haptic(); commit(); toast(`Weight ${v} kg`); };
 
 /* ---------- file import: Apple Health export.xml / CSV / Health Connect JSON ---------- */
 ACT['h-import'] = () => openSheet(() => `<h3>Import health data</h3><p class="lead">Everything is read on this phone. Nothing is uploaded except the daily totals DayPulse keeps.</p>

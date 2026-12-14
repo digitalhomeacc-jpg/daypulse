@@ -6,13 +6,14 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { S, h, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, water, removeBlock, modeOf, tracked } from './core.js';
+import { S, h, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, INPUT, CHANGE, commit } from './act.js';
 import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
 import { isAdded, addBtn } from './install.js';
+import { kcalGoal, setsOn } from './body.js';
 
 /* ---------- which timer a task belongs to ---------- */
 const RULES = [
@@ -394,7 +395,7 @@ export function autoProg(it, d) {
     case 'protein': { const v = protein(d); return P(v, a.v, `${v} of ${a.v} g`, 'your meals'); }
     case 'water': { const v = water(d); return P(v, a.v, `${(v / 1000).toFixed(1)} of ${(a.v / 1000).toFixed(1)} L`, 'your water'); }
     case 'sleep': { const s = sleepHours(d), v = s ? Math.round(s.h * 60) : 0; return P(v, a.v, s ? `${dur(v)} of ${dur(a.v)}` : 'No night yet', s?.src || 'Apple Watch'); }
-    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.workouts || 0, g = (peekDay(d)?.gym || []).length; return { ...P(m >= 30 || w > 0 || g > 0 ? 1 : 0, 0, g ? 'Workout logged' : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
+    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.workouts || 0, g = setsOn(d); return { ...P(m >= 30 || w > 0 || g > 0 ? 1 : 0, 0, g ? `${g} sets logged` : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
     case 'duty': { const x = dutyAttend(d); return { ...P(x?.s === 'in' ? 1 : 0, 0, x ? (x.s === 'in' ? (x.part ? `On duty ${dur(x.part.mins)}` : 'On duty') : x.s === 'leave' ? 'On leave' : 'Missed') : 'No answer in PG27 yet', 'PG27') }; }
   }
   return null;
@@ -406,7 +407,7 @@ export function autoProg(it, d) {
 export const PILLARS = [['duty', '🩺', 'Duty'], ['gym', '🏋️', 'Gym'], ['fuel', '🍗', 'Fuel'], ['sleep', '😴', 'Sleep'], ['study', '📚', 'Study'], ['clean', '🧼', 'Clean']];
 const wkMemo = { key: '', v: null };
 export function doctorWeek(d = today()) {
-  const key = `${d}|${S.events.length}|${S.blocks.length}|${Object.keys(S.days).length}|${S.days[d]?.t || 0}|${Math.floor(Date.now() / 6e5)}`;
+  const key = `${d}|${S.events.length}|${S.blocks.length}|${Object.keys(S.days).length}|${S.days[d]?.t || 0}|${S.settings.kcalGoal}|${S.settings.proteinGoal}|${Math.floor(Date.now() / 6e5)}`;
   if (wkMemo.key === key) return wkMemo.v;
   const mon = addDays(d, -((parseD(d).getDay() + 6) % 7)), cur = week(mon, d), prev = week(addDays(mon, -7), addDays(mon, -1));
   wkMemo.key = key; wkMemo.v = { ...cur, last: prev.score };
@@ -422,7 +423,8 @@ function week(mon, d) {
   const F = {
     duty: x => { const a = dutyAttend(x), pl = dutyPlanned(x); if (a?.s === 'in') return 1; if (a?.s === 'leave') return 4; if (a) return 0; if (!pl) return null; return x < t ? 5 : 3; },
     gym: x => autoProg({ auto: 'gym' }, x)?.done ? 1 : gymDay(x) ? (x < t ? 0 : 3) : null,
-    fuel: x => { if (x > t) return null; const v = protein(x); return v >= pg * 0.9 ? 1 : ahead(x, v >= pg / 2 ? 2 : 0); },
+    // Protein, and the calories too once there's a target (the bulk needs both).
+    fuel: x => { if (x > t) return null; const v = protein(x), kg = kcalGoal(), k = kcal(x), okK = !kg || k >= kg * 0.9; return v >= pg * 0.9 && okK ? 1 : ahead(x, v >= pg / 2 || (kg && k >= kg / 2) ? 2 : 0); },
     sleep: x => { if (x > t) return null; const s = sleepHours(x); return !s ? null : s.h >= sg - 0.25 ? 1 : s.h >= sg - 1.5 ? 2 : 0; },
     study: x => { if (x > t) return null; const m = paint(x).totals.study || 0; return m >= sd ? 1 : ahead(x, m >= sd / 2 ? 2 : 0); },
     clean: x => { if (x > t) return null; const fl = floorOn(x); if (!fl.length) return null; const n = fl.filter(f => floorDone(x, f)).length; return n >= fl.length ? 1 : ahead(x, n * 2 >= fl.length ? 2 : 0); },
@@ -443,7 +445,7 @@ function week(mon, d) {
 function nowOf(k, t, { pg, sd, gymAt }) {
   if (k === 'duty') { const a = dutyAttend(t), pl = dutyPlanned(t); return a ? (a.s === 'in' ? 'on duty ✓' : a.s === 'leave' ? 'on leave' : 'missed') : pl ? 'answer in PG27 after duty' : 'no duty today'; }
   if (k === 'gym') { const a = autoProg({ auto: 'gym' }, t); return a?.done ? a.text.toLowerCase() : gymAt ? `at ${hm(hhmm(gymAt))}` : 'not yet'; }
-  if (k === 'fuel') return `${protein(t)} of ${pg} g protein`;
+  if (k === 'fuel') { const kg = kcalGoal(); return kg ? `${Math.round(kcal(t)).toLocaleString('en-IN')} of ${kg.toLocaleString('en-IN')} kcal · ${protein(t)} g protein` : `${protein(t)} of ${pg} g protein`; }
   if (k === 'sleep') { const s = sleepHours(t); return s ? `${dur(Math.round(s.h * 60))} last night` : 'no night yet'; }
   if (k === 'study') return `${dur(paint(t).totals.study || 0)} of ${dur(Math.round(sd))}`;
   const fl = floorOn(t); return `${fl.filter(f => floorDone(t, f)).length} of ${fl.length} on the Floor`;

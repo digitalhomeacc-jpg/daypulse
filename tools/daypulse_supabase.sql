@@ -175,7 +175,7 @@ begin
       return format('%s · %s today (cap %s)%s', al, public.daypulse_dur(n), public.daypulse_dur(cap), case when n > cap then ' · over cap' else '' end);
     end if;
     select max(e.at) into prevt from public.daypulse_today_events(uid) e where e.kind = base and e.at < lastt;
-    return format('%s · %s today (cap %s)', al, trim_scale(n)::text, trim_scale(cap)::text)
+    return format('%s · %s today (cap %s)', al, trim_scale(round(n, 2))::text, trim_scale(cap)::text)
       || case when spent > 0 then ' · ₹' || round(spent)::text else '' end
       || case when prevt is null then ''
               when lastt - prevt < interval '1 minute' then ' · right after the last'
@@ -319,7 +319,7 @@ begin
     if h->>'unit' = 'min' and coalesce(st->'settings'->>'screenAsDrift', 'true') <> 'false' then n := n + scr; end if;
     hs := hs || jsonb_build_object('id', h->>'id', 'name', coalesce(nullif(h->>'alias', ''), 'Habit'), 'icon', coalesce(h->>'icon', ''),
                                    'unit', coalesce(h->>'unit', ''), 'cap', h->'cap', 'n', n, 'color', coalesce(h->>'color', '#4cc9c0'),
-                                   'vault', coalesce(h->>'vault', 'false') = 'true',
+                                   'vault', coalesce(h->>'vault', 'false') = 'true', 'share', coalesce(h->>'share', 'false') = 'true',
                                    'last', case when coalesce(h->>'vault', 'false') = 'true' or lt is null then null else (extract(epoch from lt) * 1000)::bigint end);
   end loop;
   -- The Floor: what DayPulse last synced for today, plus items ticked from a widget since.
@@ -347,7 +347,7 @@ begin
     -- The full-page widget: today as DayPulse last synced it (the Floor list, next moves, the 24h
     -- bar, sleep, study, shutdown). Stealth names only; the private habit is never in it.
     'snap', case when snap->>'d' = d then snap end,
-    'synced', upd, 'wv', 3);
+    'synced', upd, 'wv', 4);
 end $$;
 revoke all on function public.daypulse_widget(text) from public;
 grant execute on function public.daypulse_widget(text) to anon, authenticated;

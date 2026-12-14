@@ -65,17 +65,17 @@ function defaultLists() {
     ],
     habits: [
       { id: 'cigs', name: 'Cigarettes', alias: 'Air Break · C', icon: '💨', color: '#f43f5e', cap: 3, xp: 15, cost: 10, prices: [10, 25], mins: 7, unit: 'stick', step: 1, backTap: true, action: true },
-      { id: 'joints', name: "Smoking J's", alias: 'Evening Break · J', icon: '🌫️', color: '#fb923c', cap: 1, xp: 20, cost: 100, mins: 60, unit: 'J', step: 1, backTap: false, action: true },
+      { id: 'joints', name: "Smoking J's", alias: 'Evening Break · J', icon: '🌫️', color: '#fb923c', cap: 1, xp: 20, cost: 100, mins: 60, unit: 'J', step: 1, share: true, backTap: false, action: true },
       { id: 'drift', name: 'Procrastination', alias: 'Idle / Drift', icon: '⏳', color: '#eab308', cap: 45, xp: 15, cost: 0, mins: 1, unit: 'min', step: 15, backTap: false, action: false },
       { id: 'restz', name: VAULT_NAME, alias: 'Rest · Z', icon: '🛡️', color: '#a78bfa', cap: 0, xp: 25, cost: 0, mins: 15, unit: '×', step: 1, vault: true, backTap: false, action: true },
     ],
     foods: [
-      { id: 'shake', name: 'Signature Power Shake', icon: '🥤', p: 38, kcal: 720, desc: 'Milk · PB · oats · banana · dry fruits' },
-      { id: 'amul', name: 'Amul Protein Shake / Lassi', icon: '🥛', p: 20, kcal: 160 },
-      { id: 'tandoori', name: 'Tandoori Chicken (half)', icon: '🍗', p: 52, kcal: 480 },
-      { id: 'eggs', name: '4 Boiled Eggs + Toast', icon: '🥚', p: 28, kcal: 420 },
-      { id: 'mess', name: 'Hostel Mess Meal', icon: '🍛', p: 16, kcal: 540, meal: true },
-      { id: 'paneer', name: 'Paneer Bhurji (150g)', icon: '🧀', p: 26, kcal: 430 },
+      { id: 'shake', name: 'Signature Power Shake', icon: '🥤', p: 38, kcal: 720, cb: 80, ft: 24, desc: 'Milk · PB · oats · banana · dry fruits' },
+      { id: 'amul', name: 'Amul Protein Shake / Lassi', icon: '🥛', p: 20, kcal: 160, cb: 12, ft: 3 },
+      { id: 'tandoori', name: 'Tandoori Chicken (half)', icon: '🍗', p: 52, kcal: 480, cb: 6, ft: 24 },
+      { id: 'eggs', name: '4 Boiled Eggs + Toast', icon: '🥚', p: 28, kcal: 420, cb: 26, ft: 24 },
+      { id: 'mess', name: 'Hostel Mess Meal', icon: '🍛', p: 16, kcal: 540, cb: 88, ft: 14, meal: true },
+      { id: 'paneer', name: 'Paneer Bhurji (150g)', icon: '🧀', p: 26, kcal: 430, cb: 10, ft: 32 },
     ],
     edge: L('e', [
       { name: 'Leave the room for a 15-minute walk or chai, solo, no phone.' },
@@ -134,7 +134,7 @@ function defaults() {
     app: 'daypulse', v: 5,
     settings: {
       stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
-      weightGoal: null, studyWeek: 14, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
+      weightGoal: null, kcalGoal: null, body: {}, studyWeek: 14, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
       backTap2: 'cigs:10', tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; } })(),
     },
     lists: defaultLists(),
@@ -171,6 +171,17 @@ export function mergeState(raw) {
   if (!raw.settings?.nrtSeeded) {
     if (!(lists.swaps || []).some(x => x.id === 'nrt')) lists.swaps = [{ ...NRT }, ...(lists.swaps || [])];
     settings.nrtSeeded = true; t.lists = t.settings = Date.now();
+  }
+  // 9.5: carbs and fat on the starter foods (only where they're missing).
+  if (!raw.settings?.macroSeeded) {
+    const M = { shake: [80, 24], amul: [12, 3], tandoori: [6, 24], eggs: [26, 24], mess: [88, 14], paneer: [10, 32] };
+    if ((lists.foods || []).some(f => M[f.id] && f.cb == null)) { lists.foods = lists.foods.map(f => M[f.id] && f.cb == null ? { ...f, cb: M[f.id][0], ft: M[f.id][1] } : f); t.lists = Date.now(); }
+    settings.macroSeeded = true; t.settings = Date.now();
+  }
+  // 9.5: a J is sometimes shared, so + asks who with (alone, or your share of a group's).
+  if (!raw.settings?.shareSeeded) {
+    if ((lists.habits || []).some(x => x.id === 'joints' && x.share == null)) { lists.habits = lists.habits.map(x => x.id === 'joints' && x.share == null ? { ...x, share: true } : x); t.lists = Date.now(); }
+    settings.shareSeeded = true; t.settings = Date.now();
   }
   return { ...base, ...raw, settings, lists, t, weeks: raw.weeks && typeof raw.weeks === 'object' ? raw.weeks : {}, ui: { ...base.ui, ...raw.ui } };
 }
@@ -384,11 +395,20 @@ export function screenSeen() {
 
 /* ---------- habits ---------- */
 // Idle / Drift also counts Screen Time automatically (Settings → Goals to turn off).
-export const countOn = (d, id) => sumOn(d, id) + (id === 'drift' && S.settings.screenAsDrift ? screenMins(d).total : 0);
+// Rounded so three ⅓ shares make exactly 1.
+export const countOn = (d, id) => Math.round((sumOn(d, id) + (id === 'drift' && S.settings.screenAsDrift ? screenMins(d).total : 0)) * 1000) / 1000;
+// A count that can hold shares: 1½, ⅓, 2.
+const FR = [[1 / 2, '½'], [1 / 3, '⅓'], [2 / 3, '⅔'], [1 / 4, '¼'], [3 / 4, '¾'], [1 / 5, '⅕'], [2 / 5, '⅖'], [3 / 5, '⅗'], [4 / 5, '⅘'], [1 / 6, '⅙'], [5 / 6, '⅚']];
+export const qty = n => { n = +n || 0; const w = Math.floor(n + 1e-6), f = n - w; if (f < 0.006) return String(w); const g = FR.find(([x]) => Math.abs(x - f) < 0.006); return g ? `${w || ''}${g[1]}` : String(Math.round(n * 100) / 100); };
+// Who with: 1 = alone, 2+ = the group's size (the log is your share, 1/N). null = not said.
+export const withOf = e => +e.w >= 1 ? +e.w : null;
+export const shareTxt = n => n === 1 ? 'alone' : n >= 5 ? '5+ of you' : `${n} of you`;
 // What one log cost: the price it was logged at (₹10 or ₹25 cigarette), else the habit's default.
 export const costOf = e => e.cost != null ? +e.cost : +(habit(e.k)?.cost || 0);
 export const pricesOf = hb => (Array.isArray(hb?.prices) ? hb.prices : []).map(Number).filter(x => x > 0);
-export const spentOn = (d, id) => eventsOn(d, id).reduce((a, e) => a + costOf(e) * (+e.v || 1), 0);
+export const spentOn = (d, id) => eventsOn(d, id).reduce((a, e) => a + paidOf(e), 0);
+// What you paid for one log: its price × how much of it was yours (½ of a shared J = half the price).
+export const paidOf = e => Math.round(costOf(e) * (+e.v || 1) * 100) / 100;
 // Typical price lately (for "reclaimed"): the average of the last 30 days' logs, else the default.
 const tcMemo = new Map();
 export function typicalCost(hb) {
@@ -397,7 +417,7 @@ export function typicalCost(hb) {
   const v = typicalCost0(hb); tcMemo.set(key, v); return v;
 }
 function typicalCost0(hb) {
-  const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from && e.cost != null);
+  const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from && e.cost != null && !(+e.w > 1));
   return ev.length ? ev.reduce((a, e) => a + +e.cost, 0) / ev.length : +hb.cost || 0;
 }
 export function lastSlip(id) { let t = 0; for (const e of S.events) if (e.k === id && e.at > t) t = e.at; return t || null; }

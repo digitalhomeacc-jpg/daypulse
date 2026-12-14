@@ -7,7 +7,7 @@
 //  • triggers    → what set a log off, from what was happening around it
 //  • Floor       → "Out of bed" ticks itself once the day shows you're up
 //  • debrief     → the win / hard / first move, drafted from the day's numbers
-import { S, today, addDays, dayOf, dayStart, minOfDay, parseD, active, moment, habit, showName, eventsOn, running, uid, dur, hm, clock, plural, floorDone, floorPct, floorOn, builtOn, countOn, water, peekDay, screenMins, evidence, touch } from './core.js';
+import { S, today, addDays, dayOf, dayStart, minOfDay, parseD, active, moment, habit, showName, eventsOn, running, uid, dur, hm, clock, plural, floorDone, floorPct, floorOn, builtOn, countOn, qty, water, peekDay, screenMins, evidence, touch } from './core.js';
 import { paint } from './ledger.js';
 import { pgDay, pgCache, sleepHours } from './pg27.js';
 import { slipEvents, trig } from './coach.js';
@@ -125,7 +125,8 @@ export function guessTrigger(e) {
   const have = new Set(active('triggers').map(t => t.id)), ok = id => (have.has(id) ? id : null);
   const at = e.at, d = dayOf(at), m = minOfDay(at), H = new Date(at).getHours();
   const cover = (...cs) => S.blocks.some(b => cs.includes(b.c) && b.a <= at && (b.b ?? Date.now()) >= at);
-  if (cover('gang', 'poker') && ok('friends')) return 'friends';
+  // Logged as shared (2 or more of you): that's the company it came with.
+  if ((+e.w > 1 || cover('gang', 'poker')) && ok('friends')) return 'friends';
   if (eventsOn(d, 'meal').some(x => x.at <= at && at - x.at <= 45 * 6e4) && ok('meal')) return 'meal';
   const afterDuty = (pgDay(d)?.duty?.segs || []).some(([, b]) => b <= m && m - b <= 60) || S.blocks.some(b => b.c === 'duty' && b.b != null && b.b <= at && at - b.b <= 60 * 6e4);
   if (afterDuty && ok('duty')) return 'duty';
@@ -184,9 +185,9 @@ export function debriefDrafts(d) {
   const wGoal = +S.settings.waterGoal || 3000; if (water(d) >= wGoal) win.push(`${(water(d) / 1000).toFixed(1)} L of water`);
   for (const hb of active('habits')) {
     if (hb.vault) continue;
-    const n = countOn(d, hb.id), cap = +hb.cap || 0, name = showName(hb), v = x => hb.unit === 'min' ? dur(x) : x;
+    const n = countOn(d, hb.id), cap = +hb.cap || 0, name = showName(hb), v = x => hb.unit === 'min' ? dur(x) : qty(x);
     if (n > cap) hard.push(`${name} over cap (${v(n)} of ${v(cap)})`);
-    else if (cap && hb.unit !== 'min') win.push(n ? `${name} within cap (${n} of ${cap})` : `Zero ${name}`);
+    else if (cap && hb.unit !== 'min') win.push(n ? `${name} within cap (${qty(n)} of ${cap})` : `Zero ${name}`);
   }
   const sc = screenMins(d).total; if (sc >= 120) hard.push(`${dur(sc)} on screens`);
   if (study < 15 && !(pgDay(d)?.duty?.mins)) hard.push('No study today');
