@@ -1,0 +1,115 @@
+# DoctorMe for iPhone
+
+DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
+
+- **Home Screen widgets** for both apps. The DayPulse widget shows what's running (with ■ Stop and
+  ✓ Done), the next to-do (with ▶ Start), timers and counters you can tap, and the Floor. The PG27
+  widget shows study today against your goal and the focus timer (pause, resume, finish), and lets
+  you start a Q-bank, Anki, PYQs or Notes session.
+- **Lock Screen widgets** for both apps: a running timer, the next to-do, and study progress.
+- **A Lock Screen timer** (a Live Activity, and the Dynamic Island on iPhones that have one). It
+  appears whenever a DayPulse timer or a PG27 focus session is running, with a Stop or Pause button.
+- **Controls** for Control Center, the Lock Screen's bottom buttons and the Action button: the
+  DayPulse study timer, and PG27 focus.
+- **Reminders as notifications**: timed to-dos, the dinner order, study blocks and duty, from
+  both apps.
+
+The widgets, timer and Controls log straight into the app's data. A tap counts at the moment you
+made it. The app takes it in the next time it opens, or at once if it's already open, and only
+once. Every widget tap goes into the change history, so you can undo it like any other change.
+
+Inside, the app runs the same DayPulse and PG27 as the Home Screen versions, loaded from the same
+site, so every update reaches it with no reinstall. **The Safari / Home Screen versions are not
+changed**: friends who use PG27 in Safari see exactly what they saw before.
+
+## Why one app, not two
+
+A free Apple ID can have only **3 sideloaded apps at a time**, and a limited number of app IDs a
+week. Each widget extension is an extra part to sign. Two separate apps, each with its own widget
+part, would be four. One app holding both DayPulse and PG27 is two, so it fits easily.
+
+Inside, both are always there:
+
+- A link from one to the other switches instantly (for example DayPulse's PG27 links, or the
+  DayPulse card in PG27).
+- A long press on the app icon gives **DayPulse** and **PG27** shortcuts.
+
+## Install (Windows, free Apple ID)
+
+1. **Get the app file.** Open the repository's Releases page on GitHub and download
+   **DoctorMe.ipa** from the release called **ios-latest**. A new one is built automatically
+   whenever the app's code changes.
+2. **Install Sideloadly** on the Windows laptop. Also install iTunes and iCloud, the versions
+   downloaded from Apple's website, not the Microsoft Store versions. Sideloadly needs them to
+   talk to the iPhone.
+3. **Connect the iPhone** by cable and tap Trust on the phone.
+4. In Sideloadly:
+   1. Drag in DoctorMe.ipa.
+   2. Enter your Apple ID.
+   3. Press Start. Use a spare Apple ID if you prefer; it only signs the app.
+5. **On the iPhone:**
+   1. Settings → General → VPN & Device Management → your Apple ID → Trust.
+   2. Settings → Privacy & Security → Developer Mode → On. The phone restarts, then asks you to
+      confirm.
+6. Open **DoctorMe**:
+   1. Sign in on DayPulse's Settings, with the same email and password as before. Your data comes
+      down from the cloud, and PG27 links up the same way.
+   2. Allow notifications when asked.
+
+### Every 7 days
+
+A free Apple ID's signature lasts 7 days. After that the app won't open until it is re-signed.
+
+- Sideloadly can re-sign it automatically while the laptop and phone are on the same Wi-Fi: turn on
+  its auto-refresh.
+- Or plug the phone in and run it again with the same file.
+
+Re-signing keeps everything in the app. Only deleting the app removes its data, and the cloud copy
+brings it back when you sign in.
+
+## Moving your data in
+
+The app keeps its own copy of each app's data, separate from Safari's.
+
+- **Signing in** brings everything that syncs: DayPulse's whole state, and PG27's.
+- **Private notes** kept only on the phone (the "Keep private notes on this phone" setting) don't
+  sync. To bring them over, use DayPulse's backup:
+  1. In the Home Screen DayPulse: Settings → Data & Backup → Save a backup to Files.
+  2. In the app: Settings → Data & Backup → Import backup.
+
+## Adding the widgets
+
+- **Home Screen:** long press the Home Screen → Edit → Add Widget → DoctorMe. Pick DayPulse
+  (small, medium or large) or PG27 (small or medium).
+- **Lock Screen:** long press the Lock Screen → Customize → Lock Screen → tap the widget area →
+  DoctorMe.
+- **Controls:** open Control Center → long press → Add a Control → DoctorMe. Or Lock Screen →
+  Customize → the buttons at the bottom. Or Settings → Action Button → Controls.
+- **The Lock Screen timer** appears by itself when a timer runs. Settings → DoctorMe → Live
+  Activities must be on (it is by default).
+
+## Things to know
+
+- **The old Shortcut alarms:** the app now sets these reminders as notifications. Once you're
+  happy with them, you can turn off the "DP Alarms" automation so you don't get both.
+- **Shortcuts and Back Tap** still work as before: they go through the cloud inbox to whichever
+  copy is open.
+- **If the widgets say "Reinstall with App Groups on":** the signing step dropped the shared space
+  that the app and its widgets use. In Sideloadly's Advanced Options, make sure app extensions
+  are kept, not removed, then install again.
+- **The app needs iOS 18 or later.**
+
+## How it's built (for later changes)
+
+- `ios/project.yml`: the project description. XcodeGen makes the Xcode project from it.
+- `ios/App`: the app.
+  - `WebHost.swift`: the two web views, links between them, downloads, and alerts.
+  - `Alarms.swift`: notifications.
+- `ios/Shared`: code used by both the app and the widgets.
+  - `Store.swift`: the shared data and how a tap shows on the widget at once.
+  - `Intents.swift`: what each tap does.
+  - `Live.swift`: the Lock Screen timer.
+- `ios/Widgets`: the widgets, the Live Activity and the Controls.
+- `js/native.js` in DayPulse and in PG27: the pages' side. It does nothing in Safari.
+- `.github/workflows/ios.yml`: builds the app on a Mac in GitHub Actions and publishes
+  `DoctorMe.ipa`. No Mac needed.

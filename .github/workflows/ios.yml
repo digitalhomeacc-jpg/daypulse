@@ -13,7 +13,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    # Apple-silicon Macs are often busy, so the same build also asks for an Intel Mac; whichever
+    # gets a machine first publishes (both make the same app).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -47,12 +53,12 @@ jobs:
           ls -la DoctorMe.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: DoctorMe-ipa
+          name: DoctorMe-ipa-${{ matrix.os }}
           path: DoctorMe.ipa
       - name: Publish as the ios-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete ios-latest -y --cleanup-tag || true
-          gh release create ios-latest DoctorMe.ipa --title "DoctorMe for iPhone" --latest=false \
-            --notes "Built from ${GITHUB_SHA::7}. Install with Sideloadly (see ios/README.md). Reinstalling over the old one keeps your data."
+          gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --title "DoctorMe for iPhone" --latest=false --notes "DoctorMe.ipa for Sideloadly (see ios/README.md)." || true
+          gh release upload ios-latest DoctorMe.ipa --clobber
+          gh release edit ios-latest --notes "Built from ${GITHUB_SHA::7} on ${{ matrix.os }}, $(date -u '+%d %b %Y %H:%M') UTC. Install with Sideloadly (see ios/README.md). Reinstalling over the old one keeps your data."
