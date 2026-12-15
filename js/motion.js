@@ -104,3 +104,18 @@ export function confetti(n = 36) {
   }
   Promise.all(an.map(a => a.finished)).catch(() => {}).then(() => box.remove());
 }
+
+// Big numbers count up the first time they appear (stats, rings, the journal streak): 0 → value in
+// half a second, easing out. A number already on screen that changes just changes.
+const seenNum = new WeakSet();
+export function countUp(root) {
+  if (!root || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const el of root.querySelectorAll('.stats4 b.num, .jh-n b.num, .ib-n b.num')) {
+    if (seenNum.has(el)) continue; seenNum.add(el);
+    const txt = el.textContent, m = txt.match(/^(\D*)(\d[\d,]*)(\D*)$/); if (!m) continue;
+    const goal = +m[2].replace(/,/g, ''); if (!(goal >= 3) || goal > 1e6) continue;
+    const t0 = performance.now(), D = 520, comma = m[2].includes(',');
+    const step = now => { if (!el.isConnected) return; const f = Math.min(1, (now - t0) / D), v = Math.round(goal * (1 - (1 - f) ** 3)); if (el.textContent !== txt && !el.dataset.cu) return; el.dataset.cu = 1; el.textContent = m[1] + (comma ? v.toLocaleString('en-IN') : v) + m[3]; if (f < 1) requestAnimationFrame(step); else { el.textContent = txt; delete el.dataset.cu; } };
+    el.dataset.cu = 1; el.textContent = m[1] + '0' + m[3]; requestAnimationFrame(step);
+  }
+}

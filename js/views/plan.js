@@ -10,6 +10,7 @@ import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct }
 import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText } from '../tasks.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
+import { canCopy } from '../templates.js';
 
 const plans = d => tasksOn(d).filter(t => t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
@@ -18,7 +19,7 @@ export const tierOf = t => t.kind === 'pg' ? 'pg' : t.kind === 'repeat' ? (t.it.
 const atOf = (d, t) => peekDay(d)?.c?.[`l:${t.key}`] || t.at || null;
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 // First-thing tasks, then timed ones by their time, then the rest; done ones sink.
-const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? mins(atOf(d, a)) : 1e4) - (atOf(d, b) ? mins(atOf(d, b)) : 1e4)));
+const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? mins(atOf(d, a)) : 1e4) - (atOf(d, b) ? mins(atOf(d, b)) : 1e4)));
 // "45m planned · took 52m (+7m)", or the live timer, or which timer it runs.
 export function taskSub(d, t, live = liveTask()) {
   const done = isDone(d, t.key), took = tookOf(d, t.key), m = timerOf(t.it);
@@ -41,11 +42,13 @@ export function taskSub(d, t, live = liveTask()) {
   return bits.join(' · ');
 }
 // A task row: tap to tick (or stop it if it's running); ▶ starts its timer.
+// Small marks after a task's name: it has a note, and how far its checklist is.
+const tkBadges = it => `${it.note ? '<i class="tk-b" aria-label="Has a note">📝</i>' : ''}${it.sub?.length ? `<i class="tk-b num${it.sub.every(x => x.done) ? ' good-t' : ''}" aria-label="Checklist">☑︎${it.sub.filter(x => x.done).length}/${it.sub.length}</i>` : ''}`;
 export function taskRow(d, t, live = liveTask()) {
   const done = isDone(d, t.key), on = live?.key === t.key && live.d === d, past = d < today();
   return `<div class="frow tk-r${on ? ' run' : ''}" data-key="tk-${t.key}" data-menu="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}><button class="row${done ? ' on done' : ''}" data-act="tk-tick" data-k="${h(t.key)}"${past ? ` data-d="${d}"` : ''}>
       <span class="chk">${CHECK}</span><span class="em">${h(taskIcon(t))}</span>
-      <span class="grow"><div class="t">${h(t.name)}</div><div class="s">${taskSub(d, t, live)}</div>${(ap => ap && !ap.done && ap.frac > 0 ? `<i class="tk-bar"><i style="width:${Math.round(ap.frac * 100)}%"></i></i>` : '')(autoOf(t.it) ? autoProg(t.it, d) : null)}</span></button>
+      <span class="grow"><div class="t">${t.it.star ? '<i class="tk-star" aria-label="Important">★</i>' : ''}${h(t.name)}${tkBadges(t.it)}</div><div class="s">${taskSub(d, t, live)}</div>${(ap => ap && !ap.done && ap.frac > 0 ? `<i class="tk-bar"><i style="width:${Math.round(ap.frac * 100)}%"></i></i>` : '')(autoOf(t.it) ? autoProg(t.it, d) : null)}</span></button>
     ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
 }
 const totals = d => { const P = plans(d); return { n: P.length, done: P.filter(t => isDone(d, t.key)).length, est: P.reduce((a, t) => a + (t.est || 0), 0), took: tasksOn(d).reduce((a, t) => a + tookOf(d, t.key), 0), doneEst: P.filter(t => isDone(d, t.key)).reduce((a, t) => a + (t.est || 0), 0) }; };
@@ -64,8 +67,10 @@ export function planCard(d = today()) {
   const est = main.reduce((a, t) => a + (t.est || 0), 0), took = main.reduce((a, t) => a + tookOf(d, t.key), 0);
   const head = counted.length ? `<span class="end num">${done}/${counted.length}${est ? ` · ${dur(took)} of ${dur(est)}` : ''}</span>` : '';
   const empty = !main.length ? `<button class="row tk-empty" data-act="tk-new"><span class="em">🗒️</span><span class="grow"><div class="t">${H < 14 ? 'What does today need?' : 'What\'s left for today?'}</div><div class="s">Add what today needs: first thing after waking, at a time (with an alarm), or whenever. Each gets a timer.</div></span><span class="faint">${ICON.chev}</span></button>` : '';
+  const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
+  const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
   return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}</div>
-  <div class="card flush" data-key="plan">${empty}${main.map(t => taskRow(d, t, live)).join('')}
+  <div class="card flush" data-key="plan">${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}
     ${autos.map(t => taskRow(d, t, live)).join('')}
     ${d === today() ? alarmRow() : ''}
@@ -116,7 +121,7 @@ export function liveTaskCard() {
   const lt = liveTask(); if (!lt || lt.m) return '';
   const t = tasksOn(lt.d).find(x => x.key === lt.key); if (!t) return '';
   if (lt.auto) return autoAskRef.fn ? autoAskRef.fn(t, lt.a, null) : '';
-  return `<div class="card live" data-key="live-t" style="--c:var(--accent)"><span class="em">⏱</span><span class="grow"><b>${h(t.name)}</b><small><span class="num" data-since="${lt.a}"></span>${t.est ? ` · planned ${dur(t.est)}` : ''}</small></span><button class="btn sm" data-act="tk-pause">Pause</button><button class="btn sm primary" data-act="tk-done">Done</button></div>`;
+  return `<div class="card live" data-key="live-t" style="--c:var(--accent)"><span class="em">⏱</span><span class="grow"><b>${h(t.name)}</b><small><span class="num" data-since="${lt.a}"></span>${t.est ? ` · planned ${dur(t.est)}` : ''}</small></span><button class="btn sm fo-go" data-act="tk-focus" data-k="${h(lt.key)}" aria-label="Focus mode">🎯</button><button class="btn sm" data-act="tk-pause">Pause</button><button class="btn sm primary" data-act="tk-done">Done</button></div>`;
 }
 
 /* ---------- a Day page ---------- */

@@ -115,6 +115,8 @@ function setTook(d, key, mins) {
   }
 }
 // Unticking takes back the time you gave it (not timer minutes, which really happened).
+// Set a task done or not done without the follow-up questions (the time-blocks sheet asks its own).
+export function setDone(d, key, on = true) { if (on) tick(d, key, true); else untick(d, key); stampDay(d); }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
   if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
@@ -183,6 +185,7 @@ export function addTask(d, name, est, m, x = {}) {
   const r = day(d), t = { id: uid(), name: String(name).trim().slice(0, 80), est: est ? Math.round(+est) : null };
   if (m) t.m = m; if (!t.est) delete t.est;
   if (x.at) t.at = x.at; if (x.when === 'wake') t.when = 'wake'; if (x.pg) t.pg = x.pg; if (x.icon) t.icon = x.icon;
+  if (x.note) t.note = String(x.note).slice(0, 600); if (x.star) t.star = 1; if (x.sub?.length) t.sub = x.sub.map(y => ({ ...y }));
   if (d > today()) t.made = today(); // planned the day before: the morning brings it up
   r.tasks = [...(r.tasks || []), t]; stampDay(d); return t;
 }
@@ -269,13 +272,40 @@ ACT['tk-play'] = el => {
 ACT['tk-pause'] = () => { const k = stopTask(false); haptic(); commit(); if (k && !running()?.task) { /* toast comes from the timer hook or here */ const x = taskBy(today(), k); if (x && !x.it.m && !timerOf(x.it)) toast(`Paused · ${x.name} · ${dur(tookOf(today(), k))} so far`); } };
 ACT['tk-done'] = () => { stopTask(true); haptic(2); commit(); };
 
+// Typed in one line: "Gym 6:30pm 75m tomorrow", "Anki 1h30 first thing !", "Laundry sat 45 min".
+// What it understood is shown under the box; "keep as typed" turns it off for that task.
+const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export function parseQuick(str, base = today()) {
+  let t = ` ${String(str || '')} `; const o = {}; let m;
+  const cut = re => { const x = t.match(re); if (x) t = t.replace(x[0], ' '); return x; };
+  if ((m = cut(/\s(?:tomorrow|tmrw|tmr)(?=\s)/i))) o.d = addDays(base, 1);
+  else if ((m = cut(/\s(?:today|tonight)(?=\s)/i))) o.d = base;
+  else if ((m = cut(/\s(?:on\s)?(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|urday|rsday)?(?=\s)/i))) { const k = WD.indexOf(m[1].toLowerCase()); o.d = addDays(base, ((k - parseD(base).getDay() + 7) % 7) || 7); }
+  if (cut(/\s(?:first thing|on waking|after waking|when i wake(?: up)?)(?=\s)/i)) o.wake = 1;
+  const hhmm2 = (H, M) => `${String(H).padStart(2, '0')}:${String(M).padStart(2, '0')}`;
+  if ((m = cut(/\s(?:at\s|@\s?)?(\d{1,2})(?:[:.](\d{2}))?\s?(am|pm|a|p)(?=\s)/i))) { let H = +m[1] % 12; if (/p/i.test(m[3])) H += 12; if (+m[1] <= 12 && (m[2] == null || +m[2] < 60)) o.at = hhmm2(H, +m[2] || 0); }
+  else if ((m = cut(/\s(?:at\s|@\s?)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s)/i))) o.at = hhmm2(+m[1], +m[2]);
+  else if ((m = cut(/\s(?:at|@)\s?(\d{1,2})(?=\s)/i)) && +m[1] <= 23) { let H = +m[1]; if (H < 7) H += 12; o.at = hhmm2(H, 0); }
+  if ((m = cut(/\s(?:for\s)?(\d+(?:\.\d+)?)\s?(?:h|hr|hrs|hour|hours)(?:\s?(\d{1,2})\s?(?:m|min|mins)?)?(?=\s)/i))) o.est = Math.round(+m[1] * 60 + (+m[2] || 0));
+  else if ((m = cut(/\s(?:for\s)?(\d{1,3})\s?(?:m|min|mins|minute|minutes)(?=\s)/i))) o.est = +m[1];
+  if (o.est != null && !(o.est >= 1 && o.est <= 600)) delete o.est;
+  if (cut(/\s!{1,3}(?=\s)/) || /\S!\s*$/.test(t) && (t = t.replace(/!+\s*$/, ' '))) o.star = 1;
+  if (o.wake) delete o.at;
+  o.name = t.replace(/\s{2,}/g, ' ').trim();
+  o.found = !!(o.d || o.at || o.est || o.wake || o.star) && !!o.name;
+  return o;
+}
+const nlText = p => [p.d ? (p.d === today() ? 'Today' : p.d === addDays(today(), 1) ? 'Tomorrow' : fmtDay(p.d)) : '', p.wake ? '☀️ first thing' : '', p.at ? `🕐 ${hm(hhmm(p.at))}` : '', p.est ? dur(p.est) : '', p.star ? '⭐' : ''].filter(Boolean).join(' · ');
+const nlHint = name => { const p = draft?.nlOff ? null : parseQuick(name); return p?.found ? `✨ ${nlText(p)} · as “${h(p.name)}” <button class="link small" data-act="tk-nloff">keep as typed</button>` : ''; };
+const subOf = txt => String(txt || '').split('\n').map(x => x.trim().replace(/^[-•*]\s*/, '')).filter(Boolean).slice(0, 20);
+
 // Add a task: today or tomorrow, any time / first thing after waking / at a time (with an alarm
 // before it), how long you think it'll take, which timer. PG27's list is one tap away.
 let draft = null;
 export function openAdd(d = today(), x = {}) {
   const H = new Date().getHours(), t = x.id && (peekDay(d)?.tasks || []).find(y => y.id === x.id);
   if (x.id && !t) return;
-  draft = t ? { d, d0: d, id: t.id, name: t.name, est: t.est || null, m: t.m || null, when: t.when === 'wake' ? 'wake' : '', at: t.at || '', alarm: t.alarm ?? 10, pg: t.pg, icon: t.icon }
+  draft = t ? { d, d0: d, id: t.id, name: t.name, est: t.est || null, m: t.m || null, when: t.when === 'wake' ? 'wake' : '', at: t.at || '', alarm: t.alarm ?? 10, pg: t.pg, icon: t.icon, note: t.note || '', star: !!t.star, subTxt: (t.sub || []).map(y => y.n).join('\n'), xo: !!(t.note || t.sub?.length), nlOff: true }
     : { d: x.d || (d === today() && H >= 20 && !x.keep ? addDays(d, 1) : d), name: '', est: null, m: null, when: '', at: '', alarm: 10, ...x };
   openSheet(addView, { onClose: () => { draft = null; } });
   setTimeout(() => document.querySelector('#sheet [data-in="tk-name"], .sheet [data-in="tk-name"]')?.focus(), 350);
@@ -287,8 +317,12 @@ function addView() {
   const dayChip = (d, l) => `<button class="chip${draft.d === d ? ' on' : ''}" data-act="tk-day" data-v="${d}">${l}</button>`;
   const ed = !!draft.id;
   return `<h3>${ed ? 'Edit task' : draft.d === tm ? 'Plan tomorrow' : draft.d === t0 ? 'Add to today' : `Add to ${fmtDay(draft.d)}`}</h3>
-    ${draft.d >= t0 || (ed && draft.d0 >= t0) ? `<div class="chips flat" style="margin:-4px 0 12px">${dayChip(t0, 'Today')}${dayChip(tm, 'Tomorrow')}${ed && draft.d0 > tm ? dayChip(draft.d0, fmtDay(draft.d0)) : ''}</div>` : ''}
-    <label class="field"><span>What</span><input class="in" data-in="tk-name" value="${h(draft.name)}" maxlength="80" placeholder="Sudarshan Kriya · Discharge summaries · Laundry" autocomplete="off"></label>
+    ${draft.d >= t0 || (ed && draft.d0 >= t0) ? `<div class="chips flat" style="margin:-4px 0 12px">${dayChip(t0, 'Today')}${dayChip(tm, 'Tomorrow')}<label class="chip tpick${draft.d > tm ? ' on' : ''}">📅 ${draft.d > tm ? fmtDay(draft.d) : 'Other day'}<input type="date" data-ch="tk-date" min="${t0}" value="${draft.d > tm ? draft.d : ''}" aria-label="Pick a day"></label></div>` : ''}
+    <label class="field"><span>What</span><input class="in" data-in="tk-name" value="${h(draft.name)}" maxlength="80" placeholder="Gym 6:30pm 75m · Anki first thing · Laundry sat" autocomplete="off" enterkeyhint="done"></label>
+    <p class="hint tk-nl" data-tk-nl>${nlHint(draft.name)}</p>
+    <div class="chips flat tk-x" style="margin:0 0 10px"><button class="chip${draft.star ? ' on' : ''}" data-act="tk-star">⭐ Important</button><button class="chip${draft.xo ? ' on' : ''}" data-act="tk-xo">📝 Note & checklist</button>${!ed ? `<button class="chip" data-act="tpl-open" data-d="${draft.d}">📋 Templates</button>` : ''}</div>
+    ${draft.xo ? `<label class="field"><span>Note</span><textarea class="in" data-in="tk-note" rows="2" maxlength="600" placeholder="Which ward, what to bring, the link…">${h(draft.note || '')}</textarea></label>
+    <label class="field"><span>Checklist · one step per line</span><textarea class="in" data-in="tk-sub" rows="3" placeholder="Chest\nBack\nLegs">${h(draft.subTxt || '')}</textarea></label>` : ''}
     ${pg.length && !draft.pg && !ed ? `<div class="lbl">From PG27 today</div><div class="chips draft tk-pg" style="padding:6px 0 12px">${pg.map((x, i) => `<button class="chip" data-act="tk-pgp" data-i="${i}">${PGI[x.pg.kind] || '📚'} ${h(x.name.length > 34 ? `${x.name.slice(0, 33)}…` : x.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div>` : ''}
     ${draft.pg ? `<p class="hint">🔗 Linked to PG27: ticking it here marks it there, and the other way round.</p>` : ''}
     ${us.length && !draft.pg && !ed ? `<div class="chips draft tk-us" style="padding:0 0 12px">${us.map((s, i) => `<button class="chip" data-act="tk-us" data-i="${i}">${h(s.name)}${s.real || s.est ? ` · ${dur(s.real || s.est)}` : ''}</button>`).join('')}</div>` : ''}
@@ -303,8 +337,16 @@ function addView() {
     ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">Its own timer</button></div>` : ''}
     <div class="tk-2"><button class="btn primary" data-act="tk-add">${ed ? 'Save' : draft.d > t0 ? 'Plan it' : 'Add'}</button>${ed ? '<button class="btn danger" data-act="tk-del">Remove</button>' : draft.d === t0 && !draft.at && draft.when !== 'wake' ? '<button class="btn" data-act="tk-add" data-go="1">Add & start now</button>' : ''}</div>`;
 }
-INPUT['tk-name'] = el => { if (!draft) return; draft.name = el.value; const a = draft.m ? null : autoTimer(el.value), b = document.querySelector('[data-tk-auto]'); if (b && !draft.m) b.textContent = a ? `${a.icon || ''} ${showName(a)}` : 'its own'; };
-const keepName = () => { const v = document.querySelector('[data-in="tk-name"]')?.value; if (draft && v != null) draft.name = v; };
+INPUT['tk-note'] = el => { if (draft) draft.note = el.value; };
+INPUT['tk-sub'] = el => { if (draft) draft.subTxt = el.value; };
+ACT['tk-star'] = () => { if (!draft) return; keepName(); draft.star = !draft.star; haptic(); refreshSheet(); };
+ACT['tk-xo'] = () => { if (!draft) return; keepName(); draft.xo = !draft.xo; haptic(); refreshSheet(); if (draft.xo) setTimeout(() => document.querySelector('[data-in="tk-note"]')?.focus(), 120); };
+ACT['tk-nloff'] = () => { if (!draft) return; keepName(); draft.nlOff = true; refreshSheet(); };
+CHANGE['tk-date'] = el => { if (!draft || !el.value) return; keepName(); draft.d = el.value < today() ? today() : el.value; haptic(); refreshSheet(); };
+// Return in the name box saves, like a native form.
+addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="tk-name"]') && draft) { e.preventDefault(); ACT['tk-add']({ dataset: {} }); } });
+INPUT['tk-name'] = el => { if (!draft) return; draft.name = el.value; const nl = document.querySelector('[data-tk-nl]'); if (nl) nl.innerHTML = nlHint(el.value); const a = draft.m ? null : autoTimer(el.value), b = document.querySelector('[data-tk-auto]'); if (b && !draft.m) b.textContent = a ? `${a.icon || ''} ${showName(a)}` : 'its own'; };
+const keepName = () => { if (!draft) return; const q = k => document.querySelector(`[data-in="${k}"]`)?.value; const v = q('tk-name'), n = q('tk-note'), b = q('tk-sub'); if (v != null) draft.name = v; if (n != null) draft.note = n; if (b != null) draft.subTxt = b; };
 ACT['tk-day'] = el => { if (!draft) return; keepName(); draft.d = el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-when'] = el => { if (!draft) return; keepName(); const v = el.dataset.v; draft.when = v; if (v !== 'at') draft.at = ''; else if (!draft.at) draft.at = ''; haptic(); refreshSheet(); if (v === 'at') setTimeout(() => document.querySelector('[data-ch="tk-at"]')?.focus(), 200); };
 CHANGE['tk-at'] = el => { if (!draft) return; draft.at = el.value || ''; draft.when = draft.at ? '' : 'at'; };
@@ -318,18 +360,20 @@ ACT['tk-apick'] = () => { if (draft) { keepName(); draft.pick = !draft.pick; ref
 ACT['tk-aset'] = el => { if (!draft) return; draft.m = el.dataset.v; draft.pick = false; haptic(); refreshSheet(); };
 ACT['tk-us'] = el => { if (!draft) return; const s = usualTasks(draft.d)[+el.dataset.i]; if (!s) return; draft.name = s.name; draft.est = s.real || s.est || null; draft.m = s.m || null; haptic(); refreshSheet(); };
 ACT['tk-add'] = el => {
-  if (!draft) return; const name = (document.querySelector('[data-in="tk-name"]')?.value || draft.name).trim();
+  if (!draft) return; keepName(); let name = (draft.name || '').trim();
   if (!name) { toast('Name it first'); return; }
-  const at = document.querySelector('[data-ch="tk-at"]')?.value || draft.at || '';
+  let at = document.querySelector('[data-ch="tk-at"]')?.value || draft.at || '';
+  const q = draft.nlOff ? null : parseQuick(name);
+  if (q?.found) { name = q.name; if (q.d) draft.d = q.d; if (q.at) { at = q.at; draft.when = ''; } if (q.wake) { draft.when = 'wake'; at = ''; } if (q.est) draft.est = q.est; if (q.star) draft.star = true; }
   if (draft.when === 'at' && !at) { toast('Pick the time first'); return; }
   if (draft.id) { saveEdit(name, at); return; }
-  const t = addTask(draft.d, name, draft.est, draft.m, { at, when: draft.when, pg: draft.pg });
+  const t = addTask(draft.d, name, draft.est, draft.m, { at, when: draft.when, pg: draft.pg, star: draft.star, note: (draft.note || '').trim(), sub: subOf(draft.subTxt).map(n => ({ id: uid(), n })) });
   if (at && +draft.alarm !== 10) t.alarm = +draft.alarm;
   const key = `t:${t.id}`, go = !!el.dataset.go && draft.d === today();
   if (go) startTask(key);
   const d = draft.d; haptic(2); commit(); closeSheet();
   const when = t.when === 'wake' ? ' · first thing after waking' : at ? ` · ${hm(hhmm(at))}${alarmOf(t) >= 0 ? `, alarm ${alarmOf(t) ? `${alarmOf(t)} min before` : 'at the time'}` : ''}` : '';
-  toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d > today() ? 'Tomorrow' : 'Added'} · ${t.name}${when}`);
+  toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d === addDays(today(), 1) ? 'Tomorrow' : d > today() ? fmtDay(d) : 'Added'} · ${t.name}${when}`);
 };
 // Saving an edited one-off task: same id, so its tick, time taken and timer history stay with it.
 function saveEdit(name, at) {
@@ -338,16 +382,23 @@ function saveEdit(name, at) {
   if (draft.m) t.m = draft.m; else delete t.m;
   if (draft.when === 'wake') { t.when = 'wake'; delete t.at; } else { delete t.when; if (at) t.at = at; else delete t.at; }
   if (t.at && +draft.alarm !== 10) t.alarm = +draft.alarm; else delete t.alarm;
-  if (draft.d !== draft.d0) {
-    const r1 = day(draft.d), k = `t:${t.id}`; r0.tasks = r0.tasks.filter(x => x !== t); r1.tasks = [...(r1.tasks || []), t];
-    for (const f of ['c', 'tm']) if (r0[f]?.[k] != null) { (r1[f] ||= {})[k] = r0[f][k]; delete r0[f][k]; }
-    for (const f of ['x:', 'l:', 's:']) delete r0.c?.[f + k];
-    stampDay(draft.d);
-  }
+  if (draft.star) t.star = 1; else delete t.star;
+  const nt = (draft.note || '').trim(); if (nt) t.note = nt.slice(0, 600); else delete t.note;
+  const L = subOf(draft.subTxt); if (L.length) t.sub = L.map(n => (t.sub || []).find(y => y.n === n) || { id: uid(), n }); else delete t.sub;
+  if (draft.d !== draft.d0) moveTask(draft.d0, t.id, draft.d);
   const { d, d0 } = draft; stampDay(d0); haptic(2); commit(); closeSheet();
   toast(`Saved · ${t.name}${d !== d0 ? ` · moved to ${d === today() ? 'today' : d === addDays(today(), 1) ? 'tomorrow' : fmtDay(d)}` : ''}`);
 }
 export const openEdit = (d, id) => openAdd(d, { id });
+// Move a one-off task to another day: same id, so its tick, time and timer history go with it.
+export function moveTask(d0, id, d1) {
+  if (d0 === d1) return null; const r0 = day(d0), t = (r0.tasks || []).find(x => x.id === id); if (!t) return null;
+  const r1 = day(d1), k = `t:${t.id}`; r0.tasks = r0.tasks.filter(x => x !== t); r1.tasks = [...(r1.tasks || []), t];
+  for (const f of ['c', 'tm']) if (r0[f]?.[k] != null) { (r1[f] ||= {})[k] = r0[f][k]; delete r0[f][k]; }
+  for (const f of ['x:', 'l:', 's:']) delete r0.c?.[f + k];
+  if (r0.run?.k === k) delete r0.run;
+  stampDay(d0); stampDay(d1); return t;
+}
 ACT['tk-new'] = el => openAdd(el?.dataset?.d || today());
 ACT['tk-carry'] = () => { const n = carry(); haptic(); commit(); toast(n ? `${n} moved to today` : 'Nothing left over'); };
 ACT['tk-drop'] = el => { const d = el.dataset.d || today(), id = el.dataset.id, t = (peekDay(d)?.tasks || []).find(x => x.id === id); if (!t) return; dropTask(d, id); haptic(); commit(); toast(`Removed · ${t.name}`, () => { const r = day(d); r.tasks = [...(r.tasks || []), t]; stampDay(d); commit(); }); };

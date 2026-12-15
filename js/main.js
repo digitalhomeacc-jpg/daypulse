@@ -17,6 +17,8 @@ import './views/day.js';
 import { autoStart } from './tasks.js';
 import './views/plan.js';
 import './menu.js';
+import './focus.js';
+import './templates.js';
 import './views/body.js';
 import './views/deep.js';
 import './views/self.js';

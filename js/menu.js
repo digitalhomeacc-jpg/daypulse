@@ -1,11 +1,12 @@
 // The task menu: long-press any task (or tap its ⋯) for everything you can do with it, in one
 // sheet: start or stop it, done (and how long it took), later, skip, its length, its timer, edit
 // it, move it to tomorrow, its history, remove it. Repeats get pause and their full editor.
-import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, showName, touch } from './core.js';
-import { openSheet, closeSheet, refreshSheet, toast, haptic } from './ui.js';
-import { ACT, CHANGE, commit } from './act.js';
+import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, showName, touch, uid } from './core.js';
+import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
+import { ACT, CHANGE, INPUT, commit } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask } from './tasks.js';
+import { openFocus } from './focus.js';
 import { norm } from './pva.js';
 
 const svg = (b, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"'}>${b}</svg>`;
@@ -52,7 +53,11 @@ function view() {
   const hd = holder(d, t), est = +hd?.est || null;
   const rows = [];
   if (done && measured && !pg) rows.push(['tm-took', '⏱', took ? `Took ${dur(took)}` : 'How long did it take?', took ? 'Change the time it took' : 'Give it a time: it lands on your map', '']);
-  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', 'Name, day, time and alarm, timer', '›']);
+  const live = !past && !fut && measured && !pg && !done;
+  if (live) rows.push(['tm-focus', '🎯', on ? 'Focus mode' : 'Start in Focus mode', 'Full screen: the timer, the steps, nothing else', '›']);
+  if (live && !on && !took) rows.push(['tm-two', '⏳', 'Just 2 minutes', 'Start it for two minutes. Stopping after is fine', '']);
+  if (['plan', 'repeat'].includes(t.kind)) rows.push(['tm-star', '⭐', it.star ? 'Not important' : 'Mark important', it.star ? 'Back to its usual place' : 'Goes to the top of the list, with a star', '']);
+  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', 'Name, day, time and alarm, timer, note, checklist', '›']);
   if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', 'Schedule, time, icon, timer · pause, skip next, duplicate', '›']);
   if (t.kind === 'floor') rows.push(['tm-edit', '✏️', 'Customize the Floor', 'Rename, reorder, add or retire items', '›']);
   if (t.kind === 'rep') rows.push(['tm-edit', '✏️', 'Edit personality reps', 'Rename, add or retire reps', '›']);
@@ -60,14 +65,26 @@ function view() {
   if (!past && !done && (t.kind === 'plan' || pg) && d === T) rows.push(['tm-tmr', '☀️', 'Tomorrow, first thing', 'Off today; waiting for you when you wake', '']);
   rows.push(['tm-hist', '📊', 'History & analysis', 'Done rate, plan vs real time, when you start it', '›']);
   if (t.kind === 'floor') rows.push(['tm-streak', '🔥', 'Streak & calendar', 'Every day it was done or missed', '›']);
+  if (t.kind === 'plan') rows.push(['tm-dup', '⧉', 'Duplicate', `A copy on ${d === T ? 'today' : fmtDay(d)}`, '']);
   if (t.kind === 'plan') rows.push(['tm-drop', '🗑', `Remove from ${d === T ? 'today' : fut && d === addDays(T, 1) ? 'tomorrow' : fmtDay(d)}`, 'Gone from the plan; undo from the message', '', ' bad']);
   if (t.kind === 'repeat') rows.push(['tm-delrep', '🗑', 'Delete repeat', 'Its past ticks stay in your history', '', ' bad']);
   return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
     ${hd && !pg && measured ? `<div class="lbl">${t.kind === 'repeat' ? 'Length · every time' : t.kind === 'plan' ? 'Length · planned' : 'Length · usually'}</div>
     <div class="chips flat tm-len" data-key="tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${dur(n)}</button>`).join('')}<label class="chip mins${est && !LENS.includes(est) ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${est && !LENS.includes(est) ? est : ''}" placeholder="Other"> min</label></div>` : ''}
+    ${t.kind === 'plan' ? subBlock(d, it) : ''}
+    ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
     ${pg ? `<a class="btn block" href="${h(pgLink(t.pg?.k || it.pg))}" style="margin:0 0 12px">↗ Open in PG27</a>` : ''}
+    ${t.kind === 'plan' && !past ? `<div class="chips flat tm-x" data-key="tm-x">${!it.note && !M.note ? '<button class="chip" data-act="tm-addnote">📝 Note</button>' : ''}${!it.sub?.length && !M.sub ? '<button class="chip" data-act="tm-addsub">☑️ Checklist</button>' : ''}${d !== T ? '<button class="chip" data-act="tm-today">Do it today</button>' : ''}<label class="chip tpick">📅 Move to a day<input type="date" data-ch="tm-move" min="${T}" aria-label="Move to a day"></label></div>` : ''}
     <div class="card flush tm-list" data-key="tm-list">${rows.map(([a, i, ti, s, chev, c = '']) => `<button class="row" data-act="${a}"><span class="em">${h(i)}</span><span class="grow"><div class="t${c ? ' bad-t' : ''}">${h(ti)}</div><div class="s">${h(s)}</div></span>${chev ? `<span class="faint">${chev}</span>` : ''}</button>`).join('')}</div>`;
+}
+// A one-off task's checklist: tick the steps, add one, hold the × to remove. Ticking the last one
+// asks whether the task is done.
+function subBlock(d, it) {
+  const L = it.sub || []; if (!L.length && !M.sub) return '';
+  const n = L.filter(x => x.done).length;
+  return `<div class="lbl">Checklist <span class="faint num">${n}/${L.length}</span></div><div class="card flush tm-sub" data-key="tm-sub">${L.map((x, i) => `<div class="frow" data-key="tms-${x.id}"><button class="row${x.done ? ' on done' : ''}" data-act="tm-sub" data-i="${i}"><span class="chk">${CHECK}</span><span class="grow"><div class="t">${h(x.n)}</div></span></button><button class="fx" data-act="tm-subdel" data-i="${i}" aria-label="Remove ${h(x.n)}">×</button></div>`).join('')}
+    <div class="row tm-subadd"><span class="em faint">＋</span><input class="in bare" data-ch="tm-subadd" maxlength="80" placeholder="Add a step" enterkeyhint="done"></div></div>`;
 }
 const cur = () => M && { ...M, t: taskOf(M.d, M.key) };
 const then = fn => { const c = cur(); if (!c?.t) return; closeSheet(); setTimeout(() => fn(c), 40); };
@@ -102,6 +119,23 @@ ACT['tm-edit'] = () => then(({ d, t }) => {
   else if (t.kind === 'repeat') openRepeat(t.it.id);
   else import('./views/editor.js').then(x => x.openEditor(t.kind === 'floor' ? 'floor' : 'reps'));
 });
+const planIt = () => { const c = cur(); return c?.t?.kind === 'plan' ? { ...c, it: (peekDay(c.d)?.tasks || []).find(x => x.id === c.t.it.id) } : null; };
+ACT['tm-star'] = () => { const c = cur(); if (!c?.t) return; const it = c.t.kind === 'plan' ? planIt()?.it : (S.lists.repeats || []).find(x => x.id === c.t.it.id); if (!it) return; if (it.star) delete it.star; else it.star = 1; if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); haptic(2); commit(); refreshSheet(); toast(it.star ? `⭐ ${c.t.name} · to the top` : `${c.t.name} · back in its place`); };
+ACT['tm-dup'] = () => then(({ d, t }) => { const n = addTask(d, t.name, t.est, t.it.m, { ...t.it, sub: (t.it.sub || []).map(x => ({ id: uid(), n: x.n })) }); if (t.it.alarm != null) n.alarm = t.it.alarm; haptic(2); commit(); toast(`Duplicated · ${n.name}`, () => { day(d).tasks = day(d).tasks.filter(x => x !== n); stampDay(d); commit(); }); });
+ACT['tm-addnote'] = () => { if (!M) return; M.note = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-note"]')?.focus(), 80); };
+ACT['tm-addsub'] = () => { if (!M) return; M.sub = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 80); };
+CHANGE['tm-note'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (v) c.it.note = v.slice(0, 600); else delete c.it.note; stampDay(c.d); commit(); };
+CHANGE['tm-subadd'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (!v) return; el.value = ''; c.it.sub = [...(c.it.sub || []), { id: uid(), n: v.slice(0, 80) }]; stampDay(c.d); haptic(); commit(); refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 60); };
+ACT['tm-sub'] = el => {
+  const c = planIt(); const x = c?.it?.sub?.[+el.dataset.i]; if (!x) return;
+  if (x.done) delete x.done; else x.done = 1; stampDay(c.d); haptic(x.done ? 2 : 1); commit(); refreshSheet();
+  if (x.done && c.it.sub.every(y => y.done) && !isDone(c.d, c.key)) toast('Every step done. Tick the task?', () => { closeSheet(); ACT['tk-tick']?.(fake({ k: c.key, d: c.d })); }, 'Tick it');
+};
+ACT['tm-subdel'] = el => { const c = planIt(); if (!c?.it?.sub) return; c.it.sub.splice(+el.dataset.i, 1); if (!c.it.sub.length) delete c.it.sub; stampDay(c.d); haptic(); commit(); refreshSheet(); };
+CHANGE['tm-move'] = el => { const c = planIt(); const to = el.value; if (!c?.it || !to || to === c.d) return; const from = c.d; closeSheet(); moveTask(from, c.it.id, to < today() ? today() : to); haptic(2); commit(); toast(`Moved to ${to === addDays(today(), 1) ? 'tomorrow' : fmtDay(to)} · ${c.t.name}`, () => { moveTask(to, c.it.id, from); commit(); }); };
+ACT['tm-today'] = () => { const c = planIt(); if (!c?.it) return; closeSheet(); moveTask(c.d, c.it.id, today()); haptic(2); commit(); toast(`On today · ${c.t.name}`); };
+ACT['tm-focus'] = () => then(({ key }) => openFocus(key));
+ACT['tm-two'] = () => then(({ key }) => openFocus(key, true));
 ACT['tm-hist'] = () => then(({ t }) => push('task', { id: histId(t) }));
 ACT['tm-streak'] = () => then(({ t }) => push('fitem', { id: t.it.id }));
 ACT['tm-drop'] = () => then(({ d, t }) => ACT['tk-drop']?.(fake({ d, id: t.it.id })));
@@ -144,3 +178,34 @@ function fire(el) {
 }
 document.addEventListener('click', e => { if (swallow && Date.now() - swallow < 800) { swallow = 0; e.stopPropagation(); e.preventDefault(); } }, true);
 addEventListener('contextmenu', e => { const el = e.target.closest?.('[data-menu]'); if (!el) return; e.preventDefault(); cancel(); if (Date.now() - swallow > 800) { swallow = Date.now(); haptic(2); openMenu(el.dataset.d || today(), el.dataset.menu); } });
+
+/* ---------- swipe a task ---------- */
+// Swipe a task row right to tick it, left for Later (today) or to skip it. The row follows your
+// finger over a coloured backing that says what letting go will do; short of the mark it springs back.
+let SW = null;
+const MARK = 88;
+addEventListener('pointerdown', e => {
+  const r = e.target.closest?.('.frow.tk-r'); SW = null;
+  if (!r || e.pointerType === 'mouse' || e.clientX < 30 || e.target.closest('input, a, .tk-more') || r.closest('.sheet')) return;
+  SW = { r, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, on: false };
+}, { passive: true });
+addEventListener('pointermove', e => {
+  if (!SW || e.pointerId !== SW.id) return; const dx = e.clientX - SW.x, dy = e.clientY - SW.y;
+  if (!SW.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { SW = null; return; } if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.6) return; SW.on = true; cancel(); SW.r.classList.add('sw-on'); }
+  const done = isDone(SW.r.dataset.d || today(), SW.r.dataset.menu), d = SW.r.dataset.d || today();
+  const can = dx > 0 ? true : d >= today() && !done;
+  SW.dx = can ? (Math.abs(dx) > MARK ? Math.sign(dx) * (MARK + (Math.abs(dx) - MARK) * 0.35) : dx) : dx * 0.15;
+  SW.r.style.setProperty('--sx', `${SW.dx.toFixed(1)}px`);
+  SW.r.dataset.sw = SW.dx > 0 ? (done ? 'undo' : 'done') : d === today() ? 'later' : 'skip';
+  const arm = Math.abs(SW.dx) >= MARK * 0.98 && can; if (arm !== !!SW.arm) { SW.arm = arm; SW.r.classList.toggle('sw-arm', arm); if (arm) haptic(); }
+}, { passive: true });
+const swEnd = e => {
+  if (!SW || e.pointerId !== SW.id) return; const { r, on, arm, dx } = SW; SW = null; if (!on) return;
+  swallow = Date.now(); r.classList.remove('sw-on', 'sw-arm'); r.classList.add('sw-back'); r.style.setProperty('--sx', '0px');
+  setTimeout(() => { r.classList.remove('sw-back'); delete r.dataset.sw; }, 260);
+  if (!arm) return; const d = r.dataset.d || today(), key = r.dataset.menu;
+  if (dx > 0) ACT['tk-tick']?.(fake(d === today() ? { k: key } : { k: key, d }));
+  else if (d === today()) openLater(key);
+  else { const x = day(d); x.c[`x:${key}`] = 1; stampDay(d); haptic(); commit(); toast(`Skipped ${fmtDay(d)}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); }); }
+};
+addEventListener('pointerup', swEnd); addEventListener('pointercancel', e => { if (SW?.on) swEnd(e); else SW = null; });

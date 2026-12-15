@@ -61,9 +61,10 @@ export function haptic(n = 1) {
 /* ---------- toast (with Undo) ---------- */
 let toastEl, toastTimer;
 export function toast(msg, undo, ms = 3200) {
+  const lab = typeof ms === 'string' ? ms : 'Undo'; if (typeof ms === 'string') ms = 3200;
   if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status'); document.body.append(toastEl); }
   clearTimeout(toastTimer);
-  toastEl.innerHTML = `<span></span>${undo ? '<button type="button">Undo</button>' : ''}`;
+  toastEl.innerHTML = `<span></span>${undo ? `<button type="button">${lab}</button>` : ''}`;
   toastEl.firstChild.textContent = msg;
   if (undo) toastEl.querySelector('button').onclick = () => { undo(); hide(); haptic(); };
   toastEl.classList.add('on');
