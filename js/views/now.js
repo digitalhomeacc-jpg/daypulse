@@ -22,6 +22,7 @@ import { streak as jStreak } from '../journal.js';
 import { askTrigger, openTagger } from './tag.js';
 import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
 import { openSetup } from './setup.js';
+import { quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './quit.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
 const REG = new Map();
@@ -80,7 +81,9 @@ export function moves(now = new Date()) {
   const lastS = slipEvents(1).sort((a, b) => b.at - a.at)[0];
   if (lastS && Date.now() - lastS.at < 30 * 6e4) {
     const hb = habit(lastS.k), cr = chainRate(lastS.k) || chainRate(), t = trig(lastS.tr), risky = cr && cr.chained / cr.of >= 0.3;
-    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right after a slip', title: `No second one before ${clock(lastS.at + 2 * 36e5)}`,
+    // With pace on, "not before" is the pace time when that's later than 2 hours; your reason comes with it.
+    const pc = pace(hb), until = Math.max(lastS.at + 2 * 36e5, pc?.next || 0), why1 = reasonFor(hb, lastS.id);
+    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right after a slip', title: `No second one before ${clock(until)}`, ...(why1 ? { quote: why1 } : {}),
       why: `${showName(hb)} logged at ${clock(lastS.at)}. ${risky ? `${cr.chained} of your last ${cr.of} were followed by another within 2 hours, so the next 2 hours are when one turns into three. ` : cr ? `You usually stop at one: only ${cr.chained} of your last ${cr.of} led to another within 2 hours. Keep it that way. ` : 'The next 2 hours are when one usually turns into more. '}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : 'Get out of the spot where it happened.'}`,
       go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['What set it off?', () => askTrigger(lastS)],
       alt: gumFor(lastS.k) ? ['Gum for the next one', () => gumWin(lastS.k)] : ['+250 ml water', logWater] });
@@ -97,9 +100,11 @@ export function moves(now = new Date()) {
     const wt = windowTrigger(w, [w.hb.id]);
     add({ k: `win-${w.hb.id}-${d}`, pri: 90, icon: '⚠️', tag: m ? `Opens in ${m} min` : 'Danger window', title: `${showName(w.hb)} · ${winLabel(w)}`,
       why: `${w.n} of your ${w.total} logs in 3 weeks landed in this window.${wt?.t ? ` Most came "${wt.t.name.toLowerCase()}". Your plan: ${wt.t.plan}` : ' Tag your logs to see what sets it off here.'}${costLine(w.hb.id)}`,
-      go: ['90-s Shield', () => openShield(w.hb.id)], alt: gumFor(w.hb.id) ? ['Gum instead', () => gumWin(w.hb.id)] : ['Study block', startStudy] });
+      ...(w.hb.wplan ? { title: `${winLabel(w)}: ${planText(w.hb)}`, go: [m ? 'Start it now' : 'Start the plan', () => runWinPlan(w.hb, startStudy)], alt: ['90-s Shield', () => openShield(w.hb.id)] }
+        : { go: ['90-s Shield', () => openShield(w.hb.id)], alt: ['Plan this window', () => openWinPlan(w.hb.id)] }) });
     break;
   }
+  quitMoves(add, { openShield, startStudy });
   // A planned shift has started, it's unanswered in PG27 and there's no Duty moment here.
   // Missing duty is what extends the internship, so this sits near the top.
   const started = (pgDay(d)?.duty?.segs || []).find(([a, b]) => a + 10 <= M && b > M), snz = `duty-late-${d}`;
@@ -343,6 +348,7 @@ export function nowCard() {
     <div class="kick"><span>NOW</span><span class="dotsep">·</span><span>${h(top.tag)}</span>${top.k !== 'clear' ? `<button class="link small end" data-act="mv-later" data-k="${h(top.k)}">Later</button>` : ''}</div>
     <div class="now-t"><span class="em">${h(top.icon)}</span><span>${h(top.title)}</span></div>
     ${top.why ? `<p class="now-why">${h(top.why)}</p>` : ''}
+    ${top.quote ? `<p class="now-quote">“${h(top.quote)}”<small>your reason</small></p>` : ''}
     <div class="btns">${btn(top, 'go', 'primary')}${btn(top, 'alt', '')}</div>
     ${rest.length ? `<div class="then">${rest.slice(0, 2).map(m => `<button class="row" data-act="mv-pick" data-k="${h(m.k)}"><span class="em">${h(m.icon)}</span><span class="grow"><div class="t">${h(m.title)}</div><div class="s">${h(m.tag)}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}</div>` : ''}
     ${wf ? `<div class="expline" data-act="rv-open"><span>🎯</span><span class="grow">This week: ${h(wf.text)}${fm ? ` · <b>${fm.got}/${fm.need}</b> so far` : ''}</span></div>` : ''}

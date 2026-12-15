@@ -10,6 +10,7 @@ import { tagGuess, debriefDrafts } from '../guess.js';
 import { pageOf, setPage, streak as jStreak } from '../journal.js';
 import { confetti } from '../motion.js';
 import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight } from '../coach.js';
+import { shieldReasons } from './quit.js';
 import { openQs } from '../analysis.js';
 
 let timer = null;
@@ -159,6 +160,7 @@ function shieldView() {
   if (U.stage === 'tape') return `<h3>Play the tape forward</h3><p class="lead">It's 20 minutes from now. Run both films.</p>
     <div class="card"><b>If you give in:</b><p class="hint">The relief lasts minutes. Then the flat, heavy feeling, the smell or the shame, the evening a little more lost. Tomorrow's you inherits it.</p></div>
     <div class="card glow"><b>If you ride it out:</b><p class="hint">The wave is already falling. You get to log a win, keep the streak, and go to bed as the person you're building.</p></div>
+    ${U.kind ? shieldReasons(U.kind) : ''}
     <div class="sec" style="margin-top:6px">Which urge was it? (optional)</div><div class="chips" style="padding:0 0 14px">${habitChips(U.kind)}</div>
     <button class="btn primary block" data-act="sh-roulette">Give me a replacement</button>`;
   const top = U.kind ? triggerCounts([U.kind], 30).list[0] : null;

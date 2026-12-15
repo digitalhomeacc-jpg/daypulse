@@ -24,7 +24,7 @@ const say = t => card(`<p class="small" style="margin:0;line-height:1.5">${t}</p
 const up = (v, good) => v == null || Math.abs(v) < 1e-9 ? '' : (v > 0) === (good > 0) ? 'good-t' : 'bad-t';
 
 /* ---------- the habit's own tabs: swap between aspects without stacking screens ---------- */
-const ASPECTS = [['hday', 'Day'], ['hwhen', 'When'], ['htrig', 'Why'], ['ctx', 'Context'], ['heff', 'Costs'], ['hgaps', 'Gaps'], ['hprog', 'Progress'], ['hreduce', 'Reduce']];
+const ASPECTS = [['hday', 'Day'], ['hwhen', 'When'], ['htrig', 'Why'], ['ctx', 'Context'], ['heff', 'Costs'], ['hgaps', 'Gaps'], ['hprog', 'Progress'], ['hcal', 'Calendar'], ['hreduce', 'Reduce']];
 const pOf = (s, id) => s === 'hday' ? { id, d: today() } : s === 'ctx' ? { m: `h:${id}` } : { id };
 export const aspectNav = (id, cur) => `<div class="tabsx" role="tablist" data-key="anav">${ASPECTS.map(([s, l]) => `<button class="chip${s === cur ? ' on' : ''}" data-act="s-rep" data-s="${s}" data-p="${h(JSON.stringify(pOf(s, id)))}" aria-pressed="${s === cur}">${l}</button>`).join('')}</div>`;
 

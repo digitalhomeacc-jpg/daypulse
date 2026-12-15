@@ -1252,3 +1252,27 @@ html.has-play .rest-bar { bottom: calc(var(--tabbar) + var(--sab) + 80px); }
 .ph-add { cursor: pointer; }
 html.has-rest .toast { bottom: calc(var(--tabbar) + var(--sab) + 84px); }
 html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px); }
+/* 9.12 clean */
+.jar-bar { height: 10px; border-radius: 6px; background: var(--surface-2); overflow: hidden; margin-top: 10px; }
+.jar-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--good, #34c759)); transform-origin: left; transition: transform .6s cubic-bezier(.2, .9, .3, 1); }
+.why-l { margin: 0; padding-left: 18px; line-height: 1.5; }
+.why-l li + li { margin-top: 4px; }
+.now-quote { margin: -2px 0 12px; padding: 8px 12px; border-left: 3px solid var(--accent); font-style: italic; line-height: 1.4; }
+.now-quote small { display: block; font-style: normal; color: var(--faint); font-size: 11px; margin-top: 2px; }
+.hc-nav { display: flex; align-items: center; justify-content: space-between; margin: 6px 4px 8px; }
+.hc-nav .link { font-size: 24px; padding: 0 12px; }
+.hc-nav .link[disabled] { opacity: .25; }
+.hc-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.hc-h { text-align: center; font-size: 11px; color: var(--faint); font-weight: 600; padding-bottom: 2px; }
+.hc-c { aspect-ratio: 1; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--text); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; line-height: 1.1; }
+.hc-c small { font-size: 10px; opacity: .85; }
+.hc-pad, .hc-fut { background: transparent; color: var(--faint); }
+.hc-none { opacity: .45; }
+.hc-0 { background: color-mix(in srgb, #34c759 55%, transparent); }
+.hc-1 { background: color-mix(in srgb, #34c759 22%, transparent); }
+.hc-2 { background: color-mix(in srgb, var(--bad) 45%, transparent); }
+.hc-a { background: color-mix(in srgb, var(--warn, #f5a524) 38%, transparent); }
+.hc-t { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hc-k { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.hc-k i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.hc-k i.hc-none { background: var(--surface-2); opacity: .6; }

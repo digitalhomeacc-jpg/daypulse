@@ -14,6 +14,7 @@ import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib,
 import { askTrigger, openTagger } from './tag.js';
 import { tagGuess, guessedTags } from '../guess.js';
 import { deepRows } from './deep.js';
+import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup } from './quit.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
 const lastTxt = hb => { if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); return e ? ` · last <span class="num${Date.now() - e.at < 10 * 6e4 ? ' warn-t' : ''}" data-ago="${e.at}"></span>` : ''; };
@@ -26,7 +27,7 @@ function habitRow(hb, d) {
     : `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button>`;
   return `<div class="wrow" data-key="hb-${hb.id}" style="--c:${hb.color}">
     <button class="grow wmain" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}${lock}</b>
-      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${lastTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
+      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${lastTxt(hb) + paceTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
       <span class="wbar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</span></span></button>
     <span class="wbtns"><button class="minus sm" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button>${plus}</span></div>`;
 }
@@ -80,6 +81,7 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
   if (hb.vault && !vault.open) return `${card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'w-lock')}`;
   return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button></span></div>`, 'w-now')}
     ${stats([[capStreak(hb), 'days under cap'], [done.length ? `${under}/${done.length}` : '–', 'under cap, 30d'], [hb.unit === 'min' ? dur(a7 || 0) : f1(a7), 'a day, last 7'], [hb.unit === 'min' ? dur(a30 || 0) : f1(a30), 'a day, 30d']])}
+    ${paceCard(hb)}
     ${group('Look deeper', deepRows(hb), 'w-deep')}
     ${hb.share ? shareCard(hb) : ''}
     ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}`, open: i => ['hday', { id: hb.id, d: L[i] }] }), 'w-b')}
@@ -87,8 +89,9 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
     ${tc.list.length ? `${sec('Why', 'wwhy', `${tc.tagged} of ${tc.total} tagged`)}${card(`<div class="bars">${tc.list.slice(0, 5).map(x => `<button class="r" ${go('trigger', { t: x.t.id })}><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / tmax).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></button>`).join('')}</div>${tc.list[0]?.t?.plan ? `<p class="hint">Your plan: <b>${h(tc.list[0].t.plan)}</b></p>` : ''}`, 'w-t')}` : ''}
     ${money || sc ? card(`<div class="kv small">${money ? `<span class="muted">Spent, 30 days</span><span class="num">${rupee(money)}</span>` : ''}${sc ? `<span class="muted">${sc.next ? 'Next-day study' : 'Study'} ${sc.mode === 'any' ? 'with it' : 'over cap'}</span><span class="num">${dur(sc.a)} vs ${dur(sc.b)}</span>` : ''}</div>`, 'w-m') : ''}
     ${group('Recent', recent.length ? [...recent.map(e => logRow(hb, e)), all.length > recent.length ? row({ id: 'logs', p: { id: hb.id }, title: `All ${all.length} logs`, key: `all-${hb.id}` }) : ''] : ['<div class="empty">Nothing logged. Good.</div>'], `rec-${hb.id}`)}
+    ${whyCard(hb)}
     <div class="btns" data-key="w-act"><button class="btn" data-act="hb-taper" data-id="${hb.id}">−1 cap (taper)</button><button class="btn" data-act="hb-edit">Edit</button></div>
-    ${related([['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['studylink', null, '📚', 'Habits vs NEET PG study'], money ? ['money', null, '₹', 'Money'] : null])}`;
+    ${related([['hcal', { id: hb.id }, '📅', 'Clean-days calendar'], ['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['studylink', null, '📚', 'Habits vs NEET PG study'], money ? ['money', null, '₹', 'Money'] : null])}`;
 } };
 // Alone or with people, 30 days: sessions each way, the usual group, and the alone trend.
 export function shareCard(hb) {
@@ -156,7 +159,8 @@ SCREENS.danger = { title: () => 'Danger hours', render() {
   const R = radar(), ws = windows();
   return `${card(R.svg, 'radar')}${note(R.line)}
     ${group('Your windows', ws.map(w => { const wt = windowTrigger(w, [w.hb.id]); return row({ id: 'watch', p: { id: w.hb.id }, icon: h(w.hb.icon), title: `${h(showName(w.hb))} · ${winLabel(w)}`, sub: `${w.n} of ${w.total} logs${wt?.t ? ` · mostly ${h(wt.t.name.toLowerCase())}` : ''}` }); }), 'wins')}
-    ${note('NOW brings each window up 45 minutes before it opens, with your plan.')}
+    ${winPlansGroup()}
+    ${note('NOW brings each window up 45 minutes before it opens, with your plan, and tells you after it closes whether the plan held.')}
     ${related([['triggers', null, '🎯', 'Triggers'], ['pattern', { k: 'weekday' }, '📅', 'Hardest day of the week']])}`;
 } };
 
@@ -173,6 +177,7 @@ SCREENS.money = { title: () => 'Money & time', render() {
   const v = L.map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0));
   const urges = L.reduce((a, x) => a + sumOn(x, 'urge_resisted'), 0);
   return `${stats([[rupee(total), 'spent, 30 days'], [rc.calibrating ? '–' : `${rc.money < 0 ? '−' : '+'}${rupee(Math.abs(Math.round(rc.money)))}`, rc.calibrating ? `baseline day ${rc.have}/7` : 'vs your week 1', rc.calibrating ? '' : rc.money < 0 ? 'bad-t' : 'good-t'], [urges, 'urges beaten']])}
+    ${jarCard()}
     ${sec('30 days')}${card(bars(v, { dayList: L, color: 'var(--accent-2)', fmt: rupee }), 'mo-b')}
     ${group('By habit', sp.map(x => row({ id: 'watch', p: { id: x.hb.id }, icon: h(x.hb.icon), title: h(showName(x.hb)), sub: `${x.n} logged${x.mins ? ` · ~${dur(x.mins)}` : ''}`, value: rupee(x.money) })), 'mo-h')}
     ${!rc.calibrating ? note(`Against your first 7 tracked days: ${active('habits').map(hb => `${h(showName(hb))} ${hb.unit === 'min' ? dur(baselineOf(hb, c)) : f1(baselineOf(hb, c))}/day`).join(' · ')}.`) : note('Your first 7 tracked days become the baseline. Nothing is estimated.')}`;
@@ -205,12 +210,14 @@ ACT['hb-plus'] = el => {
   const hb = habit(el.dataset.id);
   // Sometimes shared (a J): ask who with. The sheet is the confirmation, so no second-tap guard.
   if (hb.share && hb.unit !== 'min') return openShare(hb.id, el.dataset.p ? +el.dataset.p : null);
-  const last = lastLog(hb.id), ago = last ? Date.now() - last.at : Infinity;
-  if (hb.unit !== 'min' && ago < 3 * 6e4 && !(dupe?.id === hb.id && Date.now() - dupe.at < 6000)) {
+  const last = lastLog(hb.id), ago = last ? Date.now() - last.at : Infinity, sure = dupe?.id === hb.id && Date.now() - dupe.at < 6000;
+  if (hb.unit !== 'min' && ago < 3 * 6e4 && !sure) {
     dupe = { id: hb.id, at: Date.now() }; haptic();
     return toast(`${showName(hb)}: you logged one ${ago < 60000 ? `${Math.max(1, Math.round(ago / 1000))} s` : `${Math.round(ago / 6e4)} min`} ago. Another one? Tap + again.`, null, 6000);
   }
   dupe = null;
+  // Already confirmed once (a second one within 3 minutes): pace doesn't ask again.
+  if (!sure && paceBump(hb, openShield)) return;
   logHabit(hb, el.dataset.p ? +el.dataset.p : null);
 };
 // One log. w = who with (1 alone, N = N of you): a session counts as one either way; the group
@@ -219,7 +226,9 @@ function logHabit(hb, price, w = null) {
   const isMin = hb.unit === 'min', v = isMin ? +hb.step || 15 : 1;
   const p = price != null ? price : isMin ? null : pricesOf(hb).length ? +hb.cost || pricesOf(hb)[0] : w > 1 && +hb.cost ? +hb.cost : null;
   const cost = p == null ? null : w > 1 ? Math.round(p / w * 100) / 100 : p;
-  const e = addEvent(hb.id, v, { ...(cost != null ? { cost } : {}), ...(w ? { w } : {}) });
+  // With pace on, each log keeps how many minutes early it came (0 = on pace).
+  const pc = isMin ? null : pace(hb);
+  const e = addEvent(hb.id, v, { ...(cost != null ? { cost } : {}), ...(w ? { w } : {}), ...(pc?.left ? { pe: pc.early } : {}) });
   if (e && !isMin) tagGuess(e);
   haptic(); commit();
   const n = countOn(today(), hb.id);
