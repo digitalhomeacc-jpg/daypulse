@@ -12,6 +12,7 @@ import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl } from '../pg27.js';
 import { chainFrom, playing, markStart } from '../player.js';
 import { bedMin } from './today.js';
+import { callOf, kitOf, rotOn } from './duty.js';
 
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayWord = d => d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : `${DOW[parseD(d).getDay()]} ${fmtDay(d).replace(/^\w+ /, '')}`;
@@ -114,6 +115,10 @@ function dutyRow(d, x, M, cur) {
   const [cls, vc, lab] = DUTY_LAB[st.s];
   const pgA = `<a class="btn sm" href="${pgUrl('att')}">`;
   let sub = `${span}${st.part ? ` · there ${hm(st.part.a)}–${hm(st.part.b)}` : ''}${lab ? ` · <span class="${vc}">${lab}</span>` : ' · from PG27'}`, box = '';
+  const C = callOf(d), R = rotOn(d), K = kitOf(d);
+  if (C.on) sub += ' · 📟 on call';
+  if (R && st.s !== 'miss') sub += ` · ${h(R.i)} ${h(R.n)}`;
+  const kitB = isT && !K.all && K.n && M < a ? `<button class="btn sm" data-act="kit-open" data-d="${d}">🎒 Kit ${K.got}/${K.n}</button>` : '';
   if (st.s === 'miss') {
     sub += B?.end ? ` · internship now ends ${fmtDay(B.end)}` : ' · +1 day to the internship';
     // The shift is gone, its hours aren't: point them at something.
@@ -126,6 +131,8 @@ function dutyRow(d, x, M, cur) {
     box = `<div class="fl-c"><p class="small"><b class="bad-t">Now</b> · ${st.since ? `on duty since ${hm(minOfDay(st.since))} · ` : ''}${dur(b - M)} left</p>${st.ask || st.s === 'plan' ? `<div class="fl-bt">${pgA}Say yes in PG27</a></div>` : ''}</div>`;
   } else if (st.s === 'ask') {
     box = `<div class="fl-c"><div class="fl-bt">${pgA}Answer in PG27</a></div></div>`;
+  } else if (kitB) {
+    box = `<div class="fl-c"><div class="fl-bt">${kitB}</div></div>`;
   }
   return `<div class="fl-i fl-duty ${cls}${cur || st.s === 'late' ? ' fl-cur' : ''}" data-key="fl-duty-${x.at}"><div class="fl-tm num">${hm(a)}<small>${hm(b % 1440)}</small></div><div class="fl-p" style="--c:${st.s === 'miss' || st.s === 'late' ? 'var(--bad)' : '#38bdf8'};height:${pillH(Math.min(x.len, 120))}px"><span>🩺</span>${st.s === 'on' ? '<i class="fl-pulse"></i>' : ''}</div><div class="fl-b"><div class="fl-n"><b>Duty</b><small>${sub}</small></div>${box}</div></div>`;
 }

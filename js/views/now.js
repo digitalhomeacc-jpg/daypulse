@@ -22,6 +22,7 @@ import { streak as jStreak } from '../journal.js';
 import { askTrigger, openTagger } from './tag.js';
 import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
 import { openSetup } from './setup.js';
+import { dutyMoves, callFilter } from './duty.js';
 import { quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './quit.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
@@ -313,8 +314,9 @@ export function moves(now = new Date()) {
   // An experiment, once the data points to one.
   if (!S.exp) { const sx = suggestExp(); if (sx) add({ k: `exp-${sx.hb.id}-${sx.t.id}`, pri: 35, icon: '🧪', tag: '7-day experiment', title: sx.t.plan, why: `${sx.n} of your ${showName(sx.hb)} logs in 2 weeks came "${sx.t.name.toLowerCase()}". Do this every time it happens, and DayPulse measures the result.`, go: ['Start the 7 days', () => { startExp(sx.hb.id, sx.t.id); commit(); haptic(2); toast('Experiment on. Day 1 of 7.'); }] }); }
 
+  dutyMoves(add, d, H, M);
   const snooze = S.ui.snooze || {}, t = Date.now();
-  const list = out.filter(m => !(snooze[m.k] > t)).sort((a, b) => b.pri - a.pri);
+  const list = callFilter(out.filter(m => !(snooze[m.k] > t)), M).sort((a, b) => b.pri - a.pri);
   if (!list.length) {
     const fp = floorPct(d), nw = windows()[0];
     list.push({ k: 'clear', pri: 0, icon: fp >= 1 ? '🏁' : '✅', tag: 'All clear', title: fp >= 1 ? 'The Floor is won today' : 'Nothing urgent right now',

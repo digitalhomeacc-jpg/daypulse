@@ -12,6 +12,7 @@ import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
 import { chainFrom, playing } from '../player.js';
+import { internCount } from './duty.js';
 
 const plans = d => tasksOn(d).filter(t => t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
@@ -233,7 +234,7 @@ export function doctorCard(d = today()) {
   const col = (parseD(d).getDay() + 6) % 7, delta = W.score != null && W.last != null ? W.score - W.last : null;
   const open = W.p.filter(p => p.v[col] === 3);
   return `<div class="card dw" data-key="doctor">
-    <div class="dw-h"><b>Doctor mode</b><span class="muted small">this week</span>${(B => B ? `<button class="pill ib-pill ${B.over ? 'bad' : B.left <= 3 ? 'warn' : ''}" ${go('sa-duty')} aria-label="Allowed leaves and missed duty">🩺 ${B.leaves}/${B.limit}${B.over ? ` +${B.over}d` : ''}</button>` : '')(internBalance())}<span class="end">${W.score != null ? `<b class="num">${W.score}%</b>` : ''}${delta ? ` <span class="small ${delta > 0 ? 'good-t' : 'warn-t'}">${delta > 0 ? '↑' : '↓'}${Math.abs(delta)} vs last week</span>` : ''}</span></div>
+    <div class="dw-h"><b>Doctor mode</b><span class="muted small">this week</span>${(B => B ? `<button class="pill ib-pill ${B.over ? 'bad' : B.left <= 3 ? 'warn' : ''}" ${go('sa-duty')} aria-label="Allowed leaves and missed duty">🩺 ${B.leaves}/${B.limit}${B.over ? ` +${B.over}d` : ''}</button>` : '')(internBalance())}${(K => K ? `<button class="pill ib-pill" ${go('sa-duty')} aria-label="${K.left} days of internship to go">🎓 ${K.left}d</button>` : '')(internCount())}<span class="end">${W.score != null ? `<b class="num">${W.score}%</b>` : ''}${delta ? ` <span class="small ${delta > 0 ? 'good-t' : 'warn-t'}">${delta > 0 ? '↑' : '↓'}${Math.abs(delta)} vs last week</span>` : ''}</span></div>
     <div class="dw-r dw-days" aria-hidden="true"><span class="dw-l"></span><span class="dw-dots">${'MTWTFSS'.split('').map((x, i) => `<i class="${i === col ? 'on' : ''}">${x}</i>`).join('')}</span><span class="dw-n"></span></div>
     ${W.p.map(p => `<button class="dw-r" ${p.k === 'duty' ? go('sa-duty') : go(...DW_GO[p.k])} style="--c:${DW_C[p.k]}" aria-label="${p.n}: ${fmtN(p.got)} of ${p.goal} this week"><span class="dw-l">${p.i} ${p.n}</span><span class="dw-dots">${p.v.map((v, i) => `<i class="v${v ?? 'n'}${i === col ? ' on' : ''}"${v != null ? ` title="${DW_T[v]}"` : ''}></i>`).join('')}</span><span class="dw-n num${p.goal && p.got >= p.goal ? ' good-t' : ''}">${fmtN(p.got)}/${p.goal}</span></button>`).join('')}
     ${open.length ? `<p class="hint dw-open">Still open today: ${open.map(p => `<b>${p.i} ${p.n}</b> <span class="faint">${h(p.now)}</span>`).join(' · ')}</p>` : W.score != null ? '<p class="hint dw-open">Nothing left open today. That\'s the doctor you\'re building.</p>' : ''}

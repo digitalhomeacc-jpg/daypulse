@@ -7,6 +7,7 @@ import { ACT, INPUT, commit } from '../act.js';
 import { SCREENS, goTo } from '../nav.js';
 import { avg, pct, go, row, group, related, note, stats, bars, card, sec, mini } from './kit.js';
 import { dayName } from './day.js';
+import { countCard, shiftsCard, rotLine } from './duty.js';
 import { pgUrl, pgLinked, internBalance } from '../pg27.js';
 import { fx, score, scoreTone, PARTS, pastDays, ROWS, usualOf, bestWorst, weeks12, dutyLog, drivers, strength, showVal, questions, openQs, answerOf, answered, qaText, reasons, topReason, QL, PG_WHY, visible, f1, pctOf, SG } from '../analysis.js';
 
@@ -217,10 +218,10 @@ SCREENS['sa-duty'] = {
           ? `<b class="bad-t">+${plural(B.over, 'day')} extension</b> from ${plural(B.missed, 'missed day')}${mBreak} (ends later than ${B.end0 ? fmtDay(B.end0) : 'scheduled'}). ${plural(B.left, 'allowed leave')} left.`
           : `<b class="bad-t">+${plural(B.over, 'day')} extension</b> (${plural(B.leaveOver, 'leave')} over ${B.limit}): ends later than ${B.end0 ? fmtDay(B.end0) : 'scheduled'}.`
       : `<b>${plural(B.left, 'allowed leave')} left</b>. No missed days.`) : '';
-    const bal = B ? card(`<div class="ib ${B.over ? 'bad' : B.left <= 3 ? 'warn' : 'good'}"><div class="ib-n"><b class="num">${B.leaves}</b><span> of ${B.limit} allowed leaves</span>${B.end ? `<span class="ib-end">🎓 ends ${fmtDay(B.end)}</span>` : ''}</div>
+    const bal = B ? card(`<div class="ib ${B.over ? 'bad' : B.left <= 3 ? 'warn' : 'good'}"><div class="ib-n"><b class="num">${B.leaves}</b><span> of ${B.limit} allowed leaves</span>${B.end && !B.end0 ? `<span class="ib-end">🎓 ends ${fmtDay(B.end)}</span>` : ''}</div>
       <div class="ib-bar"><i style="width:${(bf * 100).toFixed(1)}%"></i>${B.leave0 && B.limit ? `<i class="b0" style="width:${(Math.min(1, B.leave0 / B.limit) * 100).toFixed(1)}%"></i>` : ''}</div>
       <p class="small" style="margin:8px 0 0">${lvTxt}${extTxt}${B.finishBy && B.end ? ` ${B.end <= B.finishBy ? `${plural(Math.round((parseD(B.finishBy) - parseD(B.end)) / 864e5), 'day')} to spare before ${fmtDay(B.finishBy)}.` : `<b class="bad-t">Past your ${fmtDay(B.finishBy)} cut-off.</b>`}` : ''}</p></div>`, 'du-ib') : '';
-    return `${bal}${stats([[W.rate == null ? '–' : pct(W.rate), 'attended, 90 days', W.rate >= 0.95 ? 'good-t' : W.rate < 0.85 ? 'bad-t' : 'warn-t'], [W.in, 'on duty'], [W.missed, 'missed', W.missed ? 'bad-t' : ''], [W.streak, 'in a row now']])}
+    return `${countCard()}${bal}${shiftsCard()}${stats([[W.rate == null ? '–' : pct(W.rate), 'attended, 90 days', W.rate >= 0.95 ? 'good-t' : W.rate < 0.85 ? 'bad-t' : 'warn-t'], [W.in, 'on duty'], [W.missed, 'missed', W.missed ? 'bad-t' : ''], [W.streak, 'in a row now']])}
       ${W.missed ? say(`<b class="bad-t">${plural(W.missed, 'missed day')}</b> in 90 days. Each one can extend the internship, so this screen is about the evening before as much as the morning.`, 'du-w') : W.in ? say('No missed duty in 90 days. Keep the evenings before duty the way they are.', 'du-g') : ''}
       ${W.open ? card(`<p class="small" style="margin:0">${plural(W.open, 'duty day')} still without an answer. <a class="link small" href="${pgUrl()}">Answer in PG27 ›</a></p>`, 'du-o') : ''}
       ${L.length ? `${sec('Duty days', 'dud', `last ${L.length}`)}${card(`<div class="du-cells">${L.map(r => `<i class="a-${r.a || 'open'}" title="${fmtDay(r.d)}" ${go('sa-day', { d: r.d })}></i>`).join('')}</div><div class="du-l"><span><i class="a-in"></i>On duty</span><span><i class="a-missed"></i>Missed</span><span><i class="a-leave"></i>Leave</span><span><i class="a-open"></i>No answer</span></div>`, 'du-b')}` : ''}
@@ -228,7 +229,7 @@ SCREENS['sa-duty'] = {
       ${bad.length ? group('What comes before a missed day', bad.map(s => row({ id: 'factor', p: { m: 'duty', f: s.F.id }, key: `dd-${s.F.id}`, icon: s.F.i, title: s.F.n, sub: `${s.F.yes}: ${pctOf(s.a)} attended · ${s.F.no.toLowerCase()}: ${pctOf(s.b)}` })), 'du-f') : ''}
       ${R ? group('Your reasons', Object.entries(R.c).sort((a, b) => b[1] - a[1]).map(([c, n]) => row({ id: 'sa-reason', p: { k: 'duty' }, key: `dr-${c}`, title: h(c), value: n })), 'du-r') : ''}
       ${note(`Attendance = days on duty out of days answered "on duty" or "missed" in PG27. Leave doesn't count against you. Sleep under ${f1(SG() - 1)} h the night before is the commonest thing to watch.`)}
-      ${related([['ctx', { m: 'duty' }, '🧩', 'Everything against attendance'], ['sa-why', null, '💬', 'Your reasons']])}`;
+      ${related([['rot', null, '🗂️', 'Rotations', rotLine() || 'Your postings and dates'], ['ctx', { m: 'duty' }, '🧩', 'Everything against attendance'], ['sa-why', null, '💬', 'Your reasons']])}`;
   },
 };
 // From the Night Debrief: straight to the day's questions.
