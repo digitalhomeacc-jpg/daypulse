@@ -2,6 +2,7 @@
 import './clean.js';
 import './recap.js';
 import { sheetBack } from './ui.js';
+import { checkTap } from './views/rules.js';
 import { paintBar, startRoutine, startRun, playing, open as openPlayer } from './player.js';
 import { windDown } from './views/life.js';
 import { tasksOn, isDone as taskDone } from './tasks.js';
@@ -92,11 +93,13 @@ export function undoNow(e) {
   toast(l ? `Undone: ${l}` : l === false ? 'That had already changed since: nothing undone.' : 'Nothing to undo.', null, { label: '', ms: 2600 });
 }
 function withUndo(act, el, fn) {
-  const seq = toastLog.n, ctx = undoBegin(labelOf(el) || act);
+  const seq = toastLog.n, ctx = undoBegin(labelOf(el) || act), n0 = S.events.length, b0 = S.blocks.length;
   try { fn(); } finally {
     setTimeout(() => {
       undoEnd();
       const u = ctx.e; if (!u) return;
+      // A log that breaks today's rule (Rules for tomorrow) asks once, with an Undo for this tap.
+      try { checkTap(n0, b0, () => undoNow(u)); } catch (err) { console.warn(err); }
       // Undo takes back exactly this tap, even if you've tapped other things since.
       const offer = () => undoNow(u);
       if (toastLog.n !== seq) { if (!toastLog.btn) toast(toastLog.msg, offer, 4500); else toastLog.entry = u; }

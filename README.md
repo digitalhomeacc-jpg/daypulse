@@ -259,6 +259,25 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Rules for tomorrow, and Back that goes one step (9.21)
+
+- **Rules for tomorrow (Insights → Rules for tomorrow, Shutdown, or Today after 8 pm).** Write down what you
+  decided at night ("No J's with people, only darts"): it starts tomorrow (or today), for one day, 3, 7 or until
+  you stop it. Presets come from your own habits and timers; the private habit can never be picked or named.
+- **It's in front of you the next day.** The rule is the first card on Today ("Decided last night · Day 2 of 7"),
+  a NOW move in the morning (so on the widget too), and a NOW move again while a gang or poker timer runs.
+- **Checked against what you log.** A rule can watch a habit (any log, or only *with people*: 2 or more of you,
+  or during a gang / poker timer; alone stays allowed) or a timer (none at all, or up to 30 min / 1 h / 2 h).
+  Today shows *✓ Kept so far* or *⚠ Evening Break · J at 9:40p · 3 of you*.
+- **Asked before it sticks.** The "who with?" sheet shows the rule before you pick. A tap that logs something
+  breaking today's rule opens *That breaks today's rule* with **Undo that log** (exactly that tap) or
+  *It happened · keep it logged*. Logs from Shortcuts or the widget show on the card instead.
+- **Kept or broken, counted.** A rule with nothing to watch gets *Kept ✓ / Broke it* on Today from 8 pm; a watched
+  one counts itself. The Rules screen keeps each rule's record and the total.
+- **Back goes one step.** Screens opened from Settings (Change history, Good and bad habits and the rest) now open
+  on top of it, and Back returns to Settings instead of dropping you on Today. Sheets opened from Settings
+  (Data check, What's new) and the rule from Shutdown get a *‹ Settings* / *‹ Shutdown* back button.
+
 ### The whole change history, and good vs bad habits (9.20)
 
 - **Change history (Settings → Change history).** Every change is kept on this phone, not just the last 15 taps of a session: taps, Shortcut and link logs, Apple Health data, timers that start themselves and syncs from your other device. Each entry says when, how (a tap, a Shortcut, the other device…) and exactly what changed, before → after ("+ Water 250 ml · 9:10p", "Brush teeth: ticked", "Timers · Social: daily allowance 2h 00m → 1h 00m"). Grouped by day, with filters (Taps, Shortcuts, Automatic, Other device, Undone). Up to the last 1,500 changes (about 600 KB at most); Clear history needs two taps.

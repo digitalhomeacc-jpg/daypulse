@@ -14,6 +14,7 @@ import { shieldReasons } from './quit.js';
 import { openQs } from '../analysis.js';
 import { windDown } from './life.js';
 import { isDone } from '../tasks.js';
+import { rulesOn, tomorrowOf, openRule } from './rules.js';
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
@@ -219,6 +220,7 @@ function shutdownView() {
   return `<h3>Shutdown${T != null ? ` · ${hm(T)}` : ''}</h3><p class="lead">Two minutes, then the phone is off-limits until morning.${ss.nights ? ` ${ss.ok} of your last ${ss.nights} nights on time.` : ''}</p>
     <ol class="steps"><li><b>Alarm set</b> for the morning.</li><li><b>Phone on the charger, across the room.</b> Not on the bed, not within reach.</li><li><b>Lights down.</b> Brown noise if it helps you drop off.</li></ol>
     ${pin?.first ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">TOMORROW'S FIRST MOVE</div><div style="font-weight:600;margin-top:4px">${h(pin.first)}</div></div>` : ''}
+    ${(L => `<button class="btn block rl-sd" data-act="sd-rule" style="margin-bottom:8px">📌 ${L.length ? `Tomorrow: ${h(L.map(r => r.text).join(' · '))}` : 'Decided something for tomorrow? Write it down'}</button>`)(rulesOn(tomorrowOf()))}
     ${(w => w && !isDone(today(), `r:${w.id}`) ? `<button class="btn block" data-act="wd-play" style="margin-bottom:8px">🌙 Wind-down first · ${(w.steps || []).length} steps, logs the shutdown at the end</button>` : '')(windDown())}
     <div class="vstack"><button class="btn primary block" data-act="sd-go">Shut down now</button>
     <button class="btn block" data-act="sd-go" data-noise="1">Shut down + brown noise</button>
@@ -229,6 +231,7 @@ ACT['sd-go'] = el => {
   const msg = applyQuick({ kind: 'shutdown' }); if (el.dataset.noise) audio.play('brown', +S.settings.noiseVol || 0.5);
   commit(); haptic(2); closeSheet(); toast(msg ? `${msg} Good night.` : 'Good night.');
 };
+ACT['sd-rule'] = () => { const L = rulesOn(tomorrowOf()); openRule(L.length === 1 ? L[0].id : null, { back: 'Shutdown' }); };
 ACT['sd-debrief'] = () => { closeSheet(); setTimeout(openDebrief, 380); };
 
 /* ---------- PIN ---------- */

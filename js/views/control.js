@@ -14,6 +14,7 @@ import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib,
 import { askTrigger, openTagger } from './tag.js';
 import { tagGuess, guessedTags } from '../guess.js';
 import { deepRows } from './deep.js';
+import { ruleBanner } from './rules.js';
 import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
@@ -248,6 +249,7 @@ function shareView() {
   const cnt = k => ev.filter(e => k === 5 ? withOf(e) >= 5 : withOf(e) === k).length;
   const opt = k => `<button class="sh-o${lastW === k ? ' last' : ''}" data-act="hb-share" data-n="${k}" data-key="sh-${k}"><span class="sh-e">${k === 1 ? '🧍' : '👥'}</span><b>${k === 1 ? 'Alone' : k === 5 ? '5 or more of us' : `${k} of us`}</b><small class="num">${cnt(k) ? `${plural(cnt(k), 'time')} in 30 days` : k === 1 ? 'just you' : 'with people'}</small></button>`;
   return `<div class="tk-h"><span class="em" style="font-size:26px">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}</b><small>Who with? <span class="num">${qty(n)} / ${qty(cap)} today</span>${ago < 15 * 6e4 ? ` · <span class="warn-t">last one ${ago < 6e4 ? 'just now' : `${Math.round(ago / 6e4)} min ago`}</span>` : ''}</small></span></div>
+    ${ruleBanner(hb.id)}
     <div class="sh-g">${SHARE_N.map(opt).join('')}</div>
     <p class="hint">Each one counts once, alone or shared. Who with is mapped with it: the habit's page shows alone against with people, and a shared one is tagged 👥 With friends.</p>`;
 }

@@ -17,6 +17,7 @@ import { openFocus } from '../focus.js';
 import { mondayOf } from '../coach.js';
 import { paint } from '../ledger.js';
 import { dutyLog } from '../analysis.js';
+import { ruleMoves } from './rules.js';
 
 const isSnz = k => S.ui.snooze?.[k] > Date.now();
 const snooze = (k, ms) => { S.ui.snooze = { ...(S.ui.snooze || {}), [k]: Date.now() + ms }; };
@@ -116,7 +117,7 @@ SCREENS.ifs = {
   render() {
     const L = ifs();
     const list = L.length ? group('Your plans', L.map(x => { const st = ifStats(x); return row({ act: 'if-edit', data: `data-id="${x.id}"`, key: `if-${x.id}`, icon: '🔀', title: `${h(x.then)}`, sub: `If ${h(ifText(x))}${st.n ? ` · done ${st.ok} of ${st.n}, 30 days` : ''}`, value: st.n ? `<b class="${st.ok / st.n >= 0.7 ? 'good-t' : st.ok / st.n < 0.4 ? 'bad-t' : ''}">${pct(st.ok / st.n)}</b>` : '' }); }), 'ifs') : card(`<p class="small" style="margin:0 0 10px;line-height:1.5">Decide once, not every evening. "If duty ends, then shower, eat and one sprint." When the moment comes, NOW shows the plan; you tap Done or Not today, and this screen counts how often it holds.</p><button class="btn primary block" data-act="if-add">Write your first one</button>`, 'if-e');
-    return `${list}${L.length ? '<button class="btn block" data-act="if-add" data-key="if-add">＋ Add a plan</button>' : ''}${note('Plans written as "if X, then Y" are followed about twice as often as plain intentions. Keep the "then" small enough to start in a minute.')}`;
+    return `${list}${L.length ? '<button class="btn block" data-act="if-add" data-key="if-add">＋ Add a plan</button>' : ''}${note('Plans written as "if X, then Y" are followed about twice as often as plain intentions. Keep the "then" small enough to start in a minute.')}${related([['rules', null, '📌', 'Rules for tomorrow', 'Decided at night, shown and checked the next day']])}`;
   },
 };
 
@@ -164,7 +165,7 @@ SCREENS.fscore = {
       ${F ? group('What made it', F.parts.map(p => row({ key: `fs-${p.k}`, title: p.n, sub: p.s, value: `${Math.round(p.v * 100)}%` })), 'fs-p') : ''}
       ${sec('14 days', 'fs14')}${card(bars(v, { dayList: L, max: 100, color: 'var(--accent)', tip: x => `${x}` }), 'fs-b')}
       ${note('Done counts 40, the top 3 25, on time 15 (when you answered) and the phone 20 (full marks under 2 hours, none at 6). A part with no data that day is left out.')}
-      ${related([['ifs', null, '🔀', 'If-then plans'], ['plan', null, '🗒️', 'Plan vs actual']])}`;
+      ${related([['rules', null, '📌', 'Rules for tomorrow'], ['ifs', null, '🔀', 'If-then plans'], ['plan', null, '🗒️', 'Plan vs actual']])}`;
   },
 };
 
@@ -201,7 +202,7 @@ export function driveMoves(add, d, H, M) {
   const top = topOf(d).map(k => taskBy(d, k)).filter(t => t && !isDone(d, t.key));
   if (H >= 13 && H < 23 && top.length && !isSnz(`top3n-${d}`)) { const t = top[0], n = topOf(d).length - top.length;
     add({ k: `top3n-${d}`, pri: 51, icon: '🥇', tag: `Top 3 · ${n} of ${topOf(d).length} done`, title: t.name, why: 'Next of today\'s top 3. Start with 2 minutes; when the ring fills, carry on or stop.', go: ['Start · 2 min', () => openFocus(t.key, true)], alt: ['Later', () => { snooze(`top3n-${d}`, 2 * 36e5); commit(); }] }); }
-  ifMoves(add, d, M); rescueMoves(add, d, M); weekMoves(add, d, H, M);
+  ifMoves(add, d, M); rescueMoves(add, d, M); weekMoves(add, d, H, M); ruleMoves(add, d, H);
 }
 
 /* ---------- weekly image ---------- */
