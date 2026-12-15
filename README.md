@@ -259,6 +259,12 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Duty in Flow, as it really went (9.12.1)
+- Flow's Duty block follows your answer in PG27. **✗ missed** shows the internship's new last day, and its hours count as free again; on leave it's dimmed; ✓ on duty.
+- Unanswered and more than 10 minutes into the shift: the block turns red with how long ago it started, what missing it does to your last day, **I'm there now** (starts the Duty timer: going late still counts as a day) and **I missed it** (opens PG27 straight at attendance).
+- On duty now, the now line sits on the Duty block with the time left, not below it. A missed shift that's still running offers to use its hours (Study in PG27, Plan the rest).
+- Free time is counted correctly: from the last thing you actually have, up to bedtime, however long it is. Each gap shows the time it starts. Time blocks marks a missed shift on its band too.
+
 ### Getting clean: pace, taper, money jar, window plans, calendar, reasons (9.12)
 - **Pace** (a habit's screen, the watchlist): today's cap spread evenly from your last one (or from waking) to bedtime, and never closer together than your own usual gap. "Next one after 9:32a" shows on the habit and the watchlist. Tap + before then and it asks once (tap again within 8 s to log anyway, or Shield). Each log remembers how many minutes early it was, and the card says how many of the last 7 days' logs were on pace. It also projects when the cap runs out at your usual gap ("the 10 run out by 3:28p, with 9 hours to go"). On by default for counted habits with a cap of 3 or more; never for the private habit; Turn off on the card.
 - **Taper, weekly**: once a taper is started (Reduce it), Monday's NOW card lowers the cap in one tap, or **Hold a week** if last week ran above the cap. With no taper, a Monday card offers one (about 15% less a week).

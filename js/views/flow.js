@@ -2,14 +2,14 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural, running, startMoment, dayOf } from '../core.js';
 import { CHECK, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, commit } from '../act.js';
 import { note, related } from './kit.js';
 import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf } from '../tasks.js';
 import { blocksOf } from './blocks.js';
-import { pgDay } from '../pg27.js';
+import { pgDay, dutyAttend, internBalance, pgUrl } from '../pg27.js';
 import { chainFrom, playing, markStart } from '../player.js';
 import { bedMin } from './today.js';
 
@@ -27,7 +27,7 @@ SCREENS.flow = {
   render(p = {}) {
     const d = p.d || today(), T = today(), isT = d === T, M = isT ? minOfDay(Date.now()) : d < T ? 1e5 : -1, B = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
     const wake = B.open.filter(x => x.t.wake), tray = B.open.filter(x => !x.t.wake);
-    const duty = (pgDay(d)?.planned?.segs || []).map(([a, b]) => ({ duty: 1, at: a, len: b - a }));
+    const duty = (pgDay(d)?.planned?.segs || []).map(([a, b]) => { const x = { duty: 1, at: a, len: b - a }; x.st = dutyState(d, x, M); return x; });
     const L = [...B.timed, ...duty].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
@@ -42,13 +42,20 @@ SCREENS.flow = {
         else out.push(gapRow(d, end, free));
       }
       if (!nowPut && M < x.at) { nowPut = true; out.push(nowRow(x.t ? `next: ${h(x.t.name)} in ${dur(x.at - M)}` : '')); }
-      out.push(x.duty ? dutyRow(x) : item(d, x, M, cur, lt, P));
-      end = Math.max(end ?? 0, x.at + x.len);
+      // A missed shift (or leave) keeps its place but doesn't fill the day: the hours are free again.
+      const off = x.duty && (x.st.s === 'miss' || x.st.s === 'leave');
+      // A shift going on now carries the now line itself, so the day doesn't look like it's past it.
+      const dCur = x.duty && !off && isT && !nowPut && M >= x.at && M < x.at + x.len;
+      if (dCur) nowPut = true;
+      out.push(x.duty ? dutyRow(d, x, M, dCur) : item(d, x, M, cur, lt, P));
+      if (!off) end = Math.max(end ?? 0, x.at + x.len);
     }
     if (!nowPut) out.push(nowRow(L.length ? 'the plan is behind you' : ''));
     const bed = bedMin();
     const bedM = bed < 240 ? bed + 1440 : bed;
-    if (isT && end != null && bedM > end + 20 && bedM - end <= 8 * 60) out.push(gapRow(d, end, bedM - end));
+    // What's left before bed, counted from now once now is past the last thing.
+    const Mx = M < 240 ? M + 1440 : M, fromB = isT && end != null ? Math.max(end, Mx) : null;
+    if (fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
     if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bed)}</span><i>🌙</i><span class="faint small">Bed</span></div>`);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
@@ -63,12 +70,45 @@ SCREENS.flow = {
       ${related([['blocks', { d }, '🗓', 'Time blocks: on time, late, missed'], ['plan', null, '⏱', 'How long things really take']])}`;
   },
 };
-function gapRow(d, a, free) {
-  return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num"></span><i></i><span class="fl-gt">${dur(free)} free <b>＋</b></span></button>`;
+function gapRow(d, a, free, word = 'free') {
+  return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
 }
-function dutyRow(x) {
-  return `<div class="fl-i fl-duty" data-key="fl-duty-${x.at}"><div class="fl-tm num">${hm(x.at)}<small>${hm((x.at + x.len) % 1440)}</small></div><div class="fl-p" style="--c:#38bdf8;height:${pillH(Math.min(x.len, 120))}px"><span>🩺</span></div><div class="fl-b"><div class="fl-n"><b>Duty</b><small>${hm(x.at)}–${hm((x.at + x.len) % 1440)} · from PG27</small></div></div></div>`;
+// Duty: your answer in PG27 first; else a Duty timer here; else where the clock is against the shift.
+function dutyState(d, x, M) {
+  const a = dutyAttend(d), T = today();
+  if (a?.s === 'missed') return { s: 'miss' };
+  if (a?.s === 'leave') return { s: 'leave' };
+  if (a?.s === 'in') return { s: 'in', part: a.part };
+  const r = running();
+  if (d === T && r?.c === 'duty') return { s: 'on', since: r.a, ask: 1 };
+  if (S.blocks.some(b => b.c === 'duty' && dayOf(b.a) === d)) return { s: 'in', ask: 1 };
+  if (d > T) return { s: 'plan' };
+  if (d < T || M >= x.at + x.len) return { s: 'ask' };
+  if (M >= x.at + 10) return { s: 'late', by: M - x.at };
+  return { s: 'plan' };
 }
+const DUTY_LAB = { on: ['s-ok', 'v-ok', '✓ on duty'], in: ['s-ok', 'v-ok', '✓ on duty'], miss: ['s-miss', 'v-miss', '✗ missed'], leave: ['s-leave', 'v-ask', 'on leave'], late: ['s-late', 'v-miss', 'not there yet'], ask: ['', 'v-ask', 'how did it go?'], plan: ['', '', ''] };
+function dutyRow(d, x, M, cur) {
+  const st = x.st, a = x.at, b = x.at + x.len, span = `${hm(a)}–${hm(b % 1440)}`, B = internBalance(), isT = d === today();
+  const [cls, vc, lab] = DUTY_LAB[st.s];
+  const pgA = `<a class="btn sm" href="${pgUrl('att')}">`;
+  let sub = `${span}${st.part ? ` · there ${hm(st.part.a)}–${hm(st.part.b)}` : ''}${lab ? ` · <span class="${vc}">${lab}</span>` : ' · from PG27'}`, box = '';
+  if (st.s === 'miss') {
+    sub += B?.end ? ` · internship now ends ${fmtDay(B.end)}` : ' · +1 day to the internship';
+    // The shift is gone, its hours aren't: point them at something.
+    if (isT && M < b) box = `<div class="fl-c"><p class="small">The shift's gone; its hours aren't. ${dur(b - M)} of them are still ahead: one study block in there makes today count for something.</p><div class="fl-bt"><a class="btn sm primary" href="${pgUrl('blk')}">Study in PG27</a><button class="btn sm" data-act="fl-add" data-d="${d}" data-at="${toHM(Math.ceil((M + 5) / 5) * 5 % 1440)}">Plan the rest</button></div></div>`;
+  } else if (st.s === 'late') {
+    const left = b - M;
+    box = `<div class="fl-c"><p class="small"><b class="bad-t">Started ${dur(st.by)} ago.</b> ${left >= 60 ? 'Going now still counts as a day on duty: only missed days add to the internship. ' : ''}${B?.end ? `Missing it moves your last day from ${fmtDay(B.end)} to ${fmtDay(addDays(B.end, 1))}.` : 'An unapproved missed day adds a day to the internship.'}</p>
+      <div class="fl-bt">${left >= 30 ? '<button class="btn sm primary" data-act="fl-duty-in">I\'m there now</button>' : ''}${pgA}I missed it</a></div></div>`;
+  } else if (cur) {
+    box = `<div class="fl-c"><p class="small"><b class="bad-t">Now</b> · ${st.since ? `on duty since ${hm(minOfDay(st.since))} · ` : ''}${dur(b - M)} left</p>${st.ask || st.s === 'plan' ? `<div class="fl-bt">${pgA}Say yes in PG27</a></div>` : ''}</div>`;
+  } else if (st.s === 'ask') {
+    box = `<div class="fl-c"><div class="fl-bt">${pgA}Answer in PG27</a></div></div>`;
+  }
+  return `<div class="fl-i fl-duty ${cls}${cur || st.s === 'late' ? ' fl-cur' : ''}" data-key="fl-duty-${x.at}"><div class="fl-tm num">${hm(a)}<small>${hm(b % 1440)}</small></div><div class="fl-p" style="--c:${st.s === 'miss' || st.s === 'late' ? 'var(--bad)' : '#38bdf8'};height:${pillH(Math.min(x.len, 120))}px"><span>🩺</span>${st.s === 'on' ? '<i class="fl-pulse"></i>' : ''}</div><div class="fl-b"><div class="fl-n"><b>Duty</b><small>${sub}</small></div>${box}</div></div>`;
+}
+ACT['fl-duty-in'] = () => { startMoment('duty'); commit(); haptic(2); toast('Duty timer on. Say yes in PG27 so it counts.'); };
 function item(d, x, M, cur, lt, P) {
   const { t } = x, k = t.key, done = isDone(d, k), at = x.at, len = x.len || Math.max(10, x.est || 30), isCur = cur && cur.t?.key === k, live = lt?.key === k && lt.d === d;
   const v = x.v?.s, vl = v === 'late' && x.v.late ? `${dur(x.v.late)} late` : VLAB[v] || '';

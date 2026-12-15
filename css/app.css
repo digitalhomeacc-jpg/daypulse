@@ -1216,6 +1216,11 @@ html.has-play #app { padding-bottom: calc(var(--tabbar) + var(--sab) + 96px); }
 .fl-nt { position: relative; z-index: 1; justify-self: start; background: var(--bg); padding: 0 8px 0 6px; color: var(--bad); font-size: 13px; font-weight: 600; margin-left: 6px; }
 .fl-end i { font-style: normal; text-align: center; position: relative; z-index: 1; background: var(--bg); }
 .fl-duty .fl-n b { color: #38bdf8; }
+.fl-duty.s-miss .fl-n b, .fl-duty.s-late .fl-n b { color: var(--bad); }
+.fl-duty.s-miss .fl-p, .fl-duty.s-leave .fl-p { opacity: .45; border-style: dashed; }
+.fl-duty.s-ok .fl-p { background: color-mix(in srgb, #38bdf8 55%, var(--bg)); }
+.fl-gap .fl-tm { font-size: 11px; color: var(--faint); }
+.fl-c a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 .fl-empty { text-align: center; }
 html.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 84px); }
 
@@ -1276,3 +1281,7 @@ html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px)
 .hc-k { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
 .hc-k i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .hc-k i.hc-none { background: var(--surface-2); opacity: .6; }
+
+.bl-duty.miss { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bad) 14%, transparent) 0 8px, transparent 8px 16px); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+.bl-duty.miss span { color: var(--bad); }
+.bl-duty.off { opacity: .45; }

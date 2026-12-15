@@ -11,7 +11,7 @@ import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, laterTo,
 // A timer that started by itself at the block's time isn't proof you started: it counts once you
 // confirm it (or tick the task).
 import { dayPlan } from '../pva.js';
-import { pgDay } from '../pg27.js';
+import { pgDay, dutyAttend } from '../pg27.js';
 import { openFocus } from '../focus.js';
 
 const PX = 1.15; // pixels a minute: an hour is 69 px
@@ -84,7 +84,7 @@ SCREENS.blocks = {
       ${B.open.length ? `${sec('Not on the clock yet', 'bl-o', 'tap to give it a time')}<div class="chips flat bl-open" data-key="bl-open">${B.open.map(x => `<button class="chip" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}${x.t.wake ? ' · ☀️' : ''}</button>`).join('')}</div>` : ''}
       <div class="bl-tl" data-key="bl-tl" style="height:${((hi - lo) * PX + 24).toFixed(0)}px">
         ${hrs.join('')}
-        ${duty.map(x => `<div class="bl-duty" style="top:${y(Math.max(lo, x.a))}px;height:${((Math.min(hi, x.b) - Math.max(lo, x.a)) * PX).toFixed(1)}px"><span>🩺 Duty ${hm(x.a)}–${hm(x.b % 1440)}</span></div>`).join('')}
+        ${duty.map(x => { const at = dutyAttend(d)?.s, w = at === 'missed' ? ' · missed' : at === 'leave' ? ' · leave' : at === 'in' ? ' · ✓' : ''; return `<div class="bl-duty${at === 'missed' ? ' miss' : at === 'leave' ? ' off' : ''}" style="top:${y(Math.max(lo, x.a))}px;height:${((Math.min(hi, x.b) - Math.max(lo, x.a)) * PX).toFixed(1)}px"><span>🩺 Duty ${hm(x.a)}–${hm(x.b % 1440)}${w}</span></div>`; }).join('')}
         <div class="bl-col">${blocks}</div>
         <div class="bl-real" aria-hidden="true">${real.map(b => `<i style="top:${y(Math.max(lo, b.a))}px;height:${Math.max(3, (Math.min(hi, b.b) - Math.max(lo, b.a)) * PX).toFixed(1)}px"></i>`).join('')}</div>
         ${now}
