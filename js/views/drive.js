@@ -215,7 +215,7 @@ export function weekImage(mon = mondayOf(addDays(today(), -1))) {
   const du = dutyLog(14).rows.filter(r => r.d >= mon && r.d <= D[D.length - 1]), din = du.filter(r => r.a === 'in').length, dm = du.filter(r => r.a === 'missed').length;
   const fs = D.map(x => focusScore(x)?.score).filter(x => x != null);
   const TD = D.filter(x => tracked(x));
-  const hab = !TD.length ? [] : active('habits').filter(hb => !hb.vault && hb.unit !== 'min' && +hb.cap > 0).slice(0, 4).map(hb => ({ n: hb.alias || showName(hb), icon: hb.icon || '•', v: Math.round(TD.reduce((a, x) => a + countOn(x, hb.id), 0)), cap: +hb.cap * TD.length }));
+  const hab = !TD.length ? [] : active('habits').filter(hb => !hb.vault && !hb.quiet && hb.unit !== 'min' && +hb.cap > 0).slice(0, 4).map(hb => ({ n: hb.alias || showName(hb), icon: hb.icon || '•', v: Math.round(TD.reduce((a, x) => a + countOn(x, hb.id), 0)), cap: +hb.cap * TD.length }));
   const cv = document.createElement('canvas'), W = 1080, H = 1350; cv.width = W; cv.height = H; const g = cv.getContext('2d');
   g.fillStyle = '#0b0f14'; g.fillRect(0, 0, W, H);
   const T = (t, x, y, sz, c = '#e8edf2', w = 600) => { g.fillStyle = c; g.font = `${w} ${sz}px -apple-system, system-ui, sans-serif`; g.fillText(t, x, y); };

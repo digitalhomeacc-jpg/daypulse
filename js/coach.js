@@ -287,11 +287,12 @@ export function serverExtras(top = []) {
   for (const w of windows().slice(0, 3)) {
     const name = showName(w.hb), wt = windowTrigger(w, [w.hb.id]);
     const plan = wt?.t?.plan ? ` Plan (${wt.t.name.toLowerCase()}): ${wt.t.plan}` : '';
-    const msg = `${name}: your danger window ${winLabel(w)} (${w.n} of your ${w.total} logs in 3 weeks).${plan}`;
+    // Quiet (told people you've quit): the lock screen never names it.
+    const msg = w.hb.quiet ? `Your plan: a hard hour, ${winLabel(w)}.${plan}` : `${name}: your danger window ${winLabel(w)} (${w.n} of your ${w.total} logs in 3 weeks).${plan}`;
     // Two windows in the same hour: both messages, the first one's count after them.
     for (const hr of [(w.from + 23) % 24, w.from, (w.from + 1) % 24]) {
       const t = hr === (w.from + 23) % 24 ? `Starts in under an hour. ${msg}` : msg;
-      hours[hr] = hours[hr] ? { ...hours[hr], t: `${hours[hr].t}\n${t}` } : { t, k: w.hb.id };
+      hours[hr] = hours[hr] ? { ...hours[hr], t: `${hours[hr].t}\n${t}` } : { t, k: w.hb.quiet ? '' : w.hb.id };
     }
   }
   // Shutdown: 10 minutes before your time, unless tonight's is already done.
@@ -351,15 +352,15 @@ function widgetSnap(t, top) {
     run: rm && !rm.vault ? { i: rm.icon || '', n: showName(rm), c: rm.color || '#4cc9c0', since: Math.max(run.a, d0 - 864e5) } : null,
     study: Math.round(P.totals.study || 0), sleep: sl ? Math.round(sl.h * 10) / 10 : null,
     shut: T, shutDone: T != null && !!shutdownEv(tonight()),
-    spent: Math.round(active('habits').filter(hb => !hb.vault).reduce((a, hb) => a + spentOn(t, hb.id), 0)),
+    spent: Math.round(active('habits').filter(hb => !hb.vault && !hb.quiet).reduce((a, hb) => a + spentOn(t, hb.id), 0)),
     lvl: `Lv ${tr.level} ${tr.name}`, mood: peekDay(t)?.mood ?? null,
     // v3: the widget's buttons and the doctor week. Task names are yours; vault timers are left out.
     todo: widgetTasks(t), task: liveTaskSnap(), wk: wkSnap(t), play: playSnap(),
     // DP Watch: the menu, what each item sends (kind|key|minutes), and its header line.
     ...watchMenu(t),
-    last: Object.fromEntries(active('habits').filter(hb => !hb.vault).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
+    last: Object.fromEntries(active('habits').filter(hb => !hb.vault && !hb.quiet).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
     // Habits that are sometimes shared: the widget asks who with.
-    sh: active('habits').filter(hb => hb.share && !hb.vault && hb.unit !== 'min').map(hb => hb.id),
+    sh: active('habits').filter(hb => hb.share && !hb.vault && !hb.quiet && hb.unit !== 'min').map(hb => hb.id),
     // Insight: you against your own usual by this time of day, pace, the last 7 days, the month.
     ins: insSnap(t), mon: monthSpent(t),
   };
@@ -371,7 +372,7 @@ export const insHooks = { pace: () => null };
 function insSnap(t) {
   const days = [];
   for (let i = 1; days.length < 28 && i <= 60; i++) { const d = addDays(t, -i); if (d < S.settings.start) break; if (tracked(d)) days.push(d); }
-  return active('habits').filter(hb => !hb.vault && hb.unit !== 'min').map(hb => {
+  return active('habits').filter(hb => !hb.vault && !hb.quiet && hb.unit !== 'min').map(hb => {
     const u = new Array(48).fill(0);
     for (const d of days) { const d0 = dayStart(d); for (const e of eventsOn(d, hb.id)) { const s = Math.max(0, Math.min(47, Math.floor((e.at - d0) / 18e5))); for (let k = s; k < 48; k++) u[k] += +e.v || 0; } }
     const pp = insHooks.pace(hb);
@@ -380,7 +381,7 @@ function insSnap(t) {
       ...(pp ? { pe: pp.end, pu: pp.up, pm: pp.med } : {}) };
   });
 }
-const monthSpent = t => { let a = 0; for (let d = `${t.slice(0, 8)}01`; d <= t; d = addDays(d, 1)) for (const hb of active('habits')) if (!hb.vault) a += spentOn(d, hb.id); return Math.round(a); };
+const monthSpent = t => { let a = 0; for (let d = `${t.slice(0, 8)}01`; d <= t; d = addDays(d, 1)) for (const hb of active('habits')) if (!hb.vault && !hb.quiet) a += spentOn(d, hb.id); return Math.round(a); };
 const liveTaskSnap = () => { const lt = liveTask(), t = lt && taskBy(lt.d, lt.key); return t && !lt.m?.vault ? { k: lt.key, i: taskIcon(t), n: t.name, a: lt.a, e: t.est || null, auto: lt.auto ? 1 : 0 } : null; };
 const wkSnap = t => { const W = doctorWeek(t); return { mon: W.mon, s: W.score, ls: W.last, p: W.p.map(x => [x.i, x.n, x.v, x.got, x.goal]) }; };
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1).replace(/[\s,.;:]+\S*$/, '')}…` : s; };

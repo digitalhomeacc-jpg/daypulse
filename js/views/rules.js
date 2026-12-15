@@ -3,10 +3,11 @@
 // you actually log, and counted. The private habit can never be picked or named here.
 import { S, h, today, addDays, fmtDay, parseD, plural, dur, clock, uid, touch, day, peekDay, stampDay, dayStart, running, active, showName, habit, moment, eventsOn, withOf, shareTxt, tracked } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen, sheetBack } from '../ui.js';
-import { SCREENS } from '../nav.js';
+import { SCREENS, push } from '../nav.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import { card, note, group, row, go, pct } from './kit.js';
 import { hideBar } from './tag.js';
+import { ladRules } from './ladder.js';
 
 export const rules = () => S.lists.rules || [];
 const nowH = () => new Date().getHours();
@@ -14,7 +15,8 @@ const nowH = () => new Date().getHours();
 export const tonightOf = () => nowH() < 4 ? addDays(today(), -1) : today();
 export const tomorrowOf = () => nowH() < 4 ? today() : addDays(today(), 1);
 export const onDay = (r, d) => r.from <= d && (!r.to || d <= r.to);
-export const rulesOn = (d = today()) => rules().filter(r => onDay(r, d));
+export const rulesOn = (d = today()) => [...rules().filter(r => onDay(r, d)), ...ladRules(d)];
+const findRule = id => rules().find(x => x.id === id) || ladRules().find(x => x.id === id);
 const SOCIAL = new Set(['gang', 'poker']);
 const watchable = () => active('habits').filter(x => !x.vault);
 const watchedHabit = r => { const x = r.hb && habit(r.hb); return x && !x.vault ? x : null; };
@@ -61,6 +63,7 @@ const lenOf = r => r.to ? Math.round((dayStart(r.to) - dayStart(r.from)) / 864e5
 const isoOf = a => `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, '0')}-${String(a.getDate()).padStart(2, '0')}`;
 // When you decided it, in words: "Decided last night", "Decided Mon night", "Decided today".
 export function when(r) {
+  if (r.virt) return r.why;
   if (!r.at) return ''; const a = new Date(r.at), H = a.getHours(), night = H >= 18 || H < 4, dd = H < 4 ? addDays(isoOf(a), -1) : isoOf(a), t = today();
   if (night) return dd === addDays(t, -1) ? 'Decided last night' : dd === t ? 'Decided tonight' : `Decided ${fmtDay(dd)} night`;
   return dd === t ? 'Decided today' : dd === addDays(t, -1) ? 'Decided yesterday' : `Decided ${fmtDay(dd)}`;
@@ -76,7 +79,7 @@ function ruleRow(r, d) {
     : v === 1 ? '<span class="good-t">✓ Kept today</span>' : v === 0 ? '<span class="bad-t">Broke it today</span>'
     : watched ? '<span class="good-t">✓ Kept so far</span>' : '<span class="muted">Tick it tonight</span>';
   const ask = v == null && (H >= 20 || H < 4 || d < today());
-  return `<div class="rl-r" data-key="rl-${r.id}"><button class="rl-t" data-act="rl-open" data-id="${r.id}"><span class="em">📌</span><span class="grow"><b>${h(r.text)}</b><small>${h(when(r) ? `${when(r)} · ` : '')}${h(spanTxt(r, d))}${watched ? ` · checks ${h(watchTxt(r, false))}` : ''}</small><small>${status}</small></span></button>
+  return `<div class="rl-r" data-key="rl-${r.id}"><button class="rl-t" ${r.virt ? go('quitplan', { id: r.hb }) : `data-act="rl-open" data-id="${r.id}"`}><span class="em">📌</span><span class="grow"><b>${h(r.text)}</b><small>${h(when(r) ? `${when(r)} · ` : '')}${h(spanTxt(r, d))}${watched ? ` · checks ${h(watchTxt(r, false))}` : ''}</small><small>${status}</small></span></button>
     ${ask ? `<div class="btns rl-b">${br.length ? '' : `<button class="btn sm primary" data-act="rl-v" data-id="${r.id}" data-d="${d}" data-v="1">Kept ✓</button>`}<button class="btn sm" data-act="rl-v" data-id="${r.id}" data-d="${d}" data-v="0">Broke it</button></div>` : ''}</div>`;
 }
 export function rulesCard() {
@@ -84,7 +87,7 @@ export function rulesCard() {
   const next = rules().filter(r => r.from === tm && !onDay(r, d));
   // Last night's rule after midnight is still today's (the day you're still in).
   const prev = H < 4 ? rulesOn(addDays(d, -1)).filter(r => !onDay(r, d)) : [];
-  const ask = night && !next.length && !rulesOn(tm).length && !peekDay(tonightOf())?.c?.rlask;
+  const ask = night && !next.length && !rulesOn(tm).some(r => !r.virt) && !peekDay(tonightOf())?.c?.rlask;
   if (!L.length && !prev.length && !next.length && !ask) return '';
   return `<div class="card rules" data-key="rules">
     ${L.length || prev.length ? `<div class="gh" style="margin-top:0">Your rule${L.length + prev.length > 1 ? 's' : ''} for today<span class="end"><button class="link small" ${go('rules')}>All</button></span></div>${[...prev.map(r => ruleRow(r, addDays(d, -1))), ...L.map(r => ruleRow(r, d))].join('')}` : ''}
@@ -149,7 +152,7 @@ ACT['rl-save'] = () => {
 };
 ACT['rl-stop'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r) return; S.lists.rules = rules().map(x => x.id === r.id ? { ...x, to: today() } : x); touch('lists'); R = null; closeSheet(); commit(); toast(`Stopped after today: ${r.text}`); };
 ACT['rl-del'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r || !confirm('Delete this rule and its record?')) return; S.lists.rules = rules().filter(x => x.id !== r.id); touch('lists'); R = null; closeSheet(); commit(); toast(`Deleted: ${r.text}`); };
-ACT['rl-v'] = el => { const r = rules().find(x => x.id === el.dataset.id), d = el.dataset.d || today(); if (!r) return; day(d).c[`rl:${r.id}`] = +el.dataset.v; stampDay(d); haptic(+el.dataset.v ? 2 : 1); commit(); toast(+el.dataset.v ? `Kept: ${r.text}` : `Noted. ${r.to && r.to > d ? 'Tomorrow counts too.' : 'Write tomorrow\'s rule tonight.'}`); };
+ACT['rl-v'] = el => { const r = findRule(el.dataset.id), d = el.dataset.d || today(); if (!r) return; day(d).c[`rl:${r.id}`] = +el.dataset.v; stampDay(d); haptic(+el.dataset.v ? 2 : 1); commit(); toast(+el.dataset.v ? `Kept: ${r.text}` : `Noted. ${r.to && r.to > d ? 'Tomorrow counts too.' : 'Write tomorrow\'s rule tonight.'}`); };
 ACT['rl-noask'] = () => { const d = tonightOf(); day(d).c.rlask = 1; stampDay(d); commit(); };
 
 /* ---------- before and after a log ---------- */
@@ -196,8 +199,8 @@ export function ruleMoves(add, d, H) {
   for (const r of rulesOn(d)) {
     if (breaches(r, d).length || verdict(r, d) != null) continue;
     const sNow = run && (r.mo ? run.c === r.mo : r.soc && SOCIAL.has(run.c)), kM = `rlm-${r.id}-${d}`, kS = `rls-${r.id}-${run?.id}`;
-    if (sNow && !isSnz(kS)) add({ k: kS, pri: 66, icon: '📌', tag: `${showName(moment(run.c)) || 'Timer'} running`, title: r.text, why: `${when(r) || 'Your rule'}. ${r.soc ? 'Alone is fine; with people, not tonight.' : r.mo && +r.max ? `The limit is ${dur(+r.max)}.` : 'You chose this when you were thinking clearly.'}`, go: ['Holding ✓', snooze(kS, 12 * 36e5)], alt: ['Open', () => openRule(r.id)] });
-    else if (H >= 4 && H < 12 && !isSnz(kM)) add({ k: kM, pri: 52, icon: '📌', tag: 'Your rule today', title: r.text, why: `${when(r) || 'Decided earlier'} · ${spanTxt(r, d)}. ${r.hb || r.mo ? `DayPulse checks it against ${watchTxt(r)}.` : 'Tick it tonight.'}`, go: ['Got it', snooze(kM, 20 * 36e5)], alt: ['Open', () => openRule(r.id)] });
+    if (sNow && !isSnz(kS)) add({ k: kS, pri: 66, icon: '📌', tag: `${showName(moment(run.c)) || 'Timer'} running`, title: r.text, why: `${when(r) || 'Your rule'}. ${r.soc ? 'Alone is fine; with people, not tonight.' : r.mo && +r.max ? `The limit is ${dur(+r.max)}.` : 'You chose this when you were thinking clearly.'}`, go: ['Holding ✓', snooze(kS, 12 * 36e5)], alt: ['Open', () => r.virt ? push('quitplan', { id: r.hb }) : openRule(r.id)] });
+    else if (H >= 4 && H < 12 && !isSnz(kM)) add({ k: kM, pri: 52, icon: '📌', tag: 'Your rule today', title: r.text, why: `${when(r) || 'Decided earlier'} · ${spanTxt(r, d)}. ${r.hb || r.mo ? `DayPulse checks it against ${watchTxt(r)}.` : 'Tick it tonight.'}`, go: ['Got it', snooze(kM, 20 * 36e5)], alt: ['Open', () => r.virt ? push('quitplan', { id: r.hb }) : openRule(r.id)] });
   }
 }
 

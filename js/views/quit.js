@@ -19,6 +19,7 @@ import { wakeAt, usualWake } from '../tasks.js';
 import { gaps, planCap, planWeek, planDue, taperPlan } from '../analysis.js';
 import { windows, winLabel, minsToWindow, mondayOf, insHooks } from '../coach.js';
 import { confetti } from '../motion.js';
+import { ladMoves, ladOf } from './ladder.js';
 
 const visibleHb = hb => !!hb && !(hb.vault && !vault.open);
 // Your words about the private habit stay off every glanceable surface.
@@ -337,10 +338,10 @@ ACT['hc-m'] = el => replace('hcal', { id: el.dataset.id, m: el.dataset.m });
 /* ---------- NOW moves ---------- */
 // add() is NOW's own; startStudy comes from it too.
 export function quitMoves(add, { openShield, startStudy }) {
-  switchMoves(add);
+  switchMoves(add); ladMoves(add);
   const d = today(), now = new Date(), M = now.getHours() * 60 + now.getMinutes(), mon = mondayOf(d), isMon = d === mon;
   for (const hb of active('habits')) {
-    if (!visibleHb(hb)) continue;
+    if (!visibleHb(hb) || ladOf(hb) || hb.quiet) continue;
     // The weekly taper step, on its week: lower it, or hold a week.
     const due = planDue(hb);
     if (due) {
@@ -446,7 +447,7 @@ export function swapChip(e) {
 export function switchMoves(add) {
   const d = today();
   for (const hb of active('habits')) {
-    const s = swState(hb); if (!s || !visibleHb(hb) || s.n < s.cap) continue;
+    const s = swState(hb); if (!s || !visibleHb(hb) || ladOf(hb) || hb.quiet || s.n < s.cap) continue;
     add({ k: `swcap-${hb.id}-${d}`, pri: 46, icon: s.to.icon, tag: 'Switching', title: s.n > s.cap ? `${showName(hb)}: ${s.n} this week, ${s.cap} allowed` : `${showName(hb)}: this week's ${s.cap} are used`,
       why: `Until Monday, when the urge comes: ${showName(s.to)} instead${s.save1 ? `, ${rupee(s.save1)} less each time` : ''}. ${s.sws ? `${plural(s.sws, 'swap')} so far this week.` : ''}`,
       go: [`Had ${showName(s.to)} instead`, () => ACT['sw-log']({ dataset: { id: hb.id } })] });

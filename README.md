@@ -259,6 +259,29 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Quit plans, nicotine gum and a deeper Control (9.22)
+
+- **Quit plans (Control, or a habit's page → Start a quit plan).** A ladder of stages per habit. Starts to pick from:
+  *Quiet taper with gum* (not with people → taper alone → gum + cigarettes → gum only → gum down → quit, about 20
+  weeks), *Quit day + gum*, *Taper alone, no gum*; for J's, *Stop socially, switch, then taper alone* (alone only →
+  darts instead → taper → quit) and *One week alone only, then stop*. Numbers start from your own last 2 weeks.
+- **Everything editable.** Each stage: its kind, name, weeks (or until you move on), the allowance for the first and
+  last week (a straight line between), alone only or not, nicotine gum pieces a day (first → last week), and a lighter
+  one to have instead. Stages can be skipped, moved, deleted or added; the plan counts per day or per week.
+- **It runs itself.** A per-day plan sets the habit's cap; each Monday NOW offers the next step (*Lower it* / *Hold a
+  week*), and when a stage's weeks are up, *Next stage* / *One more week*. An "alone only" stage acts as a rule for
+  today: on the Today card, on the "who with?" sheet (cigarettes ask who with during it) and a log with people asks
+  first, with Undo.
+- **Nicotine gum.** *＋ Gum* on the plan card logs a piece (2 or 4 mg, price optional) against the stage's allowance;
+  over 24 a day asks first. The plan screen reads your mornings: first one within 30 minutes of waking → 4 mg.
+- **Quiet.** For having told people you've quit while tapering alone: the habit stays off the widget, the Watch and
+  the weekly image, NOW says "your plan" without its name, and the card shows when you told people.
+- **What works (Control → What works for quitting).** Cutting down vs a quit day (Cochrane 2019; Lindson-Hawley 2016),
+  nicotine replacement (Cochrane 2018), gum strength, chewing and the 12-week schedule, withdrawal, weight (BMJ 2012),
+  cannabis withdrawal, medicines, slips. Information, not a prescription.
+- **Control, deeper.** Plan cards on top with today's or this week's allowance, gum, "alone only" and the next step;
+  *This week vs last* (Monday to today against the same days last week) for every habit; *Go deeper* links.
+
 ### Rules for tomorrow, and Back that goes one step (9.21)
 
 - **Rules for tomorrow (Insights → Rules for tomorrow, Shutdown, or Today after 8 pm).** Write down what you

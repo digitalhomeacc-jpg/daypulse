@@ -206,7 +206,7 @@ const sorry = async e => { const a = new Alert(); a.title = "Not logged"; a.mess
 /* ---------- a tap on the widget opens this script with ?a=… ---------- */
 async function act(a) {
   let d = null; try { d = await load(); if (d && d.error) d = null; } catch (e) {}
-  const hs = d && d.habits ? d.habits.filter(x => !x.vault) : [], snap = d && d.snap && d.snap.v >= 3 ? d.snap : null;
+  const hs = d && d.habits ? d.habits.filter(x => !x.vault && !x.quiet) : [], snap = d && d.snap && d.snap.v >= 3 ? d.snap : null;
   try {
     if (a === "log") {
       const x = hs.find(y => y.id === Q.h); if (!x) return;
@@ -384,7 +384,7 @@ if (!d) {
   if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium(); Script.complete(); return;
 }
 w.url = go("menu");
-const hs = d.habits.filter(x => !x.vault);
+const hs = d.habits.filter(x => !x.vault && !x.quiet);
 const snap = d.snap && d.snap.v >= 2 ? d.snap : null, s3 = snap && snap.v >= 3 ? snap : null;
 const fresh = snap && Number(snap.at) > Date.now() - 3 * 3600 * 1000;
 const run = s3 ? runOf(s3) : null, nx = s3 ? nextOf(s3) : null, wk = s3 && s3.wk;
