@@ -13,6 +13,7 @@ import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
 import { chainFrom, playing } from '../player.js';
 import { internCount } from './duty.js';
+import { topStrip, focusScore } from './drive.js';
 
 const plans = d => tasksOn(d).filter(t => t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
@@ -78,7 +79,8 @@ export function planCard(d = today()) {
   const counted = [...main, ...autos], done = counted.filter(t => isDone(d, t.key)).length;
   // Done without a timer still counts its planned minutes (you did it; there's just no clock on it).
   const est = main.reduce((a, t) => a + (t.est || 0), 0), took = main.reduce((a, t) => a + (tookOf(d, t.key) || (isDone(d, t.key) ? t.est || 0 : 0)), 0);
-  const head = counted.length ? `<span class="end num">${done}/${counted.length}${est ? ` · ${dur(took)} of ${dur(est)}` : ''}</span>` : '';
+  const fs = d === today() && H >= 12 ? focusScore(d) : null;
+  const head = counted.length ? `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${done}/${counted.length}${est ? ` · ${dur(took)} of ${dur(est)}` : ''}</span>` : '';
   const empty = !main.length ? `<button class="row tk-empty" data-act="tk-new"><span class="em">🗒️</span><span class="grow"><div class="t">${H < 14 ? 'What does today need?' : 'What\'s left for today?'}</div><div class="s">Add what today needs: first thing after waking, at a time (with an alarm), or whenever. Each gets a timer.</div></span><span class="faint">${ICON.chev}</span></button>` : '';
   const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
   const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
@@ -87,7 +89,7 @@ export function planCard(d = today()) {
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
   const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : need ? `${dur(need)} still planned · ${dur(awake)} of your day left` : `Nothing else planned · ${dur(awake)} of your day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
-  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button><button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}
+  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button><button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="plan">${d === today() ? runRow(d) : ''}${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}
     ${autos.map(t => taskRow(d, t, live)).join('')}

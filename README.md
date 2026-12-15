@@ -259,6 +259,28 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### People, room & laundry, wind-down (9.16)
+- **People** (Insights → People): who you want to hear from and how often (presets: Mom every 2 days,
+  Dad every 3, a sibling or best friend weekly). Logged on the day: Talked, Texted or Met, today or
+  yesterday; tap again to clear. With a phone number the sheet has a one-tap call (calling doesn't log it).
+  When someone is overdue, NOW shows **Call Mom** from noon to 10 pm with **Talked ✓**; the Day page
+  shows who you were in touch with.
+- **Room & laundry** (Insights → Room, laundry & nights): Laundry every 4 days, bedsheets weekly and a
+  10-minute room reset at 9:45 pm (your room Floor items as its steps), one tap each or all three.
+  Each shows when it was last done and how often it really happens; tap one to edit it.
+- **Wind-down**: half an hour before your shutdown time (12 am for a 12:30 shutdown): your night Floor
+  items, brush, alarm and phone on the charger, lights down. NOW offers it at its time and the
+  Shutdown sheet offers it first; the player runs it, and finishing logs the shutdown (once a night,
+  undoable). The screen compares on-time shutdowns on nights with and without it.
+
+### Getting started: top 3, if-then plans, rescue, focus score, Sunday plan, weekly image (9.15)
+- **Top 3**: in the morning NOW asks for today's top 3 (60 seconds): tap three of today's tasks in order, or add one. They sit at the top of To do with **Start** (a 2-minute start), and from 1 pm NOW keeps the next one in front of you. A fourth is refused; tap again to unpick.
+- **If-then plans** (Insights › If-then plans): "if duty ends, then shower, eat, one sprint". Triggers: duty, the gym or a study block ending, waking up, or a time. When it happens, NOW shows the plan with **Done ✓** / **Not today**, and the screen counts how often it holds over 30 days.
+- **Two-minute rescue**: a repeat missed on its last two due days comes back as "Just 2 minutes of …" (after its time, 7 am–10 pm), starting the 2-minute focus ring.
+- **Focus score** (🎯 on To do from noon; Insights › Focus score): 0–100 from how much of the plan got done (40), the top 3 (25), on time where you answered (15) and the phone (20: full under 2 h, none at 6 h). Parts with no data that day are left out. 14 days of it and what made today's.
+- **Sunday plan**: Sunday from 5 pm NOW asks for next week's three goals and gym days. They show on the week screen; on a gym day with no gym by 4 pm, NOW reminds you.
+- **Weekly image** (a week's screen › Share as an image): study, duty days, gym days, the Floor, focus score, study by day, and each counted habit against its cap over the tracked days, by its alias only; the private habit never.
+
 ### NEET PG: questions, sprints, tests, revisions (9.14, with PG27 v112)
 - **Questions a day**: set the goal in PG27 (Settings › Questions a day). Q-bank and PYQ sessions in PG27 ask how many you did, and how many right, when they end. Insights › NEET PG study shows today against the goal, % right, the last 7 days, and buttons that open PG27's Focus straight at **50/10 sprints**, Q-bank or PYQs. From 6 pm, NOW says how many are left and suggests the subject losing you the most marks.
 - **50/10 sprints** (PG27 Focus): 50 minutes, a 10-minute break with its own countdown, then the next sprint. Sprints of 45 minutes or more are counted for the day.

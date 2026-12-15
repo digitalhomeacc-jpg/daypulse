@@ -12,6 +12,7 @@ import { trig, slipEvents, studyWeek, mondayOf } from '../coach.js';
 import { night } from './health.js';
 import { planGroup } from './plan.js';
 import { tookOf } from '../tasks.js';
+import { people } from './life.js';
 import { MOODS, COACH, edgeFor } from './today.js';
 
 const FULLMON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -85,7 +86,12 @@ function floorRows(d) {
     ${bl.length || modeOf(d) === 'full' ? group('', [
       bl.length ? row({ id: 'floor', key: 'dbuilt', icon: '🏛️', title: 'Built habits', value: `${bl.filter(f => floorDone(d, f)).length}/${bl.length}` }) : '',
       modeOf(d) === 'full' ? row({ id: 'reps', key: 'dreps', icon: '🎸', title: 'Personality reps', sub: reps.filter(x => chk(d, `reps:${x.id}`)).map(x => h(x.name)).join(' · ') || 'None ticked', value: pct(repsPct(d)) }) : '',
-      modeOf(d) === 'full' && edge ? row({ act: 'edge-done', data: `data-d="${d}"`, key: 'dedge', icon: '💡', title: h(edge.name), value: chk(d, 'edge') ? '✓ Done' : 'Not done', chev: false }) : ''], 'dfl2') : ''}`;
+      modeOf(d) === 'full' && edge ? row({ act: 'edge-done', data: `data-d="${d}"`, key: 'dedge', icon: '💡', title: h(edge.name), value: chk(d, 'edge') ? '✓ Done' : 'Not done', chev: false }) : ''], 'dfl2') : ''}${pplRow(d)}`;
+}
+// Who you talked to that day (People).
+function pplRow(d) {
+  const c = peekDay(d)?.c || {}, L = people().filter(p => c[`ppl:${p.id}`]);
+  return L.length ? group('', [row({ id: 'people', key: 'dppl', icon: '🤝', title: 'In touch', sub: L.map(p => `${h(p.e)} ${h(p.n)}${c[`ppl:${p.id}`] === 'text' ? ' (text)' : c[`ppl:${p.id}`] === 'meet' ? ' (met)' : ''}`).join(' · ') })], 'dppl') : '';
 }
 function habitRows(d) {
   const r = hb => {
@@ -210,6 +216,8 @@ SCREENS.week = {
     return `<div class="daynav" data-key="wnav"><button ${rep('week', { w: addDays(w, -7) })} aria-label="Week before">${back}</button><b>${short(w)} – ${short(D[6])}</b><button ${w >= mondayOf(t) ? 'disabled style="opacity:.3"' : rep('week', { w: addDays(w, 7) })} aria-label="Week after">${ICON.chev}</button></div>
       ${stats([[hrs(W.done), `of ${hrs(W.goal)} study`], [done.length ? pct(avg(done.map(dayPct))) : '–', 'average day'], [sls.length ? dur(avg(sls) * 60) : '–', 'a night'], [rupee(spent), 'spent']])}
       ${focus ? card(`<p class="small" style="margin:0"><b>This week's focus:</b> ${h(focus.text || focus)}</p>`, 'wk-f') : ''}
+      ${rev?.goals?.length ? card(`<p class="small" style="margin:0 0 4px"><b>Goals</b></p>${rev.goals.map((x, i) => `<p class="small" style="margin:0">${i + 1}. ${h(x)}</p>`).join('')}${rev.gymDays?.length ? `<p class="small muted" style="margin:6px 0 0">Gym: ${rev.gymDays.map(i => DOW[(i + 1) % 7]).join(', ')}</p>` : ''}`, 'wk-g') : ''}
+      <div class="hstack wk-act" data-key="wk-act"><button class="btn sm" data-act="wk-img" data-mon="${w}">🖼 Share as an image</button>${w >= mondayOf(t) ? `<button class="btn sm" data-act="wkp-open" data-mon="${w}">🗓 ${rev?.goals ? 'Edit' : 'Plan'} this week</button>` : ''}</div>
       ${sec('NEET PG study', 'wks', `${dur(gd)} a day`)}${card(bars(W.days.map(x => x.m), { goal: gd, dayList: D, color: 'var(--blue)', fmt: dur, hi: D.indexOf(t) }), 'wk-st')}
       ${sec('Sleep', 'wksl', `goal ${S.settings.sleepGoal || 7.5} h`)}${card(bars(sl, { goal: +S.settings.sleepGoal || 7.5, dayList: D, color: 'var(--violet)', fmt: x => `${Math.round(x * 10) / 10}h`, tip: x => dur(x * 60), hi: D.indexOf(t) }), 'wk-sl')}
       ${group('Day by day', D.filter(d => d <= t).map(d => { const tr = tracked(d) || d === t;

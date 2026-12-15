@@ -9,6 +9,7 @@ import { hideBar } from './views/tag.js';
 import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog } from './ui.js';
 import './views/undo.js';
 import './views/duty.js';
+import './views/life.js';
 import { ACT, INPUT, CHANGE, app } from './act.js';
 import * as sync from './sync.js';
 import { ingestLocal, pgLive } from './pg27.js';

@@ -16,6 +16,7 @@ import { topBar } from './today.js';
 import { score, openQs } from '../analysis.js';
 import { streak as jStreak } from '../journal.js';
 import { cleanCard } from '../clean.js';
+import { peopleDue } from './life.js';
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const range = n => [...Array(n)].map((_, i) => addDays(today(), -(n - 1) + i));
@@ -112,6 +113,8 @@ export function render() {
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
     row({ id: 'blocks', key: 'ins-blocks', icon: '🗓', title: 'Time blocks', sub: 'Today as a timeline: on time, late or missed', value: '' }),
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
+    row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
+    row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
     row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}
   ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `Day ${c.days.length} of 7 · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
   ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}

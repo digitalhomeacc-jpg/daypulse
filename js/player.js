@@ -131,14 +131,20 @@ function pause() {
   stampDay(d); haptic(); commit(); refreshSheet();
 }
 let fin = null; // the summary after the last step
+// Other parts can add to the summary when a routine is finished: { msg, night } (night: no "Next").
+export const ROUTINE_END = [];
 function end(d, P, done) {
   const lt = liveTask(), r = day(d);
   if (lt && P.steps.some(x => keyOf(x) === lt.key)) stopTask(!!done && P.steps.filter(x => keyOf(x) === lt.key).every(x => stepDone(d, x)));
   const n = P.steps.filter(x => stepDone(d, x)).length, mins = Math.max(1, Math.round((Date.now() - P.t0) / 6e4)), plan = P.steps.reduce((a, x) => a + x.min, 0);
   r.plays = [...(r.plays || []), { name: P.name, src: P.src, a: P.t0, b: Date.now(), n, of: P.steps.length }].slice(-12);
-  delete r.play; stampDay(d); commit();
+  delete r.play;
+  // Before saving, so what the hooks log is saved and undone with this tap.
+  const more = {}; if (done) for (const f of ROUTINE_END) { const x = f(d, P); if (x) Object.assign(more, x); }
+  stampDay(d); commit();
   if (!done) { closeIt(); toast(`Stopped · ${n} of ${P.steps.length} done`); return; }
-  fin = { P, n, mins, plan }; haptic(2); confetti();
+  fin = { P, n, mins, plan, ...more };
+  haptic(2); confetti();
   if (sheetOpen()) refreshSheet(); else open();
 }
 const closeIt = () => { if (sheetOpen() && document.querySelector('.sheet.play')) closeSheet(); };
@@ -177,8 +183,9 @@ function finView() {
     <div class="pl-done">${CHECK}</div>
     <h2 class="fo-n">${h(P.name)} done</h2>
     <p class="muted">${n} of ${P.steps.length} steps · ${dur(mins)}${plan ? ` (planned ${dur(plan)})` : ''}</p>
+    ${fin.msg ? `<p class="lead" data-key="pl-msg">${h(fin.msg)}</p>` : ''}
     ${canSave ? `<button class="btn block" data-act="pl-save">⭐ Make this a routine</button><p class="hint">Every day${P.steps.some(x => x.k && taskBy(d, x.k)?.wake) ? ', first thing after waking' : ''}, these steps in this order, one Start. No more planning them one by one.</p>` : ''}
-    ${nxt ? `<button class="btn primary block" data-act="pl-nextup" data-k="${h(nxt.key)}">▶︎ Next: ${h(nxt.name)}${atOf(d, nxt) != null ? ` · ${hm(atOf(d, nxt))}` : ''}</button>` : ''}
+    ${nxt && !fin.night ? `<button class="btn primary block" data-act="pl-nextup" data-k="${h(nxt.key)}">▶︎ Next: ${h(nxt.name)}${atOf(d, nxt) != null ? ` · ${hm(atOf(d, nxt))}` : ''}</button>` : ''}
     <button class="btn block" data-act="pl-close">Close</button>
   </div>`;
 }
