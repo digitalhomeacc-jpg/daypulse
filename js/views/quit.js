@@ -9,7 +9,7 @@
 //   the vault).
 // • Why I'm stopping: your reasons, written once, shown when a slip is logged and in the Shield.
 //   Never on NOW for the private habit, and not on NOW at all under Stealth.
-import { S, h, today, addDays, fmtDay, parseD, dayStart, touch, uid, habit, showName, countOn, spentOn, eventsOn, tracked, vault, clock, hm, dur, rupee, plural, active, qty, dayOf, moment, startMoment } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, dayStart, touch, uid, habit, showName, countOn, spentOn, eventsOn, tracked, vault, clock, hm, dur, rupee, plural, active, qty, dayOf, moment, startMoment, addEvent, removeEvent } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push, replace } from '../nav.js';
 import { ACT, INPUT, commit } from '../act.js';
@@ -81,7 +81,7 @@ ACT['pc-tog'] = el => { const hb = habit(el.dataset.id); if (!hb) return; hb.pac
 
 // The pace card on a habit's screen.
 export function paceCard(hb) {
-  if (hb.unit === 'min' || hb.vault || !(+hb.cap > 0)) return '';
+  if (hb.unit === 'min' || hb.vault || !(+hb.cap > 0) || (!paceOn(hb) && +hb.cap < 3)) return '';
   const p = pace(hb), st = paceStats(hb), T = taperLine(hb), tp = !hb.plan ? taperPlan(hb) : null;
   if (!p) return `${sec('Pace', 'pc-s')}${card(`<p class="hint" style="margin:0">Pace is off. On, it spreads today's cap over the hours you have left and tells you when the next one is due.</p><button class="btn sm" style="margin-top:10px" data-act="pc-tog" data-id="${hb.id}">Turn pace on</button>`, 'pc')}`;
   const head = p.late ? `<b>Past bedtime.</b> The day's done: the next one is tomorrow's.`
@@ -334,6 +334,7 @@ ACT['hc-m'] = el => replace('hcal', { id: el.dataset.id, m: el.dataset.m });
 /* ---------- NOW moves ---------- */
 // add() is NOW's own; startStudy comes from it too.
 export function quitMoves(add, { openShield, startStudy }) {
+  switchMoves(add);
   const d = today(), now = new Date(), M = now.getHours() * 60 + now.getMinutes(), mon = mondayOf(d), isMon = d === mon;
   for (const hb of active('habits')) {
     if (!visibleHb(hb)) continue;
@@ -364,5 +365,87 @@ export function quitMoves(add, { openShield, startStudy }) {
     add({ k: `wres-${w.hb.id}-${d}`, pri: r.held ? 31 : 44, icon: r.held ? '✅' : '🔁', tag: `${winLabel(w)} is over`, title: r.held ? `${winLabel(w)}: ${r.n ? qty(r.n) : 'none'} today. The plan held.` : `${winLabel(w)}: ${qty(r.n)} today`,
       why: r.held ? `Usually ${f1(r.usual)} in that window. ${r.ran ? 'You ran the plan and it worked.' : 'It held even without starting the plan.'} Same again tomorrow.` : `About your usual (${f1(r.usual)}). ${r.ran ? 'The plan started but didn\'t carry the window. Something stronger, or somewhere else?' : 'The plan didn\'t get started. Tomorrow, tap Start when NOW brings it up before the window opens.'}`,
       go: r.held ? null : ['Change the plan', () => openWinPlan(w.hb.id)] });
+  }
+}
+
+/* ---------- switching: J's → darts, to taper out ---------- */
+// from.sw = { to: habit id, at: first day, mon: its Monday, caps: per-week J caps }.
+// A swap is a log of the lighter one in place of a J: every log of a habit made for the switch
+// (to.swFor), or a cigarette you mark "instead of a J" on the bar that follows a log.
+const weekDays = (mon, upTo = today()) => { const L = []; for (let d = mon; d <= upTo && L.length < 7; d = addDays(d, 1)) L.push(d); return L; };
+const weekCount = (id, mon) => weekDays(mon, addDays(mon, 6) < today() ? addDays(mon, 6) : today()).reduce((a, d) => a + countOn(d, id), 0);
+const swapsIn = (from, mon) => { const a = dayStart(mon), b = a + 7 * 864e5; return S.events.filter(e => e.at >= a && e.at < b && (e.sw === from.id || habit(e.k)?.swFor === from.id)).reduce((s, e) => s + (+e.v || 1), 0); };
+// Where you are per week: the tracked days before the switch, scaled to 7.
+function weeklyBase(hb, before = today()) {
+  const v = []; for (let i = 1; i <= 21 && v.length < 14; i++) { const d = addDays(before, -i); if (d < S.settings.start) break; if (tracked(d)) v.push(countOn(d, hb.id)); }
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length * 7 : null;
+}
+// About a quarter less each week (at least one), down to zero.
+function swCaps(base) { const out = []; let c = Math.max(1, Math.ceil(base)); while (out.length < 12) { out.push(c); if (c <= 0) break; c = Math.max(0, c - Math.max(1, Math.round(c * 0.25))); } return out; }
+export function swState(hb) {
+  const sw = hb?.sw; if (!sw) return null; const to = habit(sw.to); if (!to) return null;
+  const mon = mondayOf(today()), w = Math.max(0, Math.floor((parseD(mon) - parseD(sw.mon)) / (7 * 864e5))), caps = sw.caps || [], cap = caps[Math.min(w, caps.length - 1)] ?? 0;
+  const n = weekCount(hb.id, mon), sws = swapsIn(hb, mon), weeks = [];
+  for (let i = Math.min(w, 5); i >= 0; i--) { const m = addDays(mon, -7 * i); weeks.push({ mon: m, n: weekCount(hb.id, m), sw: swapsIn(hb, m) }); }
+  const save1 = Math.max(0, (+hb.cost || 0) - (+to.cost || 0)), allSw = weeks.reduce((a, x) => a + x.sw, 0);
+  return { sw, to, w, cap, next: caps[w + 1], n, left: Math.max(0, cap - n), sws, rate: n + sws ? sws / (n + sws) : null, weeks, save1, saved: allSw * save1, base: sw.base, done: cap === 0 && w >= caps.length - 1 };
+}
+export const swTxt = hb => { const s = swState(hb); return s ? ` · <span class="num${s.n > s.cap ? ' bad-t' : ''}">${s.n}/${s.cap} this week</span>` : ''; };
+export function switchCard(hb) {
+  if (hb.unit === 'min' || hb.vault || hb.swFor) return '';
+  const s = swState(hb);
+  if (!s) {
+    if (!hb.share && hb.id !== 'joints') return '';
+    const others = active('habits').filter(x => x.id !== hb.id && x.unit !== 'min' && !x.vault);
+    return `${sec('Switch to something lighter', 'sw-s')}${card(`<p class="small" style="margin:0 0 10px;line-height:1.45">Tapering by switching: each time the urge comes, have the lighter one instead, while the weekly allowance of ${h(showName(hb))} steps down. Pick what you're switching to.</p>
+      <div class="chips" style="padding:0">${others.map(x => `<button class="chip" data-act="sw-start" data-id="${hb.id}" data-to="${x.id}">${h(x.icon)} ${h(showName(x))}</button>`).join('')}<button class="chip" data-act="sw-new" data-id="${hb.id}">＋ New habit: Darts</button></div>`, 'sw')}`;
+  }
+  const max = Math.max(1, ...s.weeks.map(x => x.n + x.sw));
+  const head = s.done ? `<b class="good-t">The last step: none this week.</b> Every urge goes to ${h(showName(s.to))}, or rides out.`
+    : s.n > s.cap ? `<b class="bad-t">${s.n} this week, over the ${s.cap} allowed.</b> The rest of this week: ${h(showName(s.to))} instead, every time.`
+    : `<b>${s.left} of ${s.cap} left this week.</b>${s.next != null ? ` Next week: ${s.next}.` : ''}`;
+  const rate = s.rate == null ? '' : `This week ${s.sws} of ${s.sws + s.n} went to ${h(showName(s.to))} (${Math.round(s.rate * 100)}%).`;
+  return `${sec(`Switching to ${h(showName(s.to))}`, 'sw-s', '<button class="link" data-act="sw-stop" data-id="' + hb.id + '">Stop</button>')}${card(`<p style="margin:0 0 6px;line-height:1.4">${head}</p>
+    <p class="small muted" style="margin:0 0 10px">${rate}${s.saved ? ` ${rupee(s.saved)} less spent since the switch.` : ''}</p>
+    <div class="sw-w">${s.weeks.map(x => `<div class="sw-c"><div class="sw-b"><i class="sw-j" style="height:${(x.n / max * 100).toFixed(0)}%"></i><i class="sw-d" style="height:${(x.sw / max * 100).toFixed(0)}%"></i></div><small>${fmtDay(x.mon).replace(/^\w+ /, '')}</small></div>`).join('')}</div>
+    <div class="hc-k"><span><i style="background:${hb.color}"></i>${h(showName(hb))}</span><span><i style="background:${s.to.color}"></i>${h(showName(s.to))} instead</span></div>
+    <button class="btn primary block" style="margin-top:10px" data-act="sw-log" data-id="${hb.id}">${h(s.to.icon)} Had ${h(showName(s.to))} instead</button>`, 'sw')}`;
+}
+function startSwitch(hb, to) {
+  const t = today(), base = weeklyBase(hb) ?? (+hb.cap || 1) * 7;
+  hb.sw = { to: to.id, at: t, mon: mondayOf(t), base: Math.round(base * 10) / 10, caps: swCaps(base) };
+  touch('lists'); haptic(2); commit();
+  toast(`Switching to ${showName(to)}: ${hb.sw.caps[0]} ${showName(hb)} this week, then ${hb.sw.caps[1] ?? 0}.`);
+}
+ACT['sw-start'] = el => { const hb = habit(el.dataset.id), to = habit(el.dataset.to); if (hb && to) startSwitch(hb, to); };
+ACT['sw-new'] = el => {
+  const hb = habit(el.dataset.id); if (!hb) return;
+  let to = habit('darts');
+  if (!to) { to = { id: 'darts', name: 'Darts', alias: 'Break · D', icon: '🎯', color: '#22c55e', cap: Math.max(1, Math.round(+hb.cap || 1)), xp: 10, cost: 10, mins: 7, unit: 'stick', step: 1, action: true, swFor: hb.id }; S.lists.habits.push(to); }
+  else to.swFor = hb.id;
+  startSwitch(hb, to);
+};
+ACT['sw-stop'] = el => { const hb = habit(el.dataset.id); if (!hb?.sw || !confirm('Stop the switch? Logs stay; the weekly allowance goes.')) return; delete hb.sw; touch('lists'); commit(); };
+// A swap logged in one tap: the lighter one, marked as in place of the heavier.
+ACT['sw-log'] = el => {
+  const hb = habit(el.dataset.id), s = swState(hb); if (!s) return;
+  const e = addEvent(s.to.id, 1, { sw: hb.id, ...(+s.to.cost ? { cost: +s.to.cost } : {}) }); haptic(2); commit();
+  const n = swapsIn(hb, mondayOf(today()));
+  toast(`${showName(s.to)} instead · ${plural(n, 'swap')} this week${s.save1 ? ` · ${rupee(s.save1)} less` : ''}`, () => { if (e) removeEvent(e.id); commit(); });
+};
+// On the bar after a log of the lighter one: "instead of a J".
+ACT['sw-mark'] = el => { const e = S.events.find(x => x.id === el.dataset.e); if (!e) return; if (e.sw) delete e.sw; else e.sw = el.dataset.f; e.u = Date.now(); haptic(); commit(); toast(e.sw ? `Counted as a swap for ${showName(habit(el.dataset.f))}` : 'Not a swap'); };
+export function swapChip(e) {
+  const from = active('habits').find(x => x.sw?.to === e.k); if (!from || habit(e.k)?.swFor) return '';
+  return `<button class="chip${e.sw ? ' on' : ''}" data-act="sw-mark" data-e="${e.id}" data-f="${from.id}">🔁 Instead of ${h(showName(from))}</button>`;
+}
+// NOW: the week's allowance is used up.
+export function switchMoves(add) {
+  const d = today();
+  for (const hb of active('habits')) {
+    const s = swState(hb); if (!s || !visibleHb(hb) || s.n < s.cap) continue;
+    add({ k: `swcap-${hb.id}-${d}`, pri: 46, icon: s.to.icon, tag: 'Switching', title: s.n > s.cap ? `${showName(hb)}: ${s.n} this week, ${s.cap} allowed` : `${showName(hb)}: this week's ${s.cap} are used`,
+      why: `Until Monday, when the urge comes: ${showName(s.to)} instead${s.save1 ? `, ${rupee(s.save1)} less each time` : ''}. ${s.sws ? `${plural(s.sws, 'swap')} so far this week.` : ''}`,
+      go: [`Had ${showName(s.to)} instead`, () => ACT['sw-log']({ dataset: { id: hb.id } })] });
   }
 }

@@ -2,7 +2,7 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural, running, startMoment, dayOf } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins } from '../core.js';
 import { CHECK, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, commit } from '../act.js';
@@ -34,14 +34,19 @@ SCREENS.flow = {
     const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.at <= M && M < x.at + x.len) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
     const out = []; let end = null, nowPut = !isT || (!!cur && cur.at != null);
     const nowRow = gap => `<div class="fl-now" data-key="fl-now"><span class="fl-tm num">${hm(M)}</span><i></i><span class="fl-nt">Now${gap ? ` · ${gap}` : ''}</span></div>`;
+    // Screen time, greyed in between: phone stretches (sessions under 3 min apart joined), 5 min+.
+    const SR = d <= T ? screenRuns(d) : []; let si = 0;
+    const flushScr = upTo => { while (si < SR.length && SR[si].am < upTo) out.push(scrRow(SR[si++])); };
     if (wake.length) out.push(`<div class="fl-sec" data-key="fl-wk">When you're up</div>${wake.map(x => item(d, x, M, cur, lt, P)).join('')}`);
     for (const x of L) {
       if (end != null && x.at - end >= 20) {
         const free = x.at - end, inside = !nowPut && M >= end && M < x.at;
-        if (inside) { nowPut = true; out.push(nowRow(`${dur(x.at - M)} free till ${hm(x.at)}`)); }
+        flushScr(end);
+        if (inside) { flushScr(M); nowPut = true; out.push(nowRow(`${dur(x.at - M)} free till ${hm(x.at)}`)); }
         else out.push(gapRow(d, end, free));
       }
-      if (!nowPut && M < x.at) { nowPut = true; out.push(nowRow(x.t ? `next: ${h(x.t.name)} in ${dur(x.at - M)}` : '')); }
+      if (!nowPut && M < x.at) { flushScr(M); nowPut = true; out.push(nowRow(x.t ? `next: ${h(x.t.name)} in ${dur(x.at - M)}` : '')); }
+      flushScr(x.at);
       // A missed shift (or leave) keeps its place but doesn't fill the day: the hours are free again.
       const off = x.duty && (x.st.s === 'miss' || x.st.s === 'leave');
       // A shift going on now carries the now line itself, so the day doesn't look like it's past it.
@@ -50,7 +55,8 @@ SCREENS.flow = {
       out.push(x.duty ? dutyRow(d, x, M, dCur) : item(d, x, M, cur, lt, P));
       if (!off) end = Math.max(end ?? 0, x.at + x.len);
     }
-    if (!nowPut) out.push(nowRow(L.length ? 'the plan is behind you' : ''));
+    if (!nowPut) { flushScr(M); out.push(nowRow(L.length ? 'the plan is behind you' : '')); }
+    flushScr(Infinity);
     const bed = bedMin();
     const bedM = bed < 240 ? bed + 1440 : bed;
     // What's left before bed, counted from now once now is past the last thing.
@@ -62,7 +68,7 @@ SCREENS.flow = {
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
     const left = B.timed.filter(x => !x.done && x.at + x.len > M).length + wake.filter(x => !x.done).length, done = B.timed.filter(x => x.done).length + wake.filter(x => x.done).length;
     return `<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
-      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
+      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : ''}
       <div class="fl-list" data-key="fl-list">${out.join('') || ''}</div>
       ${!L.length && !wake.length ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
@@ -70,6 +76,21 @@ SCREENS.flow = {
       ${related([['blocks', { d }, '🗓', 'Time blocks: on time, late, missed'], ['plan', null, '⏱', 'How long things really take']])}`;
   },
 };
+function screenRuns(d) {
+  const ss = screenSessions(d).slice().sort((p, q) => p.a - q.a), R = [];
+  for (const x of ss) {
+    const l = R[R.length - 1], ms = x.b - x.a;
+    if (l && x.a - l.b <= 3 * 6e4) { l.b = Math.max(l.b, x.b); l.ms += ms; l.apps[x.app] = (l.apps[x.app] || 0) + ms; l.dev.add(x.dev); l.est = l.est || x.est; }
+    else R.push({ a: x.a, b: x.b, ms, apps: { [x.app]: ms }, dev: new Set([x.dev]), est: x.est });
+  }
+  return R.filter(r => r.ms >= 5 * 6e4).map(r => ({ ...r, am: minOfDay(r.a), bm: minOfDay(r.b), mins: Math.round(r.ms / 6e4) }));
+}
+// A quiet grey row: when, how long, on what. Not a block: it doesn't push anything around.
+function scrRow(r) {
+  const apps = Object.entries(r.apps).filter(([k]) => k && k !== 'App').sort((p, q) => q[1] - p[1]).slice(0, 2).map(([k]) => h(k));
+  const dev = r.dev.has(2) && !r.dev.has(1) ? 'iPad' : r.dev.has(2) ? 'iPhone + iPad' : '';
+  return `<div class="fl-scr" data-key="fl-s-${r.a}"><span class="fl-tm num">${hm(r.am)}</span><i style="height:${Math.round(Math.max(14, Math.min(64, 10 + r.mins * 0.5)))}px"></i><span class="fl-st">📱 Screen time · ${r.est ? '~' : ''}${dur(r.mins)} <small>${hm(r.am)}–${hm(r.bm)}${apps.length ? ` · ${apps.join(', ')}` : ''}${dev ? ` · ${dev}` : ''}</small></span></div>`;
+}
 function gapRow(d, a, free, word = 'free') {
   return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
 }

@@ -4,6 +4,7 @@ import { S, h, habit, showName, clock, fmtDay, dayOf, active } from '../core.js'
 import { haptic, toast, openSheet, refreshSheet } from '../ui.js';
 import { ACT, commit } from '../act.js';
 import { untagged, trig } from '../coach.js';
+import { swapChip } from './quit.js';
 import { guessedTags } from '../guess.js';
 
 let bar = null, hideT = null, cur = null;
@@ -15,7 +16,7 @@ export function askTrigger(e, label = 'What set it off?') {
   cur = e.id;
   // Already tagged from context: say so, and let a tap change it. Nothing to do if it's right.
   const g = e.tg && trig(e.tr);
-  bar.innerHTML = `<div class="tb-h"><b>${g ? `Looks like ${h(g.icon)} ${h(g.name.toLowerCase())}. Wrong? Tap the right one.` : h(label)}</b><button class="link small" data-act="tg-close">${g ? 'Right' : 'Skip'}</button></div><div class="tb-c">${chips(e.id, g ? e.tr : null)}</div>`;
+  bar.innerHTML = `<div class="tb-h"><b>${g ? `Looks like ${h(g.icon)} ${h(g.name.toLowerCase())}. Wrong? Tap the right one.` : h(label)}</b><button class="link small" data-act="tg-close">${g ? 'Right' : 'Skip'}</button></div><div class="tb-c">${swapChip(e)}${chips(e.id, g ? e.tr : null)}</div>`;
   requestAnimationFrame(() => bar.classList.add('on'));
   clearTimeout(hideT); hideT = setTimeout(hideBar, g ? 7000 : 12000);
 }

@@ -61,7 +61,10 @@ export function haptic(n = 1) {
 
 /* ---------- toast (with Undo) ---------- */
 let toastEl, toastTimer;
+// What the last toast said and whether it offered a button (main.js adds Undo to a tap's toast).
+export const toastLog = { n: 0, msg: '', btn: false };
 export function toast(msg, undo, ms = 3200) {
+  toastLog.n++; toastLog.msg = msg; toastLog.btn = !!undo;
   // ms: a number, a button label (string), or { label, ms }.
   let lab = 'Undo';
   if (typeof ms === 'string') { lab = ms; ms = 3200; } else if (ms && typeof ms === 'object') { lab = ms.label || lab; ms = ms.ms || 3200; }

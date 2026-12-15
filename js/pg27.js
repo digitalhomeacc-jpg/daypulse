@@ -108,7 +108,7 @@ function awayOf(st) {
   const leaves = leave0 + postLeave, missed = missed0 + postMissed;
   const left = Math.max(0, limit - leaves), leaveOver = Math.max(0, leaves - limit), over = missed + leaveOver;
   let end0 = g.internEnd || null; if (!end0 && g.internStart) { const [y, m, d] = g.internStart.split('-'); end0 = addDays(`${+y + 1}-${m}-${d}`, -1); }
-  return { leaves, missed, n: leaves + missed, limit, left, leaveOver, over, before: leave0 + missed0, leave0, missed0, postLeave, postMissed, end0, end: end0 ? addDays(end0, over) : null, finishBy: g.finishBy || null };
+  return { leaves, missed, n: leaves + missed, limit, left, leaveOver, over, before: leave0 + missed0, leave0, missed0, postLeave, postMissed, start: g.internStart || null, end0, end: end0 ? addDays(end0, over) : null, finishBy: g.finishBy || null };
 }
 // Your internship's balance, from PG27: allowed leaves against the limit, missed days, and the
 // projected last day of internship.

@@ -1,6 +1,6 @@
 // Planned vs actual: today's plan on Today, each day's on its Day page, and the screen that
 // learns how long things really take you.
-import { S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid, minOfDay } from '../core.js';
 import { CHECK, ICON, haptic, toast } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { ACT, app, commit } from '../act.js';
@@ -19,6 +19,14 @@ export const isChore = it => !!it?.n || (it?.days?.length > 0 && it.days.length 
 export const tierOf = t => t.kind === 'pg' ? 'pg' : t.kind === 'repeat' ? (t.it.items?.length ? 'routine' : isChore(t.it) ? 'week' : autoOf(t.it) ? 'auto' : 'today') : t.kind === 'plan' ? (autoOf(t.it) ? 'auto' : 'today') : t.kind;
 const atOf = (d, t) => peekDay(d)?.c?.[`l:${t.key}`] || t.at || null;
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+// A timed task today whose time has come and gone with no tick, no timer and no answer: it needs a
+// check, not a place in "still planned". 'miss' when you said so; 'ask' when nobody has.
+export function passedOf(d, t, live = liveTask()) {
+  if (d !== today() || isDone(d, t.key) || t.wake || t.kind === 'pg' || (live?.key === t.key && live.d === d)) return null;
+  const at = atOf(d, t); if (!at) return null;
+  const v = peekDay(d)?.c?.[`v:${t.key}`]; if (v === 'miss') return 'miss'; if (v || tookOf(d, t.key)) return null;
+  const M = minOfDay(Date.now()); return M >= mins(at) + Math.max(10, t.est || 30) ? 'ask' : null;
+}
 // First-thing tasks, then timed ones by their time, then the rest; done ones sink.
 const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? mins(atOf(d, a)) : 1e4) - (atOf(d, b) ? mins(atOf(d, b)) : 1e4)));
 // "45m planned · took 52m (+7m)", or the live timer, or which timer it runs.
@@ -29,7 +37,7 @@ export function taskSub(d, t, live = liveTask()) {
   const g = gap == null ? '' : Math.abs(gap) < 3 ? ' <span class="good-t">on plan</span>' : gap > 0 ? ` <span class="${gap > t.est * 0.25 ? 'bad-t' : 'warn-t'}">+${dur(gap)}</span>` : ` <span class="good-t">−${dur(-gap)}</span>`;
   const bits = [], at = atOf(d, t), short = +peekDay(d)?.c?.[`s:${t.key}`] || 0, ap = autoOf(t.it) ? autoProg(t.it, d) : null;
   if (t.wake && !done) bits.push('☀️ First thing');
-  else if (at && !done) bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`);
+  else if (at && !done) { const ps = passedOf(d, t, live); bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${ps === 'miss' ? ' · <span class="bad-t">✗ missed</span>' : ps ? ' · <span class="warn-t">passed: did you?</span>' : alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`); }
   if (t.kind === 'pg') bits.push(h(t.pg?.s || PG_KIND[t.pg?.kind] || 'PG27'));
   if (t.since && t.since < d && !done) bits.push(`<span class="warn-t">due since ${t.since === addDays(d, -1) ? 'yesterday' : fmtDay(t.since)}</span>`);
   if (ap) { bits.push(`${ap.done ? '✓ ' : ''}${h(ap.text)} · ${h(ap.src)}`); return bits.join(' · '); }
@@ -67,14 +75,17 @@ export function planCard(d = today()) {
   const by = k => all.filter(t => tierOf(t) === k);
   const main = order(d, by('today')), autos = by('auto'), pg = by('pg');
   const counted = [...main, ...autos], done = counted.filter(t => isDone(d, t.key)).length;
-  const est = main.reduce((a, t) => a + (t.est || 0), 0), took = main.reduce((a, t) => a + tookOf(d, t.key), 0);
+  // Done without a timer still counts its planned minutes (you did it; there's just no clock on it).
+  const est = main.reduce((a, t) => a + (t.est || 0), 0), took = main.reduce((a, t) => a + (tookOf(d, t.key) || (isDone(d, t.key) ? t.est || 0 : 0)), 0);
   const head = counted.length ? `<span class="end num">${done}/${counted.length}${est ? ` · ${dur(took)} of ${dur(est)}` : ''}</span>` : '';
   const empty = !main.length ? `<button class="row tk-empty" data-act="tk-new"><span class="em">🗒️</span><span class="grow"><div class="t">${H < 14 ? 'What does today need?' : 'What\'s left for today?'}</div><div class="s">Add what today needs: first thing after waking, at a time (with an alarm), or whenever. Each gets a timer.</div></span><span class="faint">${ICON.chev}</span></button>` : '';
   const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
   const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
-  const awake = d === today() ? awakeLeft() : null, need = main.filter(t => !isDone(d, t.key) && !t.wake).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
+  const passed = main.filter(t => passedOf(d, t, live) === 'ask');
+  const awake = d === today() ? awakeLeft() : null, need = main.filter(t => !isDone(d, t.key) && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
   const over = awake != null && need > awake + 15 ? need - awake : 0;
-  const fit = awake != null && need ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : `${dur(need)} still planned · ${dur(awake)} of your day left`}</p>` : '';
+  const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
+  const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : need ? `${dur(need)} still planned · ${dur(awake)} of your day left` : `Nothing else planned · ${dur(awake)} of your day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
   return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button><button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}
   <div class="card flush" data-key="plan">${d === today() ? runRow(d) : ''}${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}

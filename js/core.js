@@ -195,7 +195,60 @@ const saveHooks = [];
 export const onSave = fn => saveHooks.push(fn);
 export function save(opts = {}) {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: keep going in memory */ }
+  undoSaw();
   if (!opts.quiet) for (const fn of saveHooks) { try { fn(); } catch (e) { console.warn(e); } }
+}
+
+/* ---------- undo: every change made by a tap can be taken back ---------- */
+// While a tap's handler runs, the state before it and after it are kept (in memory, last 15).
+// Undo puts back only what that tap changed, and only where nothing has changed it since (a sync
+// from another device or a timer is left alone). Undone records get fresh stamps so sync keeps them.
+const snap = () => JSON.stringify({ ...S, ui: null, sync: null });
+let undoCtx = null, lastSnap = null;
+export const undoStack = [];
+export function undoBegin(label) { label = String(label || '').replace(new RegExp(VAULT_NAME, 'ig'), '[private]'); undoCtx = { label, at: Date.now() }; if (lastSnap == null) lastSnap = snap(); return undoCtx; }
+export function undoEnd() { undoCtx = null; }
+function undoSaw() {
+  const cur = snap();
+  if (undoCtx && lastSnap != null && cur !== lastSnap) {
+    const top = undoStack[undoStack.length - 1];
+    if (top && top.ctx === undoCtx) top.next = cur;
+    else { undoStack.push({ ctx: undoCtx, label: undoCtx.label, at: undoCtx.at, prev: lastSnap, next: cur }); if (undoStack.length > 15) undoStack.shift(); }
+  }
+  lastSnap = cur;
+}
+const J = x => JSON.stringify(x ?? null), noT = x => x && typeof x === 'object' ? J({ ...x, t: 0 }) : J(x);
+export function undoLast() {
+  const u = undoStack.pop(); if (!u) return null;
+  const A = JSON.parse(u.prev), B = JSON.parse(u.next), now = Date.now(); let n = 0;
+  for (const k of ['events', 'blocks']) {
+    const pa = new Map((A[k] || []).map(e => [e.id, e])), pb = new Map((B[k] || []).map(e => [e.id, e])), cur = new Map(S[k].map(e => [e.id, e]));
+    let L = S[k].slice();
+    for (const [id, e] of pb) {
+      const was = pa.get(id), now1 = cur.get(id); if (!now1 || J(now1) !== J(e)) continue;
+      if (!was) { L = L.filter(x => x.id !== id); S.gone[id] = now; n++; }
+      else if (J(was) !== J(e)) { L = L.map(x => x.id === id ? { ...was, u: now } : x); n++; }
+    }
+    for (const [id, e] of pa) if (!pb.has(id) && !cur.has(id)) { L.push({ ...e, id: uid(), u: now }); n++; }
+    S[k] = L.sort((p, q) => (p.at || p.a) - (q.at || q.a));
+  }
+  for (const k of ['days', 'health', 'weeks']) {
+    const a = A[k] || {}, b = B[k] || {};
+    for (const d of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (noT(a[d]) === noT(b[d]) || noT(S[k][d]) !== noT(b[d])) continue;
+      S[k][d] = a[d] ? { ...a[d], ...(k === 'health' ? { at: now } : { t: now }) } : k === 'days' ? { t: now, mode: S.settings.mode, c: {} } : undefined;
+      if (S[k][d] === undefined) delete S[k][d];
+      n++;
+    }
+  }
+  for (const k of Object.keys({ ...A, ...B })) {
+    if (['ui', 'sync', 'gone', 't', 'events', 'blocks', 'days', 'health', 'weeks'].includes(k)) continue;
+    if (J(A[k]) === J(B[k]) || J(S[k]) !== J(B[k])) continue;
+    S[k] = A[k]; if (['settings', 'lists', 'actionMap'].includes(k)) S.t[k] = now; n++;
+  }
+  // The undo itself isn't recorded as a change to undo.
+  const c = undoCtx; undoCtx = null; evVer++; save(); undoCtx = c;
+  return n ? u.label : false;
 }
 export function replaceState(n) { S = n; evVer++; save({ quiet: true }); }
 export const touch = k => { S.t[k] = Date.now(); };

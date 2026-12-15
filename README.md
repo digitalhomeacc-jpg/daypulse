@@ -259,6 +259,12 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Accuracy: undo, "did you?", screen time, switching habits (9.12.2)
+- **Undo for every tap**: any tap or edit that changes your data shows what it did with an **Undo** button (on the toast it already had, or a short "Saved · …" one). **Settings › Undo history** keeps the last 15 changes and undoes the newest from there. Undo puts back only what is still as that tap left it, so a later change is never wiped, and it syncs like any other edit. The private habit's name never appears in the history.
+- **Passed tasks**: on To do, a timed task whose time and length have passed, with no answer or timer, says **passed: did you?**; tap to mark done, late or missed. Missed shows ✗. The header counts tasks ticked without a timer at their estimate, and the fit line counts only what is still ahead ("2 passed: did you?" links to them).
+- **Screen time in Flow**: grey rows show phone stretches of 5 minutes or more (sessions under 3 minutes apart merged), with time, apps and device, in time order; the summary adds the total on screens.
+- **Switch to a lighter habit** (a habit's screen → Switch to something lighter): pick the habit you're moving to (or create one, e.g. 🎯 Darts). The old habit gets a weekly cap that steps down about a quarter each week from your own weekly average, to zero. Logging the new one counts as a swap (also from the old habit's screen and the tag bar), and the card shows this week's count against the cap, swaps, and the steps ahead. NOW warns when the cap is close. Stopping asks first.
+
 ### Duty in Flow, as it really went (9.12.1)
 - Flow's Duty block follows your answer in PG27. **✗ missed** shows the internship's new last day, and its hours count as free again; on leave it's dimmed; ✓ on duty.
 - Unanswered and more than 10 minutes into the shift: the block turns red with how long ago it started, what missing it does to your last day, **I'm there now** (starts the Duty timer: going late still counts as a day) and **I missed it** (opens PG27 straight at attendance).

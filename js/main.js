@@ -2,11 +2,12 @@
 import './clean.js';
 import './recap.js';
 import { paintBar } from './player.js';
-import { S, save, today, vault, dur, markSeen, screenSeen, running, ended } from './core.js';
+import { S, save, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
-import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen } from './ui.js';
+import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog } from './ui.js';
+import './views/undo.js';
 import { ACT, INPUT, CHANGE, app } from './act.js';
 import * as sync from './sync.js';
 import { ingestLocal, pgLive } from './pg27.js';
@@ -74,15 +75,36 @@ app.go = tab => {
 tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { haptic(); app.go(b.dataset.tab); } });
 
 /* ---------- event routing ---------- */
+// Every tap that changes something can be undone. Its toast gets an Undo button; a change made
+// without a toast (outside a sheet) gets one of its own. Ticks that a second tap reverses don't.
+// What the tap was about, in a few words: its label, else its title line, else its first line of text.
+const labelOf = el => (el.getAttribute('aria-label') || el.querySelector('.t, b')?.innerText || (el.innerText || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ') || el.dataset.act || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+const SELF = /^(tk-tick|floor|sub|rep|fd-tick|sp-tick|sh-have|sh-pick|edge-done|pin-done|built-all|why-reveal|pc-tog|nav-back|go|s-rep)$/;
+export function undoNow() {
+  const l = undoLast(); app.render(); if (sheetOpen()) refreshSheet(); haptic();
+  toast(l ? `Undone: ${l}` : l === false ? 'That had already changed since: nothing undone.' : 'Nothing to undo.');
+}
+function withUndo(act, el, fn) {
+  const seq = toastLog.n, ctx = undoBegin(labelOf(el) || act);
+  try { fn(); } finally {
+    setTimeout(() => {
+      undoEnd();
+      const u = undoStack[undoStack.length - 1]; if (!u || u.ctx !== ctx) return;
+      const offer = () => undoStack[undoStack.length - 1] === u ? undoNow() : toast('Something else changed since: Settings → Undo history.');
+      if (toastLog.n !== seq) { if (!toastLog.btn) toast(toastLog.msg, offer, 4500); }
+      else if (!sheetOpen() && !SELF.test(act)) toast(`Saved · ${u.label}`, offer, 4500);
+    }, 0);
+  }
+}
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACT[el.dataset.act]; if (!fn) return;
-  e.preventDefault(); fn(el, e);
+  e.preventDefault(); withUndo(el.dataset.act, el, () => fn(el, e));
   // A tick lands with a little spring.
   if (/^(tk-tick|floor|sub|rep|edge-done|pin-done|fd-tick|built-all)$/.test(el.dataset.act) || el.classList.contains('chip')) motion.pop(el);
 });
 document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
-document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) CHANGE[el.dataset.ch](el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) withUndo(el.dataset.ch, el, () => CHANGE[el.dataset.ch](el, e)); });
 ACT['sheet-close'] = () => closeSheet();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
 ACT.go = el => app.go(el.dataset.v);

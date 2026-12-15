@@ -14,7 +14,7 @@ import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib,
 import { askTrigger, openTagger } from './tag.js';
 import { tagGuess, guessedTags } from '../guess.js';
 import { deepRows } from './deep.js';
-import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup } from './quit.js';
+import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
 const lastTxt = hb => { if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); return e ? ` · last <span class="num${Date.now() - e.at < 10 * 6e4 ? ' warn-t' : ''}" data-ago="${e.at}"></span>` : ''; };
@@ -27,7 +27,7 @@ function habitRow(hb, d) {
     : `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button>`;
   return `<div class="wrow" data-key="hb-${hb.id}" style="--c:${hb.color}">
     <button class="grow wmain" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}${lock}</b>
-      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${lastTxt(hb) + paceTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
+      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${swTxt(hb) + lastTxt(hb) + paceTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
       <span class="wbar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</span></span></button>
     <span class="wbtns"><button class="minus sm" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button>${plus}</span></div>`;
 }
@@ -82,6 +82,7 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
   return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button></span></div>`, 'w-now')}
     ${stats([[capStreak(hb), 'days under cap'], [done.length ? `${under}/${done.length}` : '–', 'under cap, 30d'], [hb.unit === 'min' ? dur(a7 || 0) : f1(a7), 'a day, last 7'], [hb.unit === 'min' ? dur(a30 || 0) : f1(a30), 'a day, 30d']])}
     ${paceCard(hb)}
+    ${switchCard(hb)}
     ${group('Look deeper', deepRows(hb), 'w-deep')}
     ${hb.share ? shareCard(hb) : ''}
     ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}`, open: i => ['hday', { id: hb.id, d: L[i] }] }), 'w-b')}
@@ -228,7 +229,7 @@ function logHabit(hb, price, w = null) {
   const cost = p == null ? null : w > 1 ? Math.round(p / w * 100) / 100 : p;
   // With pace on, each log keeps how many minutes early it came (0 = on pace).
   const pc = isMin ? null : pace(hb);
-  const e = addEvent(hb.id, v, { ...(cost != null ? { cost } : {}), ...(w ? { w } : {}), ...(pc?.left ? { pe: pc.early } : {}) });
+  const e = addEvent(hb.id, v, { ...(cost != null ? { cost } : {}), ...(w ? { w } : {}), ...(pc?.left ? { pe: pc.early } : {}), ...(hb.swFor ? { sw: hb.swFor } : {}) });
   if (e && !isMin) tagGuess(e);
   haptic(); commit();
   const n = countOn(today(), hb.id);
