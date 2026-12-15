@@ -133,13 +133,34 @@ export const PLANS = [
   ['lb', 'Lower B', ['dl', 'lunge', 'legext', 'legcurl', 'calf', 'crunch']],
   ['fb', 'Full body', ['squat', 'bench', 'row', 'ohp', 'curl', 'hlr']],
 ];
+// Your own routines: [{ id, name, items: [{ x, sets, reps, kg }] }]. They come before the built-in plans.
+export const routines = () => S.lists.gplans || [];
+export const planList = () => [...routines().filter(r => r.items?.length).map(r => [`u:${r.id}`, r.name, r.items.map(i => i.x), r]), ...PLANS];
+export const planOf = k => planList().find(p => p[0] === k) || null;
+export function saveRoutine(R) {
+  const L = routines().slice(), i = L.findIndex(x => x.id === R.id), clean = { id: R.id, name: (R.name || 'My routine').trim().slice(0, 40), items: R.items.filter(x => exOf(x.x)).map(x => ({ x: x.x, sets: Math.max(1, Math.min(10, +x.sets || 3)), reps: Math.max(1, Math.min(50, +x.reps || 10)), kg: x.kg === '' || x.kg == null ? null : +x.kg })) };
+  if (i >= 0) L[i] = clean; else L.push(clean);
+  S.lists.gplans = L; touch('lists'); return clean;
+}
+export function deleteRoutine(id) { S.lists.gplans = routines().filter(x => x.id !== id); touch('lists'); }
+// The target for an exercise in a routine: the weight goes up once every set reached the reps.
+export function targetSet(x, t, d = today()) {
+  const E = exOf(x) || { inc: 2.5 }, L = lastSets(x, d);
+  if (!L) return { kg: t.kg ?? null, reps: t.reps, why: t.kg != null ? `${t.sets} × ${t.reps} at ${fmtKg(t.kg)} kg` : `First time: a weight you can do ${t.reps} times with 2 to spare` };
+  const top = Math.max(...L.s.map(s => +s[0] || 0)), work = L.s.filter(s => (+s[0] || 0) === top), all = work.length >= t.sets && work.every(s => (+s[1] || 0) >= t.reps);
+  if (all && !(E.bw && !top)) return { kg: r25(top + E.inc, E.inc >= 2.5 ? 1.25 : 0.5), reps: t.reps, up: true, why: `All ${t.sets} sets hit ${t.reps} last time (${shortDay(L.d)}): +${E.inc} kg` };
+  return { kg: top, reps: t.reps, why: `Same ${top ? `${fmtKg(top)} kg` : 'bodyweight'} as ${shortDay(L.d)}: ${t.sets} × ${t.reps}` };
+}
 export const gymOn = d => peekDay(d)?.gym || [];
 export const setsOn = d => gymOn(d).reduce((a, x) => a + (x.s || []).length, 0);
 export const volOn = d => Math.round(gymOn(d).reduce((a, x) => a + (x.s || []).reduce((b, s) => b + (+s[0] || 0) * (+s[1] || 0), 0), 0));
 // The plan you did last, and the one that comes next in the rotation.
 export function nextPlan(d = today()) {
-  for (let i = 0; i < 60; i++) { const x = addDays(d, -i), r = peekDay(x); if (r?.gymT && setsOn(x)) { if (i === 0) return PLANS.find(p => p[0] === r.gymT); const k = r.gymT === 'fb' ? 'fb' : ['ua', 'la', 'ub', 'lb'][(['ua', 'la', 'ub', 'lb'].indexOf(r.gymT) + 1) % 4]; return PLANS.find(p => p[0] === k); } }
-  return PLANS[0];
+  const U = routines().filter(r => r.items?.length);
+  for (let i = 0; i < 60; i++) { const x = addDays(d, -i), r = peekDay(x); if (r?.gymT && setsOn(x)) { if (i === 0) return planOf(r.gymT) || PLANS[0];
+    if (U.length) { const j = U.findIndex(u => `u:${u.id}` === r.gymT); return planOf(`u:${U[(j + 1) % U.length].id}`); } // your own rotation, in your order
+    const k = r.gymT === 'fb' ? 'fb' : ['ua', 'la', 'ub', 'lb'][(['ua', 'la', 'ub', 'lb'].indexOf(r.gymT) + 1) % 4]; return PLANS.find(p => p[0] === k); } }
+  return U.length ? planOf(`u:${U[0].id}`) : PLANS[0];
 }
 // The last session (before day d) that had this exercise.
 export function lastSets(x, before = today(), n = 120) {
@@ -192,11 +213,26 @@ export function addSet(x, kg, reps, d = today()) {
 export function delSet(x, i, d = today()) {
   const r = day(d); r.gym = (r.gym || []).map(y => y.x === x ? { ...y, s: y.s.filter((_, j) => j !== i) } : y); stampDay(d);
 }
-export function addExercise(x, d = today()) { const r = day(d); r.gym = r.gym || []; if (!r.gym.some(y => y.x === x)) { r.gym = [...r.gym, { x, s: [] }]; stampDay(d); } }
+export function addExercise(x, d = today(), t = null) { const r = day(d); r.gym = r.gym || []; if (!r.gym.some(y => y.x === x)) { r.gym = [...r.gym, { x, s: [], ...(t ? { t } : {}) }]; stampDay(d); } else if (t) { r.gym = r.gym.map(y => y.x === x ? { ...y, t } : y); stampDay(d); } }
 export function dropExercise(x, d = today()) { const r = day(d); r.gym = (r.gym || []).filter(y => y.x !== x || y.s.length); stampDay(d); }
-export function startPlan(k, d = today()) { const P = PLANS.find(p => p[0] === k); if (!P) return; const r = day(d); r.gymT = k; for (const x of P[2]) addExercise(x, d); stampDay(d); }
+export function startPlan(k, d = today()) { const P = planOf(k); if (!P) return; const r = day(d); r.gymT = k;
+  if (P[3]) for (const it of P[3].items) addExercise(it.x, d, { sets: it.sets, reps: it.reps, kg: it.kg ?? null });
+  else for (const x of P[2]) addExercise(x, d);
+  stampDay(d); return P; }
 export function addCustomLift(name, m = 'Other') {
   const id = `c:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}`;
   if (!exOf(id)) { S.lists.lifts = [...(S.lists.lifts || []), { id, n: name.slice(0, 40), m, inc: 2.5, lo: 8, hi: 12 }]; touch('lists'); }
   return id;
+}
+
+// What closes today's protein gap: the mess meals still to come (lunch before 3 pm, dinner before
+// 10 pm) plus the fewest of your own foods, biggest protein first. Returns null once you're there.
+export function proteinPlan(d = today(), now = new Date()) {
+  const goal = +S.settings.proteinGoal || 140, have = Math.round(meals(d).reduce((a, e) => a + (+e.p || 0), 0)), gap = goal - have;
+  if (gap <= 10) return null;
+  const H = now.getHours(), foods = (S.lists.foods || []).filter(f => !f.gone && (+f.p || 0) > 0), mess = foods.find(f => f.meal), eaten = meals(d).filter(e => e.meal).length;
+  const out = []; let left = gap;
+  if (mess) { const due = (H < 15 && eaten < 1 ? 1 : 0) + (H < 22 && eaten < 2 ? 1 : 0); for (let i = 0; i < due; i++) { out.push({ f: mess, when: i === 0 && H < 15 && eaten < 1 ? 'lunch' : 'dinner' }); left -= +mess.p || 0; } }
+  for (const f of foods.filter(f => !f.meal).sort((a, b) => (+b.p || 0) - (+a.p || 0))) { if (left <= 5 || out.length >= 4) break; out.push({ f }); left -= +f.p || 0; }
+  return { goal, have, gap, items: out, total: have + out.reduce((a, x) => a + (+x.f.p || 0), 0) };
 }

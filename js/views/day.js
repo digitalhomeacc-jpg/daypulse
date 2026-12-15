@@ -151,6 +151,7 @@ SCREENS.day = {
   render(p) {
     const d = p.d && p.d <= today() ? p.d : today();
     return `${weekStrip(d)}${hero(d)}${grid(d)}
+      <button class="btn block rc-day" data-act="rc-open" data-d="${d}" data-key="rc-day">✍️ Fill in what didn't get logged</button>
       ${sec('24 hours', 'd24')}${tlCard(d).replace('style="margin-top:12px"', '')}
       ${planGroup(d)}${floorRows(d)}${habitRows(d)}${workRows(d)}${bodyRows(d)}${screenRows(d)}${mindRows(d)}
       ${sec('Hour by hour', 'dhh')}${runsBlock(d)}

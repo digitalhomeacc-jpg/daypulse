@@ -1,6 +1,6 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
+import { eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
@@ -12,6 +12,9 @@ import { ACT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { openShield, openReset, openDebrief, openShutdown, openSOS } from './flows.js';
 import { openReview } from './review.js';
+import { openRecap, recapped, gaps } from '../recap.js';
+import { fx } from '../analysis.js';
+import { nextPlan, startPlan, setsOn, proteinPlan } from '../body.js';
 import { push } from '../nav.js';
 import { streak as jStreak } from '../journal.js';
 import { askTrigger, openTagger } from './tag.js';
@@ -161,6 +164,14 @@ export function moves(now = new Date()) {
   }
   // Night Debrief.
   const dd = H < 5 ? addDays(d, -1) : d;
+  // The 20-second recap: tonight for today, tomorrow morning for yesterday, when the logs are thin.
+  const snoozed = k => S.ui.snooze?.[k] > Date.now(), later6 = k => () => { S.ui.snooze = { ...(S.ui.snooze || {}), [k]: Date.now() + 6 * 36e5 }; commit(); };
+  const gapWords = g => g.length > 2 ? `${g.slice(0, -1).join(', ')} or ${g[g.length - 1]}` : g.join(' or ');
+  if ((H >= 20 || H < 3) && dd >= (S.settings.start || dd) && !recapped(dd) && !snoozed(`recap-${dd}`)) { const g = gaps(dd); if (g.length >= 2)
+    add({ k: `recap-${dd}`, pri: 66, icon: '✍️', tag: '20 seconds', title: `Fill in ${dd === d ? 'today' : 'yesterday'}`, why: `No ${gapWords(g)} logged. Whatever you did, tap it in so the day counts what really happened.`, go: ['Fill in', () => openRecap(dd)], alt: ['Not now', later6(`recap-${dd}`)] }); }
+  const ryd = addDays(d, -1);
+  if (H >= 5 && H < 13 && ryd >= (S.settings.start || ryd) && !recapped(ryd) && !snoozed(`recapy-${ryd}`)) { const g = gaps(ryd); if (g.length >= 2)
+    add({ k: `recapy-${ryd}`, pri: 62, icon: '✍️', tag: 'Yesterday · 20 seconds', title: 'Anything yesterday you didn\'t log?', why: `No ${gapWords(g)} on record for yesterday. Tap in what happened; it only adds.`, go: ['Fill in yesterday', () => openRecap(ryd)], alt: ['Not now', later6(`recapy-${ryd}`)] }); }
   if ((H >= 21 || H < 3) && !peekDay(dd)?.debrief?.at) {
     let n = 0; for (let i = 1; i <= 7; i++) if (peekDay(addDays(dd, -i))?.debrief?.at) n++;
     add({ k: `debrief-${dd}`, pri: 65, icon: '🌙', tag: 'Tonight\'s page', title: '60-second Night Debrief', why: `It pins tomorrow's first move to the top of Today. Written ${n} of the last 7 nights${jStreak(addDays(dd, -1)) >= 2 ? `, ${jStreak(addDays(dd, -1))} in a row: keep it going` : ''}.`, go: ['Start', openDebrief] });
@@ -196,6 +207,32 @@ export function moves(now = new Date()) {
     const n = countOn(d, 'drift');
     if (n > +dh.cap && !pgLive()) { const sc = screenMins(d); add({ k: `drift-${d}`, pri: 70, icon: '⏳', tag: 'Over your cap', title: `${showName(dh)}: ${dur(n)} today, cap ${dur(+dh.cap)}`, why: `${sc.total ? `Screens ${dur(sc.total)}: iPhone ${dur(sc.iphone)} + iPad ${dur(sc.ipad)}. ` : ''}The fastest way back: one 25-minute block of something real, phone in the other room.${pgLinked() ? ` ${IN_PG}` : ''}`, ...(pgLinked() ? { go: null, alt: ['Time it here instead', startStudy] } : { go: ['Start a 25-min study block', startStudy] }) }); }
   }
+  const isSnz = k => S.ui.snooze?.[k] > Date.now(), snoozeFor = (k, ms) => () => { S.ui.snooze = { ...(S.ui.snooze || {}), [k]: Date.now() + ms }; commit(); };
+  // Gum before the first cigarette: when it usually comes within half an hour of getting up.
+  { const hb = habit('cigs'), gm = gumFor('cigs');
+    const cigsAt = x => eventsOn(x).filter(e => e.k === 'cigs').map(e => minOfDay(e.at)), sinceUp = cigsAt(d).filter(m => m >= 240);
+    if (hb && gm && H >= 4 && H < 12 && !sinceUp.length && !isSnz(`gum-${d}`)) {
+      // Minutes from getting up to the first one after it (one at 1 am belongs to the night before).
+      const af = []; for (let i = 1; i <= 14; i++) { const x = addDays(d, -i), w = fx(x).wake; if (w == null) continue; const f = cigsAt(x).filter(m => m >= w).sort((a, b) => a - b)[0]; if (f != null) af.push(f - w); }
+      af.sort((a, b) => a - b); const med = af.length >= 1 ? af[af.length >> 1] : null;
+      const opens = eventsOn(d).filter(e => (e.k === 'app_open' || e.k === 'app_seen') && minOfDay(e.at) >= 240).map(e => minOfDay(e.at)), wk = fx(d).wake ?? (opens.length ? Math.min(...opens) : null);
+      if (med != null && med <= 30 && wk != null && M - wk <= 90)
+        add({ k: `gum-${d}`, pri: 91, icon: '🫧', tag: `First one ~${med} min after waking`, title: 'Gum before the first one', why: `On your mornings the first one comes ${med <= 5 ? 'within minutes' : `about ${med} minutes`} after you get up. Gum or a lozenge now takes the edge off before the urge peaks; then the shower.`, go: ['Gum instead', () => gumWin('cigs')], alt: ['Not now', snoozeFor(`gum-${d}`, 2 * 36e5)] });
+    } }
+  // Opens piling up: the phone is winning this half hour.
+  { const r = running(), busy = r && ['study', 'gym', 'duty'].includes(r.c), n30 = eventsOn(d).filter(e => e.k === 'app_open' && (+e.v === 2 ? 2 : 1) === 1 && e.at > now.getTime() - 30 * 6e4 && e.at <= now.getTime()).length;
+    if (!busy && !pgLive() && H >= 9 && n30 >= 12 && !isSnz(`opens-${d}`))
+      add({ k: `opens-${d}-${H}`, pri: 68, icon: '📱', tag: `${n30} opens in 30 min`, title: 'The phone is winning this half hour', why: 'Each open is a small decision, and they\'re stacking up. One 25-minute block, phone in the other room, breaks the loop.', go: ['Start a 25-min block', startStudy], alt: ['Not now', snoozeFor(`opens-${d}`, 45 * 6e4)] }); }
+  // The gym: how many this week against 4, and today's routine, in the evening hours.
+  { const mon = mondayOf(d); let n = 0; for (let x = mon; x <= d; x = addDays(x, 1)) if (fx(x).gym) n++;
+    const r = running(), left = 7 - Math.round((Date.parse(d) - Date.parse(mon)) / 864e5), NP = nextPlan(d);
+    if (moment('gym') && H >= 16 && H < 22 && !fx(d).gym && !setsOn(d) && r?.c !== 'gym' && n < 4 && left >= 1 && !isSnz(`gym-${d}`))
+      add({ k: `gym-${d}`, pri: 54 + (4 - n === left ? 8 : 0), icon: '🏋️', tag: `${n} of 4 this week`, title: `Gym: ${NP[1]}`, why: `${4 - n > left ? `One today makes it ${n + 1} this week. ` : 4 - n === left ? `${4 - n} to go, ${plural(left, 'day')} left: today counts. ` : ''}${NP[3] ? NP[3].items.map(i => `${i.sets}×${i.reps}`).length + ' exercises, ' + NP[3].items.reduce((a, i) => a + i.sets, 0) + ' sets.' : `${NP[2].length} exercises.`} The timer starts when you do.`,
+        go: [`Start ${NP[1]}`, () => { startPlan(NP[0]); if (running()?.c !== 'gym') startMoment('gym'); commit(); haptic(2); push('gym'); }], alt: ['Not today', snoozeFor(`gym-${d}`, 12 * 36e5)] }); }
+  // Protein: what's left and exactly what closes it.
+  { const pp = H >= 15 && H < 22 && meals(d).length ? proteinPlan(d, now) : null;
+    if (pp && pp.gap >= 40 && !isSnz(`prot-${d}`)) { const first = pp.items.find(x => !x.when) || pp.items[0];
+      add({ k: `prot-${d}`, pri: 52, icon: '🍗', tag: `${pp.have} of ${pp.goal} g`, title: `${pp.gap} g protein to go`, why: `${pp.items.map(x => `${x.when ? `mess ${x.when}` : x.f.name} (${x.f.p} g)`).join(' + ')} gets you to ${pp.total} g.`, go: first ? [`Log ${first.f.name}`, () => ACT['h-food']?.({ dataset: { id: first.f.id } })] : null, alt: ['Not now', snoozeFor(`prot-${d}`, 3 * 36e5)] }); } }
   // No real meal by the afternoon.
   if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
     const f = active('foods'), mess = f.find(x => x.meal) || f[0];

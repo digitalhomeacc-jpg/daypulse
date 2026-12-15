@@ -9,7 +9,8 @@ import { openEditor } from './editor.js';
 import { FOOD_HEALTH, foodHealthCode } from '../shortcuts.js';
 import { isAdded, addBtn } from '../install.js';
 import { ACTS, SURPLUS, bodyOf, latestWeight, weightOn, targets, bmiOf, bmiLabel, kcalGoal, carbs, fat, macroGoals, paceVerdict, FOOD_LIB, libFood, mealFields, unsent, healthText,
-  MUSCLES, allEx, exOf, PLANS, gymOn, setsOn, volOn, nextPlan, nextSet, lastSets, prOf, weekSets, sessions7, history, addSet, delSet, addExercise, dropExercise, startPlan, addCustomLift, fmtKg, e1rm } from '../body.js';
+  MUSCLES, allEx, exOf, PLANS, gymOn, setsOn, volOn, nextPlan, nextSet, lastSets, prOf, weekSets, sessions7, history, addSet, delSet, addExercise, dropExercise, startPlan, addCustomLift, fmtKg, e1rm, routines, planList, planOf, saveRoutine, deleteRoutine, targetSet } from '../body.js';
+import { uid } from '../core.js';
 
 const K = n => Math.round(n).toLocaleString('en-IN');
 const macroBar = (label, v, g, cls) => `<div class="mc"><div class="mc-h"><span>${label}</span><span class="num">${K(v)}${g ? `<small> / ${K(g)} g</small>` : ' g'}</span></div>${bar(g ? v / g : 0, cls)}</div>`;
@@ -129,35 +130,41 @@ ACT['bd-adjust'] = el => { const kg = kcalGoal(); if (!kg) return; S.settings.kc
 SCREENS.gym = { title: () => 'Gym', render() {
   const d = today(), G = gymOn(d), NP = nextPlan(d), m = moment('gym'), r = running(), on = r?.c === 'gym';
   const prs = G.filter(e => prOf(e.x, d).pr), ws = weekSets(d), wmax = 20, n7 = sessions7(d);
-  const plans = PLANS.filter(p => p[0] !== NP[0]);
+  const plans = planList().filter(p => p[0] !== NP[0]), mine = routines();
   return `${stats([[`${n7}`, 'sessions, 7 days'], [setsOn(d) || '–', 'sets today'], [volOn(d) ? `${K(volOn(d))}` : '–', 'kg lifted today'], [prs.length || '–', prs.length === 1 ? 'PR today' : 'PRs today', prs.length ? 'good-t' : '']])}
     ${m && !on ? group('', [row({ act: 'gy-timer', key: 'gy-tm', icon: h(m.icon || '⏱'), title: `Start ${h(showName(m))}`, sub: 'Maps the session on your day. Arriving at the gym can start it by itself (DP At Gym).', chev: false })], 'gy-t') : on ? `<p class="hint" data-key="gy-on">⏱ ${h(showName(m))} on · <span class="num" data-since="${r.a}"></span></p>` : ''}
     ${!G.length ? card(`<div class="lbl" style="margin:0 0 6px">Next in your rotation</div><button class="btn primary block" data-act="gy-plan" data-v="${NP[0]}">${h(NP[1])} · ${NP[2].map(x => exOf(x)?.n).filter(Boolean).slice(0, 3).join(', ')}…</button>
-        <div class="chips" style="margin-top:10px">${plans.map(p => `<button class="chip" data-act="gy-plan" data-v="${p[0]}">${h(p[1])}</button>`).join('')}<button class="chip" data-act="gy-add">+ One exercise</button></div>
-        <p class="hint" style="margin:10px 0 0">Upper A → Lower A → Upper B → Lower B, 4 days a week. 3 days? Full body each time.</p>`, 'gy-start') : ''}
+        <div class="chips" style="margin-top:10px">${plans.map(p => `<button class="chip${p[3] ? ' mine' : ''}" data-act="gy-plan" data-v="${p[0]}">${p[3] ? '⭐ ' : ''}${h(p[1])}</button>`).join('')}<button class="chip" data-act="gy-add">+ One exercise</button><button class="chip" data-act="rt-new">+ New routine</button></div>
+        <p class="hint" style="margin:10px 0 0">${mine.length ? 'Your routines go in your order, one after the other. ⭐ = yours.' : 'Upper A → Lower A → Upper B → Lower B, 4 days a week. 3 days? Full body each time. Or make your own routine: exercises, sets and reps.'}</p>`, 'gy-start') : ''}
     ${G.map(e => exCard(e, d)).join('')}
-    ${G.length ? `<button class="btn block" data-key="gy-add" data-act="gy-add" style="margin-top:4px">${ICON.plus} Add an exercise</button>` : ''}
+    ${G.length ? `<div class="btns" data-key="gy-add" style="margin-top:4px"><button class="btn" data-act="gy-add">${ICON.plus} Add an exercise</button>${G.some(e => e.s?.length) && !planOf(peekDay(d)?.gymT || '')?.[3] ? '<button class="btn" data-act="rt-today">⭐ Save as a routine</button>' : ''}</div>` : ''}
+    ${routinesGroup()}
     ${sec('Sets per muscle · 7 days', 'gy-w', '10–20 grows it')}${card(`<div class="bars">${MUSCLES.map(mu => `<button class="r" data-key="wm-${mu}"><span>${mu}</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, (ws[mu] || 0) / wmax).toFixed(3)});background:${(ws[mu] || 0) >= 10 ? 'var(--accent-2)' : 'var(--warn)'}"></i></div><span class="num">${ws[mu] || 0}</span></button>`).join('')}</div>`, 'gy-wb')}
     ${recent(d)}
     ${note('Double progression: stay at a weight until every set reaches the top of its rep range, then add the smallest plate and start again at the bottom. Eat to the Fuel target on training days, or the weight doesn\'t go on.')}
     ${related([['ctx', { m: 'gym' }, '🧩', 'What gets you to the gym'], ['fuel', null, '🍛', 'Fuel'], ['weight', null, '⚖️', 'Weight'], m ? ['moment', { id: 'gym' }, h(m.icon || '⏱'), `${showName(m)} timer`] : null])}`;
 } };
 function exCard(e, d) {
-  const E = exOf(e.x) || { n: e.x, m: 'Other', lo: 8, hi: 12 }, N = nextSet(e.x, d), L = lastSets(e.x, d), P = prOf(e.x, d), s = e.s || [];
+  const E = exOf(e.x) || { n: e.x, m: 'Other', lo: 8, hi: 12 }, t = e.t, N = t ? targetSet(e.x, t, d) : nextSet(e.x, d), L = lastSets(e.x, d), P = prOf(e.x, d), s = e.s || [], done = t && s.length >= t.sets;
   const lastAt = s.length ? s[s.length - 1][2] : null, kg = N.kg;
   const setTxt = x => `${E.bw && !+x[0] ? 'BW' : `${fmtKg(+x[0])} kg`} × ${x[1]}`;
-  return `<div class="card gy-x" data-key="gx-${e.x}"><div class="hstack"><button class="grow lnk" ${go('lift', { x: e.x })}><b>${h(E.n)}</b>${P.pr ? ' <span class="pill-n good">PR</span>' : ''}<small class="muted" style="display:block">${h(E.m)} · ${E.lo}–${E.hi} reps${L ? ` · last: ${L.s.map(setTxt).join(', ')}` : ''}</small></button>${!s.length ? `<button class="minus" data-act="gy-drop" data-x="${e.x}" aria-label="Remove">${ICON.x}</button>` : ''}</div>
+  return `<div class="card gy-x" data-key="gx-${e.x}"><div class="hstack"><button class="grow lnk" ${go('lift', { x: e.x })}><b>${h(E.n)}</b>${P.pr ? ' <span class="pill-n good">PR</span>' : ''}<small class="muted" style="display:block">${t ? `<b class="num${done ? ' good-t' : ''}">${done ? '✓ ' : ''}${t.sets} × ${t.reps}${t.kg != null && !L ? ` @ ${fmtKg(t.kg)} kg` : ''}</b> · ${Math.min(s.length, t.sets)}/${t.sets} sets` : `${h(E.m)} · ${E.lo}–${E.hi} reps`}${L ? ` · last: ${L.s.map(setTxt).join(', ')}` : ''}</small></button>${!s.length ? `<button class="minus" data-act="gy-drop" data-x="${e.x}" aria-label="Remove">${ICON.x}</button>` : ''}</div>
     ${s.length ? `<div class="gy-sets">${s.map((x, i) => `<span class="gy-s" data-key="s${i}"><b class="num">${i + 1}</b> ${setTxt(x)}<button data-act="gy-del" data-x="${e.x}" data-i="${i}" aria-label="Delete set">${ICON.x}</button></span>`).join('')}</div>` : ''}
     <p class="hint gy-why" style="margin:8px 0">${N.up ? '⬆️ ' : N.down ? '↘️ ' : ''}${h(N.why)}${lastAt && Date.now() - lastAt < 6 * 6e4 ? ` · rest <span class="num" data-since="${lastAt}"></span>` : ''}</p>
-    <div class="btns"><button class="btn sm primary" data-act="gy-set" data-x="${e.x}" data-kg="${kg ?? ''}" data-r="${N.reps}">${kg == null ? `✓ Set ${s.length + 1}: type it` : `✓ ${E.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${N.reps}`}</button><button class="btn sm" data-act="gy-edit" data-x="${e.x}">✎ Other</button></div></div>`;
+    <div class="btns"><button class="btn sm${done ? '' : ' primary'}" data-act="gy-set" data-x="${e.x}" data-kg="${kg ?? ''}" data-r="${N.reps}">${done ? 'Extra set · ' : t ? `Set ${s.length + 1} of ${t.sets} · ` : ''}${kg == null ? `${t ? '' : `✓ Set ${s.length + 1}: `}type it` : `${t ? '' : '✓ '}${E.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${N.reps}`}</button><button class="btn sm" data-act="gy-edit" data-x="${e.x}">✎ Other</button></div></div>`;
 }
 function recent(d) {
   const list = []; for (let i = 1; i <= 60 && list.length < 6; i++) { const x = addDays(d, -i); if (setsOn(x)) list.push(x); }
   if (!list.length) return '';
-  return group('Recent sessions', list.map(x => { const r = peekDay(x), p = PLANS.find(q => q[0] === r?.gymT); return row({ id: 'day', p: { d: x }, key: `gs-${x}`, icon: '🏋️', title: `${fmtDay(x)}${p ? ` · ${h(p[1])}` : ''}`, sub: gymOn(x).map(e => exOf(e.x)?.n || e.x).slice(0, 4).join(' · '), value: `${setsOn(x)} sets` }); }), 'gy-rec');
+  return group('Recent sessions', list.map(x => { const r = peekDay(x), p = planOf(r?.gymT || ''); return row({ id: 'day', p: { d: x }, key: `gs-${x}`, icon: '🏋️', title: `${fmtDay(x)}${p ? ` · ${h(p[1])}` : ''}`, sub: gymOn(x).map(e => exOf(e.x)?.n || e.x).slice(0, 4).join(' · '), value: `${setsOn(x)} sets` }); }), 'gy-rec');
 }
 ACT['gy-timer'] = () => { if (!moment('gym')) return; startMoment('gym'); commit(); haptic(2); toast(`${showName(moment('gym'))} started`); };
-ACT['gy-plan'] = el => { startPlan(el.dataset.v); haptic(); commit(); const p = PLANS.find(q => q[0] === el.dataset.v); toast(`${p[1]}: ${p[2].length} exercises. First set when you're warm.`); };
+ACT['gy-plan'] = el => {
+  const p = startPlan(el.dataset.v); if (!p) return;
+  if (p[3] && moment('gym') && running()?.c !== 'gym') startMoment('gym'); // your routine = you're there: the timer maps it
+  haptic(); commit();
+  toast(p[3] ? `${p[1]}: ${p[3].items.map(i => `${exOf(i.x)?.n || i.x} ${i.sets}×${i.reps}`).slice(0, 2).join(', ')}${p[3].items.length > 2 ? ` +${p[3].items.length - 2} more` : ''}` : `${p[1]}: ${p[2].length} exercises. First set when you're warm.`);
+};
 ACT['gy-drop'] = el => { dropExercise(el.dataset.x); haptic(); commit(); };
 ACT['gy-del'] = el => { delSet(el.dataset.x, +el.dataset.i); haptic(); commit(); };
 ACT['gy-set'] = el => {
@@ -191,6 +198,56 @@ function pickView() {
 ACT['gy-pick-done'] = () => closeSheet();
 ACT['gy-pick'] = el => { addExercise(el.dataset.x); haptic(); commit(); refreshSheet(); };
 ACT['gy-custom'] = () => { const n = prompt('Exercise name'); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); addExercise(id); haptic(); commit(); refreshSheet(); };
+
+/* ---------- your routines ---------- */
+// A routine: a name and its exercises, each with sets × reps (and a starting weight if you know it).
+function routinesGroup() {
+  const L = routines();
+  return group('Your routines', [...L.map(r => row({ act: 'rt-edit', data: `data-id="${r.id}"`, key: `rt-${r.id}`, icon: '⭐', title: h(r.name), sub: h(r.items.map(i => `${exOf(i.x)?.n || i.x} ${i.sets}×${i.reps}`).join(' · ') || 'No exercises yet'), value: plural(r.items.length, 'exercise') })),
+    row({ act: 'rt-new', key: 'rt-new', icon: '＋', title: 'New routine', sub: 'Your exercises, your sets and reps, in your order', chev: false })], 'gy-rts');
+}
+let RT = null, rtPicking = false;
+function rtView() {
+  if (!RT) return '';
+  if (rtPicking) { const have = new Set(RT.items.map(i => i.x)), all = allEx();
+    return `<div class="shead"><h3>Add to ${h(RT.name || 'the routine')}</h3><button class="navbtn" data-act="rt-pick-done">Done</button></div>
+      ${[...MUSCLES, 'Other'].map(mu => { const l = all.filter(x => (x.m || 'Other') === mu); return l.length ? `<div class="sec">${mu}</div><div class="chips">${l.map(x => `<button class="chip${have.has(x.id) ? ' on' : ''}" data-act="rt-pick" data-x="${x.id}">${h(x.n)}</button>`).join('')}</div>` : ''; }).join('')}
+      <button class="btn block" style="margin-top:14px" data-act="rt-custom">${ICON.plus} Your own exercise</button>`; }
+  const n = RT.items.length, stp = (i, f, v, lo, hi) => `<span class="rc-st"><button class="rc-b" data-act="rt-n" data-i="${i}" data-f="${f}" data-v="-1" ${v <= lo ? 'disabled' : ''} aria-label="Less">−</button><b class="num">${v}</b><button class="rc-b" data-act="rt-n" data-i="${i}" data-f="${f}" data-v="1" ${v >= hi ? 'disabled' : ''} aria-label="More">+</button></span>`;
+  return `<div class="shead"><h3>${RT.isNew ? 'New routine' : 'Edit routine'}</h3><button class="navbtn" data-act="rt-close">Cancel</button></div>
+    <label class="field"><span>Name</span><input class="in" data-in="rt-name" value="${h(RT.name)}" placeholder="Arms day, Push, Chest + triceps…" maxlength="40"></label>
+    ${n ? RT.items.map((it, i) => { const E = exOf(it.x); return `<div class="rt-x" data-key="rtx-${it.x}"><div class="hstack"><b class="grow">${i + 1}. ${h(E?.n || it.x)}</b>
+        <button class="rt-mv" data-act="rt-up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="rt-mv" data-act="rt-down" data-i="${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button class="rt-mv" data-act="rt-rm" data-i="${i}" aria-label="Remove">${ICON.x}</button></div>
+        <div class="rt-row"><span class="muted small">Sets</span>${stp(i, 'sets', it.sets, 1, 10)}<span class="muted small">Reps</span>${stp(i, 'reps', it.reps, 1, 50)}</div>
+        <label class="rt-kg"><span class="muted small">Start at (kg, optional)</span><input class="in num" inputmode="decimal" data-in="rt-kg" data-i="${i}" value="${it.kg ?? ''}" placeholder="${E?.bw ? 'bodyweight' : 'e.g. 10'}"></label></div>`; }).join('') : '<p class="hint">No exercises yet. Add them in the order you do them.</p>'}
+    <button class="btn block" data-act="rt-add" style="margin:10px 0">${ICON.plus} Add exercises</button>
+    <button class="btn primary block" data-act="rt-save" ${n ? '' : 'disabled style="opacity:.5"'}>Save routine</button>
+    ${RT.isNew ? '' : `<div class="btns" style="margin-top:8px"><button class="btn" data-act="rt-start">▶ Start it now</button><button class="btn danger" data-act="rt-del">Delete</button></div>`}`;
+}
+const rtOpen = r => { RT = r; rtPicking = false; openSheet(rtView, { cls: 'tall' }); };
+const rtDefaults = x => { const E = exOf(x); return { x, sets: 3, reps: E ? Math.round((E.lo + E.hi) / 2) : 10, kg: null }; };
+ACT['rt-new'] = () => rtOpen({ id: uid(), name: '', items: [], isNew: true });
+ACT['rt-edit'] = el => { const r = routines().find(x => x.id === el.dataset.id); if (r) rtOpen({ ...r, items: r.items.map(i => ({ ...i })) }); };
+ACT['rt-today'] = () => { const G = gymOn(today()).filter(e => e.s?.length); rtOpen({ id: uid(), name: '', isNew: true, items: G.map(e => ({ x: e.x, sets: e.s.length, reps: Math.max(...e.s.map(z => +z[1] || 0)) || 10, kg: Math.max(...e.s.map(z => +z[0] || 0)) || null })) }); };
+ACT['rt-close'] = () => { RT = null; closeSheet(); };
+INPUT['rt-name'] = el => { if (RT) RT.name = el.value; };
+INPUT['rt-kg'] = el => { if (!RT) return; const v = el.value.replace(',', '.').trim(); RT.items[+el.dataset.i].kg = v === '' || isNaN(+v) ? null : +v; };
+ACT['rt-n'] = el => { const it = RT.items[+el.dataset.i], f = el.dataset.f, [lo, hi] = f === 'sets' ? [1, 10] : [1, 50]; it[f] = Math.max(lo, Math.min(hi, it[f] + +el.dataset.v)); haptic(); refreshSheet(); };
+ACT['rt-up'] = el => { const i = +el.dataset.i; if (i > 0) { [RT.items[i - 1], RT.items[i]] = [RT.items[i], RT.items[i - 1]]; haptic(); refreshSheet(); } };
+ACT['rt-down'] = el => { const i = +el.dataset.i; if (i < RT.items.length - 1) { [RT.items[i + 1], RT.items[i]] = [RT.items[i], RT.items[i + 1]]; haptic(); refreshSheet(); } };
+ACT['rt-rm'] = el => { RT.items.splice(+el.dataset.i, 1); haptic(); refreshSheet(); };
+ACT['rt-add'] = () => { rtPicking = true; refreshSheet(); };
+ACT['rt-pick-done'] = () => { rtPicking = false; refreshSheet(); };
+ACT['rt-pick'] = el => { const x = el.dataset.x, i = RT.items.findIndex(z => z.x === x); if (i >= 0) RT.items.splice(i, 1); else RT.items.push(rtDefaults(x)); haptic(); refreshSheet(); };
+ACT['rt-custom'] = () => { const n = prompt('Exercise name'); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); if (!RT.items.some(z => z.x === id)) RT.items.push(rtDefaults(id)); haptic(); commit(); refreshSheet(); };
+ACT['rt-save'] = () => {
+  if (!RT?.items.length) return;
+  if (!RT.name.trim()) RT.name = `Routine ${routines().length + 1}`;
+  const r = saveRoutine(RT); RT = null; closeSheet(); haptic(2); commit();
+  toast(`⭐ ${r.name} saved: ${plural(r.items.length, 'exercise')}, ${r.items.reduce((a, i) => a + i.sets, 0)} sets`);
+};
+ACT['rt-start'] = () => { if (!RT) return; const r = saveRoutine(RT); RT = null; closeSheet(); ACT['gy-plan']({ dataset: { v: `u:${r.id}` } }); };
+ACT['rt-del'] = () => { if (!RT || !confirm(`Delete ${RT.name || 'this routine'}? Sessions you already did stay.`)) return; deleteRoutine(RT.id); RT = null; closeSheet(); haptic(); commit(); toast('Routine deleted'); };
 
 // One exercise over time: the estimated one-rep max, best set, every session.
 SCREENS.lift = { title: p => h(exOf(p.x)?.n || 'Exercise'), render(p) {

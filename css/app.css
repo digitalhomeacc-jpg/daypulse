@@ -1102,3 +1102,29 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .cl-g:first-of-type { border-top: 0; }
 .cl-g p { margin: 4px 0 10px; line-height: 1.45; }
 .cl-g .row-btns { display: flex; gap: 8px; }
+
+/* 9.9 recap */
+.rc-sec { padding: 10px 0; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.rc-sec:first-of-type { border-top: 0; }
+.rc-h { font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+.rc-r { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.rc-r .em { font-size: 22px; width: 28px; text-align: center; }
+.rc-r b { display: block; font-weight: 500; }
+.rc-r small { display: block; }
+.rc-st { display: inline-flex; align-items: center; gap: 10px; }
+.rc-st b { min-width: 18px; text-align: center; }
+.rc-b { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--surface-2, rgba(255,255,255,.08)); color: inherit; font-size: 20px; line-height: 1; }
+.rc-b:disabled { opacity: .35; }
+.rc-b:active { transform: scale(.92); }
+.btn.rc-day { margin: 12px 0 4px; }
+
+/* 9.9 gym routines */
+.rt-x { padding: 12px 0; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.rt-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.rt-row .muted { margin-left: 2px; }
+.rt-kg { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.rt-kg .in { width: 110px; padding: 8px 10px; }
+.rt-mv { width: 32px; height: 32px; border: 0; border-radius: 9px; background: var(--surface-2, rgba(255,255,255,.08)); color: inherit; margin-left: 6px; display: inline-grid; place-items: center; }
+.rt-mv:disabled { opacity: .3; }
+.rt-mv svg { width: 14px; height: 14px; }
+.chip.mine { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }

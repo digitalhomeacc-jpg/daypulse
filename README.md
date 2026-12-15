@@ -259,6 +259,23 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Fill in a day, your own routines, nudges from your data (9.9)
+
+- **Fill in a day in 20 seconds** (✍️): meals (your own foods, tap counts), gym and study (minutes),
+  water (glasses) and the Floor for one day. Offered at night when today is thin, the next morning for
+  yesterday, and on every day page. It only adds; each log is marked as a recap. Cigarettes and J's stay
+  out: a guessed time would bend the danger hours. With PG27 linked, study comes from PG27 as before.
+- **Your own gym routines** (⭐, Gym): a name and exercises with sets × reps (and a starting weight if
+  you know it), reordered with ↑ ↓. Start one: every exercise lands on today with its target, the gym
+  timer starts, each card shows "Set 2 of 3", and the weight goes up once every set reaches the reps.
+  Your routines rotate in your order ahead of the built-in plans. "Save as a routine" turns a finished
+  session into one.
+- **Nudges built from your own data** (Today → NOW):
+  - Gum before the first cigarette, when it usually comes within 30 min of getting up.
+  - 12 app opens in 30 minutes brings up a 25-minute block.
+  - Gym in the evening: this week against 4, and today's routine in one tap.
+  - Protein: what's left and exactly which of your foods close it (mess meals still to come first).
+
 ### From real use (9.8.1)
 
 Built from a real three-day export, read on this machine only:

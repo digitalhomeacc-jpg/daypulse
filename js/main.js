@@ -1,5 +1,6 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
 import './clean.js';
+import './recap.js';
 import { S, save, today, vault, dur, markSeen, screenSeen, running, ended } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';

@@ -41,7 +41,7 @@ function mainView() {
     <div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>
     <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="badge" ${S.settings.badge === false ? '' : 'checked'}><span class="grow"><div class="g-t">Badge on the app icon</div><div class="g-s">How many planned things are left today</div></span></label>
     ${navRow('cl-open', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
-    ${navRow('wn-open', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Time blocks, Focus mode, swipe, templates, search')}
+    ${navRow('wn-open', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Fill in a day, your own gym routines, smarter nudges')}
   </div>
   <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;
 }
