@@ -48,6 +48,7 @@ function update(cur, next) {
 let tick = null;
 export function haptic(n = 1) {
   try {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // no buzz before the first tap
     if (navigator.vibrate) { navigator.vibrate(n > 1 ? [12, 60, 12] : 12); return; }
     if (!tick) {
       tick = document.createElement('label'); tick.ariaHidden = 'true';
@@ -71,6 +72,8 @@ export function toast(msg, undo, ms = 3200) {
   const hide = () => toastEl.classList.remove('on');
   toastTimer = setTimeout(hide, undo ? Math.max(ms, 4500) : ms);
 }
+
+export const toastBusy = () => !!toastEl?.classList.contains('on');
 
 /* ---------- bottom sheet: spring in, drag down to dismiss ---------- */
 let root, panel, body, current = null, curOpts = {}, onClose = null;

@@ -42,6 +42,8 @@ export function taskSub(d, t, live = liveTask()) {
   return bits.join(' · ');
 }
 // A task row: tap to tick (or stop it if it's running); ▶ starts its timer.
+// Minutes from now until bedtime (your shutdown time + 30 min, else 11:30 pm).
+const awakeLeft = () => { const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), s = S.settings.shutdown ? (+S.settings.shutdown.split(':')[0] * 60 + +S.settings.shutdown.split(':')[1] + 30) % 1440 : 1410; const end = s < 240 ? s + 1440 : s; return Math.max(0, end - (M < 240 ? M + 1440 : M)); };
 // Small marks after a task's name: it has a note, and how far its checklist is.
 const tkBadges = it => `${it.note ? '<i class="tk-b" aria-label="Has a note">📝</i>' : ''}${it.sub?.length ? `<i class="tk-b num${it.sub.every(x => x.done) ? ' good-t' : ''}" aria-label="Checklist">☑︎${it.sub.filter(x => x.done).length}/${it.sub.length}</i>` : ''}`;
 export function taskRow(d, t, live = liveTask()) {
@@ -69,7 +71,10 @@ export function planCard(d = today()) {
   const empty = !main.length ? `<button class="row tk-empty" data-act="tk-new"><span class="em">🗒️</span><span class="grow"><div class="t">${H < 14 ? 'What does today need?' : 'What\'s left for today?'}</div><div class="s">Add what today needs: first thing after waking, at a time (with an alarm), or whenever. Each gets a timer.</div></span><span class="faint">${ICON.chev}</span></button>` : '';
   const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
   const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
-  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}</div>
+  const awake = d === today() ? awakeLeft() : null, need = main.filter(t => !isDone(d, t.key) && !t.wake).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
+  const over = awake != null && need > awake + 15 ? need - awake : 0;
+  const fit = awake != null && need ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : `${dur(need)} still planned · ${dur(awake)} of your day left`}</p>` : '';
+  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}
   <div class="card flush" data-key="plan">${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}
     ${autos.map(t => taskRow(d, t, live)).join('')}
@@ -177,7 +182,8 @@ const lastDone = (rp, d) => { for (let i = 0; i <= 120; i++) { const x = addDays
 SCREENS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
   const d = today(), R = repeats(), have = new Set(R.map(r => r.name.toLowerCase()));
   const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', rp.est ? dur(rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : ''].filter(Boolean).join(' · ');
-  const val = rp => { const n = lastDone(rp, d); return n == null ? '' : n === 0 ? '<span class="good-t">✓ today</span>' : n === 1 ? 'yesterday' : `${n}d ago`; };
+  const rate = rp => { let due = 0, dn = 0; for (let i = 1; i <= 28; i++) { const x = addDays(d, -i); if (x < (rp.start || S.settings.start)) break; const u = dueOn(rp, x, true); if (u && u.since === x) { due++; if (isDone(x, `r:${rp.id}`)) dn++; } } return due >= 3 ? Math.round(dn / due * 100) : null; };
+  const val = rp => { const r = rate(rp); if (r != null) return `<span class="num ${r >= 80 ? 'good-t' : r >= 50 ? 'warn-t' : 'bad-t'}">${r}%</span>`; const n = lastDone(rp, d); return n == null ? '' : n === 0 ? '<span class="good-t">✓ today</span>' : n === 1 ? 'yesterday' : `${n}d ago`; };
   const grp = (title, list, key) => group(title, list.map(rp => row({ act: 'rp-edit', data: `data-id="${rp.id}" data-menu="r:${rp.id}"`, key: `rp-${rp.id}`, icon: h(rp.icon || '🔁'), title: h(rp.name), sub: sub(rp), value: val(rp), chev: true })), key);
   const ps = PRESETS.map((p, i) => ({ p, i })).filter(x => !have.has(x.p.name.toLowerCase()));
   return `${R.length ? '' : card(`<p class="small" style="margin:0;line-height:1.5"><b>Things that come back.</b> Brushing and showering under one Morning routine with a time and its own timer; laundry every Sunday; bedsheets every 14 days. They show on Today when they're due, stay until they're done, start their timer at their time, and ring an alarm first if you want.</p>`, 'rp-intro')}

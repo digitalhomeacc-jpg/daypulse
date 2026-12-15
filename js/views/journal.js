@@ -2,6 +2,7 @@
 // one task across every day it was planned, one timer's tasks, and one day's plan against the
 // timers that ran. Under Stealth your words are blurred in lists; they show once you open the page.
 import { S, h, today, addDays, fmtDay, dur, hm, plural, peekDay, day, stampDay, showName, moment, parseD, DOW, touch, minOfDay } from '../core.js';
+import { promptOf } from './extra.js';
 import { haptic, toast, closeSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import { SCREENS, push } from '../nav.js';
@@ -54,7 +55,7 @@ SCREENS.journal = {
       ${sec('Pages', 'jpages', `${W.length} written`)}
       ${list.map(pageCard).join('')}
       ${note(`The first lines of each page come from the day's own numbers. Your words${S.settings.privLocal ? ' stay on this phone (private notes are local)' : ' sync with your account'}${S.settings.stealth ? ', and Stealth blurs them in this list: open a page to read it' : ''}.`)}
-      ${related([['self', null, '🪞', 'Self-analysis'], ['plan', null, '⏱', 'Plan vs actual']])}`;
+      ${related([['jstats', null, '✍️', 'Writing & mood', 'Mood chart, words a night, export'], ['self', null, '🪞', 'Self-analysis'], ['plan', null, '⏱', 'Plan vs actual']])}`;
   },
 };
 
@@ -74,6 +75,7 @@ SCREENS.jday = {
         <label class="field"><span>🏆 One win (even a small one)</span><textarea class="in" data-in="jd" data-d="${d}" data-f="win" rows="2" placeholder="Showered after duty. Didn't text.">${h(x.win || '')}</textarea></label>${drafts('win')}
         <label class="field"><span>🪨 What was hard</span><textarea class="in" data-in="jd" data-d="${d}" data-f="hard" rows="2" placeholder="The evening after duty felt heavy.">${h(x.hard || '')}</textarea></label>${drafts('hard')}
         <label class="field"><span>➡️ ${d === today() ? 'Tomorrow\'s' : 'The next morning\'s'} first 10-minute move</span><input class="in" data-in="jd" data-d="${d}" data-f="first" value="${h(x.first || '')}" placeholder="Feet on the floor, cold water, the Reset"></label>
+        <p class="jq" data-key="jq">💭 ${h(promptOf(d))}</p>
         <label class="field" style="margin-bottom:0"><span>✍️ Anything else. Just for you</span><textarea class="in jtext" data-in="jp" data-d="${d}" rows="7" placeholder="What happened, what you felt, what you'd do differently. Nobody reads this but you.">${h(pageOf(d))}</textarea></label>
         <p class="hint" style="margin:8px 0 0">${S.settings.privLocal ? 'This page stays on this phone.' : 'This page syncs with your account.'} ${words(d) ? `${plural(words(d), 'word')}.` : ''}</p>
       </div>

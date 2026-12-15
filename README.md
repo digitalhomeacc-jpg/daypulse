@@ -227,6 +227,38 @@ Action Button menu) is editable in the app: Settings → Customize.
   the real previous page, tabs fade in, cards rise in, ticks spring, and a won Floor, a fully done
   plan or a week of journal nights throws confetti. Reduced Motion turns it all off.
 
+## Time blocks, a faster plan, and the duty balance (9.8)
+
+- **Time blocks** (🗓 on Today's To do, Insights → Time blocks): the day as a full-screen timeline.
+  Each planned task with a time is a block where it's meant to happen, PG27 duty is a band behind
+  them, a thin rail shows when timers really ran, and a red line is now. Tap a block: **on time**,
+  **late** (by how much, or the time you started) or **missed**. A timer you start answers for you;
+  a timer that started by itself waits for you. "Mark n blocks" walks through the ones that have
+  passed; untimed tasks sit in a tray until you give them a time; a repeat can move for one day
+  only. Two weeks of on-time % underneath, and an evening card when blocks are still unmarked.
+- **Add in one line**: "Gym 6:30pm 75m tomorrow", "Anki 1h30 first thing !", "Laundry sat 45 min".
+  What it understood shows under the box ("keep as typed" turns it off). Return saves. Any day, not
+  just today and tomorrow.
+- **Tasks**: ⭐ important (goes to the top), a note, a checklist (steps tick inside the task; ticking
+  the last one offers to tick the task), duplicate, move to any day. Swipe a row right to tick it,
+  left for Later. **Focus mode**: the running task full screen with a ring toward its planned length
+  and its steps. **Just 2 minutes**: a two-minute ring, then keep going or stop.
+- **Templates and copy yesterday**: save a day's plan ("🩺 Duty day", "🏖 Off day"), put it on any day;
+  copy yesterday's plan in one tap.
+- **Plan vs your day**: Today shows how much is still planned against how much of your day is left
+  (bedtime = shutdown + 30 min), and warns when it's overplanned. A greeting with the day's progress.
+- **Duty balance** (from PG27, its v109 rule): allowed leaves against the limit, missed days, the
+  projected last day of internship, finish-by. The Doctor pill, Duty attendance, "Get to duty" (what
+  missing today moves the last day to) and a night-before card that sets an "Up for duty" alarm.
+- **Search** (🔍 on Today): tasks, journal pages, repeats, the Floor, habits and timers by the name you
+  see, templates and screens. Under Stealth journal lines stay blurred and private names stay aliases.
+- **Achievements**, **Your year** (a year of day scores, the weekly trend, your best study hour,
+  your protein streak), **Writing & mood** (mood chart, words a night, export to a text file),
+  tonight's question on the journal page.
+- **Repeats**: Weekdays / Weekends chips, an end date, and each repeat's done % over 4 weeks.
+- **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
+  icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
+
 ## Cloud (same Supabase project as PG27)
 1. Supabase → SQL Editor → run [`tools/daypulse_supabase.sql`](tools/daypulse_supabase.sql) once.
    It adds `daypulse_state`, `daypulse_inbox` and three key-checked functions, and never alters PG27's tables.

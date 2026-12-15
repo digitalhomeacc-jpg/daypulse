@@ -2,7 +2,7 @@
 import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { confetti } from '../motion.js';
-import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn } from '../tasks.js';
+import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone } from '../tasks.js';
 import { planCard, routineRow, tierOf, doctorCard } from './plan.js';
 import { ACT, app, commit } from '../act.js';
 import * as sync from '../sync.js';
@@ -16,7 +16,19 @@ import './habit.js';
 import { go, row, group } from './kit.js';
 import { weekStrip, daySummary } from './day.js';
 import { written, streak as jStreak } from '../journal.js';
+import { tipCard, nextTip, newCard } from './extra.js';
+import { shutdownMin } from '../coach.js';
 
+// Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
+export const bedMin = () => { const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
+function greet(d) {
+  const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), H = now.getHours(), rec = peekDay(d);
+  const up = rec?.seen ? new Date(rec.seen).getHours() * 60 + new Date(rec.seen).getMinutes() : 7 * 60, bed = bedMin(), end = bed < up ? bed + 1440 : bed;
+  const m = M < up ? M + 1440 : M, frac = Math.max(0, Math.min(1, (m - up) / Math.max(60, end - up))), left = Math.max(0, end - m);
+  const P = tasksOn(d).filter(t => t.kind === 'plan' || t.kind === 'repeat'), dn = P.filter(t => isDone(d, t.key)).length;
+  const hi = H < 5 ? 'Still up' : H < 12 ? 'Good morning' : H < 17 ? 'Good afternoon' : 'Good evening';
+  return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${left ? `${dur(left)} of your day left` : 'Time to wind down'}${P.length ? ` · ${dn} of ${P.length} done` : ''}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i></div>`;
+}
 export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 export const COACH = {
   1: ['Drained', 'You don\'t need to fix everything. Tap the 5-Min Get-Up Reset and go one minute at a time.'],
@@ -58,7 +70,8 @@ export function render() {
   const coach = mood ? COACH[mood] : null, nDone = floor.filter(f => floorDone(d, f)).length;
   const routines = tasksOn(d).filter(t => tierOf(t) === 'routine'), inRt = new Set(routines.flatMap(t => t.it.items || [])), lt = liveTask();
   const wins = Math.round(pct * 100) >= 100;
-  return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`)}
+  return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
+  ${greet(d)}
   ${setupCard()}
   ${nowCard()}
   <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${wins ? '<b class="good-t">100% day</b>' : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
@@ -70,6 +83,7 @@ export function render() {
   ${mode === 'full' ? `${group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
     edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full')}` : ''}
   ${planCard(d)}
+  ${newCard() || (k => k ? tipCard(k) : '')(nextTip())}
   ${pgCard(d)}
   ${doctorCard(d)}
   ${coach && !pickMood ? `<button class="card tap slim" data-key="mood" data-act="mood-again"><span class="em">${MOODS[mood - 1][1]}</span><span class="grow"><b>${coach[0]}.</b> <span class="muted">${coach[1]}</span></span></button>`

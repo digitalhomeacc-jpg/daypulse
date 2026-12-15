@@ -429,6 +429,7 @@ const lastBefore = (rp, d) => { for (let i = 1; i <= 120; i++) { const x = addDa
 export function dueOn(rp, d, raw) {
   if (rp.start && d < rp.start) return null;
   if (rp.pause && d < rp.pause) return null; // paused until that day
+  if (rp.until && d > rp.until) return null; // ended
   if (!raw && peekDay(d)?.c?.[`x:r:${rp.id}`]) return null; // skipped today
   if (rp.n) { if (chk(d, `r:${rp.id}`)) return { since: d }; const L = lastBefore(rp, d); if (!L) return { since: d }; const nx = addDays(L, +rp.n); return nx <= d ? { since: nx } : null; }
   if (!rp.days?.length) return { since: d };
@@ -441,10 +442,11 @@ export function dueOn(rp, d, raw) {
 }
 export const scheduleText = rp => {
   const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], at = rp.at ? ` · ${hm(hhmm(rp.at))}` : '';
-  if (rp.n) return `Every ${rp.n} days${at}`;
-  if (!rp.days?.length || rp.days.length === 7) return `Every day${at}`;
-  const s = [...rp.days].sort(); if (s.join() === '1,2,3,4,5') return `Weekdays${at}`; if (s.join() === '0,6') return `Weekends${at}`;
-  return `${s.map(i => W[i]).join(', ')}${at}`;
+  const u = rp.until ? ` · until ${fmtDay(rp.until)}` : '';
+  if (rp.n) return `Every ${rp.n} days${at}${u}`;
+  if (!rp.days?.length || rp.days.length === 7) return `Every day${at}${u}`;
+  const s = [...rp.days].sort(); if (s.join() === '1,2,3,4,5') return `Weekdays${at}${u}`; if (s.join() === '0,6') return `Weekends${at}${u}`;
+  return `${s.map(i => W[i]).join(', ')}${at}${u}`;
 };
 export const FOREVER = '9999-12-31';
 export const pauseText = rp => rp?.pause && rp.pause > today() ? (rp.pause === FOREVER ? 'Paused' : `Paused until ${fmtDay(rp.pause)}`) : '';
@@ -611,7 +613,8 @@ function repeatView() {
     ${R.iconPick ? `<div class="rp-icons" data-key="rp-icons">${ICONS.map(i => chip(icon === i, 'rp-icon', i, i, ' ic')).join('')}<label class="chip ic any"><input data-in="rp-ic" maxlength="8" placeholder="Any" aria-label="Any emoji"></label></div>` : ''}
     <div class="lbl">Repeats</div>
     <div class="rp-week" data-key="rp-week" role="group" aria-label="Days of the week">${W.map((w, i) => chip(!R.n && R.days?.includes(i), 'rp-day', i, w, ' rp-d')).join('')}</div>
-    <div class="chips flat" style="margin:0 0 12px">${chip(!R.n && !R.days?.length, 'rp-every', 'day', 'Every day')}${EVERY.map(n => chip(+R.n === n, 'rp-n', n, `Every ${n} days`)).join('')}<label class="chip mins${nN ? ' on' : ''}">Every <input type="number" inputmode="numeric" min="2" max="120" data-ch="rp-nn" value="${nN ? R.n : ''}" placeholder="N"> days</label></div>
+    <div class="chips flat" style="margin:0 0 12px">${chip(!R.n && !R.days?.length, 'rp-every', 'day', 'Every day')}${chip(!R.n && R.days?.join() === '1,2,3,4,5', 'rp-wk', '1,2,3,4,5', 'Weekdays')}${chip(!R.n && R.days?.join() === '0,6', 'rp-wk', '0,6', 'Weekends')}${EVERY.map(n => chip(+R.n === n, 'rp-n', n, `Every ${n} days`)).join('')}<label class="chip mins${nN ? ' on' : ''}">Every <input type="number" inputmode="numeric" min="2" max="120" data-ch="rp-nn" value="${nN ? R.n : ''}" placeholder="N"> days</label></div>
+    <div class="chips flat rp-until" data-key="rp-until" style="margin:-4px 0 12px">${chip(!R.until, 'rp-until0', null, 'No end date')}<label class="chip tpick${R.until ? ' on' : ''}">🏁 ${R.until ? `Until ${fmtDay(R.until)}` : 'Until a date…'}<input type="date" data-ch="rp-until" min="${today()}" value="${R.until || ''}" aria-label="Last day"></label></div>
     <div class="lbl">Time</div>
     <div class="chips flat" style="margin:8px 0 8px">${chip(!R.at && R.when !== 'wake', 'rp-anytime', null, 'Any time')}${chip(R.when === 'wake', 'rp-wake', null, '☀️ First thing after waking')}<label class="chip tpick${R.at ? ' on' : ''}">🕐 ${R.at ? hm(hhmm(R.at)) : 'At a time'}<input type="time" data-ch="rp-at" value="${h(R.at || '')}" aria-label="At a time"></label></div>
     ${R.at ? `<div class="chips flat" style="margin:0 0 8px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => chip(alarmOf(R) === v, 'rp-alarm', v, l)).join('')}</div>` : ''}
@@ -639,6 +642,9 @@ ACT['rp-icon'] = el => { if (!rdraft) return; rdraft.icon = el.dataset.v; rdraft
 ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, ...p }))); if (!p.n) delete rdraft.n; haptic(); rr(); };
 ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; haptic(); rr(); };
 ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
+ACT['rp-wk'] = el => { if (!rdraft) return; delete rdraft.n; rdraft.days = el.dataset.v.split(',').map(Number); haptic(); rr(); };
+ACT['rp-until0'] = () => { if (!rdraft) return; delete rdraft.until; haptic(); rr(); };
+CHANGE['rp-until'] = el => { if (!rdraft) return; if (el.value) rdraft.until = el.value; else delete rdraft.until; haptic(); rr(); };
 ACT['rp-n'] = el => { if (!rdraft) return; rdraft.n = +el.dataset.v; rdraft.days = []; haptic(); rr(); };
 CHANGE['rp-nn'] = el => { if (!rdraft) return; const v = Math.round(+el.value); if (v >= 2) { rdraft.n = Math.min(120, v); rdraft.days = []; } else if (!el.value) delete rdraft.n; haptic(); rr(); };
 ACT['rp-anytime'] = () => { if (!rdraft) return; keepRName(); delete rdraft.when; rdraft.at = ''; haptic(); rr(); };

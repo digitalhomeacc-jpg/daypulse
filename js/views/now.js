@@ -3,6 +3,7 @@
 import { tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
+import { blocksOf } from './blocks.js';
 import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon, addTask } from '../tasks.js';
 import { liveTaskCard, autoAskRef } from './plan.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
@@ -173,6 +174,12 @@ export function moves(now = new Date()) {
       why: `Up by ${hm(up)} (${prep} min to get ready and get there), so asleep by ${hm(bed)} for ${SGh()} h.${B ? ` ${B.leaves}/${B.limit} allowed leaves used${B.end ? `; a miss moves your last day to ${fmtDay(addDays(B.end, 1))}` : ''}.` : ''}`,
       go: [`Alarm ${hm(up)}`, () => { const t = addTask(dtm, 'Up for duty', 15, 'none', { at: `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`, icon: '🩺' }); t.alarm = 0; t.duty = 1; commit(); haptic(2); toast(`Tomorrow ${hm(up)}: Up for duty, alarm at the time. Asleep by ${hm(bed)}.`); }],
       alt: ['Got it', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`duty-tmr-${dtm}`]: Date.now() + 12 * 36e5 }; commit(); }] });
+  }
+  // Evening: the day's blocks that went by without an answer. One tap each; the pattern is the point.
+  if (H >= 20 && !(S.ui.snooze?.[`blk-${d}`] > Date.now())) {
+    const B = blocksOf(d);
+    if (B.ask >= 2) add({ k: `blk-${d}`, pri: 58, icon: '🗓', tag: 'Time blocks', title: `How did ${B.ask} blocks go?`, why: `${B.ok} on time${B.late ? `, ${B.late} late` : ''}${B.miss ? `, ${B.miss} missed` : ''} so far. On time, late or missed: one tap each.`,
+      go: ['Mark them', () => push('blocks')], alt: ['Later', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`blk-${d}`]: Date.now() + 3 * 36e5 }; commit(); }] });
   }
   // The morning after an unwritten night: the page stays open until it's written (30 seconds).
   const jy = addDays(d, -1);

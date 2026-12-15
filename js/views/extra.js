@@ -3,7 +3,7 @@
 // everywhere: names come from showName (the vault habit stays an alias), journal words stay blurred
 // in lists while Stealth is on.
 import { S, P, h, today, addDays, fmtDay, parseD, peekDay, dur, plural, showName, active, floorPct, touch, DOW } from '../core.js';
-import { openSheet, closeSheet, haptic, toast } from '../ui.js';
+import { openSheet, closeSheet, haptic, toast, sheetOpen, toastBusy } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { ACT, INPUT, commit, app } from '../act.js';
 import { go, row, group, card, sec, stats, note, related, bars, line, hours, days, pct } from './kit.js';
@@ -107,6 +107,7 @@ let lastChk = 0;
 export function checkAch() {
   if (Date.now() - lastChk < 9e4) return; lastChk = Date.now();
   setTimeout(() => {
+    if (sheetOpen() || toastBusy()) { lastChk = Date.now() - 8e4; return; } // celebrate after, never over a sheet or another message
     const L = achievements(true), got = S.ui.ach ||= {}, first = !Object.keys(got).length, fresh = L.filter(a => a.done && !got[a.id]);
     if (!fresh.length) return;
     for (const a of fresh) got[a.id] = today(); commit();
@@ -131,6 +132,7 @@ SCREENS.year = {
   title: () => 'Your year',
   render() {
     const T = today(), start = addDays(T, -363 - ((parseD(T).getDay() + 6) % 7)), cells = [];
+    setTimeout(() => { const y = document.querySelector('#view .yr'); if (y) y.scrollLeft = y.scrollWidth; }, 30); // newest weeks in view
     const sc = []; for (let d = start; d <= T; d = addDays(d, 1)) { const v = d >= S.settings.start ? score(d)?.v ?? null : null; sc.push(v); cells.push(`<i class="y${v == null ? 'n' : v >= 85 ? 4 : v >= 70 ? 3 : v >= 50 ? 2 : 1}"${v != null ? ` ${go('sa-day', { d })} title="${fmtDay(d)}: ${v}"` : ''}></i>`); }
     const got = sc.filter(v => v != null), avgV = got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) : null;
     const months = []; for (let i = 0; i < cells.length; i += 7) { const d = addDays(start, i); if (parseD(d).getDate() <= 7) months.push(`<span style="grid-column:${i / 7 + 1}">${parseD(d).toLocaleString('en', { month: 'short' })}</span>`); }
@@ -207,6 +209,9 @@ export const accentRow = () => `<div class="acc-row" data-key="acc">${ACCENTS.ma
 
 /* ---------- what's new ---------- */
 const NEW = [['🗓', 'Time blocks', 'Your day as a full-screen timeline. Mark each block on time, late or missed; a timer answers for you.'], ['⌨️', 'Type it in one line', '“Gym 6:30pm 75m tomorrow” sets the time, length and day. Return saves.'], ['👉', 'Swipe tasks', 'Right to tick, left for later.'], ['🎯', 'Focus mode & 2-minute start', 'A full-screen timer for the task in front of you, or just two minutes to get going.'], ['☑️', 'Notes, checklists, ⭐', 'Steps inside a task, a note, and a star that puts it on top.'], ['📋', 'Templates & copy yesterday', 'A duty day or off day in one tap.'], ['📅', 'Move to any day, duplicate', 'From the ⋯ menu.'], ['🩺', 'Duty balance', 'Your opening balance from PG27, the projected last day, and a night-before alarm card.'], ['🔍', 'Search', 'Tasks, pages, habits and screens.'], ['🏆', 'Achievements & your year', 'A year of day scores, trends and what you\'ve earned.'], ['✍️', 'Writing & mood', 'Mood chart, words a night, tonight\'s question, export.']];
+// A quiet card on Today until opened or dismissed; never a pop-up over what you're tapping.
+export const newCard = () => S.ui.seenNew === '9.8' || !S.settings.setupDone ? '' : `<div class="card tip wn-card" data-key="wn-card"><span class="em">✨</span><p class="small"><b>New in ${h(APP_VERSION.v)}</b> · time blocks, one-line add, swipe, focus, search and more.</p><button class="link small" data-act="wn-open">See what's new</button><button class="link small dim" data-act="wn-x" aria-label="Dismiss">✕</button></div>`;
+ACT['wn-x'] = () => { S.ui.seenNew = '9.8'; commit(); };
 export function whatsNew(force) {
   if (!force && (S.ui.seenNew === '9.8' || !S.settings.setupDone)) return;
   S.ui.seenNew = '9.8'; commit();

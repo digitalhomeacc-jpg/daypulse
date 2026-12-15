@@ -8,6 +8,8 @@ import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, commit, app } from '../act.js';
 import { card, sec, stats, note, related, bars, days, pct } from './kit.js';
 import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, laterTo, liveTask, taskBy } from '../tasks.js';
+// A timer that started by itself at the block's time isn't proof you started: it counts once you
+// confirm it (or tick the task).
 import { dayPlan } from '../pva.js';
 import { pgDay } from '../pg27.js';
 import { openFocus } from '../focus.js';
@@ -23,7 +25,8 @@ const isPlan = t => (t.kind === 'plan' || t.kind === 'repeat') && !['steps', 'pr
 export function verdict(d, x) {
   const c = peekDay(d)?.c || {}, k = x.t.key, v = c[`v:${k}`];
   if (v) return { s: v, late: v === 'late' ? +c[`vm:${k}`] || null : null, by: 'you' };
-  if (x.st != null && x.at != null) { const L = x.st - x.at; return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'timer' }; }
+  const lt = liveTask(), auto = lt?.auto && lt.key === k && lt.d === d;
+  if (x.st != null && x.at != null && !auto) { const L = x.st - x.at; return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'timer' }; }
   if (x.done) return { s: 'done', by: 'tick' };
   const end = x.at + (x.est || 30), M = d === today() ? minOfDay(Date.now()) : d < today() ? 1e5 : -1;
   if (M >= x.at && M < end) return { s: 'now' };

@@ -107,7 +107,10 @@ export function render() {
   return `${topBar('Insights', 'From your own data only')}
   ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
     row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
-    row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' })], 'self')}
+    row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
+    row({ id: 'blocks', key: 'ins-blocks', icon: '🗓', title: 'Time blocks', sub: 'Today as a timeline: on time, late or missed', value: '' }),
+    row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
+    row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}
   ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `Day ${c.days.length} of 7 · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
   ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
   ${x || sx ? group('', [row({ id: 'exp', icon: '🧪', title: x ? `Experiment · day ${Math.min(7, x.day)} of 7` : 'An experiment is ready', sub: x ? h(S.exp.plan) : `${sx.n} ${h(showName(sx.hb))} logs came "${h(sx.t.name.toLowerCase())}"` })], 'exp') : ''}

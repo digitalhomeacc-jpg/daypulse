@@ -19,6 +19,8 @@ import './views/plan.js';
 import './menu.js';
 import './focus.js';
 import './templates.js';
+import './views/blocks.js';
+import * as extra from './views/extra.js';
 import './views/body.js';
 import './views/deep.js';
 import './views/self.js';
@@ -37,6 +39,7 @@ const VIEWS = { today: todayV.render, map: mapV.render, health: healthV.render, 
 const view = document.getElementById('view'), tabsEl = document.getElementById('tabs');
 if (!VIEWS[S.ui.tab]) S.ui.tab = 'today';
 nav.setRoots(VIEWS);
+extra.applyAccent();
 
 tabsEl.innerHTML = TABS.map(([id, label, ic]) => `<button type="button" data-tab="${id}" aria-label="${label}">${ic}<span>${label}</span></button>`).join('');
 function paintTabs() { for (const b of tabsEl.children) { if (b.dataset.tab === S.ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } }
@@ -52,6 +55,7 @@ function render() {
   const y = nav.takeScroll(); if (y != null) window.scrollTo(0, y);
   if (m && old) motion.page(m, old, oldY);
   paintTabs(); refreshSheet(); tick();
+  extra.badge(); extra.checkAch(); motion.countUp(view);
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
 const scrolls = {};
