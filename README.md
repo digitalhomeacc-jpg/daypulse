@@ -259,6 +259,12 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### NEET PG: questions, sprints, tests, revisions (9.14, with PG27 v112)
+- **Questions a day**: set the goal in PG27 (Settings › Questions a day). Q-bank and PYQ sessions in PG27 ask how many you did, and how many right, when they end. Insights › NEET PG study shows today against the goal, % right, the last 7 days, and buttons that open PG27's Focus straight at **50/10 sprints**, Q-bank or PYQs. From 6 pm, NOW says how many are left and suggests the subject losing you the most marks.
+- **50/10 sprints** (PG27 Focus): 50 minutes, a 10-minute break with its own countdown, then the next sprint. Sprints of 45 minutes or more are counted for the day.
+- **Tests**: your last test's score against the average of the 3 before it, the trend across your last 12, and **where the marks go**: the subjects losing the most to wrong answers in your last 5 tests with a breakdown (each wrong answer costs 5: the 4 not won plus the 1 taken away).
+- **Revisions due**: how many are due today, how many overdue, and about how long they take, with **Open** to PG27's revisions list. With 3 or more overdue, NOW brings it up (not while you're studying, at the gym or on duty).
+
 ### Duty: countdown, kit, on call, rotations (9.13)
 - **Internship countdown** (top of Insights → Duty attendance, and a 🎓 pill in Doctor mode): days to your last day, how far through you are (day 258 of 370), the days already added and why, and where the end goes if the last 30 days' miss rate holds (each future miss adds a day, and those days can be missed too). It also says what the next missed day would make your last day, and that an approved leave costs nothing while you have some left. The start date comes from PG27's internship start.
 - **Duty kit**: a packing list (stethoscope, ID, apron, pens, pen torch, phone charged, water, lunch; add or remove your own). NOW brings it up after 7 pm before a duty day and in the 3 hours before a shift, until everything is packed. Flow's Duty block has a 🎒 Kit button before the shift starts. Ticks are kept per duty day.

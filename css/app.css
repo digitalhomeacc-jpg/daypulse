@@ -1318,3 +1318,19 @@ html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px)
 .sh-r { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
 .sh-r .chip { flex: none; }
 .fl-tag { font-size: 12px; color: var(--muted); }
+
+/* 9.15 getting started: top 3, focus score, week actions */
+.top-l { display: flex; flex-direction: column; gap: 6px; }
+.top-c { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 12px; background: var(--surface-2); border: 0; color: inherit; font: inherit; text-align: left; transition: background .2s; }
+.top-c.on { background: var(--accent-soft); }
+.top-c.done .grow { opacity: .55; text-decoration: line-through; }
+.top-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 700 13px var(--round); border: 2px solid var(--surface-3); }
+.top-c.on .top-n, .top-r .top-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+.top-s { padding: 12px 14px; }
+.top-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.top-h .end { margin-left: auto; }
+.top-r { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.top-r.done .grow { opacity: .55; text-decoration: line-through; }
+.top-r.done .top-n { background: var(--good, #34d399); border-color: var(--good, #34d399); }
+.fs-pill { font-size: 12px; padding: 2px 8px; margin-right: 4px; }
+.wk-act { gap: 8px; margin: 0 16px 12px; flex-wrap: wrap; }

@@ -23,6 +23,7 @@ import { askTrigger, openTagger } from './tag.js';
 import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
 import { openSetup } from './setup.js';
 import { dutyMoves, callFilter } from './duty.js';
+import { neetMoves } from './neet.js';
 import { quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './quit.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
@@ -315,6 +316,7 @@ export function moves(now = new Date()) {
   if (!S.exp) { const sx = suggestExp(); if (sx) add({ k: `exp-${sx.hb.id}-${sx.t.id}`, pri: 35, icon: '🧪', tag: '7-day experiment', title: sx.t.plan, why: `${sx.n} of your ${showName(sx.hb)} logs in 2 weeks came "${sx.t.name.toLowerCase()}". Do this every time it happens, and DayPulse measures the result.`, go: ['Start the 7 days', () => { startExp(sx.hb.id, sx.t.id); commit(); haptic(2); toast('Experiment on. Day 1 of 7.'); }] }); }
 
   dutyMoves(add, d, H, M);
+  neetMoves(add, d, H, M, ['study', 'gym', 'duty'].includes(running()?.c));
   const snooze = S.ui.snooze || {}, t = Date.now();
   const list = callFilter(out.filter(m => !(snooze[m.k] > t)), M).sort((a, b) => b.pri - a.pri);
   if (!list.length) {
