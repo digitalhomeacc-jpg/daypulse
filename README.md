@@ -259,6 +259,14 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Building the body: rest, combos, supplements, shopping, tape and photos (9.11)
+- **Rest timer.** Logging a set starts a countdown above the tabs: 2½ min for heavy compounds (5–6 reps), 2 min for other compounds, 75 s for arms, shoulders and core. It buzzes and dings when it's up and shows the next set (weight × reps). −15 / +30 changes it and that exercise remembers. Worked out from the clock, so leaving the app doesn't lose it.
+- **Meal combos** (Fuel): log your usual meal once, "Save today's", and it's one tap from then on (Edit removes one).
+- **Supplements** (Fuel): pick from creatine, vitamin D3, fish oil, multivitamin, whey, iron + folic or your own; tick daily with a streak. Whey also logs a scoop (24 g protein); unticking takes it back. An evening nudge protects a creatine streak.
+- **Protein shopping** (Fuel → Protein shopping): the week's protein gap from days logged in full (or 3 mess meals assumed until there are 3), filled from what you buy in your order: eggs, soya chunks, peanuts, chana, milk, curd, paneer, whey. Rough cost, tick as you buy, share the list. A weekend nudge when you're 70 g+ short.
+- **Measurements** (Weight): arm, chest, waist, thigh in cm, once a week; change since the first, and a verdict (muscle going on, or waist growing too fast: eat a little less). A Sunday nudge.
+- **Progress photos** (Weight): shrunk to ~100 KB and kept in this phone's storage only: never synced, never in an export, blurred under Stealth; first vs latest side by side.
+
 ### Routines that play themselves, and Flow (9.10)
 - **The player.** Start a routine (or "Start" on the To do card for what's next, back to back) and it plays one step at a time: a ring counts down each step's minutes, **Next** ticks the step, its Floor item and its twin task, and starts the next one. Back, Skip, Pause, End here. Leaving keeps it running: a bar above the tabs shows the step, time left and Next. It lives on the day, so closing the app doesn't lose it.
 - **The schedule marks itself.** A step with a time is marked on time (within 10 minutes) or late by how much the moment it starts; Time blocks and Flow show it.

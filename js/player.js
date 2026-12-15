@@ -11,6 +11,7 @@ import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } 
 import { ACT, commit } from './act.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf } from './tasks.js';
 import { confetti } from './motion.js';
+import { ding } from './audio.js';
 
 const R = 92, C = 2 * Math.PI * R;
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -193,7 +194,7 @@ function tick() {
     if (r) r.style.strokeDashoffset = (C * (1 - st.frac)).toFixed(1);
     if (s) s.textContent = st.P.p ? 'Paused' : st.over ? `${st.x.min} min is up · Next when done` : `of ${st.x.min} min`;
     if (ring) ring.classList.toggle('over', st.over);
-    if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(2); }
+    if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(2); ding(); }
   }
   paintBar(st);
 }

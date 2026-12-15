@@ -11,6 +11,8 @@ import { isAdded, addBtn } from '../install.js';
 import { ACTS, SURPLUS, bodyOf, latestWeight, weightOn, targets, bmiOf, bmiLabel, kcalGoal, carbs, fat, macroGoals, paceVerdict, FOOD_LIB, libFood, mealFields, unsent, healthText,
   MUSCLES, allEx, exOf, PLANS, gymOn, setsOn, volOn, nextPlan, nextSet, lastSets, prOf, weekSets, sessions7, history, addSet, delSet, addExercise, dropExercise, startPlan, addCustomLift, fmtKg, e1rm, routines, planList, planOf, saveRoutine, deleteRoutine, targetSet } from '../body.js';
 import { uid } from '../core.js';
+import { startRest, restFor } from '../rest.js';
+import { combosRow, suppsCard, measCard, photosCard, shopPlan } from './build.js';
 
 const K = n => Math.round(n).toLocaleString('en-IN');
 const macroBar = (label, v, g, cls) => `<div class="mc"><div class="mc-h"><span>${label}</span><span class="num">${K(v)}${g ? `<small> / ${K(g)} g</small>` : ' g'}</span></div>${bar(g ? v / g : 0, cls)}</div>`;
@@ -28,10 +30,12 @@ SCREENS.fuel = { title: () => 'Fuel', action: () => `<button class="link" data-a
         : meals(d).length ? row({ key: 'bd-hs', icon: '❤️', title: 'Apple Health', sub: 'Today\'s food is in the Health app', value: '✓', chev: false }) : ''], 'f-rows')}
     ${sec('Your foods · tap to log', 'fsec', '<button class="link" data-act="bd-lib">Food library</button>')}<div class="foods" data-key="foods">${active('foods').map(f => foodBtn(f, 'h-food')).join('')}</div>
     <button class="btn block" style="margin-top:10px" data-key="bd-lib2" data-act="bd-lib">🍛 Indian food library · roti, dal, eggs, milk…</button>
+    ${combosRow()}
+    ${suppsCard()}
     ${ms.length ? group('Today', ms.map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="ml-t num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div><div class="s num">${K(+m.kcal || 0)} kcal · ${f1(+m.p || 0)} g protein${m.hs ? ' · ❤️' : ''}</div></span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`), 'meals') : ''}
     ${sec('14 days · calories', 'k14', kg ? `goal ${K(kg)}` : '')}${card(bars(L.map(x => kcal(x) || null), { goal: kg, dayList: L, color: 'var(--accent)', fmt: x => K(x) }), 'k-b')}
     ${sec('14 days · protein', 'p14', `goal ${pg} g`)}${card(bars(L.map(x => protein(x) || null), { goal: pg, dayList: L, color: 'var(--warn)', fmt: x => `${Math.round(x)}g` }), 'p-b')}
-    ${related([['ctx', { m: 'protein' }, '🧩', 'What moves your eating'], ['weight', null, '⚖️', 'Weight', paceVerdict()?.k === 'slow' ? 'Not gaining yet' : ''], ['gym', null, '🏋️', 'Gym'], ['water', null, '💧', 'Water']])}`;
+    ${related([['shop', null, '🛒', 'Protein shopping', (sp => sp.gap ? `${sp.gap} g short a week` : '')(shopPlan())], ['ctx', { m: 'protein' }, '🧩', 'What moves your eating'], ['weight', null, '⚖️', 'Weight', paceVerdict()?.k === 'slow' ? 'Not gaining yet' : ''], ['gym', null, '🏋️', 'Gym'], ['water', null, '💧', 'Water']])}`;
 } };
 const fuelTip = (k, p) => p >= 30 && k >= 500 ? 'One Power Shake covers a big part of both.' : p >= 20 ? 'Eggs, whey, soya or paneer close the protein gap.' : k >= 400 ? 'Milk + banana + peanut butter is an easy 450.' : 'Nearly there.';
 const foodBtn = (f, act) => `<button class="food" data-key="fd-${f.id}" data-act="${act}" data-id="${f.id}"><span class="em">${h(f.icon || '🍽️')}</span><span><b>${h(f.name)}</b><small class="num">${f1(+f.p || 0)} g · ${K(+f.kcal || 0)} kcal</small></span></button>`;
@@ -116,6 +120,8 @@ SCREENS.weight = { title: () => 'Weight', render() {
     ${card(`<div class="hstack"><span class="grow"><b>Goal</b><small class="muted" style="display:block">${g && w ? `${f1(Math.abs(g - w.v))} kg to ${g > w.v ? 'gain' : 'lose'}${V?.eta ? ` · about ${plural(V.eta, 'week')} at this pace` : ''}` : 'Where you want the scale to be'}</small></span><input class="in sm" style="width:90px" type="number" step="0.5" inputmode="decimal" placeholder="kg" data-in="bd-g" value="${g ?? ''}"><button class="btn sm" data-act="bd-g-save">Set</button></div>
       ${V ? `<p class="hint ${V.k === 'ok' ? 'good-t' : 'warn-t'}" style="margin:12px 0 0" data-key="wt-v">${h(V.text)}</p>${V.add && kg ? `<button class="btn block" style="margin-top:10px" data-act="bd-adjust" data-v="${V.add}">${V.add > 0 ? `Eat ${V.add} more a day: ${K(kg + V.add)} kcal` : `Ease off: ${K(kg + V.add)} kcal a day`}</button>` : ''}`
         : `<p class="hint" style="margin:12px 0 0">Weigh in 4 mornings over a week or more and the pace shows here, with what to change.</p>`}`, 'wt-goal')}
+    ${measCard()}
+    ${photosCard()}
     ${sec('60 days')}${card(line(v, { color: 'var(--accent)', pad: 0.4, dayList: L, tip: x => `${(+x).toFixed(1)} kg` }) + xrange(L), 'wt-l')}
     ${note('Weigh after waking and the toilet, before food, on the same scale. The pace is fitted through every weigh-in, so one heavy morning doesn\'t swing it.')}
     ${related([['fuel', null, '🍛', 'Fuel', kg ? `${K(kcal(d))} of ${K(kg)} kcal today` : ''], ['gym', null, '🏋️', 'Gym'], ['metric', { k: 'steps' }, '👣', 'Steps']])}`;
@@ -150,7 +156,7 @@ function exCard(e, d) {
   const setTxt = x => `${E.bw && !+x[0] ? 'BW' : `${fmtKg(+x[0])} kg`} × ${x[1]}`;
   return `<div class="card gy-x" data-key="gx-${e.x}"><div class="hstack"><button class="grow lnk" ${go('lift', { x: e.x })}><b>${h(E.n)}</b>${P.pr ? ' <span class="pill-n good">PR</span>' : ''}<small class="muted" style="display:block">${t ? `<b class="num${done ? ' good-t' : ''}">${done ? '✓ ' : ''}${t.sets} × ${t.reps}${t.kg != null && !L ? ` @ ${fmtKg(t.kg)} kg` : ''}</b> · ${Math.min(s.length, t.sets)}/${t.sets} sets` : `${h(E.m)} · ${E.lo}–${E.hi} reps`}${L ? ` · last: ${L.s.map(setTxt).join(', ')}` : ''}</small></button>${!s.length ? `<button class="minus" data-act="gy-drop" data-x="${e.x}" aria-label="Remove">${ICON.x}</button>` : ''}</div>
     ${s.length ? `<div class="gy-sets">${s.map((x, i) => `<span class="gy-s" data-key="s${i}"><b class="num">${i + 1}</b> ${setTxt(x)}<button data-act="gy-del" data-x="${e.x}" data-i="${i}" aria-label="Delete set">${ICON.x}</button></span>`).join('')}</div>` : ''}
-    <p class="hint gy-why" style="margin:8px 0">${N.up ? '⬆️ ' : N.down ? '↘️ ' : ''}${h(N.why)}${lastAt && Date.now() - lastAt < 6 * 6e4 ? ` · rest <span class="num" data-since="${lastAt}"></span>` : ''}</p>
+    <p class="hint gy-why" style="margin:8px 0">${N.up ? '⬆️ ' : N.down ? '↘️ ' : ''}${h(N.why)}${lastAt && Date.now() - lastAt < 6 * 6e4 ? ` · rest <span class="num" data-since="${lastAt}"></span> of ${restFor(e.x) >= 60 ? `${Math.floor(restFor(e.x) / 60)}:${String(restFor(e.x) % 60).padStart(2, '0')}` : `${restFor(e.x)}s`}` : ''}</p>
     <div class="btns"><button class="btn sm${done ? '' : ' primary'}" data-act="gy-set" data-x="${e.x}" data-kg="${kg ?? ''}" data-r="${N.reps}">${done ? 'Extra set · ' : t ? `Set ${s.length + 1} of ${t.sets} · ` : ''}${kg == null ? `${t ? '' : `✓ Set ${s.length + 1}: `}type it` : `${t ? '' : '✓ '}${E.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${N.reps}`}</button><button class="btn sm" data-act="gy-edit" data-x="${e.x}">✎ Other</button></div></div>`;
 }
 function recent(d) {
@@ -185,7 +191,8 @@ function logSet(x, kg, reps) {
   addSet(x, kg, reps); haptic(); commit();
   const P = prOf(x), E = exOf(x);
   if (P.pr && P.now > before + 0.01 && e1rm(kg, reps) >= P.now - 0.01) { haptic(2); toast(`🏆 PR on ${E?.n || 'it'}: ${fmtKg(kg)} × ${reps} (≈${f1(P.now)} kg for one)`, null, 5000); }
-  else toast(`${E?.n || 'Set'} · ${E?.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${reps} · rest 2 min`);
+  else toast(`${E?.n || 'Set'} · ${E?.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${reps}`);
+  startRest(x);
 }
 // Pick an exercise: by muscle, or your own.
 ACT['gy-add'] = () => openSheet(pickView, { cls: 'tall' });

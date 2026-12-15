@@ -16,6 +16,7 @@ import { openRecap, recapped, gaps } from '../recap.js';
 import { fx } from '../analysis.js';
 import { nextPlan, startPlan, setsOn, proteinPlan } from '../body.js';
 import { push } from '../nav.js';
+import { supps, suppStreak, shopPlan, measHist } from './build.js';
 import { chainFrom, playing, startRun, startRoutine } from '../player.js';
 import { streak as jStreak } from '../journal.js';
 import { askTrigger, openTagger } from './tag.js';
@@ -252,6 +253,14 @@ export function moves(now = new Date()) {
   // No real meal by the afternoon.
   if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
     const f = active('foods'), mess = f.find(x => x.meal) || f[0];
+  // Building: creatine keeps working only daily; the week's protein stock; the tape on Sundays.
+  { const cr = supps().find(x => x.id === 'creatine'), r0 = peekDay(d);
+    if (cr && H >= 18 && !r0?.c?.['sp:creatine'] && suppStreak('creatine', addDays(d, -1)) >= 2) add({ k: `cre-${d}`, pri: 47, icon: '⚡', tag: `${suppStreak('creatine', addDays(d, -1))} days in a row`, title: 'Creatine not in yet today', why: 'It works by staying topped up: every day, any time. Don\'t break the streak for a 5-second scoop.', go: ['Took it', () => ACT['sp-tick']({ dataset: { id: 'creatine' } })] });
+    const dw = now.getDay();
+    if ((dw === 6 || dw === 0) && H >= 9 && H < 21) { const sp = shopPlan(d); if (sp.gap >= 70 && sp.items.length) add({ k: `shop-${d}`, pri: 41, icon: '🛒', tag: 'Weekend', title: `Protein stock: ${sp.items.slice(0, 3).map(x => x.unit === 'egg' ? `${x.n} eggs` : x.name.toLowerCase()).join(', ')}`, why: `You're ${sp.gap} g short over a week. About ₹${sp.cost} covers it.`, go: ['See the list', () => push('shop')] }); }
+    const mh = measHist(60), lastM = mh[mh.length - 1]?.d;
+    if (dw === 0 && H >= 7 && H < 13 && (S.settings.weightGoal || mh.length) && (!lastM || lastM < addDays(d, -6))) add({ k: `meas-${d}`, pri: 39, icon: '📏', tag: 'Sunday', title: 'Tape and a photo', why: 'Arm, chest, waist, thigh: 2 minutes. The scale can\'t tell muscle from fat; the tape can.', go: ['Measure', () => push('weight')] });
+  }
     add({ k: `meal-${d}`, pri: 60, icon: '🍛', tag: 'Fuel', title: 'No real meal logged yet', why: `Protein ${protein(d)} of ${S.settings.proteinGoal} g so far.`, go: mess ? [`Log ${mess.name}`, () => ACT['h-food']?.({ dataset: { id: mess.id } })] : null, alt: ['Other food', () => app.go('health')] });
   }
   // Water behind pace (from when you woke).

@@ -26,6 +26,7 @@ import './views/blocks.js';
 import './views/flow.js';
 import * as extra from './views/extra.js';
 import './views/body.js';
+import './views/build.js';
 import './views/deep.js';
 import './views/self.js';
 import './views/journal.js';

@@ -50,3 +50,16 @@ export function stop() {
 }
 export const setVol = v => { if (out && ctx) out.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), ctx.currentTime, 0.1); };
 export const playing = () => kind;
+// Two soft beeps (rest is up, a step's time is up). Its own path to the speaker: never stops the noise.
+let dctx = null;
+export function ding() {
+  try {
+    dctx ||= new (window.AudioContext || window.webkitAudioContext)(); dctx.resume?.();
+    const t = dctx.currentTime;
+    for (const [k, f] of [[0, 880], [0.22, 1175]]) {
+      const o = dctx.createOscillator(), g = dctx.createGain(); o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + k); g.gain.exponentialRampToValueAtTime(0.35, t + k + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + k + 0.25);
+      o.connect(g).connect(dctx.destination); o.start(t + k); o.stop(t + k + 0.3);
+    }
+  } catch { /* no audio: the buzz still comes */ }
+}
