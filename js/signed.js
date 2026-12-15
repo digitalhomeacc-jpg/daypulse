@@ -1,6 +1,7 @@
 // Shortcuts signed ahead of time for the default lists, by the exact hash of their code
 // (codeHash in shortcuts.js). Generated; a Shortcut whose code changed falls back to the Playground.
 export const SIGNED = {
+  "d06ee863": "shortcuts/DP%20Watch.shortcut",
   "a62203aa": "shortcuts/DP%20Alarms.shortcut",
   "c93fa054": "shortcuts/DP%20Food%20to%20Health.shortcut",
  "9f1820af": "shortcuts/DP%20Core.shortcut",

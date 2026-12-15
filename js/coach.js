@@ -1,6 +1,6 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
-import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon } from './tasks.js';
+import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon, watchMenu } from './tasks.js';
 import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog } from './core.js';
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
@@ -355,6 +355,8 @@ function widgetSnap(t, top) {
     lvl: `Lv ${tr.level} ${tr.name}`, mood: peekDay(t)?.mood ?? null,
     // v3: the widget's buttons and the doctor week. Task names are yours; vault timers are left out.
     todo: widgetTasks(t), task: liveTaskSnap(), wk: wkSnap(t), play: playSnap(),
+    // DP Watch: the menu, what each item sends (kind|key|minutes), and its header line.
+    ...watchMenu(t),
     last: Object.fromEntries(active('habits').filter(hb => !hb.vault).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
     // Habits that are sometimes shared: the widget asks who with.
     sh: active('habits').filter(hb => hb.share && !hb.vault && hb.unit !== 'min').map(hb => hb.id),

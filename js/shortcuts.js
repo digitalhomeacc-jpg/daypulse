@@ -86,6 +86,52 @@ if @kind contains "nudge" {
 `;
 }
 
+// DP Watch: for the Apple Watch (Shortcuts → this Shortcut → Show on Apple Watch; add it to a watch face).
+// One tap: today's list as DayPulse last synced it. Pick one: its timer starts in DayPulse (from the time of
+// the tap, wherever the iPhone is) and an Apple countdown for its planned minutes starts on the Watch.
+// Done / Stop act on whatever is running when the iPhone gets them.
+export function dpWatch({ url, apikey }) {
+  const rpc = fn => `${url}/rest/v1/rpc/${fn}?apikey=${apikey}`;
+  return `#define name DP Watch
+#define color orange
+#define glyph clock
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/calendar'
+#include 'actions/device'
+
+#question key "Paste your DayPulse key (DayPulse → Settings → Widgets & Shortcuts → Copy key)" ""
+const keyText = text(key)
+
+const reply = jsonRequest("${q(rpc('daypulse_widget'))}", "POST", {"k": "{keyText}"})
+const replyD = getDictionary(reply)
+const snapV = getValue(replyD, "snap")
+const snap = getDictionary(snapV)
+const labels = getValue(snap, "wl")
+const many = count(labels)
+if many == 0 {
+    showNotification("Open DayPulse on your iPhone once today, then try again.", "DayPulse", false)
+} else {
+    const head = getValue(snap, "wh")
+    const pick = chooseFromList(labels, "{head}")
+    const mapV = getValue(snap, "wm")
+    const map = getDictionary(mapV)
+    const what = getValue(map, "{pick}")
+    const parts = splitText("{what}", "|")
+    const kindItem = getListItem(parts, 1)
+    const kind = text("{kindItem}")
+    const tkey = getListItem(parts, 2)
+    const mins = getListItem(parts, 3)
+    const sent = jsonRequest("${q(rpc('daypulse_quick_log'))}", "POST", {"k": "{keyText}", "kind": "{kind}", "val": 1, "note": "{tkey}"})
+    if kind == "task" {
+        const n = number(mins)
+        startTimer(qty(n, "min"))
+    }
+    showNotification("{pick}", "DayPulse", false)
+}
+`;
+}
+
 // One widget button: runs DP Core with its kind.
 // Shortcut names become file names, kept short enough for a widget. Only letters, digits, spaces,
 // "-" and "_": the Cherri Playground drops every action from a Shortcut whose name has anything

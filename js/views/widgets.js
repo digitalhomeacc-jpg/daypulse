@@ -5,7 +5,8 @@ import { S, h, active, showName, dur, hm, touch } from '../core.js';
 import { copy, toast, haptic, refreshSheet, ICON } from '../ui.js';
 import { ACT, CHANGE, commit, app } from '../act.js';
 import * as sync from '../sync.js';
-import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode, handsFree, handsFreeCode, siriCode } from '../shortcuts.js';
+import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode, handsFree, handsFreeCode, siriCode, dpWatch } from '../shortcuts.js';
+import { watchMenu } from '../tasks.js';
 import { addBtn } from '../install.js';
 import { windows, winLabel, shutdownMin, shutdownStats } from '../coach.js';
 
@@ -26,6 +27,19 @@ export function phone(n, blocks) {
   return `<div class="phone"><div class="ph-h">Screen ${n}</div><div class="ph-g">${blocks.map(b => `<div class="wg ${b.size === 'Large' ? 'lg' : 'md'}"><div class="wg-t">${h(b.title)}</div><div class="wg-i">${b.items.map(x => `<span>${h(x)}</span>`).join('')}</div></div>`).join('')}</div></div>`;
 }
 const short = n => n.replace(/^DP\s*/, '');
+// Apple Watch: DP Watch on the watch face. One tap → today's list → its timer starts in DayPulse and an
+// Apple countdown starts on the Watch. The preview is exactly what the Watch shows right now.
+function watchCard(key) {
+  const W = watchMenu();
+  return `<div class="card" data-key="watch"><h2>⌚ Apple Watch: one-tap timers</h2>
+    <p class="hint" style="margin:0 0 10px">Tap <b>DP Watch</b> on your watch face and pick from today's list. Its timer starts here in DayPulse, counted from the moment you tapped, and an <b>Apple countdown</b> for its planned minutes starts on the Watch, so you can see it on your watch face. <b>Done</b> and <b>Stop</b> on the Watch stop it here too.</p>
+    <div class="wpre" data-key="wpre"><div class="wpre-h">${h(W.wh)}</div>${W.wl.slice(0, 6).map(l => `<div class="wpre-r">${h(l)}</div>`).join('')}${W.wl.length > 6 ? `<div class="wpre-r muted">+${W.wl.length - 6} more</div>` : ''}</div>
+    <div class="btns">${key ? `<button class="btn sm" data-act="s-copy" data-v="${h(key)}">Copy key</button>` : ''}${get(dpWatch(conf()), 'Get DP Watch')}</div>
+    <ol class="steps"><li><b>Get DP Watch</b> → <b>Add Shortcut</b> → paste your key (copy it first).</li>
+      <li>Shortcuts app → touch and hold <b>DP Watch</b> → <b>Details</b> → turn on <b>Show on Apple Watch</b>.</li>
+      <li>On the Watch: touch and hold the watch face → <b>Edit</b> → Complications → <b>Shortcuts → DP Watch</b>. Put the <b>Timer</b> complication next to it: that's your countdown, always on the face.</li></ol>
+    <p class="hint">The list is today as DayPulse last synced it (it syncs whenever you change something, and every few minutes while it's open). The Watch needs your iPhone nearby or Wi-Fi. If you finish on the iPhone, dismiss the Watch countdown yourself: DayPulse can't reach Apple's timer.</p></div>`;
+}
 export function widgetsSec() {
   const G = groups(), key = sync.status.key;
   const s1 = G.filter(g => g.screen === 1).map(g => ({ size: g.size, title: g.folder, items: g.items.map(b => short(b.name)) }));
@@ -49,6 +63,7 @@ export function widgetsSec() {
     <p class="hint" style="margin:0 0 10px">Say <b>"Hey Siri, start morning routine"</b> and DayPulse opens with the player running: first step, its timer, Next. <b>"Hey Siri, start wind-down"</b> does the same at night. The live widget shows the step you're on and its countdown.</p>
     <div class="btns">${get(siriCode('Start morning routine', `${appUrl()}#play?r=morning`), 'Get "Start morning routine"')}${get(siriCode('Start wind-down', `${appUrl()}#play?r=wind`, 'darkblue', 'moon'), 'Get "Start wind-down"')}</div>
     <p class="hint">No routine saved yet? It starts the next things on today's list, back to back.</p></div>
+  ${watchCard(key)}
   <div class="card"><h2>6 · Live widgets (Scriptable)</h2>
     <p class="hint" style="margin:0 0 10px">One script, every size, and you can <b>tap it</b>: a habit tile logs one (each tile shows a live stopwatch since your last one, and asks first if that was under 10 minutes ago), 💧 adds a glass, 🛡 counts an urge you beat, a Floor item ticks, <b>▶ Start</b> runs your next to-do's timer (or "I started 10 min ago") and <b>✓</b> finishes it. <b>Large</b> makes a full Home Screen page: <b>Now</b> on top (next move, next to-do with a countdown, one-tap logs, six rings for the week) and <b>Your week</b> below (duty, gym, fuel, sleep, study and clean as a dot a day, today's 24-hour bar, the Floor). A tap opens Scriptable for a moment; DayPulse picks it up next time you open it. Stealth names only; the private habit is never shown or logged from it.</p>
     <div class="btns"><button class="btn sm primary" data-act="w-copy-script">Copy widget script</button><a class="btn sm" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Get Scriptable</a></div>

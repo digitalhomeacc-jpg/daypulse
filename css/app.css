@@ -1350,3 +1350,7 @@ html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px)
 html[data-ts="1"] #app, html[data-ts="1"] .sheet-body { zoom: 1.08; }
 html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .ed .mv button:disabled { opacity: .3; }
+/* Apple Watch menu preview */
+.wpre { background: #000; border-radius: 22px; padding: 12px 12px 8px; margin: 0 auto 12px; max-width: 220px; border: 3px solid var(--surface-2); }
+.wpre-h { font-size: 12px; font-weight: 600; color: #ff9f0a; margin: 0 4px 8px; }
+.wpre-r { background: #1c1c1e; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

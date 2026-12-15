@@ -580,6 +580,20 @@ export function widgetTasks(d = today()) {
     .sort((a, b) => a.ok - b.ok || b.w - a.w || (a.at ?? 9999) - (b.at ?? 9999)).slice(0, 8);
 }
 
+// The Apple Watch menu (DP Watch Shortcut): what to tap, and what each tap sends. Synced with the widget
+// snapshot. "*" = whatever is running when the iPhone gets it (a timer started from the Watch isn't in
+// the snapshot until the iPhone syncs). Vault timers are never named.
+export function watchMenu(d = today()) {
+  const lt = liveTask(), lts = lt && lt.d === d ? taskBy(d, lt.key) : null, priv = lt?.m?.vault || (lts && timerOf(lts.it)?.vault);
+  const L = [], M = {}, add = (label, v) => { let l = label, i = 2; while (M[l]) l = `${label} (${i++})`; L.push(l); M[l] = v; };
+  const name = lts && !priv ? lts.name : 'the running timer';
+  if (lt) { add(`✓ Done · ${name}`, 'task_done|*|0'); add(`⏸ Stop · ${name}`, 'task_stop|*|0'); }
+  for (const t of widgetTasks(d)) if (!t.ok && t.k !== lt?.key) add(`${t.i} ${t.n}${t.e ? ` · ${dur(t.e)}` : ''}${t.at != null ? ` · ${hm(t.at)}` : ''}`, `task|${t.k}|${t.e || 25}`);
+  if (!lt) add('✓ Done · the running timer', 'task_done|*|0');
+  const clockOf = ms => hm(minOfDay(ms));
+  return { wl: L, wm: M, wh: lt ? `⏱ ${name} since ${clockOf(lt.a)}` : L.length > 1 ? 'Start a timer' : 'Nothing left on today' };
+}
+
 /* ---------- making repeats ---------- */
 export const PRESETS = [
   { name: 'Morning routine', icon: '🌅', at: '08:00', est: 25, items: ['brush', 'shower', 'am'] },

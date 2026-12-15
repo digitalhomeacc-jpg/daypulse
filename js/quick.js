@@ -3,7 +3,7 @@
 import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf, qty, paidOf, shareTxt } from './core.js';
 import { num, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
-import { startTask, finishTask } from './tasks.js';
+import { startTask, finishTask, liveTask } from './tasks.js';
 import { libFood, mealFields } from './body.js';
 
 const ALIAS = { study_toggle: 'toggle:study', gang_toggle: 'toggle:gang', urge: 'urge_resisted', beat: 'urge_resisted', resist: 'urge_resisted', c: 'cigs', cig: 'cigs', j: 'joints', z: 'restz', drift: 'drift', idle: 'drift', gum: 'urge_resisted:nrt', nrt: 'urge_resisted:nrt' };
@@ -66,6 +66,18 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
   }
   // The widget's ▶ and ✓ on a to-do: "task" + note "<task key>" starts its timer at the tap,
   // "task_done" finishes it (or ticks it). Only on the day it was tapped.
+  // From the Watch: "*" = whatever is running now. task_stop pauses it (not done), at the time of the tap.
+  if ((kind === 'task_done' || kind === 'task_stop') && note.split('@')[0] === '*') {
+    const lt = liveTask(); if (!lt || lt.a > at || dayOf(at) !== dayOf(Date.now())) return 'Nothing was running';
+    note = lt.key;
+  }
+  if (kind === 'task_stop') {
+    const r = running(), key = note.split('@')[0];
+    if (!r?.task || r.task !== key || r.a > at) return null;
+    if (!addEvent(kind, 1, { ...opt, key })) return null;
+    r.pause = 1; const x = stopMoment(Math.max(at, r.a + 6e4)); if (x) x.u = Date.now(); r.u = Date.now();
+    return 'Timer stopped';
+  }
   if (kind === 'task' || kind === 'task_done') {
     // "r:abc@10" = I started it 10 minutes before the tap.
     const [key, back] = note.split('@'), t0 = at - Math.min(180, Math.max(0, +back || 0)) * 6e4;

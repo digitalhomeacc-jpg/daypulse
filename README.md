@@ -259,6 +259,17 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Apple Watch: one-tap timers (9.18)
+
+A web app can't run on the Watch, so DayPulse uses a Watch Shortcut, **DP Watch** (Settings → Widgets & Shortcuts → ⌚ Apple Watch; it comes ready-signed).
+
+- **On the watch face:** add DP Watch as a Shortcuts complication, with Apple's Timer complication next to it.
+- **One tap:** today's list, as DayPulse last synced it: your open tasks with their planned length and time, and, when something is running, "✓ Done" and "⏸ Stop" for it at the top. The header line says what's running and since when.
+- **Pick one:** DayPulse's own timer starts, counted from the moment of the tap even if the iPhone hears about it later (within 15 s while DayPulse is open, otherwise as soon as you open it). An Apple countdown for the planned minutes starts on the Watch (25 minutes when there's no estimate).
+- **Done / Stop:** they act on whatever is running when the iPhone gets them, timed to the tap. Done ticks the task with its real minutes; Stop pauses it without ticking.
+- **Limits:** the Watch needs the iPhone nearby or Wi-Fi. If you finish on the iPhone, dismiss the Watch countdown yourself: DayPulse can't reach Apple's timer. The private habit's timers never appear in the list.
+- **How it works:** the menu travels in the widget snapshot DayPulse already syncs (`wl` labels, `wm` label → `kind|key|minutes`, `wh` header), and taps go through the same inbox as every other Shortcut. No server update is needed.
+
 ### Sheet audit fixes (9.17.2)
 
 A second pass tapped every button inside sheets (two levels deep: Settings and its pages, every Floor item, the task menu, block sheets, Urge Shield, Hard moment, list editors and more) and the rest of each tab.
