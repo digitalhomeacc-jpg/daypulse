@@ -269,3 +269,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   let quietFor = 0; setInterval(() => { if (!upd.waiting) return; quietFor = quietNow() ? quietFor + 5 : 0; if (quietFor >= 60 && !nav.current()) applyUpdate(); }, 5000);
 }
 try { const was = sessionStorage.getItem('dp.updated'); if (was) { sessionStorage.removeItem('dp.updated'); if (String(APP_VERSION.v) !== was) setTimeout(() => toast(`Updated to DayPulse ${APP_VERSION.v}`), 600); } } catch { /* ignore */ }
+import './native.js';
