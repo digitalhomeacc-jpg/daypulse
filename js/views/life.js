@@ -70,6 +70,7 @@ export function openPerson(id) {
 }
 ACT['ppl-add'] = () => openPerson(null);
 ACT['ppl-open'] = el => openPerson(el.dataset.id);
+ACT['ppl-pre-new'] = el => { const [n, e, every] = PPL_PRE[+el.dataset.i]; openPerson(null); pD = { ...pD, n, e, every }; refreshSheet(); };
 ACT['ppl-pre'] = el => { const [n, e, every] = PPL_PRE[+el.dataset.i]; pD = { ...pD, n, e, every }; refreshSheet(); };
 ACT['ppl-e'] = el => { pD.e = el.dataset.v; refreshSheet(); };
 ACT['ppl-every'] = el => { pD.every = +el.dataset.v; refreshSheet(); };
@@ -102,7 +103,8 @@ SCREENS.people = {
   render() {
     const L = people(), t = today();
     if (!L.length) return `${note('The people you want to hear from, and how often. When it has been too long they show up on Now, and one tap logs it. Five minutes on the phone counts.')}
-      <button class="btn primary block" data-act="ppl-add" data-key="ppl-first">＋ Add someone</button>`;
+      ${group('Start with', PPL_PRE.map(([n, e, every], i) => row({ act: 'ppl-pre-new', data: `data-i="${i}"`, key: `ppl-pre-${i}`, icon: e, title: h(n), sub: every === 1 ? 'Daily' : `Every ${every} days`, value: '<span class="link">Add</span>' })), 'ppl-pre')}
+      <button class="btn block" data-act="ppl-add" data-key="ppl-first">＋ Someone else</button>`;
     const S7 = L.reduce((a, p) => { for (let i = 0; i < 7; i++) if (peekDay(addDays(t, -i))?.c?.[`ppl:${p.id}`]) a++; return a; }, 0);
     const rows = L.map(p => ({ p, s: pplState(p, t) })).sort((a, b) => b.s.over / +b.p.every - a.s.over / +a.p.every);
     const due = rows.filter(x => x.s.due), ok = rows.filter(x => !x.s.due);

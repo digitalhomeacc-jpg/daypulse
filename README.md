@@ -259,6 +259,15 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Tap audit fixes (9.17.1)
+
+Every button on every screen (371 taps over 89 screens, run on a copy of real data) was tapped and checked: what it opened, whether it changed data, whether Undo put it back exactly, and page errors. No errors, no tap slower than 0.9 s, and every change made by a tap undoes. Fixed from it:
+
+- Switching tabs no longer dips through black: the new tab starts two-thirds visible and its sections rise in.
+- "Undo last" on a Control habit now says which log went and what's left ("Removed the 3:12p one · Cigarettes · 3 today"), with Undo on the toast.
+- People starts with one-tap presets (Mom every 2 days, Dad every 3, a sibling, best friend, a batchmate in person, grandparents), each opening a filled-in card to check before saving.
+- What helped counts only days with something logged when it decides there's enough to compare.
+
 ### Clean starts, updates, Siri, What helped, backups, text size (9.17)
 - **Start-up**: a start screen (the icon, a thin progress line) until the first page is drawn, then it
   fades into the page. If the app's code can't load (an update caught half-way), it clears the

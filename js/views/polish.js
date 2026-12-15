@@ -66,7 +66,7 @@ export function helped(n = 60) {
 SCREENS.helped = {
   title: () => 'What helped',
   render() {
-    const L = helped(), tracked = Object.keys(S.days).filter(d => d <= today() && d >= addDays(today(), -59)).length;
+    const L = helped(), tracked = Object.keys(S.days).filter(d => d <= today() && d >= addDays(today(), -59) && Object.keys(S.days[d].c || {}).length).length;
     if (!L.length) return `${card(`<p style="margin:0"><b>Not enough days yet.</b></p><p class="hint" style="margin:6px 0 0">Each comparison needs at least 3 days with a thing and 3 without, over the last 60 days (${plural(tracked, 'day')} so far). Keep using the top 3, the shutdown, people and the gym, and this fills in.</p>`, 'hp-0')}
       ${note('Only your own days: no averages from other people, and nothing counted that you didn\'t log.')}`;
     const r = x => row({ id: 'factor', p: { m: x.M.id, f: x.F.id }, key: `hp-${x.F.id}`, icon: x.F.i, title: h(x.side),

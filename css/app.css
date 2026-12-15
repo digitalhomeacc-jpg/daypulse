@@ -853,12 +853,13 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .mo-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .42); opacity: 0; pointer-events: none; }
 .mo-edge { box-shadow: -14px 0 34px rgba(0, 0, 0, .55); }
 .screen.in-push, .screen.in-pop { animation: none; }
-.screen.in-tab { animation: dp-tab .32s var(--spring) both; }
-.screen.in-tab > :nth-child(n+2) { animation: dp-rise .5s var(--spring) both; }
+.screen.in-tab { animation: dp-tab .24s ease-out both; }
+.screen.in-tab > :nth-child(n+2) { animation: dp-tab-rise .42s var(--spring) both; }
+@keyframes dp-tab-rise { from { opacity: .35; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
 .screen.in-tab > :nth-child(3) { animation-delay: .03s; } .screen.in-tab > :nth-child(4) { animation-delay: .06s; }
 .screen.in-tab > :nth-child(5) { animation-delay: .09s; } .screen.in-tab > :nth-child(6) { animation-delay: .12s; }
 .screen.in-tab > :nth-child(n+7) { animation-delay: .15s; }
-@keyframes dp-tab { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dp-tab { from { opacity: .62; } to { opacity: 1; } } /* never through black */
 @keyframes dp-rise { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
 /* charts and rings fill in when they appear */
 .ch-p i { transform-origin: bottom; animation: mo-bar .7s var(--spring) both; }

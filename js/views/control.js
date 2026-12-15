@@ -252,7 +252,12 @@ function shareView() {
     <p class="hint">Each one counts once, alone or shared. Who with is mapped with it: the habit's page shows alone against with people, and a shared one is tagged 👥 With friends.</p>`;
 }
 ACT['hb-share'] = el => { const f = shareFor, hb = f && habit(f.id); if (!hb) return closeSheet(); closeSheet(); logHabit(hb, f.price, +el.dataset.n); };
-ACT['hb-minus'] = el => { const last = eventsOn(today(), el.dataset.id).pop(); if (!last) return toast('Nothing logged today'); removeEvent(last.id); haptic(); commit(); };
+ACT['hb-minus'] = el => {
+  const last = eventsOn(today(), el.dataset.id).pop(); if (!last) return toast('Nothing logged today');
+  const hb = habit(el.dataset.id); removeEvent(last.id); haptic(); commit();
+  // Say what went, and what's left: the Undo on this toast puts it back.
+  if (hb) { const n = countOn(today(), hb.id); toast(`Removed the ${clock(last.at)} one · ${showName(hb)} · ${hb.unit === 'min' ? dur(n) : qty(n)} today`); }
+};
 INPUT['c-vol'] = el => { S.settings.noiseVol = +el.value; audio.setVol(+el.value); touch('settings'); clearTimeout(INPUT._vt); INPUT._vt = setTimeout(() => commit(), 500); };
 ACT['c-noise-off'] = () => { audio.stop(); haptic(); app.render(); };
 ACT['c-screen-total'] = el => {
