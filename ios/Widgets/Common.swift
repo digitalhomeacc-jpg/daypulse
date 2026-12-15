@@ -1,0 +1,81 @@
+import SwiftUI
+import WidgetKit
+import AppIntents
+
+struct SnapEntry: TimelineEntry {
+    let date: Date
+    let s: J
+    let ok: Bool
+}
+
+struct SnapProvider: TimelineProvider {
+    let app: String
+    func placeholder(in context: Context) -> SnapEntry { SnapEntry(date: Date(), s: J(nil), ok: true) }
+    func getSnapshot(in context: Context, completion: @escaping (SnapEntry) -> Void) { completion(entry()) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SnapEntry>) -> Void) {
+        // The app reloads this whenever something changes; the clock ticks by itself in between.
+        completion(Timeline(entries: [entry()], policy: .after(Date().addingTimeInterval(15 * 60))))
+    }
+    private func entry() -> SnapEntry { SnapEntry(date: Date(), s: Store.snap(app), ok: DM.groupWorks) }
+}
+
+extension Color {
+    init(hex: String?) {
+        var s = (hex ?? "").trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        if s.count == 3 { s = s.map { "\($0)\($0)" }.joined() }
+        let v = UInt64(s, radix: 16) ?? 0x4cc9c0
+        self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+}
+
+func dur(_ m: Double?) -> String {
+    let x = Int((m ?? 0).rounded())
+    return x >= 60 ? "\(x / 60)h \(String(format: "%02d", x % 60))m" : "\(x)m"
+}
+/// Minutes after midnight as 6:30p.
+func hm(_ m: Double?) -> String {
+    guard let m = m else { return "" }
+    let x = (Int(m.rounded()) % 1440 + 1440) % 1440, h = x / 60
+    return "\(h % 12 == 0 ? 12 : h % 12):\(String(format: "%02d", x % 60))\(h < 12 ? "a" : "p")"
+}
+func clockText(_ sec: Double) -> String {
+    let s = max(0, Int(sec)), h = s / 3600, m = (s / 60) % 60, ss = s % 60
+    return h > 0 ? "\(h):\(String(format: "%02d", m)):\(String(format: "%02d", ss))" : "\(m):\(String(format: "%02d", ss))"
+}
+/// Counts up from `start`, drawn by the system (no reloads needed).
+func upTimer(_ start: Date) -> Text { Text(timerInterval: start...start.addingTimeInterval(24 * 3600), countsDown: false) }
+
+/// A tappable pill on a widget.
+struct Pill: View {
+    let icon: String
+    let label: String
+    var color: Color = .white
+    var on: Bool = false
+    let intent: TapIntent
+    var body: some View {
+        Button(intent: intent) {
+            HStack(spacing: 4) {
+                Text(icon).font(.caption)
+                if !label.isEmpty { Text(label).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .padding(.horizontal, 4)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(on ? 0.55 : 0.2)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(color.opacity(on ? 0.9 : 0), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct Need: View {
+    let text: String
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "iphone.and.arrow.forward").font(.title3)
+            Text(text).font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        }
+    }
+}
+
+let widgetBG = Color(red: 0.07, green: 0.07, blue: 0.08)

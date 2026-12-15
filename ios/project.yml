@@ -1,0 +1,95 @@
+# DoctorMe for iPhone: DayPulse and PG27 in one app, with widgets, a Lock Screen timer and Controls.
+# XcodeGen turns this into DoctorMe.xcodeproj on the build machine (.github/workflows/ios.yml).
+name: DoctorMe
+options:
+  bundleIdPrefix: io.github.digitalhomeacc
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+targets:
+  DoctorMe:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+    dependencies:
+      - target: Widgets
+    entitlements:
+      path: App/DoctorMe.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.github.digitalhomeacc.doctorme
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: DoctorMe
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: true
+        UIUserInterfaceStyle: Dark
+        NSSupportsLiveActivities: true
+        WKAppBoundDomains:
+          - digitalhomeacc-jpg.github.io
+        NSCameraUsageDescription: Take progress photos and food photos.
+        NSPhotoLibraryUsageDescription: Pick progress photos and food photos.
+        NSPhotoLibraryAddUsageDescription: Save images you export.
+        NSMicrophoneUsageDescription: Only if a page asks to record audio.
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.digitalhomeacc.doctorme
+            CFBundleURLSchemes:
+              - doctorme
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: dm.dp
+            UIApplicationShortcutItemTitle: DayPulse
+            UIApplicationShortcutItemIconSymbolName: sun.max
+          - UIApplicationShortcutItemType: dm.pg
+            UIApplicationShortcutItemTitle: PG27
+            UIApplicationShortcutItemIconSymbolName: book
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.digitalhomeacc.doctorme
+        PRODUCT_NAME: DoctorMe
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.github.digitalhomeacc.doctorme
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: DoctorMe
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.digitalhomeacc.doctorme.widgets
+        PRODUCT_NAME: Widgets
+        SKIP_INSTALL: "YES"

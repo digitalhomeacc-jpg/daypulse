@@ -3,6 +3,8 @@ name: Deploy DayPulse to GitHub Pages
 on:
   push:
     branches: [main]
+    # The iPhone app has its own build (ios.yml); changing only it doesn't redeploy the site.
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: read

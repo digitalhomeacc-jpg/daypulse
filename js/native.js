@@ -18,7 +18,7 @@ export function nativeSnap() {
   const st = S.settings.stealth; S.settings.stealth = true;
   try {
     const t = today(), w = serverExtras(topMoves(4)).widget, r = running(), rm = r && moment(r.c);
-    const run = w.task ? { i: w.task.i, n: w.task.n, a: w.task.a, e: w.task.e, task: 1, c: rm?.color || '#4cc9c0' }
+    const run = w.task ? { i: w.task.i, n: w.task.n, a: w.task.a, e: w.task.e, task: 1, k: w.task.k, c: rm?.color || '#4cc9c0' }
       : w.run ? { i: w.run.i, n: w.run.n, a: r?.a || w.run.since, e: null, task: 0, c: w.run.c } : null;
     const btn = [];
     // Timers you start and stop: the good ones first, never Screen (Screen Time maps it) or a private one.
