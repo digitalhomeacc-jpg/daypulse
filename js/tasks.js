@@ -217,7 +217,7 @@ export function usualTasks(d = today(), n = 8) {
   return Object.values(seen).filter(s => !today_.has(s.name.toLowerCase())).sort((a, b) => b.n - a.n).slice(0, n)
     .map(s => ({ ...s, real: s.took.length ? s.took.sort((a, b) => a - b)[Math.floor(s.took.length / 2)] : null }));
 }
-export const taskIcon = t => t.kind === 'pg' ? PGI[t.pg?.kind] || '📚' : t.it.icon || timerOf(t.it)?.icon || (t.wake ? '☀️' : t.kind === 'plan' ? '📝' : '•');
+export const taskIcon = t => t.kind === 'pg' ? PGI[t.pg?.kind] || '📚' : t.it.icon || (t.kind === 'plan' && (i => i && i !== '✅' ? i : null)(floorTwin(t.name)?.icon)) || timerOf(t.it)?.icon || (t.wake ? '☀️' : t.kind === 'plan' ? '📝' : '•');
 
 /* ---------- the sheets ---------- */
 let ask = null; // { key, d, pick }
@@ -468,6 +468,24 @@ export function nextOf(rp, from = today()) {
   return null;
 }
 
+/* ---------- a routine's steps ---------- */
+// rp.steps: [{ n (name, for a plain step), f (a Floor id), min }] in order. A routine made before
+// steps existed plays its Floor items in order. Minutes: what you set, else how long it usually
+// takes you, else a guess from the name.
+const GUESS = [[/brush|teeth/i, 3], [/shower|bath/i, 10], [/skin/i, 4], [/out of bed|feet on|wake|get up|up for/i, 2], [/jhaadu|sweep|pocha|mop|room|clean/i, 10], [/hair|oil/i, 5], [/bed/i, 3], [/table|desk/i, 5], [/shave|groom/i, 5], [/dress|clothes|ready|iron/i, 10], [/breakfast|eat|meal/i, 15], [/water|glass/i, 1], [/stretch|pray|meditat|breath/i, 5]];
+export const guessMin = n => { const m = nameMins(n); if (m) return m; for (const [re, v] of GUESS) if (re.test(n || '')) return v; return 5; };
+export const floorMin = (f, d = today()) => usualOf(`f:${f.id}`, d) || +f.est || guessMin(f.name);
+export function stepsOf(rp, d = today()) {
+  const L = rp?.steps?.length ? rp.steps : (rp?.items || []).map(id => ({ f: id }));
+  return L.map(s => {
+    const f = s.f ? active('floor').find(x => x.id === s.f) : null; if (s.f && !f) return null;
+    const n = f ? f.name : String(s.n || 'Step');
+    return { n, f: f ? f.id : null, icon: f ? f.icon || '•' : s.icon || '•', min: +s.min || (f ? floorMin(f, d) : guessMin(n)) };
+  }).filter(Boolean);
+}
+// Make the steps editable: the list written out, minutes included.
+const ownSteps = R => { if (!R.steps?.length) R.steps = stepsOf(R).map(s => s.f ? { f: s.f, min: s.min } : { n: s.n, min: s.min }); return R.steps; };
+
 /* ---------- habits that track themselves ---------- */
 // From the name ("Study 3h", "8k steps", "140g protein", "3L water", "Gym", "Duty", "Sleep 7h"),
 // or it.auto. Done by itself when PG27, the Watch, your meals or your timers say so.
@@ -593,7 +611,7 @@ function cleanRepeat(R, name = R.name) {
   if (!x.id) { x.id = uid(); x.start = today(); }
   delete x.iconPick; delete x.pausePick;
   if (!x.at) { delete x.at; delete x.alarm; } if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm;
-  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
+  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
   if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
   return x;
 }
@@ -637,10 +655,33 @@ function repeatView() {
     <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No timer')}</div>
     <div class="lbl">Covers these Floor items (a routine)</div>
     <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
+    ${R.items?.length || R.steps?.length ? stepsBox(R) : ''}
     ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your Watch steps', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
 }
+// The steps, in the order the player runs them: minutes each, move, remove, add a plain one.
+function stepsBox(R) {
+  const L = stepsOf(R), sum = L.reduce((a, x) => a + x.min, 0);
+  return `<div class="lbl">Steps, in order · ${dur(sum)}</div>
+    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div></span>
+      <span class="rp-mn"><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="-1" aria-label="A minute less">−</button><b class="num">${x.min}m</b><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="1" aria-label="A minute more">+</button></span>
+      <span class="rp-mv"><button class="iconbtn sm" data-act="rp-sup" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button class="iconbtn sm" data-act="rp-srm" data-i="${i}" aria-label="Remove ${h(x.n)}">✕</button></span></div>`).join('')}
+      <div class="row rp-sadd"><span class="em faint">＋</span><input class="in" data-in="rp-sn" maxlength="40" placeholder="Add a step: Make bed, Drink water…" autocomplete="off" enterkeyhint="done"><button class="btn sm" data-act="rp-sadd">Add</button></div></div>
+    <p class="hint">${R.id && isLive() ? '▶ Start it from Today: one step at a time, Next ticks each one.' : 'The player runs these one at a time: Next ticks each step (and its Floor item).'} ${R.est && Math.abs(R.est - sum) > 2 ? `<button class="link small" data-act="rp-sest">Set its length to ${dur(sum)}</button>` : ''}</p>`;
+}
+const stepsChanged = R => { const sum = stepsOf(R).reduce((a, x) => a + x.min, 0); if (!R.est || R.autoEst) { R.est = sum; R.autoEst = 1; } R.items = R.steps.filter(x => x.f).map(x => x.f); };
+ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), x = L[+el.dataset.i]; if (!x) return; x.min = Math.max(1, Math.min(120, (+x.min || stepsOf(rdraft)[+el.dataset.i]?.min || 5) + +el.dataset.v)); stepsChanged(rdraft); haptic(); rr(); };
+ACT['rp-sup'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i; if (i < 1) return; [L[i - 1], L[i]] = [L[i], L[i - 1]]; stepsChanged(rdraft); haptic(); rr(); };
+ACT['rp-srm'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft); L.splice(+el.dataset.i, 1); stepsChanged(rdraft); haptic(); rr(); };
+ACT['rp-sadd'] = () => {
+  if (!rdraft) return; keepRName(); const inp = document.querySelector('[data-in="rp-sn"]'), n = (inp?.value || '').trim(); if (!n) { inp?.focus(); return; }
+  const f = active('floor').find(x => x.name.toLowerCase() === n.toLowerCase()) || floorTwin(n);
+  ownSteps(rdraft).push(f && !rdraft.steps.some(x => x.f === f.id) ? { f: f.id } : { n: n.slice(0, 40), min: guessMin(n) }); stepsChanged(rdraft); haptic(); rr();
+  setTimeout(() => document.querySelector('[data-in="rp-sn"]')?.focus(), 60);
+};
+ACT['rp-sest'] = () => { if (!rdraft) return; keepRName(); rdraft.est = stepsOf(rdraft).reduce((a, x) => a + x.min, 0); rdraft.autoEst = 1; haptic(); rr(); };
+addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="rp-sn"]') && rdraft) { e.preventDefault(); ACT['rp-sadd'](); } });
 const rr = () => { keepRName(); if (isLive()) persist(); refreshSheet(); };
 let nameT = 0;
 INPUT['rp-name'] = el => { if (!rdraft) return; rdraft.name = el.value; clearTimeout(nameT); if (isLive()) nameT = setTimeout(() => persist(true), 500); };
@@ -664,10 +705,10 @@ ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === '
 ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
 ACT['rp-auto'] = () => { if (!rdraft) return; keepRName(); if (rdraft.noauto) delete rdraft.noauto; else rdraft.noauto = 1; haptic(); rr(); };
 const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]')?.value; if (rdraft && v != null) rdraft.name = v; };
-ACT['rp-est'] = el => { if (!rdraft) return; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
+ACT['rp-est'] = el => { if (!rdraft) return; delete rdraft.autoEst; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
 CHANGE['rp-mins'] = el => { if (!rdraft) return; const v = Math.round(+el.value); rdraft.est = v >= 1 ? Math.min(600, v) : null; haptic(); rr(); };
 ACT['rp-m'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v) rdraft.m = el.dataset.v; else delete rdraft.m; haptic(); rr(); };
-ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v; rdraft.items = rdraft.items?.includes(v) ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; haptic(); rr(); };
+ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v, on = rdraft.items?.includes(v); rdraft.items = on ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; if (rdraft.steps) { rdraft.steps = on ? rdraft.steps.filter(x => x.f !== v) : [...rdraft.steps, { f: v }]; if (rdraft.autoEst) rdraft.est = stepsOf(rdraft).reduce((a, x) => a + x.min, 0); } haptic(); rr(); };
 CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; haptic(); rr(); };
 ACT['rp-save'] = () => {
   if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
@@ -769,7 +810,7 @@ export function dueNow(now = Date.now()) {
 // At its time (or when you're up, for first-thing tasks) a task's timer starts by itself, once,
 // and asks whether you're on it. Never while another timer or a PG27 session is running.
 export function autoStart(now = Date.now()) {
-  if (S.settings.autoStart === false || running() || liveTask() || pgLive()) return null;
+  if (S.settings.autoStart === false || running() || liveTask() || pgLive() || peekDay(today())?.play) return null; // never into a routine that's playing (or paused)
   const d = today();
   for (const { t, how, a } of dueNow(now)) {
     if (how === 'missed' || t.it.noauto) continue;

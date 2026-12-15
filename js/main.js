@@ -1,6 +1,7 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
 import './clean.js';
 import './recap.js';
+import { paintBar } from './player.js';
 import { S, save, today, vault, dur, markSeen, screenSeen, running, ended } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
@@ -22,6 +23,7 @@ import './menu.js';
 import './focus.js';
 import './templates.js';
 import './views/blocks.js';
+import './views/flow.js';
 import * as extra from './views/extra.js';
 import './views/body.js';
 import './views/deep.js';
@@ -56,7 +58,7 @@ function render() {
   const m = nav.takeMotion();
   const y = nav.takeScroll(); if (y != null) window.scrollTo(0, y);
   if (m && old) motion.page(m, old, oldY);
-  paintTabs(); refreshSheet(); tick();
+  paintTabs(); refreshSheet(); tick(); paintBar();
   extra.badge(); extra.checkAch(); motion.countUp(view);
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };

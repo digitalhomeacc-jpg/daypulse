@@ -259,6 +259,14 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Routines that play themselves, and Flow (9.10)
+- **The player.** Start a routine (or "Start" on the To do card for what's next, back to back) and it plays one step at a time: a ring counts down each step's minutes, **Next** ticks the step, its Floor item and its twin task, and starts the next one. Back, Skip, Pause, End here. Leaving keeps it running: a bar above the tabs shows the step, time left and Next. It lives on the day, so closing the app doesn't lose it.
+- **The schedule marks itself.** A step with a time is marked on time (within 10 minutes) or late by how much the moment it starts; Time blocks and Flow show it.
+- **Steps with minutes.** A routine's steps are editable in Routines & repeats: minutes each (− / +), order, remove, add a plain step ("Drink water"). The minutes you really take are remembered for next time.
+- **Make it a routine.** After playing tasks you planned one by one (Brush, Up for duty, Shower), one tap saves them as a daily routine in that order, first thing after waking or at the first one's time.
+- **Flow** (🌊 on To do): the day top to bottom, each task a coloured pill as tall as it is long, free time between them (tap to add there), duty from PG27, a red now line that moves. What's on now opens up: Start (or Start, then the next ones) and **Done · next**, which ticks it and starts what's next if it's due within 30 minutes.
+- The Now card offers the morning's Start first; timers that start themselves at a task's time never cut into a routine that's playing.
+
 ### Fill in a day, your own routines, nudges from your data (9.9)
 
 - **Fill in a day in 20 seconds** (✍️): meals (your own foods, tap counts), gym and study (minutes),

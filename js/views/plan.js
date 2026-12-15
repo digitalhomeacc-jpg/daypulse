@@ -11,6 +11,7 @@ import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
+import { chainFrom, playing } from '../player.js';
 
 const plans = d => tasksOn(d).filter(t => t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
@@ -74,8 +75,8 @@ export function planCard(d = today()) {
   const awake = d === today() ? awakeLeft() : null, need = main.filter(t => !isDone(d, t.key) && !t.wake).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const fit = awake != null && need ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : `${dur(need)} still planned · ${dur(awake)} of your day left`}</p>` : '';
-  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}
-  <div class="card flush" data-key="plan">${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
+  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button><button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}
+  <div class="card flush" data-key="plan">${d === today() ? runRow(d) : ''}${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}
     ${autos.map(t => taskRow(d, t, live)).join('')}
     ${d === today() ? alarmRow() : ''}
@@ -84,6 +85,14 @@ export function planCard(d = today()) {
     ${main.length ? `<button class="row" data-act="tk-new"><span class="em faint">＋</span><span class="link">Add a task</span></button>` : ''}
     ${H >= 17 ? tomorrowRow(d) : ''}</div>
   ${weekCard(d)}`;
+}
+// One Start for what's next: the run of tasks back to back (or what's playing now).
+export function runRow(d) {
+  const P = playing();
+  if (P) { const x = P.steps[P.i]; return `<button class="row tk-run on" data-key="tk-run" data-act="pl-open"><span class="em">${h(x?.icon || '▶︎')}</span><span class="grow"><div class="t">${h(P.name)} · ${h(x?.n || '')}</div><div class="s">Step ${P.i + 1} of ${P.steps.length}${P.p ? ' · paused' : ''}</div></span><span class="btn sm">Open</span></button>`; }
+  const L = chainFrom(d); if (L.length < 2) return '';
+  const mins = L.reduce((a, t) => a + (t.est || 0), 0);
+  return `<button class="row tk-run" data-key="tk-run" data-act="pl-run"><span class="em">▶︎</span><span class="grow"><div class="t">${h(L.slice(0, 4).map(t => t.name).join(' → '))}${L.length > 4 ? ' …' : ''}</div><div class="s">One after another${mins ? ` · about ${dur(mins)}` : ''} · Next ticks each and marks your schedule</div></span><span class="btn sm primary">Start</span></button>`;
 }
 // PG27's list for today, folded into one row; tap it open.
 function pgDrop(d, pg, live) {
@@ -119,7 +128,8 @@ function weekCard(d) {
 // A routine (brush + shower + skincare under one name, one time, one timer) on the Floor card.
 export function routineRow(d, t, live = liveTask()) {
   const items = (t.it.items || []).map(id => S.lists.floor?.find(f => f.id === id && !f.archived)).filter(Boolean);
-  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${items.map(f => `<button class="chip${chk(d, `f:${f.id}`) || isDone(d, `f:${f.id}`) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div>`;
+  const P = playing(), mine = P?.src === t.key, go_ = d === today() && !isDone(d, t.key) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${(t.it.steps || t.it.items || []).length} steps`}</button>` : '';
+  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(f => `<button class="chip${chk(d, `f:${f.id}`) || isDone(d, `f:${f.id}`) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div>`;
 }
 // The task-only live card (tasks whose timer isn't a Map timer).
 export function liveTaskCard() {

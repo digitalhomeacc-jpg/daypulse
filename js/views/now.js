@@ -16,6 +16,7 @@ import { openRecap, recapped, gaps } from '../recap.js';
 import { fx } from '../analysis.js';
 import { nextPlan, startPlan, setsOn, proteinPlan } from '../body.js';
 import { push } from '../nav.js';
+import { chainFrom, playing, startRun, startRoutine } from '../player.js';
 import { streak as jStreak } from '../journal.js';
 import { askTrigger, openTagger } from './tag.js';
 import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
@@ -62,6 +63,18 @@ export function moves(now = new Date()) {
   const floor = floorOn(d), fd = f => floorDone(d, f), nDone = floor.filter(fd).length;
   const onDuty = (pgDay(d)?.duty?.segs || []).some(([a, b]) => a <= M && b > M);
 
+  // The next things back to back (or a routine that's due): one Start, and Next does the rest.
+  if (!playing() && !liveTask()) {
+    const L = chainFrom(d), f0 = L[0], rt = f0 && f0.kind === 'repeat' && (f0.it.steps?.length || f0.it.items?.length);
+    const a0 = f0 ? (peekDay(d)?.c?.[`l:${f0.key}`] || f0.at) : null, am = a0 ? +a0.slice(0, 2) * 60 + +a0.slice(3) : null;
+    const due = f0 && (am != null ? am - M <= 15 && M - am <= 90 : f0.wake && H >= 4 && H < 13) && !dueNow(now.getTime()).some(x => x.t.key === f0.key && x.how !== 'missed');
+    // In the morning, a planned start beats the generic Get-Up Reset (78).
+    if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tag: rt ? `${(f0.it.steps || f0.it.items).length} steps` : `${L.length} in a row`,
+      title: rt ? `Start ${f0.name}` : `Start: ${L.slice(0, 3).map(t => t.name).join(' → ')}${L.length > 3 ? ' …' : ''}`,
+      why: 'One Start. Each step counts down; Next ticks it, its Floor item too, and starts the next. Your time blocks mark themselves on time or late.',
+      go: ['Start', () => rt ? startRoutine(f0.key) : startRun()], alt: ['Not now', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`run-${d}`]: Date.now() + 30 * 6e4 }; commit(); }] });
+  }
+
   // A slip in the last 30 minutes: the next ten decide whether it's one or three.
   const lastS = slipEvents(1).sort((a, b) => b.at - a.at)[0];
   if (lastS && Date.now() - lastS.at < 30 * 6e4) {
@@ -105,16 +118,19 @@ export function moves(now = new Date()) {
   // Planned for a time or for first thing after waking: due now, or it didn't happen (yet).
   if (!lt) for (const { t, how, a } of dueNow(now.getTime())) {
     const sh = shortOf(t), atMs = dayStart(d) + a * 6e4, ic = taskIcon(t), est = t.est ? dur(t.est) : '';
-    const goNow = (o = {}) => () => ACT['tk-go']({ dataset: { k: t.key, ...o } });
+    // The first of a run, or a routine: Start opens the player (one step at a time).
+    const ch = chainFrom(d), rt = t.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length), play = ch[0]?.key === t.key && (rt || ch.length >= 2);
+    const goNow = (o = {}) => () => play && !o.since && !o.short ? (rt ? startRoutine(t.key) : startRun(t.key)) : ACT['tk-go']({ dataset: { k: t.key, ...o } });
+    const then = play ? (rt ? ` Plays its ${(t.it.steps || t.it.items).length} steps one at a time.` : ` Then ${ch.slice(1, 3).map(x => x.name).join(', ')}, one Start.`) : '';
     if (how === 'wake') {
       const late = lateBy(d);
       add({ k: `wake-${t.key}-${d}`, pri: 89, icon: ic, tag: late >= 45 ? `Up ${dur(late)} later than usual` : 'First thing', title: t.name,
-        why: late >= 45 ? `Slept in? It still counts. The short version is ${dur(sh)}${est ? `, or all ${est} now` : ''}.` : `${t.it.made ? 'You planned it last night. ' : ''}Do it before the phone gets a vote.${est ? ` ${est}.` : ''}`,
+        why: late >= 45 ? `Slept in? It still counts. The short version is ${dur(sh)}${est ? `, or all ${est} now` : ''}.` : `${t.it.made ? 'You planned it last night. ' : ''}Do it before the phone gets a vote.${est ? ` ${est}.` : ''}${then}`,
         go: late >= 45 ? [`Short version · ${dur(sh)}`, goNow({ short: sh })] : ['Start now', goNow()],
         alt: late >= 45 ? [`All of it${est ? ` · ${est}` : ''}`, goNow()] : ['Not now', () => openLater(t.key)] });
     } else if (how === 'at') {
       add({ k: `at-${t.key}-${d}-${a}`, pri: 88, icon: ic, tag: M >= a ? `${hm(a)} · now` : `At ${hm(a)}`, title: t.name,
-        why: `${est ? `${est}. ` : ''}${M - a >= 5 ? 'Already on it? It counts from when you started.' : 'Its timer starts the moment you say go.'}`,
+        why: `${est ? `${est}. ` : ''}${M - a >= 5 ? 'Already on it? It counts from when you started.' : 'Its timer starts the moment you say go.'}${then}`,
         go: M - a >= 5 ? [`Yes, since ${hm(a)}`, goNow({ since: atMs })] : ['Start', goNow()],
         alt: M - a >= 5 ? ['Starting now', goNow()] : ['Not now', () => openLater(t.key)] });
     } else {
