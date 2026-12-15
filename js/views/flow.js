@@ -7,13 +7,14 @@ import { CHECK, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, commit } from '../act.js';
 import { note, related } from './kit.js';
-import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf } from '../tasks.js';
+import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
 import { blocksOf } from './blocks.js';
-import { pgDay, dutyAttend, internBalance, pgUrl } from '../pg27.js';
+import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow } from '../pg27.js';
 import { chainFrom, playing, markStart } from '../player.js';
 import { bedMin } from './today.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 
+const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayWord = d => d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : `${DOW[parseD(d).getDay()]} ${fmtDay(d).replace(/^\w+ /, '')}`;
 const pillH = len => Math.round(Math.max(44, Math.min(150, 26 + len * 1.1)));
@@ -29,7 +30,9 @@ SCREENS.flow = {
     const d = p.d || today(), T = today(), isT = d === T, M = isT ? minOfDay(Date.now()) : d < T ? 1e5 : -1, B = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
     const wake = B.open.filter(x => x.t.wake), tray = B.open.filter(x => !x.t.wake);
     const duty = (pgDay(d)?.planned?.segs || []).map(([a, b]) => { const x = { duty: 1, at: a, len: b - a }; x.st = dutyState(d, x, M); return x; });
-    const L = [...B.timed, ...duty].sort((a, b) => a.at - b.at);
+    // PG27's study blocks, where they are (planned there; minutes done come from its timers).
+    const pgb = pgFlow(d).map(b => ({ pg: b, at: toMin(b.from), len: +b.m }));
+    const L = [...B.timed, ...duty, ...pgb].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
     const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.at <= M && M < x.at + x.len) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
@@ -53,7 +56,7 @@ SCREENS.flow = {
       // A shift going on now carries the now line itself, so the day doesn't look like it's past it.
       const dCur = x.duty && !off && isT && !nowPut && M >= x.at && M < x.at + x.len;
       if (dCur) nowPut = true;
-      out.push(x.duty ? dutyRow(d, x, M, dCur) : item(d, x, M, cur, lt, P));
+      out.push(x.duty ? dutyRow(d, x, M, dCur) : x.pg ? pgRow(d, x, M) : item(d, x, M, cur, lt, P));
       if (!off) end = Math.max(end ?? 0, x.at + x.len);
     }
     if (!nowPut) { flushScr(M); out.push(nowRow(L.length ? 'the plan is behind you' : '')); }
@@ -91,6 +94,15 @@ function scrRow(r) {
   const apps = Object.entries(r.apps).filter(([k]) => k && k !== 'App').sort((p, q) => q[1] - p[1]).slice(0, 2).map(([k]) => h(k));
   const dev = r.dev.has(2) && !r.dev.has(1) ? 'iPad' : r.dev.has(2) ? 'iPhone + iPad' : '';
   return `<div class="fl-scr" data-key="fl-s-${r.a}"><span class="fl-tm num">${hm(r.am)}</span><i style="height:${Math.round(Math.max(14, Math.min(64, 10 + r.mins * 0.5)))}px"></i><span class="fl-st">📱 Screen time · ${r.est ? '~' : ''}${dur(r.mins)} <small>${hm(r.am)}–${hm(r.bm)}${apps.length ? ` · ${apps.join(', ')}` : ''}${dev ? ` · ${dev}` : ''}</small></span></div>`;
+}
+// A PG27 study block: its kind's colour, what's in it, how much got done. Opens it in PG27.
+const PGC = { lectures: '#4cc9c0', revision: '#8b5cf6', anki: '#3b82f6', qbank: '#3b82f6', pyq: '#3b82f6', notes: '#3b82f6' }, PGI = { lectures: '🎬', revision: '🔁', anki: '🃏', qbank: '❓', pyq: '📜', notes: '📝' };
+function pgRow(d, x, M) {
+  const b = x.pg, a = x.at, e = a + x.len, got = +b.got || 0, isT = d === today();
+  const s = got >= b.m * 0.8 ? 'done' : (d < today() || (isT && M >= e)) ? (got >= Math.min(10, b.m / 2) ? 'part' : 'miss') : isT && M >= a ? 'now' : 'next';
+  const lab = { done: `<span class="v-ok">✓ ${dur(got)} done</span>`, part: `<span class="v-late">◐ ${dur(got)} of ${dur(b.m)}</span>`, miss: '<span class="v-miss">✗ missed</span>', now: `<span class="v-ok">now${got ? ` · ${dur(got)} done` : ''}</span>`, next: '' }[s];
+  return `<div class="fl-i fl-pg s-${s === 'done' ? 'done' : s === 'miss' ? 'miss' : s === 'part' ? 'late' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pg-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${hm(e % 1440)}</small></div><div class="fl-p" style="--c:${PGC[b.kind] || '#3b82f6'};height:${pillH(x.len)}px"><span>${PGI[b.kind] || '📚'}</span></div>
+    <div class="fl-b"><a class="fl-n" href="${pgUrl(`blk:${b.id}`)}"><b>${h(b.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(b.m)}${lab ? ` · ${lab}` : ''}${b.what ? ` · ${h(b.what)}` : ''} · <span class="faint">PG27</span></small></a></div><span></span></div>`;
 }
 function gapRow(d, a, free, word = 'free') {
   return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
@@ -145,10 +157,21 @@ function item(d, x, M, cur, lt, P) {
   return `<div class="fl-i ${st}${isCur ? ' fl-cur' : ''}${live ? ' live' : ''}" data-key="fl-${h(k)}">
     <div class="fl-tm num">${at != null ? `${hm(at)}<small>${hm((at + len) % 1440)}</small>` : '☀️'}</div>
     <div class="fl-p" style="--c:${colorOf(t)};height:${pillH(len)}px"><span>${h(taskIcon(t))}</span>${live ? '<i class="fl-pulse"></i>' : ''}</div>
-    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${isRoutine(t) ? ` · ${stepsOf(t.it, d).length} steps` : ''}</small></button>
-      ${isCur && d === today() && !done ? curBox(d, x, M, lt, P, len) : ''}</div>
+    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${isRoutine(t) ? ` · ${stepsOf(t.it, d).length} steps` : ''}${ordTxt(d, t, at, done)}</small></button>
+      ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done ? curBox(d, x, M, lt, P, len) : ''}</div>
     <button class="fl-ck${done ? ' on' : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="${done ? 'Not done' : 'Done'}: ${h(t.name)}">${CHECK}</button>
   </div>`;
+}
+// Food you order: when to order it, and an Ordered button once it's time.
+function ordTxt(d, t, at, done) {
+  const o = orderOf(t.it); if (!o || at == null || done) return '';
+  const oa = orderedAt(d, t.key); return oa ? ` · <span class="good-t">🛵 ordered ${hm(minOfDay(oa))}</span>` : ` · 🛵 order by ${hm((at - o + 1440) % 1440)}`;
+}
+function ordBox(d, t, at, done, M) {
+  const o = orderOf(t.it); if (!o || at == null || done || d !== today() || orderedAt(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`]) return '';
+  if (M < at - o - 5 || M >= at + 30) return '';
+  const eta = Math.max(at, M + o);
+  return `<div class="fl-c"><p class="small"><b>🛵 Time to order</b> · ${eta > at + 4 ? `ordered now, here around ${hm(eta % 1440)}` : `about ${dur(o)} to come`}</p><div class="fl-bt"><button class="btn sm primary" data-act="tk-ordered" data-k="${h(t.key)}" data-d="${d}">Ordered</button></div></div>`;
 }
 // The open block: how far in, time left, and the one button that keeps the day moving.
 function curBox(d, x, M, lt, P, len) {

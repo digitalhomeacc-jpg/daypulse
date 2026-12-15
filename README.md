@@ -259,6 +259,12 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Order ahead, and one day in both apps (9.23)
+
+- **Order ahead.** A meal at a time (Dinner, Lunch, anything named like food, or any task you set it on) has "I order it in": No / 20 / 30 / 45 / 60 min or your own. At that time an alarm goes to the Clock app (DP Alarms, or PG27's alarm Shortcut) labelled "Order Dinner now (9p)", NOW shows "Order dinner now" with **Ordered** and **In 10 min**, Today's row says "🛵 order by 8:15p", and Flow shows a Time to order box. Ordered late, it says when the food will arrive. The Dinner preset (9 pm, 30 min, order 45 min before) is in Repeats.
+- **The same day in both Flows.** DayPulse sends its Flow (every task at a time and every first-thing one, with its colour, done or not, when it really started, how long it took, food to order) with its synced row; PG27's Flow shows them between your study blocks, and PG27's study blocks (kind, subject, what's in them, minutes done) show in DayPulse's Flow and link to that block in PG27. Private items are never sent.
+- **Tick in either app.** Ticking or marking Ordered in PG27 shows there at once and reaches DayPulse with PG27's next sync (once each; DayPulse's state wins after it has taken it in). PG27's Plan it for me plans study around your DayPulse tasks.
+
 ### Quit plans, nicotine gum and a deeper Control (9.22)
 
 - **Quit plans (Control, or a habit's page → Start a quit plan).** A ladder of stages per habit. Starts to pick from:

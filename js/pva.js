@@ -2,8 +2,8 @@
 // (when it really started, how long it took, whether it got done, moved or dropped).
 // A task you plan by hand is new each day, so it's followed by its name; repeats, Floor items and
 // reps by their own key.
-import { S, today, addDays, peekDay, dayOf, minOfDay, parseD } from './core.js';
-import { tasksOn, isDone, tookOf, timerOf } from './tasks.js';
+import { S, today, addDays, peekDay, dayOf, minOfDay, parseD, active } from './core.js';
+import { tasksOn, isDone, tookOf, timerOf, taskIcon, orderOf, orderedAt, autoOf } from './tasks.js';
 
 export const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const tid = t => t.kind === 'plan' ? `n:${norm(t.name)}` : t.key;
@@ -87,4 +87,25 @@ export function dayPlan(d) {
     est: planned.reduce((a, x) => a + (x.est || 0), 0), took: items.reduce((a, x) => a + (x.took || 0), 0),
     done: planned.filter(x => x.done).length, n: planned.length,
   };
+}
+
+// For PG27's Flow: the same day as Flow here, today and tomorrow. Every task at a time and every
+// first-thing one (routines, brush, shower, gym, dinner…), with whether it's done, when it really
+// started and how long it took, and food to order. Not PG27's own items, not private ones, not the
+// habits that track themselves (steps, protein, water, sleep, duty).
+const AUTOK = ['steps', 'protein', 'water', 'sleep', 'duty'];
+const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export function flowOut() {
+  const out = [], vw = active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
+  const priv = n => vw.some(w => String(n).toLowerCase().includes(w));
+  for (const d of [today(), addDays(today(), 1)]) {
+    const r = peekDay(d);
+    for (const x of dayPlan(d).planned) {
+      const t = x.t; if (r?.c?.[`x:${t.key}`] || timerOf(t.it)?.vault || priv(t.name) || AUTOK.includes(autoOf(t.it)?.k)) continue;
+      if (x.at == null && !t.wake) continue;
+      out.push({ d, k: t.key, n: String(t.name).slice(0, 60), i: taskIcon(t), c: timerOf(t.it)?.color || null, at: x.at != null ? toHM(x.at) : null, wake: t.wake ? 1 : 0, m: +x.est || 0,
+        done: x.done ? 1 : 0, st: x.st, took: Math.round(x.took || 0), star: t.it.star ? 1 : 0, o: orderOf(t.it), od: orderedAt(d, t.key), pt: +r?.c?.[`pt:${t.key}`] || 0 });
+    }
+  }
+  return out;
 }

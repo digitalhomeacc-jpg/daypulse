@@ -7,7 +7,7 @@ import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
 import { pgToday, pgLinked, internBalance } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
-import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText } from '../tasks.js';
+import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt } from '../tasks.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -41,6 +41,7 @@ export function taskSub(d, t, live = liveTask()) {
   if (t.wake && !done) bits.push('☀️ First thing');
   else if (at && !done) { const ps = passedOf(d, t, live); bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${ps === 'miss' ? ' · <span class="bad-t">✗ missed</span>' : ps ? ' · <span class="warn-t">passed: did you?</span>' : alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`); }
   if (t.kind === 'pg') bits.push(h(t.pg?.s || PG_KIND[t.pg?.kind] || 'PG27'));
+  if (at && !done && orderOf(t.it)) { const oa = orderedAt(d, t.key); bits.push(oa ? `<span class="good-t">🛵 ordered ${hm(minOfDay(oa))}</span>` : `🛵 order by ${hm((mins(at) - orderOf(t.it) + 1440) % 1440)}`); }
   if (t.since && t.since < d && !done) bits.push(`<span class="warn-t">due since ${t.since === addDays(d, -1) ? 'yesterday' : fmtDay(t.since)}</span>`);
   if (ap) { bits.push(`${ap.done ? '✓ ' : ''}${h(ap.text)} · ${h(ap.src)}`); return bits.join(' · '); }
   if (short && !done) bits.push(`short version ${dur(short)}`);
@@ -205,7 +206,7 @@ SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="li
 const lastDone = (rp, d) => { for (let i = 0; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return i; } return null; };
 SCREENS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
   const d = today(), R = repeats(), have = new Set(R.map(r => r.name.toLowerCase()));
-  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', rp.est ? dur(rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : ''].filter(Boolean).join(' · ');
+  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', rp.est ? dur(rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : '', rp.at && orderOf(rp) ? `🛵 order ${orderOf(rp)} min before` : ''].filter(Boolean).join(' · ');
   const rate = rp => { let due = 0, dn = 0; for (let i = 1; i <= 28; i++) { const x = addDays(d, -i); if (x < (rp.start || S.settings.start)) break; const u = dueOn(rp, x, true); if (u && u.since === x) { due++; if (isDone(x, `r:${rp.id}`)) dn++; } } return due >= 3 ? Math.round(dn / due * 100) : null; };
   const val = rp => { const r = rate(rp); if (r != null) return `<span class="num ${r >= 80 ? 'good-t' : r >= 50 ? 'warn-t' : 'bad-t'}">${r}%</span>`; const n = lastDone(rp, d); return n == null ? '' : n === 0 ? '<span class="good-t">✓ today</span>' : n === 1 ? 'yesterday' : `${n}d ago`; };
   const grp = (title, list, key) => group(title, list.map(rp => row({ act: 'rp-edit', data: `data-id="${rp.id}" data-menu="r:${rp.id}"`, key: `rp-${rp.id}`, icon: h(rp.icon || '🔁'), title: h(rp.name), sub: sub(rp), value: val(rp), chev: true })), key);

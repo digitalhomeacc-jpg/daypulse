@@ -127,6 +127,8 @@ export function dutyAttend(d) {
 // PG27's list for day d (revisions due, lectures planned, study blocks, mistakes), as PG27 last
 // saved it: { d, items: [{ k, t, s, m, kind, at?, done?, got? }] }.
 export const pgToday = d => { const x = C?.today; return x?.d === d ? x : null; };
+// PG27's study blocks for d (today or tomorrow), as its Flow has them: kind, what's in it, minutes done.
+export const pgFlow = d => { const f = C?.today?.flow?.[d]; return Array.isArray(f) ? f.filter(b => /^\d\d:\d\d$/.test(b?.from || '') && +b.m > 0) : []; };
 // Open PG27 right at an item: "rev:<video>:r1", "new:<video>", "blk:<id>", "mis".
 export const pgUrl = k => `${PG27_PATH}${k ? `?open=${encodeURIComponent(k)}` : ''}`;
 export const dutyPlanned = d => pgDay(d)?.planned || pgDay(d)?.duty || null;

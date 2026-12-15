@@ -1420,3 +1420,4 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .stp b.num { min-width: 28px; text-align: center; font-size: 17px; }
 .stp button[disabled] { opacity: .35; }
 .wv .num { font-weight: 600; }
+.fl-pg .fl-n { text-decoration: none; }

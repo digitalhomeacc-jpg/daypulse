@@ -4,7 +4,7 @@ import { eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDay
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
-import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon, addTask } from '../tasks.js';
+import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon, addTask, orderDue } from '../tasks.js';
 import { liveTaskCard, autoAskRef } from './plan.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
@@ -126,6 +126,14 @@ export function moves(now = new Date()) {
     add({ k: `tk-over-${lt.key}`, pri: 70, icon: '⏱️', tag: `${dur(took - ltk.est)} over`, title: `${ltk.name}: planned ${dur(ltk.est)}, now ${dur(took)}`,
       why: 'Finish it, or keep going on purpose. Either way the plan learns how long this really takes you.',
       go: ['Done', () => { stopTask(true); commit(); haptic(2); }], alt: ['Keep going', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`tk-over-${lt.key}`]: Date.now() + 30 * 6e4 }; commit(); }] }); }
+  // Food you order: time to order it, so it's here when it's due.
+  for (const { t, a, o, from, late } of orderDue(now.getTime())) {
+    const k = `order-${t.key}-${d}`; if (S.ui.snooze?.[k] > Date.now()) continue;
+    const eta = Math.max(a, M + o), lateBy = eta - a;
+    add({ k, pri: 93, icon: '🛵', tag: `${t.name} at ${hm(a)}`, title: `Order ${t.name.toLowerCase()} now`,
+      why: M < from ? `In ${dur(from - M)}: it takes about ${dur(o)} to come.` : lateBy >= 5 ? `Ordered now it comes around ${hm(eta % 1440)}, ${dur(lateBy)} after the plan. Still worth it: eat before you study.` : `It takes about ${dur(o)} to come, so ordered now it's here by ${hm(a)}.`,
+      go: ['Ordered', () => ACT['tk-ordered']({ dataset: { d, k: t.key } })], alt: ['In 10 min', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [k]: Date.now() + 10 * 6e4 }; commit(); }] });
+  }
   // Planned for a time or for first thing after waking: due now, or it didn't happen (yet).
   if (!lt) for (const { t, how, a } of dueNow(now.getTime())) {
     const sh = shortOf(t), atMs = dayStart(d) + a * 6e4, ic = taskIcon(t), est = t.est ? dur(t.est) : '';
