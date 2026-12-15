@@ -13,8 +13,8 @@ import { fx, score, scoreTone, PARTS, pastDays, ROWS, usualOf, bestWorst, weeks1
 
 const ord = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const say = (t, key) => card(`<p class="small" style="margin:0;line-height:1.5">${t}</p>`, key);
-const PART_GO = { duty: ['sa-duty', null], study: ['study', null], habits: ['caps', null], sleep: ['sleep', null], gym: ['gym', null], fuel: ['fuel', null], clean: ['floor', null], screen: ['screen', null] };
-const PART_M = { duty: 'duty', study: 'study', habits: 'slips', sleep: 'sleep', gym: 'gym', fuel: 'protein', clean: 'floor', screen: 'screen' };
+const PART_GO = { duty: ['sa-duty', null], study: ['study', null], habits: ['caps', null], sleep: ['sleep', null], gym: ['gym', null], fuel: ['fuel', null], clean: ['floor', null], screen: ['screen', null], sink: ['gb', null] };
+const PART_M = { duty: 'duty', study: 'study', habits: 'slips', sleep: 'sleep', gym: 'gym', fuel: 'protein', clean: 'floor', screen: 'screen', sink: 'sink' };
 function dayNav(s, d, key) {
   const prev = addDays(d, -1), next = addDays(d, 1), t = today();
   const b = (x, lab, on) => on ? `<button class="btn sm" data-act="s-rep" data-s="${s}" data-p="${h(JSON.stringify({ d: x }))}">${lab}</button>` : `<button class="btn sm" disabled>${lab}</button>`;

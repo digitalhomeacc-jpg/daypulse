@@ -2,7 +2,7 @@
 // (kept until that day changes), context factors any metric can be split by, a day score, the
 // per-habit maths (gaps, chains, first of the day, weekly totals, effects, a taper), and the
 // questions a day raises. All of it from your own logs; each result says how many days it rests on.
-import { S, P, today, addDays, parseD, dayOf, minOfDay, active, habit, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, screenMins, water, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
+import { S, P, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, screenMins, water, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
 import { paint } from './ledger.js';
 import { sleepHours, dutyMins, dutyAttend, dutyPlanned, pgCache } from './pg27.js';
 import { setsOn, kcalGoal, weightOn, sessions7 } from './body.js';
@@ -36,6 +36,10 @@ function facts(d) {
   const T = d > today() ? {} : paint(d).totals, sl = sleepHours(d), at = dutyAttend(d), w = d > today() ? null : wakeAt(d), uw = w ? usualWake(d) : null, fl = floorOn(d);
   const hb = {}; let slips = 0, over = 0, capped = 0;
   for (const x of active('habits')) { const n = countOn(d, x.id), cap = +x.cap || 0; hb[x.id] = n; if (x.unit !== 'min') slips += n; capped++; if (n > cap) over++; }
+  // Time sinks (9.20): minutes on timers you marked bad, and how far past their allowances.
+  let sink = 0, sinkOver = 0, good = 0; const SK = sinks();
+  for (const m of SK) { const v = T[m.id] || 0; sink += v; sinkOver += Math.max(0, v - allowOf(m)); }
+  for (const m of active('moments')) if (kindOf(m) === 'good') good += T[m.id] || 0;
   return {
     d, wd: parseD(d).getDay(), tr: tracked(d),
     sleep: sl ? sl.h : null, wake: w ? minOfDay(w) : null, late: w && uw != null ? minOfDay(w) - uw : null,
@@ -44,6 +48,7 @@ function facts(d) {
     screen: screenMins(d).total || 0, protein: protein(d), kcal: Math.round(kcal(d)), meals: meals(d).length, water: water(d),
     floor: fl.length ? floorPct(d) : null, mood: peekDay(d)?.mood ?? null,
     slips: Math.round(slips * 1000) / 1000, over, capped, hb, urges: sumOn(d, 'urge_resisted'), weight: weightOn(d),
+    sink, sinkOver, sinkN: SK.length, sinkAllow: SK.reduce((a, m) => a + allowOf(m), 0), good, tm: { ...T },
   };
 }
 // Finished days you used the app on, oldest first (today is never in it: it isn't over).
@@ -57,12 +62,12 @@ export function pastDays(n = 60) {
 // Duty (counts double: a missed day can extend the internship), study and the caps (1.5 each),
 // sleep, gym, fuel and the Floor (1 each), screens (0.5). Only what applies to the day counts.
 // Today counts what's settled so far: sleep, duty, the caps, screens, and whatever's already done.
-export const PARTS = [['duty', '🩺', 'Duty', 2], ['study', '📚', 'Study', 1.5], ['habits', '🎯', 'Habits within cap', 1.5], ['sleep', '😴', 'Sleep', 1], ['gym', '🏋️', 'Gym', 1], ['fuel', '🍗', 'Fuel', 1], ['clean', '🧼', 'The Floor', 1], ['screen', '📱', 'Screens', 0.5]];
+export const PARTS = [['duty', '🩺', 'Duty', 2], ['study', '📚', 'Study', 1.5], ['habits', '🎯', 'Habits within cap', 1.5], ['sleep', '😴', 'Sleep', 1], ['gym', '🏋️', 'Gym', 1], ['fuel', '🍗', 'Fuel', 1], ['clean', '🧼', 'The Floor', 1], ['screen', '📱', 'Screens', 0.5], ['sink', '⏳', 'Time sinks', 1]];
 export function score(d) {
   const x = fx(d), t = today(); if (d > t || d < S.settings.start || (!x.tr && d !== t)) return null;
   // Today counts only what's settled until 9 pm; after that the day is as good as over.
   const parts = [], live = d === t, open = live && new Date().getHours() < 21;
-  const add = (k, v, txt) => { const P = PARTS.find(p => p[0] === k); v = Math.max(0, Math.min(1, v)); if (open && v < 1 && !['duty', 'sleep', 'habits', 'screen'].includes(k)) return; parts.push({ k, i: P[1], n: P[2], w: P[3], v, txt }); };
+  const add = (k, v, txt) => { const P = PARTS.find(p => p[0] === k); v = Math.max(0, Math.min(1, v)); if (open && v < 1 && !['duty', 'sleep', 'habits', 'screen', 'sink'].includes(k)) return; parts.push({ k, i: P[1], n: P[2], w: P[3], v, txt }); };
   if (x.att === 'in') add('duty', 1, x.duty ? `On duty ${dur(x.duty)}` : 'On duty');
   else if (x.att && x.att !== 'leave') add('duty', 0, 'Missed duty');
   if (x.sleep != null) add('sleep', x.sleep >= SG() - 0.25 ? 1 : (x.sleep - (SG() - 3)) / 2.75, `${dur(x.sleep * 60)} asleep`);
@@ -74,6 +79,8 @@ export function score(d) {
   if (x.floor != null) add('clean', x.floor, `${pctOf(x.floor)} of the Floor`);
   if (x.capped) add('habits', (x.capped - x.over) / x.capped, x.over ? `${x.over} over cap` : 'All within cap');
   add('screen', x.screen <= SCAP() ? 1 : 1 - (x.screen - SCAP()) / SCAP(), `${dur(x.screen)} on screens`);
+  // Time on timers you marked as time sinks, past their allowances (the gang, poker…).
+  if (x.sinkN && x.tr) add('sink', x.sinkOver <= 0 ? 1 : 1 - x.sinkOver / Math.max(60, x.sinkAllow), x.sink ? `${dur(x.sink)} on time sinks${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} over` : ''}` : 'No time sinks');
   const W = parts.reduce((a, p) => a + p.w, 0); if (!W) return null;
   return { v: Math.round(parts.reduce((a, p) => a + p.w * p.v, 0) / W * 100), parts, live };
 }
@@ -104,7 +111,26 @@ export const FACTORS = [
   { id: 'pshut', i: '🔌', n: 'Shutdown on time the night before', yes: 'After an on-time shutdown', no: 'After a late or missed one', prev: true, act: 1, f: (x, d) => shutdownMin() == null || !x.tr ? null : onTime(shutdownEv(d)) },
   { id: 'pgang', i: '🍻', n: 'The gang the day before', yes: 'After 1h+ with the gang', no: 'After no gang time', prev: true, f: x => appOnly(y => y.gang >= 60 ? true : y.gang === 0 ? false : null, x) },
 ];
-export const factorOf = id => FACTORS.find(F => F.id === id) || null;
+// 9.20: past their allowances on the timers you marked as time sinks, and every other timer of
+// yours (poker, guitar, ones you add) as a factor of its own.
+FACTORS.push(
+  { id: 'sink', i: '⏳', n: 'Past a time-sink allowance', yes: 'Over an allowance', no: 'No time on time sinks', bad: 1, f: x => appOnly(y => !y.sinkN ? null : y.sinkOver > 0 ? true : y.sink === 0 ? false : null, x) },
+  { id: 'psink', i: '🌒', n: 'Time sinks the day before', yes: 'After a day over an allowance', no: 'After a day with none', prev: true, bad: 1, f: x => appOnly(y => !y.sinkN ? null : y.sinkOver > 0 ? true : y.sink === 0 ? false : null, x) },
+);
+const OWN = new Set(['duty', 'study', 'gym', 'gang', 'screen', 'sleep']);
+export function allFactors() {
+  const more = active('moments').filter(m => !OWN.has(m.id)).map(m => ({ id: `m:${m.id}`, i: m.icon || '⏺', n: `Time on ${showName(m)}`, yes: `1h+ on ${showName(m)}`, no: `No ${showName(m).toLowerCase()}`, mom: m.id, f: x => appOnly(y => (y.tm?.[m.id] || 0) >= 60 ? true : !(y.tm?.[m.id]) ? false : null, x) }));
+  return [...FACTORS, ...more];
+}
+export const factorOf = id => allFactors().find(F => F.id === id) || null;
+// Whether a factor is something good you do, or a bad habit / time sink.
+const GOODF = new Set(['gym', 'study', 'fed', 'floor', 'top3', 'ppl', 'ifthen', 'pshut']), BADF = new Set(['screen', 'pscreen', 'pover', 'sink', 'psink']);
+export function factorTone(F) {
+  if (!F) return null;
+  const m = F.mom ? moment(F.mom) : F.id === 'gang' || F.id === 'pgang' ? moment('gang') : null;
+  if (m) { const k = kindOf(m); return k === 'neutral' ? null : k; }
+  return GOODF.has(F.id) ? 'good' : BADF.has(F.id) ? 'bad' : null;
+}
 export const fval = (F, d) => { const x = F.prev ? addDays(d, -1) : d; return F.f(fx(x), x); };
 
 /* ---------- metrics anything can be explained for ---------- */
@@ -122,6 +148,7 @@ export const METRICS = {
   screen: { n: 'Screen Time', i: '📱', good: -1, fmt: dur, val: d => fx(d).screen, skip: ['screen'] },
   mood: { n: 'Battery', i: '🔋', good: 1, fmt: v => `${f1(v)}/5`, val: d => fx(d).mood, skip: ['mood'] },
   slips: { n: 'Slips', i: '🎯', good: -1, fmt: f1, val: d => fx(d).slips, skip: [] },
+  sink: { n: 'Time sinks', i: '⏳', good: -1, fmt: dur, val: d => fx(d).sinkN ? fx(d).sink : null, skip: ['sink'] },
   late: { n: 'Getting up late', i: '⏰', good: -1, fmt: v => `${v > 0 ? '+' : ''}${Math.round(v)}m`, val: d => fx(d).late, skip: ['late'] },
 };
 export function metricOf(m) {
@@ -149,7 +176,7 @@ export function splitBy(M, F, n = 60) {
 export function drivers(m, n = 60) {
   const M = typeof m === 'string' ? metricOf(m) : m; if (!M) return null;
   const vals = pastDays(n).map(M.val).filter(v => v != null), sd = spread(vals) || 1;
-  const all = FACTORS.filter(F => !M.skip.includes(F.id)).map(F => { const s = splitBy(M, F, n); return { ...s, eff: s.ok ? s.diff / sd * M.good : null }; });
+  const all = allFactors().filter(F => !M.skip.includes(F.id)).map(F => { const s = splitBy(M, F, n); return { ...s, eff: s.ok ? s.diff / sd * M.good : null }; });
   return { M, days: vals.length, avg: mean(vals), ok: all.filter(x => x.ok).sort((a, b) => Math.abs(b.eff) - Math.abs(a.eff)), wait: all.filter(x => !x.ok) };
 }
 export const strength = eff => eff == null ? '' : Math.abs(eff) >= 0.5 ? 'strong' : Math.abs(eff) >= 0.25 ? 'some' : 'none';

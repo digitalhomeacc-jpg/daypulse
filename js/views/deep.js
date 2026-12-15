@@ -12,7 +12,7 @@ import { riskWindow, winLabel, windowTrigger, triggerCounts, trig, untagged, bas
 import { askTrigger } from './tag.js';
 import { openShield } from './flows.js';
 import { shareCard } from './control.js';
-import { fx, score, scoreTone, metricOf, drivers, driverLine, strength, factorOf, splitBy, showVal, habitEvents, gaps, chains, doing, doingAt, firstLast, weekly, weekdayAvg, urgeStats, effects, taperPlan, planCap, planWeek, planDue, questions, fmtH, fmtA, visible, median, pctOf, f1, SG } from '../analysis.js';
+import { fx, score, scoreTone, metricOf, drivers, driverLine, strength, factorOf, factorTone, splitBy, showVal, habitEvents, gaps, chains, doing, doingAt, firstLast, weekly, weekdayAvg, urgeStats, effects, taperPlan, planCap, planWeek, planDue, questions, fmtH, fmtA, visible, median, pctOf, f1, SG } from '../analysis.js';
 import { qaBlock } from './self.js';
 
 const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -137,23 +137,26 @@ SCREENS.htrig = {
 };
 
 /* ---------- what moves it: any metric, split by every context ---------- */
-const CTX_T = { score: 'What makes a good day', duty: 'What makes you miss duty' };
+const CTX_T = { score: 'What makes a good day', duty: 'What makes you miss duty', sink: 'What leads to time sinks' };
+// A small tag on each factor that is one of your good habits, bad habits or time sinks (9.20).
+const SINKF = new Set(['gang', 'pgang', 'sink', 'psink']);
+export const toneTag = F => { const t = factorTone(F); return !t ? '' : ` <span class="tone-tag ${t}">${t === 'good' ? 'good habit' : F.mom || SINKF.has(F.id) ? 'time sink' : 'bad habit'}</span>`; };
 SCREENS.ctx = {
   title: p => { const M = metricOf(p.m); return !M ? 'Context' : M.hb ? `${h(showName(M.hb))} · context` : CTX_T[M.id] || `What moves ${h(M.n.toLowerCase())}`; },
   render(p) {
     const M = metricOf(p.m); if (!M) return '<div class="empty">Nothing to compare.</div>';
     if (M.hb) { const g = gate(M.hb); if (g) return g; }
     const D = drivers(M);
-    const r = s => { const st = strength(s.eff); return row({ id: 'factor', p: { m: M.id, f: s.F.id }, key: `cx-${s.F.id}`, icon: s.F.i, title: s.F.n, sub: `${s.F.yes}: ${showVal(M, s.a)} · ${s.F.no.toLowerCase()}: ${showVal(M, s.b)}`, value: st === 'none' ? '<small class="muted">no clear gap</small>' : `<b class="${s.eff < 0 ? 'bad-t' : 'good-t'}">${s.diff > 0 ? '▲' : '▼'}</b> <small class="muted">${st}</small>` }); };
+    const r = s => { const st = strength(s.eff); return row({ id: 'factor', p: { m: M.id, f: s.F.id }, key: `cx-${s.F.id}`, icon: s.F.i, title: `${h(s.F.n)}${toneTag(s.F)}`, sub: `${s.F.yes}: ${showVal(M, s.a)} · ${s.F.no.toLowerCase()}: ${showVal(M, s.b)}`, value: st === 'none' ? '<small class="muted">no clear gap</small>' : `<b class="${s.eff < 0 ? 'bad-t' : 'good-t'}">${s.diff > 0 ? '▲' : '▼'}</b> <small class="muted">${st}</small>` }); };
     const bad = D.ok.filter(s => strength(s.eff) !== 'none' && s.eff < 0), good = D.ok.filter(s => strength(s.eff) !== 'none' && s.eff > 0), flat = D.ok.filter(s => strength(s.eff) === 'none');
     return `${M.hb ? aspectNav(M.hb.id, 'ctx') : ''}
       ${say(`${M.i} <b>${h(M.n)}</b>: ${D.days ? `${showVal(M, D.avg)} on average over ${plural(D.days, 'finished day')}.` : 'no finished days yet.'} Each line below splits those days in two and compares them.`)}
       ${bad.length ? group(M.good > 0 ? 'What drags it down' : 'What pushes it up', bad.map(r), 'cx-bad') : ''}
       ${good.length ? group(M.good > 0 ? 'What lifts it' : 'What keeps it down', good.map(r), 'cx-good') : ''}
       ${flat.length ? group('No clear difference', flat.map(r), 'cx-flat') : ''}
-      ${D.wait.length ? group('Not enough days yet', D.wait.map(s => row({ id: 'factor', p: { m: M.id, f: s.F.id }, key: `cxw-${s.F.id}`, icon: s.F.i, title: s.F.n, sub: driverLine(M, s) })), 'cx-wait') : ''}
+      ${D.wait.length ? group('Not enough days yet', D.wait.map(s => row({ id: 'factor', p: { m: M.id, f: s.F.id }, key: `cxw-${s.F.id}`, icon: s.F.i, title: `${h(s.F.n)}${toneTag(s.F)}`, sub: driverLine(M, s) })), 'cx-wait') : ''}
       ${note('From your last 60 finished days. Days in between (a 6½-hour night, say) count on neither side, so each comparison stays clean. A gap here is a lead, not proof: test it with a 7-day experiment.')}
-      ${related([M.hb ? ['heff', { id: M.hb.id }, '📉', 'What it costs you'] : null, M.id !== 'score' ? ['ctx', { m: 'score' }, '⭐', 'What makes a good day'] : ['sa-best', null, '🏆', 'Best days vs worst days'], ['exp', null, '🧪', 'Experiments']])}`;
+      ${related([M.hb ? ['heff', { id: M.hb.id }, '📉', 'What it costs you'] : null, M.id !== 'score' ? ['ctx', { m: 'score' }, '⭐', 'What makes a good day'] : ['sa-best', null, '🏆', 'Best days vs worst days'], ['gb', null, '⚖️', 'Good and bad habits', 'Choose which timers are time sinks'], ['exp', null, '🧪', 'Experiments']])}`;
   },
 };
 SCREENS.factor = {

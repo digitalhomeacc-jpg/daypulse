@@ -4,12 +4,13 @@ import './recap.js';
 import { paintBar, startRoutine, startRun, playing, open as openPlayer } from './player.js';
 import { windDown } from './views/life.js';
 import { tasksOn, isDone as taskDone } from './tasks.js';
-import { S, save, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast } from './core.js';
+import { S, save, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast, changeSrc, linkUndo } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
-import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog } from './ui.js';
+import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog, toastHooks } from './ui.js';
 import './views/undo.js';
+import './views/goodbad.js';
 import './views/duty.js';
 import './views/life.js';
 import './views/polish.js';
@@ -85,22 +86,30 @@ tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]')
 // What the tap was about, in a few words: its label, else its title line, else its first line of text.
 const labelOf = el => (el.getAttribute('aria-label') || el.querySelector('.t, b')?.innerText || (el.innerText || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ') || el.dataset.act || '').replace(/\s+/g, ' ').trim().slice(0, 48);
 const SELF = /^(tk-tick|floor|sub|rep|fd-tick|sp-tick|sh-have|sh-pick|edge-done|pin-done|built-all|why-reveal|pc-tog|nav-back|go|s-rep)$/;
-export function undoNow() {
-  const l = undoLast(); app.render(); if (sheetOpen()) refreshSheet(); haptic();
-  toast(l ? `Undone: ${l}` : l === false ? 'That had already changed since: nothing undone.' : 'Nothing to undo.');
+export function undoNow(e) {
+  const l = undoLast(e); app.render(); if (sheetOpen()) refreshSheet(); haptic();
+  toast(l ? `Undone: ${l}` : l === false ? 'That had already changed since: nothing undone.' : 'Nothing to undo.', null, { label: '', ms: 2600 });
 }
 function withUndo(act, el, fn) {
   const seq = toastLog.n, ctx = undoBegin(labelOf(el) || act);
   try { fn(); } finally {
     setTimeout(() => {
       undoEnd();
-      const u = undoStack[undoStack.length - 1]; if (!u || u.ctx !== ctx) return;
-      const offer = () => undoStack[undoStack.length - 1] === u ? undoNow() : toast('Something else changed since: Settings → Undo history.');
-      if (toastLog.n !== seq) { if (!toastLog.btn) toast(toastLog.msg, offer, 4500); }
+      const u = ctx.e; if (!u) return;
+      // Undo takes back exactly this tap, even if you've tapped other things since.
+      const offer = () => undoNow(u);
+      if (toastLog.n !== seq) { if (!toastLog.btn) toast(toastLog.msg, offer, 4500); else toastLog.entry = u; }
       else if (!sheetOpen() && !SELF.test(act)) toast(`Saved · ${u.label}`, offer, 4500);
     }, 0);
   }
 }
+// A toast's own Undo (an action's): recorded as the undo of that action's change.
+toastHooks.run = (fn, e) => {
+  if (!e) return fn();
+  const c = undoBegin(`Undid: ${e.label}`, 'undo');
+  try { fn(); } finally { undoEnd(); }
+  if (c.e) linkUndo(e, c.e);
+};
 later.wrap = (label, fn) => withUndo('later', { getAttribute: () => label }, fn);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
@@ -132,7 +141,7 @@ setInterval(() => {
 
 // A task's time (or you getting up, for first-thing ones): its timer starts by itself and asks.
 function autoGo() {
-  try { const x = autoStart(); if (x) { save(); haptic(2); setTimeout(() => toast(`${x.t.name}: timer on. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
+  try { const x = autoStart(); if (x) { changeSrc(`Timer started by itself: ${x.t.name}`, 'auto'); save(); haptic(2); setTimeout(() => toast(`${x.t.name}: timer on. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
 }
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
 const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];
@@ -148,18 +157,18 @@ function playFrom(r) {
 }
 function route() {
   const q0 = new URLSearchParams(location.search);
-  if (q0.has('health_sync') || q0.has('health')) { const p = Object.fromEntries(q0); toast(applyHealthPayload(p)); save(); history.replaceState(null, '', location.pathname); }
+  if (q0.has('health_sync') || q0.has('health')) { const p = Object.fromEntries(q0); const hm = applyHealthPayload(p); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); history.replaceState(null, '', location.pathname); }
   const raw = decodeURIComponent(location.hash.slice(1)); if (!raw) return;
   const [name, qs] = raw.split('?'), q = new URLSearchParams(qs || '');
   history.replaceState(null, '', location.pathname);
   if (name === 'quick') {
     const kind = q.get('kind') || '';
-    const msg = applyQuick({ kind, val: q.get('val'), note: q.get('note') || '', src: 'link' });
+    const msg = applyQuick({ kind, val: q.get('val'), note: q.get('note') || '', src: 'link' }); changeSrc(msg || 'Logged from a link', 'link');
     save(); app.render(); haptic(); toast(msg || 'Logged');
     if (kind === 'reset') flows.openReset(); else if (kind === 'sos') flows.openSOS();
     return;
   }
-  if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { toast(applyHealthPayload(Object.fromEntries(q))); save(); app.go('health'); return; }
+  if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { const hm = applyHealthPayload(Object.fromEntries(q)); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); app.go('health'); return; }
   if (name === 'play') { closeSheet(); app.go('today'); setTimeout(() => playFrom(q.get('r') || ''), 350); return; }
   if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
   const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };

@@ -11,7 +11,7 @@ export const LISTS = {
   am: ['AM skincare steps', [['name', 'Step']]],
   pm: ['PM skincare steps', [['name', 'Step']]],
   reps: ['Personality reps', [['icon', '', 'emoji'], ['name', 'Rep'], ['xp', 'XP', 'num']]],
-  moments: ['Moments (24h map)', [['icon', '', 'emoji'], ['name', 'Name'], ['alias', 'Stealth name'], ['color', 'Colour', 'color']]],
+  moments: ['Moments (24h map)', [['icon', '', 'emoji'], ['name', 'Name'], ['alias', 'Stealth name'], ['color', 'Colour', 'color'], ['kind', 'Good, neutral or time sink', 'kind'], ['allow', 'Time sink: minutes a day that are fine', 'num']]],
   habits: ['Watchlist habits', [['icon', '', 'emoji'], ['name', 'Real name'], ['alias', 'Stealth alias'], ['color', 'Colour', 'color'], ['cap', 'Daily cap', 'num'], ['unit', 'Unit (stick / min / ×)'], ['step', '+1 adds', 'num'], ['xp', 'XP if under cap', 'num'], ['cost', 'Default ₹ per unit', 'num'], ['prices', 'Prices ₹ (e.g. 10, 25: one button each)', 'list'], ['mins', 'Minutes per unit', 'num'], ['share', 'Sometimes shared (+ asks who with)', 'bool'], ['backTap', 'Back Tap', 'bool'], ['action', 'Action Button menu', 'bool'], ['vault', 'Vault (PIN, hidden name)', 'bool']]],
   foods: ['Foods', [['icon', '', 'emoji'], ['name', 'Food'], ['p', 'Protein g', 'num'], ['kcal', 'kcal', 'num'], ['cb', 'Carbs g', 'num'], ['ft', 'Fat g', 'num'], ['meal', 'Counts as a real meal', 'bool']]],
   edge: ['Daily edge prompts', [['name', 'Prompt']]],
@@ -25,6 +25,7 @@ const hidden = it => it.vault && (S.settings.stealth || !vault.open);
 function field(it, i, [p, label, type]) {
   const v = it[p] ?? '';
   if (type === 'bool') return `<label class="toggle"><input type="checkbox" data-ch="ed-bool" data-i="${i}" data-p="${p}" ${v ? 'checked' : ''}><span>${label}</span></label>`;
+  if (type === 'kind') return `<div class="field"><span>${label}</span><div class="seg">${[['good', '🌱 Good'], ['neutral', 'Neutral'], ['bad', '⏳ Time sink']].map(([k, n]) => `<button data-act="ed-kind" data-i="${i}" data-v="${k}" aria-pressed="${(v || 'neutral') === k}">${n}</button>`).join('')}</div></div>`;
   if (type === 'color') return `<div class="field"><span>${label}</span><div class="swatches">${COLORS.map(c => `<button style="--c:${c}" data-act="ed-color" data-i="${i}" data-v="${c}" aria-pressed="${v === c}" aria-label="${c}"></button>`).join('')}</div></div>`;
   if (type === 'list') return `<label class="field"><span>${label}</span><input class="in sm" inputmode="decimal" data-in="ed" data-i="${i}" data-p="${p}" value="${h((Array.isArray(v) ? v : []).join(', '))}"></label>`;
   if (p === 'name' && hidden(it)) return `<label class="field"><span>${label}</span><input class="in sm mask" data-in="ed" data-i="${i}" data-p="${p}" value="${h(v)}" autocomplete="off"></label>`;
@@ -57,6 +58,7 @@ INPUT.ed = el => {
   saveSoon();
 };
 CHANGE['ed-bool'] = el => { const it = S.lists[K][+el.dataset.i]; it[el.dataset.p] = el.checked; haptic(); syncActions(it, el.dataset.p); save(); };
+ACT['ed-kind'] = el => { const it = S.lists[K][+el.dataset.i]; it.kind = el.dataset.v; if (it.kind === 'bad' && it.allow == null && it.id !== 'screen') it.allow = 60; haptic(); save(); refreshSheet(); };
 ACT['ed-color'] = el => { S.lists[K][+el.dataset.i].color = el.dataset.v; haptic(); save(); refreshSheet(); };
 ACT['ed-mv'] = el => { const L = S.lists[K], i = +el.dataset.i, j = i + +el.dataset.v; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; haptic(); save(); refreshSheet(); };
 ACT['ed-more'] = el => { const it = S.lists[K][+el.dataset.i]; openRow = openRow === it.id ? null : it.id; armed = null; refreshSheet(); };

@@ -53,15 +53,15 @@ function defaultLists() {
       { name: 'Said no without over-explaining', icon: '✋', xp: 15 },
     ]),
     moments: [
-      { id: 'duty', name: 'Real Duty Hours', alias: 'Clinical Duty', icon: '🩺', color: '#38bdf8' },
-      { id: 'study', name: 'Studying · NEET PG', alias: 'Study Focus', icon: '📚', color: '#818cf8' },
-      { id: 'gym', name: 'Gym / Barbell', alias: 'Strength', icon: '🏋️', color: '#10b981' },
-      { id: 'craft', name: 'Guitar / Building', alias: 'Craft', icon: '🎸', color: '#2dd4bf' },
-      { id: 'gang', name: 'With the Gang', alias: 'Social', icon: '🫂', color: '#f59e0b' },
-      { id: 'poker', name: 'Playing Poker', alias: 'Game Night', icon: '🃏', color: '#eab308' },
-      { id: 'sleep', name: 'Sleep & Nap', alias: 'Sleep', icon: '🌙', color: '#64748b' },
-      { id: 'routine', name: 'Hygiene / Room / Meals', alias: 'Routine', icon: '🚿', color: '#14b8a6' },
-      { id: 'screen', name: 'Screen Time · scrolling', alias: 'Screen', icon: '📱', color: '#f472b6' },
+      { id: 'duty', name: 'Real Duty Hours', alias: 'Clinical Duty', icon: '🩺', color: '#38bdf8', kind: 'good' },
+      { id: 'study', name: 'Studying · NEET PG', alias: 'Study Focus', icon: '📚', color: '#818cf8', kind: 'good' },
+      { id: 'gym', name: 'Gym / Barbell', alias: 'Strength', icon: '🏋️', color: '#10b981', kind: 'good' },
+      { id: 'craft', name: 'Guitar / Building', alias: 'Craft', icon: '🎸', color: '#2dd4bf', kind: 'good' },
+      { id: 'gang', name: 'With the Gang', alias: 'Social', icon: '🫂', color: '#f59e0b', kind: 'bad', allow: 60 },
+      { id: 'poker', name: 'Playing Poker', alias: 'Game Night', icon: '🃏', color: '#eab308', kind: 'bad', allow: 30 },
+      { id: 'sleep', name: 'Sleep & Nap', alias: 'Sleep', icon: '🌙', color: '#64748b', kind: 'neutral' },
+      { id: 'routine', name: 'Hygiene / Room / Meals', alias: 'Routine', icon: '🚿', color: '#14b8a6', kind: 'good' },
+      { id: 'screen', name: 'Screen Time · scrolling', alias: 'Screen', icon: '📱', color: '#f472b6', kind: 'bad' },
     ],
     habits: [
       { id: 'cigs', name: 'Cigarettes', alias: 'Air Break · C', icon: '💨', color: '#f43f5e', cap: 3, xp: 15, cost: 10, prices: [10, 25], mins: 7, unit: 'stick', step: 1, backTap: true, action: true },
@@ -183,6 +183,13 @@ export function mergeState(raw) {
     if ((lists.habits || []).some(x => x.id === 'joints' && x.share == null)) { lists.habits = lists.habits.map(x => x.id === 'joints' && x.share == null ? { ...x, share: true } : x); t.lists = Date.now(); }
     settings.shareSeeded = true; t.settings = Date.now();
   }
+  // 9.20: timers are good, neutral or time sinks. Your own timers keep what you chose; the
+  // built-in ones get theirs once (the gang and poker as time sinks with an allowance).
+  if (!raw.settings?.kindSeeded) {
+    const D = Object.fromEntries(base.lists.moments.map(m => [m.id, m]));
+    if ((lists.moments || []).some(m => D[m.id] && m.kind == null)) { lists.moments = lists.moments.map(m => D[m.id] && m.kind == null ? { ...m, kind: D[m.id].kind, ...(D[m.id].allow != null && m.allow == null ? { allow: D[m.id].allow } : {}) } : m); t.lists = Date.now(); }
+    settings.kindSeeded = true; t.settings = Date.now();
+  }
   // 9.17.2: "Later · in 30 min" briefly stored display text ("2:30p") as the new time, read as 2 am or
   // not at all. Drop any such value: the task goes back to its own time.
   for (const r of Object.values(raw.days || {})) for (const k of Object.keys(r?.c || {})) if (k.startsWith('l:') && !/^\d{1,2}:\d{2}$/.test(r.c[k])) { delete r.c[k]; r.t = Date.now(); }
@@ -197,61 +204,187 @@ export const savePriv = () => { try { localStorage.setItem(PRIV, JSON.stringify(
 const saveHooks = [];
 export const onSave = fn => saveHooks.push(fn);
 export function save(opts = {}) {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: keep going in memory */ }
-  undoSaw();
+  const cur = take();
+  try { localStorage.setItem(KEY, cur.str); } catch { /* private mode: keep going in memory */ }
+  saw(cur);
   if (!opts.quiet) for (const fn of saveHooks) { try { fn(); } catch (e) { console.warn(e); } }
 }
 
-/* ---------- undo: every change made by a tap can be taken back ---------- */
-// While a tap's handler runs, the state before it and after it are kept (in memory, last 15).
-// Undo puts back only what that tap changed, and only where nothing has changed it since (a sync
-// from another device or a timer is left alone). Undone records get fresh stamps so sync keeps them.
-const snap = () => JSON.stringify({ ...S, ui: null, sync: null });
-let undoCtx = null, lastSnap = null;
-export const undoStack = [];
-export function undoBegin(label) { label = String(label || '').replace(new RegExp(VAULT_NAME, 'ig'), '[private]'); undoCtx = { label, at: Date.now() }; if (lastSnap == null) lastSnap = snap(); return undoCtx; }
-export function undoEnd() { undoCtx = null; }
-function undoSaw() {
-  const cur = snap();
-  if (undoCtx && lastSnap != null && cur !== lastSnap) {
-    const top = undoStack[undoStack.length - 1];
-    if (top && top.ctx === undoCtx) top.next = cur;
-    else { undoStack.push({ ctx: undoCtx, label: undoCtx.label, at: undoCtx.at, prev: lastSnap, next: cur }); if (undoStack.length > 15) undoStack.shift(); }
+/* ---------- change history: every change, kept on this phone, each one undoable ---------- */
+// save() turns S into JSON once, part by part (each event, each day, each setting), and compares the
+// parts with the last save. What differs is the change: only those records, before and after, are
+// kept (not copies of everything, which made Undo slow). A tap's changes are one entry; Shortcut
+// logs, health data, timers that start themselves and other-device syncs get entries of their own.
+// Undo puts back only what that change did, and only where nothing has changed it since.
+const LOGK = 'daypulse.log', LOG_MAX = 1500, LOG_CHARS = 600000;
+const NODIFF = new Set(['ui', 'sync', 't', 'gone', 'app', 'v']);
+const STAMP = { days: 't', weeks: 't', health: 'at', events: 'u', blocks: 'u' };
+const plainO = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const keyedArr = a => { if (!Array.isArray(a) || !a.length) return false; const s = new Set(); for (const x of a) { if (!plainO(x) || x.id == null || s.has(String(x.id))) return false; s.add(String(x.id)); } return true; };
+const J = x => JSON.stringify(x ?? null);
+const mask = s => String(s ?? '').replace(new RegExp(VAULT_NAME, 'ig'), '[private]');
+export const maskV = mask;
+// Each top-level part as JSON, and the JSON of each record inside it. Joined, it is exactly
+// JSON.stringify(S): one pass does both the saving and the comparing.
+function take() {
+  const parts = {}, out = [];
+  for (const k of Object.keys(S)) {
+    const v = S[k]; if (v === undefined || typeof v === 'function') continue;
+    let s, kids = null;
+    if (!NODIFF.has(k) && v && typeof v === 'object' && (!Array.isArray(v) || keyedArr(v))) {
+      kids = new Map(); const a = [];
+      if (Array.isArray(v)) { for (const x of v) { const j = JSON.stringify(x); kids.set(String(x.id), j); a.push(j); } s = `[${a.join(',')}]`; }
+      else { for (const kk of Object.keys(v)) { const x = v[kk]; if (x === undefined || typeof x === 'function') continue; const j = JSON.stringify(x); if (j === undefined) continue; kids.set(kk, j); a.push(`${JSON.stringify(kk)}:${j}`); } s = `{${a.join(',')}}`; }
+    } else s = JSON.stringify(v);
+    if (s === undefined) continue;
+    parts[k] = { s, kids, arr: Array.isArray(v) };
+    out.push(`${JSON.stringify(k)}:${s}`);
   }
-  lastSnap = cur;
+  return { parts, str: `{${out.join(',')}}` };
 }
-const J = x => JSON.stringify(x ?? null), noT = x => x && typeof x === 'object' ? J({ ...x, t: 0 }) : J(x);
-export function undoLast() {
-  const u = undoStack.pop(); if (!u) return null;
-  const A = JSON.parse(u.prev), B = JSON.parse(u.next), now = Date.now(); let n = 0;
-  for (const k of ['events', 'blocks']) {
-    const pa = new Map((A[k] || []).map(e => [e.id, e])), pb = new Map((B[k] || []).map(e => [e.id, e])), cur = new Map(S[k].map(e => [e.id, e]));
-    let L = S[k].slice();
-    for (const [id, e] of pb) {
-      const was = pa.get(id), now1 = cur.get(id); if (!now1 || J(now1) !== J(e)) continue;
-      if (!was) { L = L.filter(x => x.id !== id); S.gone[id] = now; n++; }
-      else if (J(was) !== J(e)) { L = L.map(x => x.id === id ? { ...was, u: now } : x); n++; }
+const recJ = (v, p) => p.length === 2 && plainO(v) && STAMP[p[0]] ? J({ ...v, [STAMP[p[0]]]: 0 }) : J(v);
+function deep(x, y, p, out, depth) {
+  if (recJ(x, p) === recJ(y, p)) return;
+  if (depth < 5 && plainO(x) && plainO(y)) {
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) { if (p.length === 2 && k === STAMP[p[0]]) continue; deep(x[k], y[k], [...p, k], out, depth + 1); }
+    return;
+  }
+  if (depth < 5 && keyedArr(x) && keyedArr(y)) {
+    const ox = x.map(e => String(e.id)), oy = y.map(e => String(e.id)), sy = new Set(oy), sx = new Set(ox);
+    const same = ox.filter(i => sy.has(i)).join('\u0001') === oy.filter(i => sx.has(i)).join('\u0001');
+    if (same) { const mx = new Map(x.map(e => [String(e.id), e])), my = new Map(y.map(e => [String(e.id), e])); for (const id of new Set([...ox, ...oy])) deep(mx.get(id), my.get(id), [...p, `@${id}`], out, depth + 1); return; }
+  }
+  out.push({ p, b: x, a: y });
+}
+export function diffParts(A, B) {
+  const ch = [];
+  for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    if (NODIFF.has(k)) continue;
+    const a = A[k], b = B[k]; if (a?.s === b?.s) continue;
+    if (a?.kids && b?.kids && a.arr === b.arr) {
+      for (const id of new Set([...a.kids.keys(), ...b.kids.keys()])) {
+        const x = a.kids.get(id), y = b.kids.get(id); if (x === y) continue;
+        deep(x === undefined ? undefined : JSON.parse(x), y === undefined ? undefined : JSON.parse(y), [k, a.arr ? `@${id}` : id], ch, 1);
+      }
+    } else deep(a ? JSON.parse(a.s) : undefined, b ? JSON.parse(b.s) : undefined, [k], ch, 0);
+  }
+  return ch;
+}
+// Bookkeeping nobody needs to see: the app noting it was opened today.
+const DAYMETA = new Set(['seen']);
+const trivial = c => (c.p[0] === 'days' && ((c.p.length === 3 && DAYMETA.has(c.p[2])) || (c.p.length === 2 && plainO(c.a) && c.b === undefined && !Object.keys(c.a).some(k => !DAYMETA.has(k) && k !== 't' && !(k === 'c' && !Object.keys(c.a.c || {}).length)))))
+  || (c.p[0] === 'events' && c.p.length === 2 && (c.a || c.b)?.k === 'app_seen');
+
+let log = null, logT = 0;
+export function changeLog() {
+  if (!log) { try { log = JSON.parse(localStorage.getItem(LOGK)) || []; } catch { log = []; } if (!Array.isArray(log)) log = []; }
+  return log;
+}
+function flushLog() {
+  clearTimeout(logT); logT = 0; if (!log) return;
+  const L = log; if (L.length > LOG_MAX) L.splice(0, L.length - LOG_MAX);
+  let s = JSON.stringify(L);
+  while (s.length > LOG_CHARS && L.length > 20) { L.splice(0, Math.ceil(L.length / 10)); s = JSON.stringify(L); }
+  try { localStorage.setItem(LOGK, s); } catch { L.splice(0, Math.ceil(L.length / 2)); try { localStorage.setItem(LOGK, JSON.stringify(L)); } catch { /* full: keep in memory */ } }
+}
+// Written a moment after a change (not inside the tap), and at once if the app goes away.
+function persistLog() { clearTimeout(logT); logT = setTimeout(flushLog, 400); }
+try { addEventListener('pagehide', () => { if (logT) flushLog(); }); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && logT) flushLog(); }); } catch { /* not in a page */ }
+// An action's own Undo (its toast) ran: link it to the change it took back.
+export function linkUndo(orig, u) { if (!orig || !u) return; u.of = orig.id; if (!u.label.startsWith('Undid')) u.label = mask(`Undid: ${orig.label}`); orig.undone = u.at; const i = undoStack.indexOf(orig); if (i >= 0) undoStack.splice(i, 1); persistLog(); }
+export function clearLog() { changeLog().length = 0; undoStack.length = 0; try { localStorage.removeItem(LOGK); } catch { /* ignore */ } }
+// At most 60 changes and ~60 KB an entry; past that it is listed but too big to undo from here.
+function fit(e, ch) {
+  e.ch = ch.slice(0, 60); e.more = ch.length > 60 ? ch.length - 60 : undefined;
+  e.big = e.src === 'sync' || ch.length > 60 ? 1 : undefined;
+  if (J(e.ch).length > 60000) { e.ch = e.ch.map(c => ({ p: c.p })); e.big = 1; }
+  return e;
+}
+function record(label, src, ch, at = Date.now()) {
+  const e = fit({ id: uid(), at, label: mask(label) || 'A change', src }, ch);
+  changeLog().push(e); persistLog();
+  return e;
+}
+
+let undoCtx = null, amb = null, last = null;
+export const undoStack = [];
+// A tap starts a change; everything it saves until it ends is one entry.
+export function undoBegin(label, src = 'tap') { undoCtx = { label: mask(label), src, at: Date.now(), base: last || (last = take().parts), e: null }; return undoCtx; }
+export function undoEnd() { undoCtx = null; }
+// Who made the next change when it isn't a tap: a Shortcut, health data, the other device.
+export function changeSrc(label, src = 'auto') { amb = { label: mask(label), src }; }
+function saw(cur) {
+  const prev = last; last = cur.parts;
+  const c = undoCtx, a = amb; amb = null;
+  if (c) {
+    const ch = diffParts(c.base, cur.parts).filter(x => !trivial(x));
+    if (c.e) { fit(c.e, ch); persistLog(); }
+    else if (ch.length) {
+      c.e = record(c.label, c.src, ch, c.at); Object.defineProperty(c.e, 'ctx', { value: c, enumerable: false });
+      if (c.src === 'tap') { undoStack.push(c.e); if (undoStack.length > 15) undoStack.shift(); }
     }
-    for (const [id, e] of pa) if (!pb.has(id) && !cur.has(id)) { L.push({ ...e, id: uid(), u: now }); n++; }
-    S[k] = L.sort((p, q) => (p.at || p.a) - (q.at || q.a));
+    return;
   }
-  for (const k of ['days', 'health', 'weeks']) {
-    const a = A[k] || {}, b = B[k] || {};
-    for (const d of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (noT(a[d]) === noT(b[d]) || noT(S[k][d]) !== noT(b[d])) continue;
-      S[k][d] = a[d] ? { ...a[d], ...(k === 'health' ? { at: now } : { t: now }) } : k === 'days' ? { t: now, mode: S.settings.mode, c: {} } : undefined;
-      if (S[k][d] === undefined) delete S[k][d];
-      n++;
-    }
+  if (!prev) return;
+  const ch = diffParts(prev, cur.parts).filter(x => !trivial(x));
+  if (ch.length) record(a?.label || 'Automatic', a?.src || 'auto', ch);
+}
+
+const getP = p => { let o = S; for (const s of p) { if (o == null) return undefined; o = Array.isArray(o) && s[0] === '@' ? o.find(e => String(e.id) === s.slice(1)) : o[s]; } return o; };
+function setP(p, v) {
+  let o = S;
+  for (let i = 0; i < p.length - 1; i++) {
+    const s = p[i]; let n = Array.isArray(o) && s[0] === '@' ? o.find(e => String(e.id) === s.slice(1)) : o[s];
+    if (n == null) { if (v === undefined || (Array.isArray(o) && s[0] === '@')) return false; n = o[s] = {}; }
+    o = n;
   }
-  for (const k of Object.keys({ ...A, ...B })) {
-    if (['ui', 'sync', 'gone', 't', 'events', 'blocks', 'days', 'health', 'weeks'].includes(k)) continue;
-    if (J(A[k]) === J(B[k]) || J(S[k]) !== J(B[k])) continue;
-    S[k] = A[k]; if (['settings', 'lists', 'actionMap'].includes(k)) S.t[k] = now; n++;
+  const s = p[p.length - 1];
+  if (Array.isArray(o) && s[0] === '@') {
+    const i = o.findIndex(e => String(e.id) === s.slice(1));
+    if (v === undefined) { if (i >= 0) o.splice(i, 1); } else if (i >= 0) o[i] = v; else o.push(v);
+  } else if (v === undefined) delete o[s]; else o[s] = v;
+  return true;
+}
+const UNDOABLE = e => e && !e.big && !e.undone && e.ch?.length;
+// The newest change you made yourself (a tap, a Shortcut, a link) that can still be undone.
+export const lastUndoable = () => { const L = changeLog(); for (let i = L.length - 1; i >= 0; i--) if (UNDOABLE(L[i]) && ['tap', 'shortcut', 'link'].includes(L[i].src)) return L[i]; return null; };
+// Undo one entry: { n: put back, skip: changed since } or null.
+export function undoEntry(e) {
+  if (!UNDOABLE(e)) return null;
+  const now = Date.now(); let n = 0, skip = 0; const recs = new Set(), tops = new Set();
+  for (const c of e.ch.slice().reverse()) {
+    if (recJ(getP(c.p), c.p) !== recJ(c.a, c.p)) { skip++; continue; }
+    const k = c.p[0], top = c.p.length === 2 && Array.isArray(S[k]) && c.p[1][0] === '@';
+    const b = c.b === undefined ? undefined : JSON.parse(J(c.b));
+    if (top && c.a === undefined) S[k].push({ ...b, id: uid(), ...(STAMP[k] === 'u' ? { u: now } : {}) });
+    else if (top && b === undefined) { setP(c.p, undefined); S.gone[c.p[1].slice(1)] = now; }
+    else if (k === 'days' && c.p.length === 2 && b === undefined) S.days[c.p[1]] = { t: now, mode: S.settings.mode, c: {} };
+    else if (c.p.length === 1) S[k] = b;
+    else if (!setP(c.p, b)) { skip++; continue; }
+    n++; tops.add(k); if (c.p.length >= 2 && STAMP[k]) recs.add(J(c.p.slice(0, 2)));
   }
-  // The undo itself isn't recorded as a change to undo.
-  const c = undoCtx; undoCtx = null; evVer++; save(); undoCtx = c;
-  return n ? u.label : false;
+  for (const r of recs) { const p = JSON.parse(r), o = getP(p); if (plainO(o)) o[STAMP[p[0]]] = now; }
+  for (const k of tops) if (['settings', 'lists', 'actionMap'].includes(k)) S.t[k] = now;
+  if (tops.has('events')) S.events.sort((p, q) => p.at - q.at);
+  if (tops.has('blocks')) S.blocks.sort((p, q) => p.a - q.a);
+  if (n) {
+    e.undone = now; evVer++;
+    const keep = undoCtx; undoBegin(`Undid: ${e.label}`, 'undo'); save(); const u = undoCtx.e; undoCtx = keep;
+    // A tap that ran this undo sees only what it does after it, so the undo isn't recorded twice.
+    if (keep) keep.base = last;
+    if (u) u.of = e.id;
+    // Undoing an undo puts the change back, and it can be undone again.
+    if (e.src === 'undo' && e.of) { const o = changeLog().find(x => x.id === e.of); if (o) o.undone = 0; }
+    persistLog();
+  }
+  return { n, skip };
+}
+// The toast's Undo and "Undo last": the newest change you made yourself.
+export function undoLast(e = lastUndoable()) {
+  if (!e) return null;
+  const r = undoEntry(e); if (!r) return null;
+  const i = undoStack.indexOf(e); if (i >= 0) undoStack.splice(i, 1);
+  return r.n ? e.label : false;
 }
 export function replaceState(n) { S = n; evVer++; save({ quiet: true }); }
 export const touch = k => { S.t[k] = Date.now(); };
@@ -278,6 +411,11 @@ export const showName = x => {
   return x.name;
 };
 export const habit = id => S.lists.habits.find(x => x.id === id);
+// Good or bad (9.20): each timer is good, neutral or a time sink with a daily allowance.
+export const kindOf = m => m?.kind === 'good' || m?.kind === 'bad' ? m.kind : 'neutral';
+export const allowOf = m => Math.max(0, +m?.allow || 0);
+// Time sinks the day score counts: Screen Time has a cap of its own, so it isn't counted twice.
+export const sinks = () => active('moments').filter(m => kindOf(m) === 'bad' && m.id !== 'screen');
 export const moment = id => S.lists.moments.find(x => x.id === id);
 
 /* ---------- events ---------- */
@@ -503,3 +641,5 @@ export function startMoment(c, at = Date.now()) {
 export function stopMoment(at = Date.now()) { const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); ended(r); } return r; }
 export function toggleMoment(c, at = Date.now()) { const r = running(); if (r && r.c === c) { stopMoment(at); return null; } return startMoment(c, at); }
 export function removeBlock(id) { const i = S.blocks.findIndex(b => b.id === id); if (i >= 0) { S.blocks.splice(i, 1); S.gone[id] = Date.now(); } }
+// The state as loaded: the first change is measured against it.
+try { last = take().parts; } catch { /* ignore */ }

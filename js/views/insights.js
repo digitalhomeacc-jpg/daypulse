@@ -13,7 +13,7 @@ import { ACT, commit } from '../act.js';
 import { haptic, toast, bar } from '../ui.js';
 import { openEditor } from './editor.js';
 import { topBar } from './today.js';
-import { score, openQs } from '../analysis.js';
+import { score, openQs, fx } from '../analysis.js';
 import { streak as jStreak } from '../journal.js';
 import { cleanCard } from '../clean.js';
 import { peopleDue } from './life.js';
@@ -113,6 +113,7 @@ export function render() {
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
     row({ id: 'blocks', key: 'ins-blocks', icon: '🗓', title: 'Time blocks', sub: 'Today as a timeline: on time, late or missed', value: '' }),
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
+    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which timers build you and which are time sinks')(fx(today())), value: '' }),
     row({ id: 'helped', key: 'ins-helped', icon: '🌱', title: 'What helped', sub: 'Of the things you do on purpose, which your better days had', value: '' }),
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
     row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),

@@ -3,7 +3,7 @@
 // • daypulse_inbox  — events your Back Tap / Action Button / Health Shortcuts dropped in the
 //                     background; drained here on open, focus and refresh.
 // • pg27_state / pg27_health — READ ONLY: PG27's sleep, duty and study, painted onto the 24h map.
-import { S, save, onSave, replaceState, mergeState, addDays, today, screenMins } from './core.js';
+import { S, save, onSave, replaceState, mergeState, addDays, today, screenMins, changeSrc } from './core.js';
 import { SYNC } from './config.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import { ingestPg27State, ingestPg27Health, pgCache, PGV } from './pg27.js';
@@ -150,7 +150,7 @@ async function syncState(tk, uid) {
     if (remote && !legacy && remote.updated_at !== sy.lastPulled) {
       next = mergeState(merge(S, remote.data)); next.ui = S.ui;
       if (!sy.dirty && edits === start) { // nothing new here: just take theirs
-        next.sync = { lastPulled: remote.updated_at, dirty: false }; quiet = true; replaceState(next); quiet = false;
+        next.sync = { lastPulled: remote.updated_at, dirty: false }; quiet = true; changeSrc('From your other device', 'sync'); replaceState(next); quiet = false;
         document.dispatchEvent(new Event('dp:render')); return;
       }
     }
@@ -163,10 +163,10 @@ async function syncState(tk, uid) {
       if (!done?.length) continue; // another device wrote first: re-read and merge
     }
     if (edits !== start) { // you tapped something meanwhile: keep it, push again shortly
-      if (next !== S) { const mine = S; const m = mergeState(merge(mine, next)); m.ui = mine.ui; m.sync = { lastPulled: at, dirty: true }; quiet = true; replaceState(m); quiet = false; }
+      if (next !== S) { const mine = S; const m = mergeState(merge(mine, next)); m.ui = mine.ui; m.sync = { lastPulled: at, dirty: true }; quiet = true; changeSrc('From your other device', 'sync'); replaceState(m); quiet = false; }
       else { S.sync = { lastPulled: at, dirty: true }; quiet = true; save({ quiet: true }); quiet = false; }
       schedule(400);
-    } else if (next !== S) { next.sync = { lastPulled: at, dirty: false }; quiet = true; replaceState(next); quiet = false; document.dispatchEvent(new Event('dp:render')); }
+    } else if (next !== S) { next.sync = { lastPulled: at, dirty: false }; quiet = true; changeSrc('From your other device', 'sync'); replaceState(next); quiet = false; document.dispatchEvent(new Event('dp:render')); }
     else { S.sync = { lastPulled: at, dirty: false }; save({ quiet: true }); }
     return;
   }
@@ -185,6 +185,7 @@ async function drainInbox(tk, uid) {
     const m = r.kind === 'health' ? applyHealthPayload(p, at) : applyQuick({ kind: r.kind, val: p.val, note: p.note, at, id: r.id, src: 'shortcut' });
     if (m) msgs.push(m);
   }
+  changeSrc(msgs.length ? `Shortcut: ${msgs.slice(0, 3).join(' · ')}${msgs.length > 3 ? ` +${msgs.length - 3}` : ''}` : 'Shortcut', 'shortcut');
   save();
   for (let i = 0; i < rows.length; i += 80) {
     const ids = rows.slice(i, i + 80).map(r => r.id).join(',');

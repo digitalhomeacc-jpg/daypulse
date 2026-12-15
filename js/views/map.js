@@ -1,6 +1,6 @@
 // Map: what you're doing Now, and the 24-hour timeline. PG27 pre-paints sleep, duty and study
 // (badged PG27), Screen Time fills in from the App automations, you map what's left.
-import { S, h, today, addDays, fmtDay, dur, hm, active, moment, showName, running, toggleMoment, stopMoment, removeBlock, uid, dayStart, parseD, screenMins, eventsOn, minOfDay, habit } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, hm, active, moment, showName, running, toggleMoment, stopMoment, removeBlock, uid, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf } from '../core.js';
 import { seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import { paint } from '../ledger.js';
@@ -59,6 +59,8 @@ export function tlCard(d) {
   return `<div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
     <div class="legend">${used.map(c => { const sl = c.id === 'sleep' ? sleepHours(d) : null, to = LEG[c.id] || ['moment', { id: c.id }]; // the night that ended this morning, as Health counts it
       return `<button ${go(to[0], to[1])}><i style="background:${c.color}"></i>${sl ? "Night's sleep" : h(showName(c))} <b class="num">${sl ? `${sl.checkin ? '~' : ''}${dur(sl.h * 60)}` : dur(L.totals[c.id])}</b></button>`; }).join('')}</div>
+    ${(() => { const M = active('moments'), g = M.filter(m => kindOf(m) === 'good').reduce((a, m) => a + (L.totals[m.id] || 0), 0), sk = M.filter(m => kindOf(m) === 'bad' && m.id !== 'screen'), b = sk.reduce((a, m) => a + (L.totals[m.id] || 0), 0), ov = sk.reduce((a, m) => a + Math.max(0, (L.totals[m.id] || 0) - allowOf(m)), 0);
+      return g || b ? `<button class="hstack small gb-line" data-act="gb" data-key="gb-line" style="margin-top:12px;width:100%;text-align:left"><span class="grow muted">🌱 Good time <b class="num good-t">${dur(g)}</b></span><span class="muted">⏳ Time sinks <b class="num ${ov > 0 ? 'bad-t' : ''}">${dur(b)}</b>${ov > 0 ? ` <small class="bad-t">+${dur(ov)}</small>` : ''}</span></button>` : ''; })()}
     <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>`;
 }
 // Hour by hour: every block of the day, the gaps to name, and the guesses for them.

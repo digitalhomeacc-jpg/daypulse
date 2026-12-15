@@ -62,9 +62,11 @@ export function haptic(n = 1) {
 /* ---------- toast (with Undo) ---------- */
 let toastEl, toastTimer;
 // What the last toast said and whether it offered a button (main.js adds Undo to a tap's toast).
-export const toastLog = { n: 0, msg: '', btn: false };
+export const toastLog = { n: 0, msg: '', btn: false, entry: null };
+// How a toast's Undo runs (main.js records it in the change history as the undo of its change).
+export const toastHooks = { run: (fn) => fn() };
 export function toast(msg, undo, ms = 3200) {
-  toastLog.n++; toastLog.msg = msg; toastLog.btn = !!undo;
+  const id = ++toastLog.n; toastLog.msg = msg; toastLog.btn = !!undo; toastLog.entry = null;
   // ms: a number, a button label (string), or { label, ms }.
   let lab = 'Undo';
   if (typeof ms === 'string') { lab = ms; ms = 3200; } else if (ms && typeof ms === 'object') { lab = ms.label || lab; ms = ms.ms || 3200; }
@@ -72,7 +74,8 @@ export function toast(msg, undo, ms = 3200) {
   clearTimeout(toastTimer);
   toastEl.innerHTML = `<span></span>${undo ? `<button type="button">${lab}</button>` : ''}`;
   toastEl.firstChild.textContent = msg;
-  if (undo) toastEl.querySelector('button').onclick = () => { undo(); hide(); haptic(); };
+  // The toast goes and the tap is felt at once; the work runs just after that frame is painted.
+  if (undo) { const b = toastEl.querySelector('button'); let done = false; const go = e => { if (e) e.preventDefault(); if (done) return; done = true; hide(); haptic(); const ent = toastLog.n === id ? toastLog.entry : null; requestAnimationFrame(() => setTimeout(() => toastHooks.run(undo, ent), 0)); }; b.addEventListener('pointerup', go); b.onclick = go; }
   toastEl.classList.add('on');
   const hide = () => toastEl.classList.remove('on');
   toastTimer = setTimeout(hide, undo ? Math.max(ms, 4500) : ms);

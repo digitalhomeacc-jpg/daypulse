@@ -1359,3 +1359,10 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .syncwarn { display: block; width: calc(100% - 32px); margin: 0 16px 12px; padding: 10px 14px; border-radius: 14px; border: 0; text-align: left; font: inherit; font-size: 14px; line-height: 1.35; color: #ffd9a8; background: rgba(255, 149, 0, .14); }
 .syncwarn b { color: #ffb44d; font-weight: 600; }
 .syncwarn u { text-decoration: none; color: var(--accent, #4cc9c0); font-weight: 600; white-space: nowrap; }
+
+/* 9.20 good and bad habits */
+.tone-tag { display: inline-block; vertical-align: 1px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .01em; }
+.tone-tag.good { background: rgba(48, 209, 88, .16); color: var(--good, #30d158); }
+.tone-tag.bad { background: rgba(255, 69, 58, .16); color: var(--bad, #ff453a); }
+.gb-line { background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+.lrow.dim .t { opacity: .6; }
