@@ -788,7 +788,7 @@ export function usualWake(d = today()) {
 export const lateBy = (d = today()) => { const w = wakeAt(d), u = usualWake(d); return w && u != null ? Math.max(0, minOfDay(w) - u) : 0; };
 // A shorter version that still counts: a third of it, at least 5 minutes.
 export const shortOf = t => t.est ? Math.max(5, Math.round(t.est / 3 / 5) * 5) : 10;
-const laterOf = (d, key) => peekDay(d)?.c?.[`l:${key}`] || null;
+const laterOf = (d, key) => { const v = peekDay(d)?.c?.[`l:${key}`]; return /^\d{1,2}:\d{2}$/.test(v || '') ? v : null; };
 // The tasks that are due now by the clock (their time, or the later time you moved them to) or by
 // waking (first thing), and the ones that didn't happen: { t, how: 'at' | 'wake' | 'missed', a }.
 export function dueNow(now = Date.now()) {
@@ -843,7 +843,9 @@ let laterFor = null;
 export function openLater(key) { laterFor = key; openSheet(laterView, { onClose: () => { laterFor = null; } }); }
 function laterView() {
   const d = today(), t = laterFor && taskBy(d, laterFor); if (!t) return '';
-  const M = minOfDay(Date.now()), opts = [[30, 'In 30 min'], [60, 'In 1 hour'], [120, 'In 2 hours']].map(([n, l]) => [hm(Math.ceil((M + n) / 15) * 15), l]);
+  // Stored as HH:MM (what laterOf, the alarms and the timeline read), never as display text like "2:30p".
+  const M = minOfDay(Date.now()), hh = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const opts = [[30, 'In 30 min'], [60, 'In 1 hour'], [120, 'In 2 hours']].map(([n, l]) => [Math.ceil((M + n) / 15) * 15, l]).filter(([m]) => m < 1440).map(([m, l]) => [hh(m), l]);
   for (const [x, l] of [['19:00', 'At 7 pm'], ['21:30', 'Before bed · 9:30 pm']]) if (hhmm(x) > M + 30) opts.push([x, l]);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
     <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}</div>
@@ -854,16 +856,17 @@ ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };
 export function laterTo(key, v) {
   const d = today(), t = key && taskBy(d, key); if (!t) return false;
   const r = day(d);
-  if (v === 'skip') { r.c[`x:${key}`] = 1; setTimeout(() => toast(`Skipped today · ${t.name}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); }), 50); }
+  if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
   else if (v === 'tmr') {
     r.c[`x:${key}`] = 1;
     if (t.kind === 'plan') { const n = addTask(addDays(d, 1), t.name, t.est, t.it.m, { ...t.it, when: 'wake', at: null }); n.from = t.it.from || d; n.moves = (t.it.moves || 0) + 1; t.it.moved = addDays(d, 1); }
     else if (t.kind === 'pg') addTask(addDays(d, 1), t.name, t.est, 'study', { when: 'wake' });
     toastAfter(`Tomorrow, first thing · ${t.name}`);
-  } else { r.c[`l:${key}`] = v; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
+  } else { if (!/^\d{1,2}:\d{2}$/.test(v || '')) return false; r.c[`l:${key}`] = v; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
   stampDay(d); haptic(); commit(); return true;
 }
-const toastAfter = m => setTimeout(() => toast(m), 50);
+// Said at once, so the tap's Undo stays on this toast (main.js adds it). Said late, it replaced the Undo toast.
+const toastAfter = m => toast(m);
 ACT['tk-yes'] = () => { confirmAuto(true); haptic(2); commit(); };
 ACT['tk-no'] = () => { const k = confirmAuto(false); haptic(); commit(); if (k) openLater(k); };
 ACT['tk-since'] = el => { if (startedAt(+el.dataset.v)) { haptic(2); commit(); toast(`Counting from ${hm(minOfDay(+el.dataset.v))}`); } };

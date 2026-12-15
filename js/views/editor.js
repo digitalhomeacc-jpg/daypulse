@@ -39,7 +39,7 @@ function view() {
     <div>${list.map((it, i) => `<div data-key="ed-${it.id}"><div class="ed${it.archived ? ' arch' : ''}">
         ${emojiF ? `<input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="ed" data-i="${i}" data-p="icon" value="${h(it.icon || '')}" aria-label="Icon">` : ''}
         <input class="in sm grow${hidden(it) ? ' mask' : ''}" data-in="ed" data-i="${i}" data-p="name" value="${h(hidden(it) ? it.alias || '' : it.name || '')}" ${hidden(it) ? 'data-alias="1"' : ''} aria-label="Name">
-        <div class="mv"><button data-act="ed-mv" data-i="${i}" data-v="-1" aria-label="Move up">${ICON.up}</button><button data-act="ed-mv" data-i="${i}" data-v="1" aria-label="Move down">${ICON.down}</button></div>
+        <div class="mv"><button data-act="ed-mv" data-i="${i}" data-v="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>${ICON.up}</button><button data-act="ed-mv" data-i="${i}" data-v="1" aria-label="Move down"${i === S.lists[K].length - 1 ? ' disabled' : ''}>${ICON.down}</button></div>
         ${more.length || true ? `<button class="minus" data-act="ed-more" data-i="${i}" aria-label="More">${openRow === it.id ? ICON.up : ICON.edit}</button>` : ''}</div>
       ${openRow === it.id ? `<div style="padding:4px 0 12px">${more.filter(f => !(hidden(it) && f[0] === 'name')).map(f => field(it, i, f)).join('')}
         <div class="btns"><button class="btn sm" data-act="ed-arch" data-i="${i}">${it.archived ? 'Restore' : 'Archive'}</button><button class="btn sm danger" data-act="ed-del" data-i="${i}">${armed === it.id ? 'Tap again to delete' : 'Delete'}</button></div></div>` : ''}</div>`).join('')}</div>

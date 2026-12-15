@@ -8,7 +8,7 @@
 import { S, h, today, addDays, parseD, plural, hm, uid, touch, day, peekDay, stampDay, active, chk, floorOn, tracked } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen } from '../ui.js';
 import { SCREENS } from '../nav.js';
-import { ACT, INPUT, CHANGE, commit } from '../act.js';
+import { ACT, INPUT, CHANGE, commit, later } from '../act.js';
 import { group, row, note, stats, related, sec, card } from './kit.js';
 import { isDone, nextOf, scheduleText, openRepeat } from '../tasks.js';
 import { applyQuick } from '../quick.js';
@@ -161,7 +161,7 @@ ACT['wd-make'] = () => {
   S.lists.repeats = [...(S.lists.repeats || []), o]; touch('lists'); haptic(2); commit();
   toast(`Wind-down set for ${hm(o.at.split(':').reduce((a, b) => a * 60 + +b, 0))}, ${o.steps.length} steps`);
 };
-ACT['wd-play'] = () => { const w = windDown(); if (!w) return; if (sheetOpen()) { closeSheet(); setTimeout(() => startRoutine(`r:${w.id}`), 340); } else startRoutine(`r:${w.id}`); };
+ACT['wd-play'] = () => { const w = windDown(); if (!w) return; if (sheetOpen()) { closeSheet(); later('Wind-down', () => startRoutine(`r:${w.id}`), 340); } else startRoutine(`r:${w.id}`); };
 // Finishing the wind-down logs the shutdown (once a night).
 // (Registered after load, so the order modules load in doesn't matter.)
 queueMicrotask(() => ROUTINE_END.push((d, P) => {

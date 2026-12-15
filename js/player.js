@@ -8,7 +8,7 @@
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
 import { S, h, today, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
-import { ACT, commit } from './act.js';
+import { ACT, commit, later } from './act.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf } from './tasks.js';
 import { confetti } from './motion.js';
 import { ding } from './audio.js';
@@ -237,7 +237,7 @@ ACT['pl-go'] = el => {
   if (stepDone(d, x)) { toast(`${x.n} is done. ‹ goes back a step to redo it.`); return; }
   finishStep(d, P, 'skip'); goTo(d, P, i); stampDay(d); haptic(); commit(); refreshSheet();
 };
-ACT['pl-nextup'] = el => { fin = null; closeSheet(); setTimeout(() => startRun(el.dataset.k), 320); };
+ACT['pl-nextup'] = el => { fin = null; closeSheet(); later('Next up', () => startRun(el.dataset.k), 320); };
 // A run you did becomes a routine: these steps in this order, every day, at the first one's time.
 ACT['pl-save'] = () => {
   if (!fin) return; const d = today(), { P } = fin, H = new Date(P.t0).getHours();

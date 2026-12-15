@@ -259,6 +259,15 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Sheet audit fixes (9.17.2)
+
+A second pass tapped every button inside sheets (two levels deep: Settings and its pages, every Floor item, the task menu, block sheets, Urge Shield, Hard moment, list editors and more) and the rest of each tab.
+
+- Actions that run after a sheet slides away are now undoable like any other tap: Start, Done, Tomorrow, Focus, 2-minute start, Drop, Duplicate and Delete from the task menu; Focus from a block; Start wind-down; Next up after a routine. Each shows in Settings → Undo history.
+- **Later → In 30 min / 1 hour / 2 hours** saved the new time as display text ("2:30p"), which the app read as 2 am (or not at all, crashing the alarm list for "3p"). It now saves 14:30, the toast says "back at 2:30p", and any bad value already saved is cleared on the next start, so the task goes back to its own time.
+- "Tomorrow, first thing" and "Skipped today" toasts keep their Undo button (it used to be replaced 50 ms later by a toast without one). Skip's Undo now restores everything the tap changed.
+- List editors: Move up on the first row and Move down on the last are greyed out instead of doing nothing.
+
 ### Tap audit fixes (9.17.1)
 
 Every button on every screen (371 taps over 89 screens, run on a copy of real data) was tapped and checked: what it opened, whether it changed data, whether Undo put it back exactly, and page errors. No errors, no tap slower than 0.9 s, and every change made by a tap undoes. Fixed from it:

@@ -13,7 +13,7 @@ import './views/undo.js';
 import './views/duty.js';
 import './views/life.js';
 import './views/polish.js';
-import { ACT, INPUT, CHANGE, app } from './act.js';
+import { ACT, INPUT, CHANGE, app, later } from './act.js';
 import * as sync from './sync.js';
 import { ingestLocal, pgLive } from './pg27.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
@@ -101,6 +101,7 @@ function withUndo(act, el, fn) {
     }, 0);
   }
 }
+later.wrap = (label, fn) => withUndo('later', { getAttribute: () => label }, fn);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACT[el.dataset.act]; if (!fn) return;

@@ -5,7 +5,7 @@
 import { S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
-import { ACT, CHANGE, commit, app } from '../act.js';
+import { ACT, CHANGE, commit, app, later } from '../act.js';
 import { card, sec, stats, note, related, bars, days, pct } from './kit.js';
 import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, laterTo, liveTask, taskBy } from '../tasks.js';
 // A timer that started by itself at the block's time isn't proof you started: it counts once you
@@ -148,7 +148,7 @@ CHANGE['bl-at'] = el => {
   stampDay(d); haptic(); commit(); closeSheet(); toast(`${x.t.name} · ${hm(hhmm(el.value))}`);
 };
 ACT['bl-start'] = () => { const c = cur(); if (!c) return; closeSheet(); startTask(c.key); haptic(2); commit(); toast(`⏱ ${c.x.t.name}. Go.`); };
-ACT['bl-focus'] = () => { const c = cur(); if (!c) return; closeSheet(); setTimeout(() => openFocus(c.key), 300); };
+ACT['bl-focus'] = () => { const c = cur(); if (!c) return; closeSheet(); later('Focus', () => openFocus(c.key), 300); };
 ACT['bl-tmr'] = () => { const c = cur(); if (!c) return; closeSheet(); laterTo(c.key, 'tmr'); commit(); };
 ACT['bl-menu'] = () => { const c = cur(); if (!c) return; closeSheet(); setTimeout(() => import('../menu.js').then(m => m.openMenu(c.d, c.key)), 300); };
 // One after another: every passed block without an answer, oldest first.

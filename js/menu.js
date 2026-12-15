@@ -3,7 +3,7 @@
 // it, move it to tomorrow, its history, remove it. Repeats get pause and their full editor.
 import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, showName, touch, uid } from './core.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
-import { ACT, CHANGE, INPUT, commit } from './act.js';
+import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
 import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask } from './tasks.js';
 import { openFocus } from './focus.js';
@@ -87,18 +87,19 @@ function subBlock(d, it) {
     <div class="row tm-subadd"><span class="em faint">＋</span><input class="in bare" data-ch="tm-subadd" maxlength="80" placeholder="Add a step" enterkeyhint="done"></div></div>`;
 }
 const cur = () => M && { ...M, t: taskOf(M.d, M.key) };
-const then = fn => { const c = cur(); if (!c?.t) return; closeSheet(); setTimeout(() => fn(c), 40); };
+// The menu slides away first, then the action runs: still one undoable tap (label kept generic, so a private name never shows).
+const then = (fn, label = 'Task') => { const c = cur(); if (!c?.t) return; closeSheet(); later(label, () => fn(c)); };
 const fake = (o) => ({ dataset: o });
 
 ACT['tm-open'] = el => { haptic(); openMenu(el.dataset.d || today(), el.dataset.k); };
-ACT['tm-play'] = () => then(({ key }) => ACT['tk-play']?.(fake({ k: key })));
+ACT['tm-play'] = () => then(({ key }) => ACT['tk-play']?.(fake({ k: key })), 'Started');
 ACT['tm-tick'] = () => then(({ d, key, t }) => {
   if (t.kind === 'floor') ACT.floor?.(fake({ id: t.it.id, d }));
   else if (t.kind === 'rep') ACT.rep?.(fake({ id: t.it.id, d }));
   else ACT['tk-tick']?.(fake({ k: key, d }));
-});
+}, 'Done');
 ACT['tm-later'] = () => then(({ key }) => openLater(key));
-ACT['tm-tmr'] = () => then(({ key }) => laterTo(key, 'tmr'));
+ACT['tm-tmr'] = () => then(({ key }) => laterTo(key, 'tmr'), 'Moved to tomorrow');
 ACT['tm-skip'] = () => {
   const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d), k = `x:${key}`, was = !!r.c[k];
   if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); closeSheet();
@@ -121,7 +122,7 @@ ACT['tm-edit'] = () => then(({ d, t }) => {
 });
 const planIt = () => { const c = cur(); return c?.t?.kind === 'plan' ? { ...c, it: (peekDay(c.d)?.tasks || []).find(x => x.id === c.t.it.id) } : null; };
 ACT['tm-star'] = () => { const c = cur(); if (!c?.t) return; const it = c.t.kind === 'plan' ? planIt()?.it : (S.lists.repeats || []).find(x => x.id === c.t.it.id); if (!it) return; if (it.star) delete it.star; else it.star = 1; if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); haptic(2); commit(); refreshSheet(); toast(it.star ? `⭐ ${c.t.name} · to the top` : `${c.t.name} · back in its place`); };
-ACT['tm-dup'] = () => then(({ d, t }) => { const n = addTask(d, t.name, t.est, t.it.m, { ...t.it, sub: (t.it.sub || []).map(x => ({ id: uid(), n: x.n })) }); if (t.it.alarm != null) n.alarm = t.it.alarm; haptic(2); commit(); toast(`Duplicated · ${n.name}`, () => { day(d).tasks = day(d).tasks.filter(x => x !== n); stampDay(d); commit(); }); });
+ACT['tm-dup'] = () => then(({ d, t }) => { const n = addTask(d, t.name, t.est, t.it.m, { ...t.it, sub: (t.it.sub || []).map(x => ({ id: uid(), n: x.n })) }); if (t.it.alarm != null) n.alarm = t.it.alarm; haptic(2); commit(); toast(`Duplicated · ${n.name}`, () => { day(d).tasks = day(d).tasks.filter(x => x !== n); stampDay(d); commit(); }); }, 'Duplicated');
 ACT['tm-addnote'] = () => { if (!M) return; M.note = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-note"]')?.focus(), 80); };
 ACT['tm-addsub'] = () => { if (!M) return; M.sub = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 80); };
 CHANGE['tm-note'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (v) c.it.note = v.slice(0, 600); else delete c.it.note; stampDay(c.d); commit(); };
@@ -134,16 +135,16 @@ ACT['tm-sub'] = el => {
 ACT['tm-subdel'] = el => { const c = planIt(); if (!c?.it?.sub) return; c.it.sub.splice(+el.dataset.i, 1); if (!c.it.sub.length) delete c.it.sub; stampDay(c.d); haptic(); commit(); refreshSheet(); };
 CHANGE['tm-move'] = el => { const c = planIt(); const to = el.value; if (!c?.it || !to || to === c.d) return; const from = c.d; closeSheet(); moveTask(from, c.it.id, to < today() ? today() : to); haptic(2); commit(); toast(`Moved to ${to === addDays(today(), 1) ? 'tomorrow' : fmtDay(to)} · ${c.t.name}`, () => { moveTask(to, c.it.id, from); commit(); }); };
 ACT['tm-today'] = () => { const c = planIt(); if (!c?.it) return; closeSheet(); moveTask(c.d, c.it.id, today()); haptic(2); commit(); toast(`On today · ${c.t.name}`); };
-ACT['tm-focus'] = () => then(({ key }) => openFocus(key));
-ACT['tm-two'] = () => then(({ key }) => openFocus(key, true));
+ACT['tm-focus'] = () => then(({ key }) => openFocus(key), 'Focus');
+ACT['tm-two'] = () => then(({ key }) => openFocus(key, true), '2-minute start');
 ACT['tm-hist'] = () => then(({ t }) => push('task', { id: histId(t) }));
 ACT['tm-streak'] = () => then(({ t }) => push('fitem', { id: t.it.id }));
-ACT['tm-drop'] = () => then(({ d, t }) => ACT['tk-drop']?.(fake({ d, id: t.it.id })));
+ACT['tm-drop'] = () => then(({ d, t }) => ACT['tk-drop']?.(fake({ d, id: t.it.id })), 'Dropped');
 ACT['tm-delrep'] = () => then(({ t }) => {
   const L = S.lists.repeats || [], i = L.findIndex(y => y.id === t.it.id); if (i < 0) return;
   const [gone] = L.splice(i, 1); touch('lists'); haptic(); commit();
   toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); });
-});
+}, 'Deleted a repeat');
 
 // Skipped today: one row on Today brings any of them back.
 export const skippedOn = d => tasksOn(d).filter(t => chk(d, `x:${t.key}`) && ['plan', 'pg'].includes(t.kind))

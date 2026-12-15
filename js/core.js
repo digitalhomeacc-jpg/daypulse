@@ -183,6 +183,9 @@ export function mergeState(raw) {
     if ((lists.habits || []).some(x => x.id === 'joints' && x.share == null)) { lists.habits = lists.habits.map(x => x.id === 'joints' && x.share == null ? { ...x, share: true } : x); t.lists = Date.now(); }
     settings.shareSeeded = true; t.settings = Date.now();
   }
+  // 9.17.2: "Later · in 30 min" briefly stored display text ("2:30p") as the new time, read as 2 am or
+  // not at all. Drop any such value: the task goes back to its own time.
+  for (const r of Object.values(raw.days || {})) for (const k of Object.keys(r?.c || {})) if (k.startsWith('l:') && !/^\d{1,2}:\d{2}$/.test(r.c[k])) { delete r.c[k]; r.t = Date.now(); }
   return { ...base, ...raw, settings, lists, t, weeks: raw.weeks && typeof raw.weeks === 'object' ? raw.weeks : {}, ui: { ...base.ui, ...raw.ui } };
 }
 function load() { try { return mergeState(JSON.parse(localStorage.getItem(KEY))); } catch { return defaults(); } }
