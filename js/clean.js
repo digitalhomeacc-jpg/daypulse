@@ -64,7 +64,7 @@ function sheet() {
       <div class="row-btns"><button class="btn sm danger" data-act="cl-rmg">Remove</button><button class="btn sm" data-act="cl-okg">Keep them</button></div></div>` : ''}
     <button class="btn block" data-act="cl-close" style="margin-top:6px">Done</button>`;
 }
-export const openClean = () => openSheet(sheet, { cls: 'cl' });
+export const openClean = (o = {}) => openSheet(sheet, { cls: 'cl', ...o });
 const again = () => { commit(); if (testRuns().length || ghosts().length) openSheet(sheet, { cls: 'cl' }); else closeSheet(); };
 
 ACT['cl-open'] = () => openClean();

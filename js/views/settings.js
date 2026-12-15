@@ -42,15 +42,17 @@ function mainView() {
     <div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>
     ${textRow()}
     <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="badge" ${S.settings.badge === false ? '' : 'checked'}><span class="grow"><div class="g-t">Badge on the app icon</div><div class="g-s">How many planned things are left today</div></span></label>
-    ${navRow('cl-open', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
+    ${navRow('s-cl', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
     ${navRow('gb', ICON.sparkle, '#30d158', 'Good and bad habits', 'Which timers build you, which are time sinks, and how much a day is fine')}
     ${navRow('undo-open', ICON.sparkle, '#64d2ff', 'Change history', 'Every change, when and what it changed, with Undo')}
-    ${navRow('wn-open', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Everything added in this version')}
+    ${navRow('s-wn', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Everything added in this version')}
     ${navRow('upd-check', ICON.sparkle, '#0a84ff', 'Check for updates', `You have ${APP_VERSION.v}`)}
   </div>
   <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;
 }
 ACT['s-setup'] = () => openSetup();
+ACT['s-cl'] = () => import('../clean.js').then(m => m.openClean({ back: 'Settings' }));
+ACT['s-wn'] = () => import('./extra.js').then(m => m.whatsNew(true, { back: 'Settings' }));
 ACT['s-main'] = () => openSheet(mainView);
 ACT['s-cloud'] = () => openCloud();
 ACT['s-studio'] = () => openStudio();

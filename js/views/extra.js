@@ -222,10 +222,10 @@ const NEWK = '9.20';
 const isNewUser = () => !S.settings.start || S.settings.start >= today(); // brand-new: nothing is "new" yet
 export const newCard = () => S.ui.seenNew === NEWK || isNewUser() ? '' : `<div class="card tip wn-card" data-key="wn-card"><span class="em">✨</span><p class="small"><b>New in ${h(APP_VERSION.v)}</b> · a full change history with Undo for any change, and good vs bad habits: mark the gang and other timers as time sinks with a daily allowance.</p><button class="link small" data-act="wn-open">See what's new</button><button class="link small dim" data-act="wn-x" aria-label="Dismiss">✕</button></div>`;
 ACT['wn-x'] = () => { S.ui.seenNew = NEWK; commit(); };
-export function whatsNew(force) {
+export function whatsNew(force, o = {}) {
   if (!force && (S.ui.seenNew === NEWK || isNewUser())) return;
   S.ui.seenNew = NEWK; commit();
-  openSheet(() => `<h3>New in ${h(APP_VERSION.v)}</h3><div class="wn" data-key="wn">${NEW.map(([i, t, s]) => `<div class="wn-r"><span>${i}</span><div><b>${t}</b><p>${s}</p></div></div>`).join('')}</div><button class="btn primary block" data-act="wn-ok">Let's go</button>`);
+  openSheet(() => `<h3>New in ${h(APP_VERSION.v)}</h3><div class="wn" data-key="wn">${NEW.map(([i, t, s]) => `<div class="wn-r"><span>${i}</span><div><b>${t}</b><p>${s}</p></div></div>`).join('')}</div><button class="btn primary block" data-act="wn-ok">Let's go</button>`, o);
 }
 ACT['wn-ok'] = () => closeSheet();
 ACT['wn-open'] = () => whatsNew(true);

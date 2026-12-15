@@ -1,6 +1,7 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
 import './clean.js';
 import './recap.js';
+import { sheetBack } from './ui.js';
 import { paintBar, startRoutine, startRun, playing, open as openPlayer } from './player.js';
 import { windDown } from './views/life.js';
 import { tasksOn, isDone as taskDone } from './tasks.js';
@@ -121,6 +122,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) withUndo(el.dataset.ch, el, () => CHANGE[el.dataset.ch](el, e)); });
 ACT['sheet-close'] = () => closeSheet();
+ACT['sheet-back'] = () => sheetBack();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
 ACT.go = el => app.go(el.dataset.v);
 

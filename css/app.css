@@ -1366,3 +1366,4 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .tone-tag.bad { background: rgba(255, 69, 58, .16); color: var(--bad, #ff453a); }
 .gb-line { background: none; border: 0; padding: 0; color: inherit; font: inherit; }
 .lrow.dim .t { opacity: .6; }
+.sheet-back { margin: -4px 0 4px -6px; }

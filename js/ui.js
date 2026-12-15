@@ -117,9 +117,15 @@ function build() {
 }
 export const sheetOpen = () => !!current;
 export const currentSheet = () => current ? { render: current, opts: curOpts } : null;
+// opts.back ('Settings'): opened from another sheet; it gets a ‹ back button to that sheet.
+let backTo = null;
+export function sheetBack() { const b = backTo; backTo = null; if (b) openSheet(b.render, b.opts); else closeSheet(); }
 export function openSheet(render, opts = {}) {
   if (!root) build();
   const was = !!current;
+  if (opts.back && current && current.r0 === render) render = current; // the same sheet again: keep its way back
+  else if (opts.back && current && current !== render) { const r0 = render; backTo = { render: current, opts: curOpts }; render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
+  else if (!opts.back) backTo = null;
   current = render; curOpts = opts; onClose = opts.onClose || null;
   panel.className = `sheet ${opts.cls || ''}`;
   morph(body, render());
@@ -129,6 +135,7 @@ export function openSheet(render, opts = {}) {
 export function refreshSheet() { if (current) morph(body, current()); }
 export function closeSheet() {
   if (!current) return;
+  backTo = null;
   const cb = onClose; current = null; onClose = null;
   root.classList.remove('shown'); document.documentElement.classList.remove('locked');
   setTimeout(() => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);

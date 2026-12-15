@@ -3,7 +3,7 @@
 // goes back to its first page. Any screen can be pushed from anywhere, so screens link to each other.
 import { S } from './core.js';
 import { ACT, app } from './act.js';
-import { ICON, haptic, sheetOpen } from './ui.js';
+import { ICON, haptic, sheetOpen, currentSheet, closeSheet, openSheet } from './ui.js';
 import { swipe } from './motion.js';
 
 export const SCREENS = {}; // id → { title(p), render(p), action?(p) }
@@ -22,24 +22,35 @@ export const takeMotion = () => { const m = motion; motion = ''; return m; };
 export const peekMotion = () => motion;
 export const takeScroll = () => { const y = scrollTo; scrollTo = null; return y; };
 
+// A screen opened from inside a sheet (Settings → Change history) comes up on top of everything:
+// the sheet closes, and going back (‹ or a swipe) brings that same sheet back, as it was.
+const under = new WeakMap(); // stack entry → the sheet it was opened from
+function reopen(e) {
+  const sh = e && under.get(e); if (!sh) return;
+  setTimeout(() => { if (!sheetOpen()) openSheet(sh.render, sh.opts); }, 60);
+}
 export function push(id, p = {}) {
   if (!SCREENS[id]) return;
-  const cur = current();
-  if (cur && cur.id === id && JSON.stringify(cur.p) === JSON.stringify(p)) return;
+  const cur = current(), sh = currentSheet();
+  if (cur && cur.id === id && JSON.stringify(cur.p) === JSON.stringify(p)) { if (sh) closeSheet(); return; }
   saved[where()] = window.scrollY;
-  stack().push({ id, p }); persist();
+  const e = { id, p };
+  if (sh) { under.set(e, sh); closeSheet(); }
+  stack().push(e); persist();
   motion = 'push'; scrollTo = 0; haptic(); app.render();
 }
 // Swap the top screen for another (the next day, the next month) without a push.
 export function replace(id, p = {}) {
   if (!SCREENS[id]) return;
   const s = stack(); if (!s.length) return push(id, p);
-  s[s.length - 1] = { id, p }; persist(); haptic(); app.render();
+  const e = { id, p }, was = s[s.length - 1]; if (under.has(was)) under.set(e, under.get(was));
+  s[s.length - 1] = e; persist(); haptic(); app.render();
 }
 export function pop(n = 1) {
   const s = stack(); if (!s.length) return;
-  s.splice(Math.max(0, s.length - n)); persist();
+  const gone = s.splice(Math.max(0, s.length - n)); persist();
   motion = 'pop'; scrollTo = saved[where()] ?? 0; app.render();
+  reopen(gone[0]);
 }
 export function popToRoot(tab = S.ui.tab) { if (!stack(tab).length) return false; stack(tab).length = 0; persist(); motion = 'pop'; scrollTo = saved[`${tab}:0`] ?? 0; app.render(); return true; }
 // Open a screen on another tab (e.g. a Map day from a Health screen).
@@ -103,6 +114,6 @@ addEventListener('touchmove', e => {
 const end = () => {
   if (!sw) return; const x = sw; sw = null; if (!x.m) return;
   const go = x.dx > innerWidth * 0.35 || (x.v > 0.4 && x.dx > 24);
-  x.m.end(go, x.dx, () => { haptic(); const s = stack(); if (s.length) { s.splice(s.length - 1); persist(); } motion = ''; scrollTo = saved[where()] ?? 0; app.render(); });
+  x.m.end(go, x.dx, () => { haptic(); const s = stack(); let gone = []; if (s.length) { gone = s.splice(s.length - 1); persist(); } motion = ''; scrollTo = saved[where()] ?? 0; app.render(); reopen(gone[0]); });
 };
 addEventListener('touchend', end); addEventListener('touchcancel', end);
