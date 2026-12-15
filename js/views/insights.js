@@ -113,6 +113,7 @@ export function render() {
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
     row({ id: 'blocks', key: 'ins-blocks', icon: '🗓', title: 'Time blocks', sub: 'Today as a timeline: on time, late or missed', value: '' }),
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
+    row({ id: 'helped', key: 'ins-helped', icon: '🌱', title: 'What helped', sub: 'Of the things you do on purpose, which your better days had', value: '' }),
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
     row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
     row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}

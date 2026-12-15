@@ -1,6 +1,7 @@
 // Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
 import { S, h, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf , screenModel } from '../core.js';
 import { accentRow } from './extra.js';
+import { textRow, backupLine, backupNow } from './polish.js';
 import { testRuns, ghosts } from '../clean.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON, seg } from '../ui.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
@@ -39,10 +40,12 @@ function mainView() {
   </div>
   <div class="grouped">
     <div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>
+    ${textRow()}
     <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="badge" ${S.settings.badge === false ? '' : 'checked'}><span class="grow"><div class="g-t">Badge on the app icon</div><div class="g-s">How many planned things are left today</div></span></label>
     ${navRow('cl-open', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
     ${navRow('undo-open', ICON.sparkle, '#64d2ff', 'Undo history', 'Take back the last changes you made, one at a time')}
-    ${navRow('wn-open', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Pace, taper, money jar, window plans, reasons')}
+    ${navRow('wn-open', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Everything added in this version')}
+    ${navRow('upd-check', ICON.sparkle, '#0a84ff', 'Check for updates', `You have ${APP_VERSION.v}`)}
   </div>
   <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;
 }
@@ -226,16 +229,13 @@ INPUT['s-start'] = el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value 
 function dataView() {
   return `<div class="shead">${back('s-main')}<h3>Data & backup</h3></div>
   <div class="card"><h2>Share for analysis</h2><p class="hint">One file with your logs, days, Map, health numbers and the PG27 days DayPulse has. Habit names go out as their Stealth names, the private habit only as its alias, and its notes, your private notes, PIN and keys stay on this phone. Save it to Google Drive (or attach it in the chat) and Claude can read it.</p><button class="btn block primary" data-act="s-share-ai">Share for analysis…</button></div>
-  <div class="card"><div class="vstack"><button class="btn block" data-act="s-export">Export backup (JSON)</button>
+  <div class="card"><div class="vstack"><button class="btn block primary" data-act="backup-now">Save a backup to Files</button>
     <label class="btn block">Import backup<input type="file" accept="application/json,.json" data-ch="s-import" hidden></label>
     <button class="btn block" data-act="s-health-import">Import Apple Health / CSV / Health Connect</button></div>
-    <p class="hint">${S.events.length} events · ${S.blocks.length} mapped blocks · ${Object.keys(S.days).length} days.</p></div>
+    <p class="hint">${backupLine()} · a reminder comes on Now when it's a week old${sync.account() ? ' (a month, with cloud sync on)' : ''}. ${S.events.length} events · ${S.blocks.length} mapped blocks · ${Object.keys(S.days).length} days.</p></div>
   <div class="card"><h2>Danger</h2><button class="btn danger block" data-act="s-wipe">Erase DayPulse on this phone</button><p class="hint">Your cloud copy stays. Sign in again to bring it back.</p></div>`;
 }
-ACT['s-export'] = () => {
-  const blob = new Blob([JSON.stringify({ ...S, ui: undefined, sync: undefined }, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daypulse-${today()}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-};
+ACT['s-export'] = () => backupNow();
 // One file for a deeper look at your real numbers. Built before share() so the tap still counts as the
 // user's gesture; falls back to a plain download where the share sheet can't take files.
 ACT['s-share-ai'] = () => {
@@ -259,5 +259,11 @@ CHANGE['s-import'] = async el => {
   catch (e) { toast(e.message); }
 };
 ACT['s-health-import'] = () => { closeSheet(); setTimeout(() => document.querySelector('[data-act="h-import"]') ? ACT['h-import']() : (app.go('health'), setTimeout(() => ACT['h-import']?.(), 50)), 380); };
+ACT['upd-check'] = async el => {
+  const m = await import('../main.js'), s = el.querySelector('.g-s'); if (s) s.textContent = 'Checking…';
+  const r = await m.checkUpdate();
+  if (r === 'ready') { if (s) s.textContent = 'A new version is ready'; toast('A new version is ready', () => m.applyUpdate(), 'Update'); }
+  else { if (s) s.textContent = r === 'none' ? `Up to date · ${APP_VERSION.v}` : 'Can\'t check right now (offline?)'; toast(r === 'none' ? `You're on the latest version (${APP_VERSION.v})` : 'Couldn\'t check: no connection?'); }
+};
 ACT['s-wipe'] = el => { if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Tap again to erase'; return; } for (const k of Object.keys(localStorage)) if (k.startsWith('daypulse')) localStorage.removeItem(k); location.reload(); };
 export const _s = { dur, habit };

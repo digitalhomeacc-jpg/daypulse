@@ -26,6 +26,7 @@ import { dutyMoves, callFilter } from './duty.js';
 import { neetMoves } from './neet.js';
 import { driveMoves } from './drive.js';
 import { lifeMoves } from './life.js';
+import { polishMoves } from './polish.js';
 import { quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './quit.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
@@ -321,6 +322,7 @@ export function moves(now = new Date()) {
   neetMoves(add, d, H, M, ['study', 'gym', 'duty'].includes(running()?.c));
   driveMoves(add, d, H, M);
   lifeMoves(add, d, H, M, ['study', 'gym', 'duty'].includes(running()?.c));
+  polishMoves(add, d, H);
   const snooze = S.ui.snooze || {}, t = Date.now();
   const list = callFilter(out.filter(m => !(snooze[m.k] > t)), M).sort((a, b) => b.pri - a.pri);
   if (!list.length) {

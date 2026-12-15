@@ -1,7 +1,9 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
 import './clean.js';
 import './recap.js';
-import { paintBar } from './player.js';
+import { paintBar, startRoutine, startRun, playing, open as openPlayer } from './player.js';
+import { windDown } from './views/life.js';
+import { tasksOn, isDone as taskDone } from './tasks.js';
 import { S, save, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
@@ -10,6 +12,7 @@ import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastL
 import './views/undo.js';
 import './views/duty.js';
 import './views/life.js';
+import './views/polish.js';
 import { ACT, INPUT, CHANGE, app } from './act.js';
 import * as sync from './sync.js';
 import { ingestLocal, pgLive } from './pg27.js';
@@ -132,6 +135,16 @@ function autoGo() {
 }
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
 const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];
+// #play?r=morning|wind (Siri): the routine playing already, else the morning routine or the
+// wind-down if it's on today's list and open, else today's next things back to back.
+function playFrom(r) {
+  if (playing()) { openPlayer(); return; }
+  const d = today(), open = tasksOn(d).filter(t => t.kind === 'repeat' && !taskDone(d, t.key) && (t.it.steps?.length || t.it.items?.length));
+  let t = null;
+  if (r === 'wind') { const w = windDown(); t = w && open.find(x => x.it.id === w.id); if (!t) { toast(w ? 'The wind-down is done for today' : 'No wind-down yet: Insights → Room, laundry & nights'); return; } }
+  else if (r === 'morning') t = open.find(x => x.wake) || open.find(x => /morning|wake|am\b/i.test(x.name)) || open.find(x => x.at && x.at < '12:00' && !x.it.wd) || null;
+  if (t) startRoutine(t.key); else startRun();
+}
 function route() {
   const q0 = new URLSearchParams(location.search);
   if (q0.has('health_sync') || q0.has('health')) { const p = Object.fromEntries(q0); toast(applyHealthPayload(p)); save(); history.replaceState(null, '', location.pathname); }
@@ -146,6 +159,7 @@ function route() {
     return;
   }
   if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { toast(applyHealthPayload(Object.fromEntries(q))); save(); app.go('health'); return; }
+  if (name === 'play') { closeSheet(); app.go('today'); setTimeout(() => playFrom(q.get('r') || ''), 350); return; }
   if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
   const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
   if (open[name]) open[name]();
@@ -183,21 +197,60 @@ if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 autoGo();
 render();
 route();
+// Started: the start screen fades out over the first page, and the repair flag clears.
+window.__dpBooted = true;
+try { sessionStorage.removeItem('dp.repair'); } catch { /* ignore */ }
+if (/[?&]r=\d/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+{ const sp = document.getElementById('splash'); if (sp) { view.classList.add('boot'); requestAnimationFrame(() => requestAnimationFrame(() => sp.classList.add('out'))); setTimeout(() => { sp.remove(); view.classList.remove('boot'); }, 700); } }
 sync.startSync();
 if (!sync.account()) ingestLocal().then(ok => ok && app.render());
 window.__dp = { version: APP_VERSION.v };
 
-// Updates install themselves: DayPulse checks each time it comes to the front, and a new version
-// takes over at the first quiet moment (no sheet open, not typing), right where you were.
+// Updates: a new version downloads in the background and waits (sw.js), so the app never runs half
+// old, half new. It takes over when you tap Update (the pill at the top, or Settings), or by itself
+// while DayPulse is in the background, and you come back to the new version where you were.
+const upd = { reg: null, waiting: null, checking: false };
+const quietNow = () => !sheetOpen() && !document.querySelector('input:focus, textarea:focus') && !document.querySelector('.tagbar.on');
+function updPill() {
+  let el = document.getElementById('upd');
+  if (!upd.waiting) { el?.remove(); return; }
+  if (el) return;
+  el = document.createElement('button'); el.id = 'upd'; el.type = 'button'; el.className = 'upd-pill';
+  el.innerHTML = '<span>New version ready</span><b>Update</b>';
+  el.onclick = () => applyUpdate(); document.body.append(el);
+}
+export function applyUpdate() {
+  if (!upd.waiting) return false;
+  try { sessionStorage.setItem('dp.updated', String(APP_VERSION.v)); } catch { /* ignore */ }
+  document.getElementById('upd')?.classList.add('busy');
+  upd.waiting.postMessage('skip'); setTimeout(() => location.reload(), 2500); // in case controllerchange never comes
+  return true;
+}
+// Settings → Check for updates: { state: 'ready' | 'none' | 'off' }
+export async function checkUpdate() {
+  if (!upd.reg) return 'off';
+  if (upd.waiting) return 'ready';
+  try { await upd.reg.update(); } catch { return 'off'; }
+  await new Promise(r => setTimeout(r, 1500));
+  const w = upd.reg.waiting || upd.reg.installing; if (w) { await waitInstalled(w); }
+  return upd.waiting ? 'ready' : 'none';
+}
+const waitInstalled = w => new Promise(r => { if (w.state !== 'installing') return r(); const t = setTimeout(r, 15000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); r(); } }); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const hadController = !!navigator.serviceWorker.controller;
-  let pending = false, lastCheck = 0;
-  const quietNow = () => !sheetOpen() && !document.querySelector('input:focus, textarea:focus') && !document.querySelector('.tagbar.on');
-  const apply = () => { if (!pending) return; if (document.visibilityState === 'visible' && !quietNow()) return; pending = false; try { sessionStorage.setItem('dp.updated', String(APP_VERSION.v)); } catch { /* ignore */ } location.reload(); };
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController) return; pending = true; apply(); });
-  setInterval(apply, 3000);
+  let lastCheck = 0, reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController || reloading) return; reloading = true; location.reload(); });
+  const found = reg => { const w = reg.waiting; if (w && navigator.serviceWorker.controller) { upd.waiting = w; updPill(); } };
   navigator.serviceWorker.register('sw.js').then(reg => {
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg?.update?.().catch(() => {}); } });
+    upd.reg = reg; found(reg);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') found(reg); }); });
+    document.addEventListener('visibilitychange', () => {
+      // In the background with an update waiting: take it now, so the next look is the new version.
+      if (document.visibilityState === 'hidden' && upd.waiting) { applyUpdate(); return; }
+      if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg.update?.().catch(() => {}); }
+    });
   }).catch(() => {});
+  // A quiet minute with an update waiting (nothing open, not typing) also applies it.
+  let quietFor = 0; setInterval(() => { if (!upd.waiting) return; quietFor = quietNow() ? quietFor + 5 : 0; if (quietFor >= 60 && !nav.current()) applyUpdate(); }, 5000);
 }
 try { const was = sessionStorage.getItem('dp.updated'); if (was) { sessionStorage.removeItem('dp.updated'); if (String(APP_VERSION.v) !== was) setTimeout(() => toast(`Updated to DayPulse ${APP_VERSION.v}`), 600); } } catch { /* ignore */ }

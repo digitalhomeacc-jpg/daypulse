@@ -126,6 +126,18 @@ showNotification("Phone on the charger, across the room. Sleep Focus is on. Good
 `;
 }
 
+// Siri: a shortcut's name is the phrase ("Hey Siri, start morning routine"). It opens DayPulse on
+// the player (#play), which starts the routine.
+export function siriCode(name, url, color = 'orange', glyph = 'sun') {
+  return `#define name ${safeName(name)}
+#define color ${color}
+#define glyph ${glyph}
+#include 'actions/web'
+
+openURL("${q(url)}")
+`;
+}
+
 // The Action Button: a menu built from your Action Button list in DayPulse.
 export function actionMenu(items, appUrl) {
   const body = items.map(it => `    item "${q(it.label)}":

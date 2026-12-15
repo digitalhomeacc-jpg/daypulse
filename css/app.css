@@ -632,7 +632,7 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .ch.scr .ch-p i:not(.sel), .hbw.scr .hb24 i:not(.sel) { opacity: .38; }
 .ch-p i.sel { background: var(--bc); }
 .hb24 i.sel { outline: 1.5px solid var(--text); outline-offset: 1px; }
-.chtip { position: fixed; z-index: 60; transform: translate(-50%, -100%); display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px 7px 11px; border-radius: 12px; border: 0;
+.chtip { position: fixed; z-index: 60; translate: -50% -100%; display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px 7px 11px; border-radius: 12px; border: 0;
   background: rgba(58, 58, 60, .96); color: var(--text); font: 500 13px/1.2 -apple-system, system-ui; white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); pointer-events: auto; }
 .chtip b { font-weight: 650; } .chtip span { color: rgba(235, 235, 245, .78); font-family: var(--round); font-variant-numeric: tabular-nums; }
 .chtip svg.ic { width: 14px; height: 14px; opacity: .6; }
@@ -1334,3 +1334,17 @@ html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px)
 .top-r.done .top-n { background: var(--good, #34d399); border-color: var(--good, #34d399); }
 .fs-pill { font-size: 12px; padding: 2px 8px; margin-right: 4px; }
 .wk-act { gap: 8px; margin: 0 16px 12px; flex-wrap: wrap; }
+
+/* 9.17: the update pill, and the first page rising in as the start screen fades */
+.upd-pill { position: fixed; top: calc(var(--sat) + 8px); white-space: nowrap; left: 50%; translate: -50% 0; z-index: 90; display: flex; align-items: center; gap: 12px;
+  padding: 9px 9px 9px 16px; border: 0; border-radius: 999px; background: rgba(44, 44, 46, .94); color: var(--text, #fff); font-size: 14px; font-weight: 500;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); animation: upd-in .45s var(--spring, ease) both; }
+.upd-pill b { background: var(--accent); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+.upd-pill.busy b { opacity: .5; }
+@keyframes upd-in { from { opacity: 0; translate: -50% -16px; } }
+#view.boot > * { animation: boot-in .42s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes boot-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .upd-pill, #view.boot > * { animation: none; } }
+/* Text size (Settings): pages and sheets scale together; the tab bar stays put. */
+html[data-ts="1"] #app, html[data-ts="1"] .sheet-body { zoom: 1.08; }
+html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }

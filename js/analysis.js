@@ -7,7 +7,7 @@ import { paint } from './ledger.js';
 import { sleepHours, dutyMins, dutyAttend, dutyPlanned, pgCache } from './pg27.js';
 import { setsOn, kcalGoal, weightOn, sessions7 } from './body.js';
 import { wakeAt, usualWake } from './tasks.js';
-import { mondayOf, trig } from './coach.js';
+import { mondayOf, trig, shutdownMin, shutdownEv, onTime } from './coach.js';
 
 export const f1 = x => x == null ? '–' : (Math.round(x * 10) / 10).toString();
 export const SG = () => +S.settings.sleepGoal || 7.5;
@@ -97,10 +97,15 @@ export const FACTORS = [
   { id: 'wkend', i: '📅', n: 'The weekend', yes: 'Saturdays and Sundays', no: 'Weekdays', f: x => appOnly(y => y.wd === 0 || y.wd === 6, x) },
   { id: 'pover', i: '🌙', n: 'Over a cap the day before', yes: 'After an over-cap day', no: 'After a day within caps', prev: true, f: x => appOnly(y => y.capped ? y.over > 0 : null, x) },
   { id: 'pscreen', i: '🌃', n: '2h+ on screens the day before', yes: 'After 2h+ on screens', no: 'After under 1h', prev: true, f: x => appOnly(y => y.screen >= 120 ? true : y.screen < 60 ? false : null, x) },
+  // What you did on purpose (9.17): the top 3, a call home, an if-then plan, the shutdown.
+  { id: 'top3', i: '🥇', n: 'Picking a top 3', yes: 'Days with a top 3', no: 'Days without one', act: 1, f: (x, d) => appOnly(() => (peekDay(d)?.top || []).length > 0, x) },
+  { id: 'ppl', i: '🤝', n: 'Talking to someone close', yes: 'Days you talked to someone', no: 'Days you didn\'t', act: 1, f: (x, d) => (S.lists.people || []).length && d >= (S.lists.people.map(p => p.start || '').sort()[0] || '') ? appOnly(() => Object.keys(peekDay(d)?.c || {}).some(k => k.startsWith('ppl:')), x) : null },
+  { id: 'ifthen', i: '🔀', n: 'Following an if-then plan', yes: 'Days you followed one', no: 'Days you skipped one', act: 1, f: (x, d) => { const v = Object.entries(peekDay(d)?.c || {}).filter(([k]) => k.startsWith('if:')).map(([, v]) => v); return v.length ? v.some(y => y === 1) : null; } },
+  { id: 'pshut', i: '🔌', n: 'Shutdown on time the night before', yes: 'After an on-time shutdown', no: 'After a late or missed one', prev: true, act: 1, f: (x, d) => shutdownMin() == null || !x.tr ? null : onTime(shutdownEv(d)) },
   { id: 'pgang', i: '🍻', n: 'The gang the day before', yes: 'After 1h+ with the gang', no: 'After no gang time', prev: true, f: x => appOnly(y => y.gang >= 60 ? true : y.gang === 0 ? false : null, x) },
 ];
 export const factorOf = id => FACTORS.find(F => F.id === id) || null;
-export const fval = (F, d) => F.f(fx(F.prev ? addDays(d, -1) : d));
+export const fval = (F, d) => { const x = F.prev ? addDays(d, -1) : d; return F.f(fx(x), x); };
 
 /* ---------- metrics anything can be explained for ---------- */
 // good: +1 more is better, −1 less is better. rate: a yes/no per day, shown as a %.

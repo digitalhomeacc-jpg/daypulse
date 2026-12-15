@@ -259,6 +259,26 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Clean starts, updates, Siri, What helped, backups, text size (9.17)
+- **Start-up**: a start screen (the icon, a thin progress line) until the first page is drawn, then it
+  fades into the page. If the app's code can't load (an update caught half-way), it clears the
+  offline copy and reloads once by itself; if that fails, **Update & restart** / **Try again**.
+  Data lives in localStorage and is never touched.
+- **Updates**: a new version downloads in full (each file asked for by version) and waits. The pill
+  **New version ready · Update** appears at the top; Settings → **Check for updates** does the same. It also
+  takes over while DayPulse is in the background or after a quiet minute on a main tab. The app never
+  runs old and new files mixed (the cause of the black screen).
+- **Siri** (Widgets & Shortcuts): "Start morning routine" and "Start wind-down" shortcuts open
+  `#play?r=morning|wind`: the player starts the routine (or today's next things, back to back). The live
+  widget shows the routine's current step, n of N, and the step's countdown.
+- **What helped** (Insights): factors you act on (top 3, a call, an if-then plan, the shutdown the night
+  before, gym, study, protein, the Floor, screen time) against day score, study, slips, battery and
+  screen time, over 60 days; only clear gaps with 3+ days on each side.
+- **Backup**: Settings → Data → Save a backup to Files (share sheet, or a download). Now reminds you at
+  7 days (30 with cloud sync), 6–11 pm.
+- **Text size**: Settings → Standard / Large / Larger.
+- Fixed: tapping the chart tooltip could miss (the press effect moved it).
+
 ### People, room & laundry, wind-down (9.16)
 - **People** (Insights → People): who you want to hear from and how often (presets: Mom every 2 days,
   Dad every 3, a sibling or best friend weekly). Logged on the day: Talked, Texted or Met, today or

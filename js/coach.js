@@ -5,6 +5,7 @@ import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, t
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
+import { playSnap } from './player.js';
 
 /* ---------- which logs are "slips" ---------- */
 // Counted habits (cigarettes, J's, Rest · Z). Minutes of drift are a different kind of thing.
@@ -353,7 +354,7 @@ function widgetSnap(t, top) {
     spent: Math.round(active('habits').filter(hb => !hb.vault).reduce((a, hb) => a + spentOn(t, hb.id), 0)),
     lvl: `Lv ${tr.level} ${tr.name}`, mood: peekDay(t)?.mood ?? null,
     // v3: the widget's buttons and the doctor week. Task names are yours; vault timers are left out.
-    todo: widgetTasks(t), task: liveTaskSnap(), wk: wkSnap(t),
+    todo: widgetTasks(t), task: liveTaskSnap(), wk: wkSnap(t), play: playSnap(),
     last: Object.fromEntries(active('habits').filter(hb => !hb.vault).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
     // Habits that are sometimes shared: the widget asks who with.
     sh: active('habits').filter(hb => hb.share && !hb.vault && hb.unit !== 'min').map(hb => hb.id),

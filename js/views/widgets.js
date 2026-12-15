@@ -5,7 +5,7 @@ import { S, h, active, showName, dur, hm, touch } from '../core.js';
 import { copy, toast, haptic, refreshSheet, ICON } from '../ui.js';
 import { ACT, CHANGE, commit, app } from '../act.js';
 import * as sync from '../sync.js';
-import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode, handsFree, handsFreeCode } from '../shortcuts.js';
+import { dpCore, button, actionMenu, layout, extras, safeName, shutdownCode, handsFree, handsFreeCode, siriCode } from '../shortcuts.js';
 import { addBtn } from '../install.js';
 import { windows, winLabel, shutdownMin, shutdownStats } from '../coach.js';
 
@@ -45,6 +45,10 @@ export function widgetsSec() {
     <li>Below it, a <b>medium</b> Shortcuts widget → Folder <b>DP Moments</b>. Screen 1 is full.</li>
     <li>Swipe to a new screen: <b>Scriptable</b> medium widget (step 6), then a <b>large</b> Shortcuts widget → <b>DP Floor & Fuel</b>.</li>
     <li>Optional: Control Center and Lock Screen → <b>Add a Control → Shortcuts</b> → DP Air Break or DP Beat an urge, for one-tap logging without unlocking.</li></ol></div>
+  <div class="card" data-key="siri"><h2>🎙️ Siri: start a routine</h2>
+    <p class="hint" style="margin:0 0 10px">Say <b>"Hey Siri, start morning routine"</b> and DayPulse opens with the player running: first step, its timer, Next. <b>"Hey Siri, start wind-down"</b> does the same at night. The live widget shows the step you're on and its countdown.</p>
+    <div class="btns">${get(siriCode('Start morning routine', `${appUrl()}#play?r=morning`), 'Get "Start morning routine"')}${get(siriCode('Start wind-down', `${appUrl()}#play?r=wind`, 'darkblue', 'moon'), 'Get "Start wind-down"')}</div>
+    <p class="hint">No routine saved yet? It starts the next things on today's list, back to back.</p></div>
   <div class="card"><h2>6 · Live widgets (Scriptable)</h2>
     <p class="hint" style="margin:0 0 10px">One script, every size, and you can <b>tap it</b>: a habit tile logs one (each tile shows a live stopwatch since your last one, and asks first if that was under 10 minutes ago), 💧 adds a glass, 🛡 counts an urge you beat, a Floor item ticks, <b>▶ Start</b> runs your next to-do's timer (or "I started 10 min ago") and <b>✓</b> finishes it. <b>Large</b> makes a full Home Screen page: <b>Now</b> on top (next move, next to-do with a countdown, one-tap logs, six rings for the week) and <b>Your week</b> below (duty, gym, fuel, sleep, study and clean as a dot a day, today's 24-hour bar, the Floor). A tap opens Scriptable for a moment; DayPulse picks it up next time you open it. Stealth names only; the private habit is never shown or logged from it.</p>
     <div class="btns"><button class="btn sm primary" data-act="w-copy-script">Copy widget script</button><a class="btn sm" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Get Scriptable</a></div>
@@ -349,7 +353,15 @@ const taskLine = (s, big, cw) => {
   const card = hstack(s, 8); card.backgroundColor = C.card; card.cornerRadius = 14; card.setPadding(7, 10, 7, 8); card.size = new Size(cw, 0);
   const vw = cw - 18 - (big ? 26 : 22) - 16 - (big ? 74 : 34);
   const btn = (label, url) => { if (big) pill(card, label, url); else { const b = hstack(card); b.backgroundColor = C.pill; b.cornerRadius = 15; b.size = new Size(34, 30); txt(b, label.split(" ")[0], 14, C.text, "bold"); b.url = url; } };
-  if (run) {
+  const pl = s3 && s3.play && s3.play.d === dayKey() ? s3.play : null;
+  if (pl) {
+    // A routine playing: its step, n of N, and the step's countdown.
+    txt(card, pl.si || pl.i || "▶", big ? 18 : 15, C.text);
+    const v = vstack(card, 1); v.size = new Size(vw, 0); txt(v, pl.s, big ? 14 : 13, C.text, "semi");
+    const r2 = hstack(v, 3); r2.size = new Size(vw, 0); txt(r2, pl.n + " · " + pl.k + "/" + pl.of + (pl.end && pl.end > Date.now() ? " ·" : ""), 11, C.accent, "semi");
+    if (pl.end && pl.end > Date.now()) timer(r2, new Date(pl.end), 11, C.accent);
+    card.addSpacer();
+  } else if (run) {
     txt(card, run.i || "▶", big ? 18 : 15, C.text);
     const v = vstack(card, 1); v.size = new Size(vw, 0); txt(v, run.n, big ? 14 : 13, C.text, "semi");
     const r2 = hstack(v, 3); r2.size = new Size(vw, 0); txt(r2, "▶ on" + (run.e ? " · " + dur(run.e) + " plan ·" : ""), 11, C.accent, "semi"); timer(r2, new Date(run.a), 11, C.accent);

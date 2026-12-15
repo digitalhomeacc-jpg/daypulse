@@ -18,8 +18,56 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="modulepreload" href="js/core.js">
   <link rel="modulepreload" href="js/ui.js">
+  <style>
+    /* Start screen: shown until the first page is drawn, then fades away. */
+    #splash { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; transition: opacity .32s ease, visibility .32s; }
+    #splash.out { opacity: 0; visibility: hidden; pointer-events: none; }
+    #splash img { width: 76px; height: 76px; border-radius: 18px; animation: sp-in .5s cubic-bezier(.2,.9,.3,1.2) both, sp-breathe 2.4s ease-in-out .5s infinite; }
+    #splash .sp-bar { width: 72px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+    #splash .sp-bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: #0a84ff; animation: sp-run 1.1s ease-in-out infinite; }
+    #splash .sp-msg { max-width: 300px; text-align: center; color: #ebebf5; font: 15px/1.4 -apple-system, system-ui, sans-serif; display: none; }
+    #splash .sp-msg b { display: block; font-size: 17px; margin-bottom: 6px; color: #fff; }
+    #splash .sp-msg button { display: block; width: 100%; margin-top: 10px; padding: 13px; border: 0; border-radius: 12px; font: 600 16px -apple-system, system-ui, sans-serif; color: #fff; background: #2c2c2e; }
+    #splash .sp-msg button.p { background: #0a84ff; }
+    #splash.err .sp-msg { display: block; } #splash.err .sp-bar { display: none; }
+    @keyframes sp-in { from { opacity: 0; transform: scale(.86); } }
+    @keyframes sp-breathe { 50% { transform: scale(1.04); } }
+    @keyframes sp-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) { #splash img, #splash .sp-bar i { animation: none; } }
+  </style>
 </head>
 <body>
+  <div id="splash" role="status" aria-label="Starting"><img src="icons/icon-192.png" alt=""><div class="sp-bar"><i></i></div>
+    <div class="sp-msg"><b>DayPulse didn't start</b><span id="sp-why">An update was half-loaded.</span> Your data is safe on this phone.
+      <button class="p" onclick="__dpRepair()">Update &amp; restart</button><button onclick="location.reload()">Try again</button></div></div>
+  <script>
+    // Start-up guard. If the app's code fails to load (an update caught half-way), it repairs itself
+    // once: the offline copy is cleared and the latest version loads. Data (localStorage) is untouched.
+    // If that doesn't help, or start-up takes too long, the buttons above do the same by hand.
+    (function () {
+      var sp = document.getElementById('splash');
+      function fail(why) { if (window.__dpBooted) return; if (why) document.getElementById('sp-why').textContent = why; sp.classList.add('err'); }
+      window.__dpRepair = function () {
+        var done = function () { location.replace(location.pathname + '?r=' + Date.now() + location.hash); };
+        var jobs = [];
+        try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+        try { if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('daypulse-') === 0; }).map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+        Promise.all(jobs).then(done, done); setTimeout(done, 2500);
+      };
+      function broken(why) {
+        if (window.__dpBooted) return;
+        var tried = 0; try { tried = +sessionStorage.getItem('dp.repair') || 0; } catch (e) {}
+        if (tried < 1) { try { sessionStorage.setItem('dp.repair', '1'); } catch (e) {} window.__dpRepair(); return; }
+        fail(why);
+      }
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'SCRIPT') return broken('A file of the app could not load.');
+        if (e.message && !window.__dpBooted) broken('An update was half-loaded.');
+      }, true);
+      setTimeout(function () { fail('Starting is taking longer than usual.'); }, 9000);
+    })();
+  </script>
   <main id="app"><div id="view"></div></main>
   <nav class="tabs" id="tabs" aria-label="Sections"></nav>
   <noscript><p style="padding:40px;text-align:center">DayPulse needs JavaScript.</p></noscript>
