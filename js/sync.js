@@ -122,6 +122,7 @@ export async function syncNow() {
     const { tk, uid } = ses;
     await syncState(tk, uid);
     await drainInbox(tk, uid);
+    await purgeInbox(tk, uid);
     await pullPg27(tk, uid);
     status.state = 'ok'; status.at = new Date();
   } catch (e) {
@@ -189,10 +190,19 @@ async function drainInbox(tk, uid) {
     const ids = rows.slice(i, i + 80).map(r => r.id).join(',');
     await call(`/rest/v1/daypulse_inbox?id=in.(${ids})`, { method: 'PATCH', token: tk, headers: { Prefer: 'return=minimal' }, body: { consumed: true } });
   }
-  status.inboxN = rows.length;
-  if (Math.random() < 0.1) call(`/rest/v1/daypulse_inbox?user_id=eq.${uid}&consumed=eq.true&created_at=lt.${new Date(Date.now() - 30 * 864e5).toISOString()}`, { method: 'DELETE', token: tk }).catch(() => {});
+  status.inboxN = rows.length; purge = true;
   document.dispatchEvent(new CustomEvent('dp:inbox', { detail: { n: rows.length, msgs, kinds: rows.map(r => r.kind) } }));
   document.dispatchEvent(new Event('dp:render'));
+}
+
+// The widget counts what the cloud copy holds plus inbox rows it doesn't hold yet. Once this
+// phone's copy is up there (nothing waiting to send), applied rows are deleted: a log you then
+// delete or move in the app can't still be counted by the widget, and nothing is counted twice.
+let purge = true;
+async function purgeInbox(tk, uid) {
+  if (!purge || S.sync?.dirty) return;
+  await call(`/rest/v1/daypulse_inbox?user_id=eq.${uid}&consumed=eq.true`, { method: 'DELETE', token: tk, headers: { Prefer: 'return=minimal' } });
+  purge = false;
 }
 
 /* ---------- PG27, read only ---------- */
@@ -256,7 +266,7 @@ async function pollInbox() {
   let ses; try { ses = await session(); } catch { return; }
   busy = true;
   // ...and at PG27, so a study session started there shows up here within seconds.
-  try { await drainInbox(ses.tk, ses.uid); status.inboxAt = new Date(); await pullPg27(ses.tk, ses.uid, true); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
+  try { await drainInbox(ses.tk, ses.uid); status.inboxAt = new Date(); await purgeInbox(ses.tk, ses.uid); await pullPg27(ses.tk, ses.uid, true); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
 }
 export function startSync() {
   const poke = () => { if (Date.now() - lastFocus > 4000) { lastFocus = Date.now(); syncNow(); } };

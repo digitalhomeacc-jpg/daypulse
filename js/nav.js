@@ -53,9 +53,10 @@ export function frame(cur) {
   const title = sc.title(cur.p);
   return `<div class="screen" data-key="${keyOf(cur.id, cur.p)}">
     <header class="navbar"><button class="nb-back" data-act="nav-back" aria-label="Back to ${prev}">${ICON.back}<span>${back}</span></button><b class="nb-title">${title}</b><span class="nb-act">${sc.action ? sc.action(cur.p) : ''}</span></header>
-    <h1 class="lt">${title}</h1>
+    <h1 class="lt">${title}</h1>${frame.warn()}
     ${sc.render(cur.p)}</div>`;
 }
+frame.warn = () => ''; // today.js: "Signed out / not syncing" (Shortcut taps can't arrive)
 export const rootFrame = (tab, html) => `<div class="screen" data-key="root-${tab}">${html}</div>`;
 // The page underneath the one on top (for the swipe back): its parent screen, or the tab's first page.
 let roots = {};

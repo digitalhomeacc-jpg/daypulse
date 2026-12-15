@@ -17,7 +17,7 @@ import { card, sec, note, related, f1, group, row, stats, bars, go } from './kit
 import { bedMin } from './today.js';
 import { wakeAt, usualWake } from '../tasks.js';
 import { gaps, planCap, planWeek, planDue, taperPlan } from '../analysis.js';
-import { windows, winLabel, minsToWindow, mondayOf } from '../coach.js';
+import { windows, winLabel, minsToWindow, mondayOf, insHooks } from '../coach.js';
 import { confetti } from '../motion.js';
 
 const visibleHb = hb => !!hb && !(hb.vault && !vault.open);
@@ -45,6 +45,9 @@ export function pace(hb, now = Date.now()) {
   const runOut = left && med ? Math.max(last ?? now, now) + left * med * 6e4 : null;
   return { hb, d, n, cap, left, end, from, last, gap, med, next, early, runOut: runOut && runOut < end - 30 * 6e4 ? runOut : null, over: n >= cap, late: now >= end };
 }
+// What the widget needs to work pace out by itself between syncs (bedtime, waking, your usual gap).
+export const paceParams = hb => paceOn(hb) ? { end: endMs(), up: upMs(), med: gaps(hb.id, 14).med || null } : null;
+insHooks.pace = paceParams;
 // How the last 7 days went against pace (logs made with pace on carry pe = minutes early).
 export function paceStats(hb, n = 7) {
   const from = Date.now() - n * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from && e.pe != null);

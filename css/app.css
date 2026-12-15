@@ -1354,3 +1354,8 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .wpre { background: #000; border-radius: 22px; padding: 12px 12px 8px; margin: 0 auto 12px; max-width: 220px; border: 3px solid var(--surface-2); }
 .wpre-h { font-size: 12px; font-weight: 600; color: #ff9f0a; margin: 0 4px 8px; }
 .wpre-r { background: #1c1c1e; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Cloud can't be reached: Shortcut taps, the widget and the Watch are waiting (9.19) */
+.syncwarn { display: block; width: calc(100% - 32px); margin: 0 16px 12px; padding: 10px 14px; border-radius: 14px; border: 0; text-align: left; font: inherit; font-size: 14px; line-height: 1.35; color: #ffd9a8; background: rgba(255, 149, 0, .14); }
+.syncwarn b { color: #ffb44d; font-weight: 600; }
+.syncwarn u { text-decoration: none; color: var(--accent, #4cc9c0); font-weight: 600; white-space: nowrap; }

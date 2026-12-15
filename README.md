@@ -259,6 +259,19 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Shortcut taps, the widget and insight (9.19)
+
+- **Widget and app agree.** The widget counts what the cloud copy holds plus Shortcut taps the app hasn't picked up yet. Taps the app had already applied also stayed in that list, so a log you deleted or moved in the app was still counted on the widget. Once this phone's copy is in the cloud (nothing left to send), DayPulse now deletes the taps it has applied. Nothing is counted twice, and deletions show up on the widget too.
+- **You can see when taps can't arrive.** If this phone is signed out, sync fails, or the inbox hasn't been checked for 3 minutes while the app is open, a banner at the top of every tab and screen says so, with Sign in / Try again. Before this, being signed out was silent: taps waited in the cloud (and on the widget) but never reached the app.
+- **Tested against your real data, end to end.** Every Shortcut kind your setup produces goes through the real inbox path in the test: habit buttons at each price, J, water, gum, moments, Shutdown, Floor, meals, hospital and gym arrive/leave, app open/close (iPhone and iPad), the wake brief and the Action Button menu. Each lands once, at the time of the tap. A row seen twice is applied once, and a bad row can't block the ones after it.
+- **The widget updates itself.** The script you copy into Scriptable is now a small loader with the widget built in. At most every 3 hours it fetches `widget/daypulse-widget.js` from this site and runs it if it is newer (`WIDGET_V` in `js/views/widgets.js`; raise it whenever the widget changes). If the newer one fails, or you're offline, the built-in copy draws. Copy the script once more; after that no re-copying is needed.
+- **A large widget that tells you something.** It shows:
+  - **You against your usual by this time of day:** your average running total at this half hour over your last 28 tracked days, with ▲ more / ▼ fewer.
+  - **Pace,** worked out live on the widget with the app's own formula: "next after 10:55 pm" with a countdown, "one now is on pace", or "cap reached".
+  - **Screens against the cap,** study today and this week.
+  - **Your main habit's last 7 days** as bars against the cap, with the money today and this month.
+  - **The NOW move and the next to-do** still lead the widget. The private habit is never in any of it.
+
 ### Apple Watch: one-tap timers (9.18)
 
 A web app can't run on the Watch, so DayPulse uses a Watch Shortcut, **DP Watch** (Settings → Widgets & Shortcuts → ⌚ Apple Watch; it comes ready-signed).

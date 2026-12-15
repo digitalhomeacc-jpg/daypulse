@@ -360,8 +360,27 @@ function widgetSnap(t, top) {
     last: Object.fromEntries(active('habits').filter(hb => !hb.vault).map(hb => [hb.id, lastLog(hb.id)?.at || 0]).filter(x => x[1])),
     // Habits that are sometimes shared: the widget asks who with.
     sh: active('habits').filter(hb => hb.share && !hb.vault && hb.unit !== 'min').map(hb => hb.id),
+    // Insight: you against your own usual by this time of day, pace, the last 7 days, the month.
+    ins: insSnap(t), mon: monthSpent(t),
   };
 }
+// For each counted habit (never the private one): your usual running total at every half hour
+// (the last 28 days you tracked), the last 7 days, the cap, and pace's inputs.
+// quit.js fills this in (importing it here would change the order modules load in).
+export const insHooks = { pace: () => null };
+function insSnap(t) {
+  const days = [];
+  for (let i = 1; days.length < 28 && i <= 60; i++) { const d = addDays(t, -i); if (d < S.settings.start) break; if (tracked(d)) days.push(d); }
+  return active('habits').filter(hb => !hb.vault && hb.unit !== 'min').map(hb => {
+    const u = new Array(48).fill(0);
+    for (const d of days) { const d0 = dayStart(d); for (const e of eventsOn(d, hb.id)) { const s = Math.max(0, Math.min(47, Math.floor((e.at - d0) / 18e5))); for (let k = s; k < 48; k++) u[k] += +e.v || 0; } }
+    const pp = insHooks.pace(hb);
+    return { id: hb.id, days: days.length, u: u.map(x => days.length ? Math.round(x / days.length * 10) / 10 : 0),
+      d7: [...Array(7)].map((_, i) => { const d = addDays(t, i - 7); return tracked(d) ? countOn(d, hb.id) : null; }), cap: +hb.cap || 0,
+      ...(pp ? { pe: pp.end, pu: pp.up, pm: pp.med } : {}) };
+  });
+}
+const monthSpent = t => { let a = 0; for (let d = `${t.slice(0, 8)}01`; d <= t; d = addDays(d, 1)) for (const hb of active('habits')) if (!hb.vault) a += spentOn(d, hb.id); return Math.round(a); };
 const liveTaskSnap = () => { const lt = liveTask(), t = lt && taskBy(lt.d, lt.key); return t && !lt.m?.vault ? { k: lt.key, i: taskIcon(t), n: t.name, a: lt.a, e: t.est || null, auto: lt.auto ? 1 : 0 } : null; };
 const wkSnap = t => { const W = doctorWeek(t); return { mon: W.mon, s: W.score, ls: W.last, p: W.p.map(x => [x.i, x.n, x.v, x.got, x.goal]) }; };
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1).replace(/[\s,.;:]+\S*$/, '')}…` : s; };

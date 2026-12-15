@@ -41,9 +41,22 @@ export const COACH = {
   5: ['Locked in', 'Switch to Full-Build and hit the heavy stuff: barbell, deep study, getting out in the world.'],
 };
 export const syncDot = () => { const st = sync.status.state; return st === 'error' ? '<i class="dot err"></i>' : st === 'syncing' ? '<i class="dot"></i>' : ''; };
+// Shortcut taps, the widget and the Watch all go through the cloud: when this phone can't reach
+// it (signed out, an error, or no inbox check for a while), say so where you'll see it.
+let shownAt = Date.now(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') shownAt = Date.now(); });
+const usedCloud = () => { try { return !!localStorage.getItem('daypulse.lastEmail') || !!S.sync?.lastPulled; } catch { return false; } };
+export function syncWarn() {
+  const st = sync.status, a = sync.account();
+  if (!a) return usedCloud() ? `<button class="syncwarn" data-act="s-cloud" data-key="syncwarn"><b>Signed out.</b> Shortcut taps, the widget and the Watch are waiting in the cloud and can't reach this phone. <u>Sign in</u></button>` : '';
+  if (st.state === 'error' && !/^Offline/.test(st.error)) return `<button class="syncwarn" data-act="s-sync" data-key="syncwarn"><b>Not syncing:</b> ${h(st.error)}. Shortcut taps can't arrive until this is fixed. <u>Try again</u></button>`;
+  const old = st.inboxAt ? Date.now() - st.inboxAt.getTime() : 0;
+  if (old > 3 * 6e4 && Date.now() - shownAt > 45000 && st.state !== 'syncing' && document.visibilityState === 'visible' && navigator.onLine !== false) return `<button class="syncwarn" data-act="s-sync" data-key="syncwarn"><b>Shortcut taps last checked ${Math.round(old / 6e4)} min ago.</b> <u>Check now</u></button>`;
+  return '';
+}
+import('../nav.js').then(n => { n.frame.warn = syncWarn; });
 export const topBar = (title, sub, extra = '') => `<header class="top"><h1>${title}<span class="sub">${sub}</span></h1>${extra}
   <button class="iconbtn${S.settings.stealth ? ' on' : ''}" data-act="stealth" aria-label="Stealth mode ${S.settings.stealth ? 'on' : 'off'}">${S.settings.stealth ? ICON.lock : ICON.eye}</button>
-  <button class="iconbtn" data-act="settings" aria-label="Settings">${ICON.gear}${syncDot()}</button></header>`;
+  <button class="iconbtn" data-act="settings" aria-label="Settings">${ICON.gear}${syncDot()}</button></header>${syncWarn()}`;
 ACT.stealth = () => { S.settings.stealth = !S.settings.stealth; touch('settings'); haptic(); commit(); toast(S.settings.stealth ? 'Stealth on: private names hidden' : 'Stealth off'); };
 ACT.settings = () => openSettings();
 

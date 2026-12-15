@@ -65,7 +65,7 @@ export function widgetsSec() {
     <p class="hint">No routine saved yet? It starts the next things on today's list, back to back.</p></div>
   ${watchCard(key)}
   <div class="card"><h2>6 · Live widgets (Scriptable)</h2>
-    <p class="hint" style="margin:0 0 10px">One script, every size, and you can <b>tap it</b>: a habit tile logs one (each tile shows a live stopwatch since your last one, and asks first if that was under 10 minutes ago), 💧 adds a glass, 🛡 counts an urge you beat, a Floor item ticks, <b>▶ Start</b> runs your next to-do's timer (or "I started 10 min ago") and <b>✓</b> finishes it. <b>Large</b> makes a full Home Screen page: <b>Now</b> on top (next move, next to-do with a countdown, one-tap logs, six rings for the week) and <b>Your week</b> below (duty, gym, fuel, sleep, study and clean as a dot a day, today's 24-hour bar, the Floor). A tap opens Scriptable for a moment; DayPulse picks it up next time you open it. Stealth names only; the private habit is never shown or logged from it.</p>
+    <p class="hint" style="margin:0 0 10px"><b>It updates itself:</b> copy it once more if your widget doesn't show "You vs your usual" yet; after that, new versions arrive on their own. The large widget leads with what matters: you against your own usual by this time of day, when the next one fits your pace, screens and study today, and the last 7 days with the money. One script, every size, and you can <b>tap it</b>: a habit tile logs one (each tile shows a live stopwatch since your last one, and asks first if that was under 10 minutes ago), 💧 adds a glass, 🛡 counts an urge you beat, a Floor item ticks, <b>▶ Start</b> runs your next to-do's timer (or "I started 10 min ago") and <b>✓</b> finishes it. <b>Large</b> makes a full Home Screen page: <b>Now</b> on top (next move, next to-do with a countdown, one-tap logs, six rings for the week) and <b>Your week</b> below (duty, gym, fuel, sleep, study and clean as a dot a day, today's 24-hour bar, the Floor). A tap opens Scriptable for a moment; DayPulse picks it up next time you open it. Stealth names only; the private habit is never shown or logged from it.</p>
     <div class="btns"><button class="btn sm primary" data-act="w-copy-script">Copy widget script</button><a class="btn sm" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Get Scriptable</a></div>
     <ol class="steps"><li>Scriptable → <b>+</b> → paste → name it <b>DayPulse</b>. Allow notifications when it asks: that's how a tap tells you what it logged.${key ? ' Your key is already inside the copied script.' : ' Run it once: it asks for your key.'} Already have it? Open it, select all, paste over.</li>
       <li>Full page: on an empty Home Screen page, add the <b>Scriptable</b> widget in <b>Large</b> size twice. Touch and hold each → <b>Edit Widget</b> → Script <b>DayPulse</b>. On the bottom one, Parameter: <b>week</b>.</li>
@@ -131,12 +131,20 @@ export const sqlLink = () => { const ref = (conf().url.match(/https:\/\/([a-z0-9
 export function sqlBtn(label = 'Copy Server Update', cls = 'btn sm') { warmSql(); return `<button class="${cls}" data-act="w-copy-sql">${ICON.copy}<span>${label}</span></button>`; }
 ACT['w-copy-sql'] = () => { if (!SQLW) { warmSql(); return toast('Getting it. Tap again in a moment.'); } copy(SQLW, 'Server update copied'); haptic(); srv = ''; };
 
+// The widget itself (everything after the key). It is served from this site as
+// widget/daypulse-widget.js: the script you copy into Scriptable fetches the newest one (at most every
+// 3 hours) and keeps a copy, so the widget improves without copying the script again.
+export const WIDGET_V = 4;
+export const widgetUrl = () => `${appUrl()}widget/daypulse-widget.js`;
+export const widgetFile = () => `// DAYPULSE_WIDGET ${WIDGET_V}: DayPulse's Home Screen widget. The DayPulse script in Scriptable runs this.
+` + widgetBody();
 export function scriptableScript(key) {
   const c = conf();
   return `// DayPulse · live widgets for Scriptable. Stealth names only; the private habit is never shown.
-// Tap the widget: a habit tile logs one (it asks first if you logged one under 10 min ago), 💧 adds
+// Tap the widget: a habit row logs one (it asks first if you logged one under 10 min ago), 💧 adds
 // a glass, 🛡 counts an urge you beat, a Floor item ticks, ▶ / ✓ start or finish your next to-do.
 // Small, Medium, Large (Parameter empty = Now, "week" = Your week) and the Lock Screen.
+// It keeps itself up to date: the newest widget comes from DayPulse's site, the copy below is used offline.
 const API = "${c.url}/rest/v1/rpc/", AK = "?apikey=${c.apikey}";
 let KEY = "${key || ''}";
 if (!KEY) KEY = Keychain.contains("daypulse_key") ? Keychain.get("daypulse_key") : "";
@@ -145,7 +153,29 @@ if (!KEY && !config.runsInWidget) {
   a.addTextField("key"); a.addAction("Save"); await a.present();
   KEY = a.textFieldValue(0).trim(); if (KEY) Keychain.set("daypulse_key", KEY);
 }
-const Q = args.queryParameters || {};
+const SRC = "${widgetUrl()}", BUILT = ${WIDGET_V};
+const LFM = FileManager.local(), CODE = LFM.joinPath(LFM.documentsDirectory(), "daypulse-widget-code.js");
+const verOf = s => { const m = /^\\/\\/ DAYPULSE_WIDGET (\\d+)/.exec(s || ""); return m ? Number(m[1]) : 0; };
+let code = null; try { if (LFM.fileExists(CODE)) code = LFM.readString(CODE); } catch (e) {}
+let age = 1e12; try { age = Date.now() - LFM.modificationDate(CODE).getTime(); } catch (e) {}
+if (!verOf(code) || (config.runsInWidget && age > 3 * 3600 * 1000)) {
+  try {
+    const r = new Request(SRC + "?h=" + Math.floor(Date.now() / 3600000)); r.timeoutInterval = 6;
+    const s = await r.loadString();
+    if (verOf(s) && s.indexOf("async function draw") > 0) { code = s; try { LFM.writeString(CODE, s); } catch (e) {} }
+  } catch (e) {}
+}
+// A newer widget from the site runs; if it can't, or nothing newer is there, the copy built in below does.
+let ran = false;
+if (verOf(code) > BUILT) { try { await new (Object.getPrototypeOf(async function () {}).constructor)("KEY", "API", "AK", code)(KEY, API, AK); ran = true; } catch (e) { console.error(e); } }
+if (!ran) await builtin();
+async function builtin() {
+${widgetBody()}
+}
+`;
+}
+export function widgetBody() {
+  return `const Q = args.queryParameters || {};
 const SELF = URLScheme.forRunningScript();
 const go = (a, o) => { let u = SELF + "?a=" + a; for (const k in (o || {})) if (o[k] != null) u += "&" + k + "=" + encodeURIComponent(o[k]); return u; };
 // What this phone tapped since DayPulse last synced: shown straight away, then DayPulse takes over.
@@ -427,6 +457,51 @@ const header = (s, title) => {
   return top;
 };
 
+// Insight: your usual running total at this half hour (28 tracked days), and pace worked out live.
+const ins = (s3 && s3.ins) || [];
+const insOf = id => ins.find(i => i.id === id) || null;
+const dayStart0 = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t.getTime(); };
+const usualNow = I => I && I.days >= 2 ? I.u[Math.min(47, Math.floor(minNow() / 30))] : null;
+const paceW = (x, I) => {
+  if (!I || !I.pe || !(I.cap > 0)) return null;
+  const now = Date.now(), n = Number(x.n) || 0, left = Math.max(0, Math.floor(I.cap - n));
+  let last = lastOf(x, snap); if (last && last < dayStart0()) last = null;
+  const from = last != null ? last : Math.min(I.pu || now, now);
+  const even = left ? (I.pe - from) / 60000 / (left + 1) : 0;
+  const gap = left ? Math.max(20, Math.round(Math.max(even, Math.min(I.pm || 0, 180)) / 5) * 5) : 0;
+  const next = left && from + gap * 60000 < I.pe ? from + gap * 60000 : null;
+  return { left, gap, next, early: !!next && now < next, over: n >= I.cap, late: now >= I.pe };
+};
+// One counted habit: today, your usual by now (▲ more / ▼ fewer), and when the next one fits the pace. Tap = +1.
+const vsRow = (s, x) => {
+  const I = insOf(x.id), u = usualNow(I), p = paceW(x, I), n = Number(x.n) || 0, cap = Number(x.cap) || 0;
+  const r = hstack(s, 8); r.url = go("log", { h: x.id }); r.backgroundColor = C.card; r.cornerRadius = 12; r.setPadding(5, 9, 5, 9); r.size = new Size(W, 0);
+  txt(r, x.icon, 16, C.text);
+  const a = vstack(r, 0); a.size = new Size(58, 0);
+  const top = hstack(a, 1); txt(top, qty(n), 17, over(x) ? C.bad : C.text, "bold"); if (cap) txt(top, "/" + qty(cap), 10, C.muted, "semi");
+  txt(a, x.name, 8, C.muted);
+  const RW = 98, b = vstack(r, 0); b.size = new Size(W - 18 - 18 - 58 - 24 - RW, 0);
+  if (u != null) {
+    const half = v => Math.round(v * 2) / 2, dd = half(n - u);
+    txt(b, "usual " + qty(half(u)) + " by now", 10, C.muted, "semi");
+    txt(b, dd >= 0.5 ? "▲ " + qty(dd) + " more" : dd <= -0.5 ? "▼ " + qty(-dd) + " fewer" : "right on usual", 11, dd >= 0.5 ? C.bad : dd <= -0.5 ? C.accent : C.text, "semi");
+  } else txt(b, "usual shows after 2 days", 10, C.faint);
+  const c = vstack(r, 0); c.size = new Size(RW, 0);
+  if (p && p.late) txt(c, "day's done", 10, C.muted, "semi");
+  else if (p && p.over) { txt(c, "cap reached", 11, C.bad, "semi"); txt(c, "the next skip counts most", 8, C.muted); }
+  else if (p && p.early) { txt(c, "next after " + clock(p.next), 10, C.text, "semi"); const tt = hstack(c, 2); txt(tt, "wait", 8, C.muted); timer(tt, new Date(p.next), 10, C.warn); }
+  else if (p) { txt(c, "one now is on pace", 10, C.accent, "semi"); txt(c, p.left + " left · " + dur(p.gap) + " apart", 8, C.muted); }
+  else if (cap && n >= cap) { txt(c, n > cap ? qty(n - cap) + " over the cap" : "cap reached", 10, C.bad, "semi"); txt(c, "the next skip counts most", 8, C.muted); }
+  else { const l = lastOf(x, snap); if (l && Date.now() - l < 3 * 3600000) { txt(c, "since the last", 8, C.muted); timer(c, new Date(l), 10, C.faint); } else if (l && l >= dayStart0()) txt(c, "last one " + clock(l), 10, C.muted, "semi"); else txt(c, "none today · tap +1", 10, C.faint); }
+};
+// The last 7 days as bars, today's live count last, the cap as a line.
+const week7 = (s, I, todayN, width, h) => {
+  const V = I.d7.map(v => v == null ? 0 : v).concat([todayN]), mx = Math.max(I.cap || 0, ...V, 1), bw = width / V.length, g = new DrawContext(); g.size = new Size(width, h); g.opaque = false; g.respectScreenScale = true;
+  V.forEach((v, i) => { const bh = Math.max(1.5, (v / mx) * (h - 2)), over = I.cap && v > I.cap; g.setFillColor(i === V.length - 1 ? (over ? C.bad : C.accent) : over ? new Color("#ff453a", 0.55) : C.track); const p = new Path(); p.addRoundedRect(new Rect(i * bw + 2, h - bh, bw - 4, bh), 2, 2); g.addPath(p); g.fillPath(); });
+  if (I.cap) { const y = h - (I.cap / mx) * (h - 2); g.setFillColor(C.faint); g.fillRect(new Rect(0, y, width, 1)); }
+  const img = s.addImage(g.getImage()); img.imageSize = new Size(width, h); return img;
+};
+
 if (fam.startsWith("accessory")) {
   if (fam === "accessoryCircular") {
     const s = vstack(w); s.centerAlignContent(); txt(s, fl.done + "/" + fl.total, 14, Color.white(), "bold"); txt(s, "Floor", 9, Color.white());
@@ -460,33 +535,46 @@ if (fam.startsWith("accessory")) {
   actTile(row, tw, "💧", (d.water / 1000).toFixed(1), "of " + (d.waterGoal / 1000).toFixed(1) + " L", go("water"), d.water / d.waterGoal, C.sky);
   actTile(row, tw, "🛡", String(d.urges), "urges beaten", go("urge"), null);
 } else if (page === "now") {
-  // ---------- Large · Now: what to do, your next to-do, one-tap logs, the week ----------
-  w.setPadding(13, 14, 12, 14);
-  header(w, "DayPulse"); w.addSpacer(8);
-  const hero = hstack(w, 10); hero.backgroundColor = C.card; hero.cornerRadius = 16; hero.setPadding(9, 10, 9, 10); hero.url = go("menu");
-  ring(hero, flFrac, 54, flFrac >= 1 ? C.accent : C.sky, fl.done + "/" + fl.total, "floor");
-  const hv = vstack(hero, 2);
+  // ---------- Large · Now: the one move, you against your own usual by this hour, pace, the week ----------
+  w.setPadding(12, 14, 11, 14);
+  header(w, "DayPulse"); w.addSpacer(6);
+  const hero = vstack(w, 1); hero.backgroundColor = C.card; hero.cornerRadius = 14; hero.setPadding(7, 10, 7, 10); hero.size = new Size(W, 0); hero.url = go("menu");
   if (nowText) {
-    txt(hv, ((fresh && snap.tag) ? "NOW · " + snap.tag : "NOW").toUpperCase(), 10, C.accent, "semi");
-    txt(hv, nowText, 15, C.text, "bold", 2);
-    if (fresh && snap.why) txt(hv, snap.why, 11, C.muted, null, 1);
-  } else txt(hv, fl.done >= fl.total && fl.total ? "Floor done. The day is yours." : "Open DayPulse to plan the next move", 14, C.text, "semi", 2);
-  hero.addSpacer();
-  w.addSpacer(7);
-  if (s3) { taskLine(w, true, W); w.addSpacer(7); }
-  const tl = hs.slice(0, 4), n = tl.length;
-  if (n) { const row = hstack(w, 6), tw = Math.floor((W - 6 * (n - 1)) / n); for (const x of tl) tile(row, x, tw, n > 3); w.addSpacer(7); }
-  const ar = hstack(w, 6);
-  const wa = hstack(ar, 6); wa.size = new Size(Math.floor((W - 6) / 2), 0); wa.backgroundColor = C.card; wa.cornerRadius = 12; wa.setPadding(7, 9, 7, 9); wa.url = go("water");
-  txt(wa, "💧", 13, C.text); const wv = vstack(wa, 3); txt(wv, (d.water / 1000).toFixed(2) + " / " + (d.waterGoal / 1000).toFixed(1) + " L", 12, C.text, "semi"); bar(wv, d.water / d.waterGoal, C.sky, 70, 3); wa.addSpacer(); txt(wa, "＋", 15, C.sky, "bold");
-  const ur = hstack(ar, 6); ur.size = new Size(Math.floor((W - 6) / 2), 0); ur.backgroundColor = C.card; ur.cornerRadius = 12; ur.setPadding(7, 9, 7, 9); ur.url = go("urge");
-  txt(ur, "🛡", 13, C.text); const uv = vstack(ur, 1); txt(uv, d.urges + " urges beaten", 12, C.text, "semi"); txt(uv, snap ? "₹" + snap.spent + " spent today" : "tap when you win one", 9, C.muted); ur.addSpacer(); txt(ur, "＋", 15, C.accent, "bold");
-  w.addSpacer();
-  if (wk) {
-    const ws = w.addStack(); ws.url = go("week"); pillarRings(ws, wk, W);
-  } else if (snap) {
-    const b = hstack(w, 6); txt(b, "🛡 " + d.urges + " beaten  ·  ₹" + snap.spent + " today", 12, C.muted, "semi"); b.addSpacer();
+    txt(hero, ((fresh && snap.tag) ? "NOW · " + snap.tag : "NOW").toUpperCase(), 9, C.accent, "semi");
+    txt(hero, nowText, 14, C.text, "bold", 2);
+    if (fresh && snap.why && !(s3 && (run || nx))) txt(hero, snap.why, 10, C.muted, null, 1);
+  } else txt(hero, fl.done >= fl.total && fl.total ? "Floor done. The day is yours." : "Open DayPulse to plan the next move", 13, C.text, "semi", 2);
+  w.addSpacer(5);
+  if (s3 && (run || nx)) { taskLine(w, true, W); w.addSpacer(5); }
+  const counted = hs.filter(x => x.unit !== "min").slice(0, 3);
+  if (ins.length) {
+    const nd = Math.min(...ins.map(i => i.days)), sh = hstack(w, 4); sh.size = new Size(W, 0);
+    txt(sh, ("You vs your usual by " + at12(Math.floor(minNow() / 30) * 30)).toUpperCase(), 9, C.muted, "semi"); sh.addSpacer();
+    if (nd < 28) txt(sh, nd + " DAYS OF DATA", 8, C.faint, "semi");
+    w.addSpacer(3);
   }
+  for (const x of counted) { vsRow(w, x); w.addSpacer(4); }
+  // Screen and study: today against the cap and the week.
+  const ss = hstack(w, 6); ss.size = new Size(W, 0); const half = Math.floor((W - 12 - 64) / 2);
+  const sc = hstack(ss, 4); sc.size = new Size(half, 0); sc.backgroundColor = C.card; sc.cornerRadius = 10; sc.setPadding(5, 8, 5, 8);
+  txt(sc, "📱", 12, C.text); const scv = vstack(sc, 0); const sOver = d.screenCap && d.screen > d.screenCap;
+  txt(scv, dur(d.screen) + " screens", 11, sOver ? C.bad : C.text, "semi");
+  txt(scv, d.screenCap ? (sOver ? dur(d.screen - d.screenCap) + " over cap" : dur(d.screenCap - d.screen) + " to the cap") : "today", 9, sOver ? C.bad : C.muted); sc.addSpacer();
+  const st = hstack(ss, 4); st.size = new Size(half, 0); st.backgroundColor = C.card; st.cornerRadius = 10; st.setPadding(5, 8, 5, 8); st.url = go("week");
+  const sp = wk && wk.p.find(p => p[1] === "Study");
+  txt(st, "📚", 12, C.text); const stv = vstack(st, 0); txt(stv, (snap ? dur(snap.study || 0) : "–") + " study", 11, snap && snap.study ? C.text : C.warn, "semi");
+  txt(stv, sp ? "today · wk " + fmt(sp[3]) + "/" + sp[4] + (sp[3] >= sp[4] ? " ✓" : "") : "today", 9, C.muted); st.addSpacer();
+  // One tap: a glass of water, an urge beaten.
+  const qb = (label, url, col) => { const b = hstack(ss); b.backgroundColor = col; b.cornerRadius = 10; b.size = new Size(29, 34); txt(b, label, 13, C.text, "bold"); b.url = url; };
+  qb("💧", go("water"), new Color("#64d2ff", 0.22)); qb("🛡", go("urge"), C.pill);
+  w.addSpacer();
+  // The main habit's last 7 days against its cap, with today live; money; quick water / urge.
+  const bot = hstack(w, 10); bot.size = new Size(W, 0);
+  const main = counted[0], MI = main ? insOf(main.id) : null;
+  if (MI) { const bs = bot.addStack(); bs.size = new Size(96, 30); bs.url = go("log", { h: main.id }); week7(bs, MI, Number(main.n) || 0, 96, 30); }
+  const mv = vstack(bot, 2); mv.size = new Size(W - (MI ? 106 : 0), 0);
+  if (MI) { const D = MI.d7.filter(v => v != null); if (D.length) { const uc = D.filter(v => MI.cap && v <= MI.cap).length, avg = D.reduce((a, v) => a + v, 0) / D.length; txt(mv, main.icon + " " + qty(Math.round(avg * 10) / 10) + " a day · under cap " + uc + " of " + D.length + " days", 10, C.text, "semi"); } }
+  if (snap) txt(mv, "₹" + snap.spent + " today" + (snap.mon != null ? " · ₹" + snap.mon.toLocaleString("en-IN") + " this month" : ""), 10, C.muted);
 } else {
   // ---------- Large · Your week: the doctor you're building, today's 24h bar, the Floor ----------
   w.setPadding(13, 14, 12, 14);
