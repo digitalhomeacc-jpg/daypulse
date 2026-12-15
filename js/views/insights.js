@@ -15,6 +15,7 @@ import { openEditor } from './editor.js';
 import { topBar } from './today.js';
 import { score, openQs } from '../analysis.js';
 import { streak as jStreak } from '../journal.js';
+import { cleanCard } from '../clean.js';
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const range = n => [...Array(n)].map((_, i) => addDays(today(), -(n - 1) + i));
@@ -105,6 +106,7 @@ export function render() {
   const x = expStatus(), sx = !x && suggestExp(), due = reviewDue(), money = sp.reduce((a, y) => a + y.money, 0), ws = windows();
   const st = score(t), nq = openQs(t).length + openQs(addDays(t, -1)).length;
   return `${topBar('Insights', 'From your own data only')}
+  ${cleanCard()}
   ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
     row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),

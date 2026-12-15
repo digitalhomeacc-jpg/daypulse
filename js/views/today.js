@@ -17,14 +17,17 @@ import { go, row, group } from './kit.js';
 import { weekStrip, daySummary } from './day.js';
 import { written, streak as jStreak } from '../journal.js';
 import { tipCard, nextTip, newCard } from './extra.js';
+import { cleanCard } from '../clean.js';
 import { shutdownMin } from '../coach.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
 function greet(d) {
   const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), H = now.getHours(), rec = peekDay(d);
-  const up = rec?.seen ? new Date(rec.seen).getHours() * 60 + new Date(rec.seen).getMinutes() : 7 * 60, bed = bedMin(), end = bed < up ? bed + 1440 : bed;
-  const m = M < up ? M + 1440 : M, frac = Math.max(0, Math.min(1, (m - up) / Math.max(60, end - up))), left = Math.max(0, end - m);
+  // The day runs 4 am to 4 am: a first open at 00:14 is still last night, not when you got up.
+  const seen = rec?.seen ? new Date(rec.seen).getHours() * 60 + new Date(rec.seen).getMinutes() : null, up = seen != null && seen >= 240 ? seen : 7 * 60;
+  const bed = bedMin(), end = bed < 240 ? bed + 1440 : bed < up ? bed + 1440 : bed;
+  const m = M < 240 ? M + 1440 : M, frac = Math.max(0, Math.min(1, (m - up) / Math.max(60, end - up))), left = Math.max(0, end - m);
   const P = tasksOn(d).filter(t => t.kind === 'plan' || t.kind === 'repeat'), dn = P.filter(t => isDone(d, t.key)).length;
   const hi = H < 5 ? 'Still up' : H < 12 ? 'Good morning' : H < 17 ? 'Good afternoon' : 'Good evening';
   return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${left ? `${dur(left)} of your day left` : 'Time to wind down'}${P.length ? ` · ${dn} of ${P.length} done` : ''}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i></div>`;
@@ -83,7 +86,7 @@ export function render() {
   ${mode === 'full' ? `${group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
     edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full')}` : ''}
   ${planCard(d)}
-  ${newCard() || (k => k ? tipCard(k) : '')(nextTip())}
+  ${cleanCard() || newCard() || (k => k ? tipCard(k) : '')(nextTip())}
   ${pgCard(d)}
   ${doctorCard(d)}
   ${coach && !pickMood ? `<button class="card tap slim" data-key="mood" data-act="mood-again"><span class="em">${MOODS[mood - 1][1]}</span><span class="grow"><b>${coach[0]}.</b> <span class="muted">${coach[1]}</span></span></button>`

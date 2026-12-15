@@ -93,9 +93,14 @@ ACT['m-tap'] = el => {
   const c = moment(el.dataset.id), was = running();
   const r = toggleMoment(c.id); for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
   haptic(); commit();
-  toast(r ? `${showName(c)} started` : `${showName(c)} stopped · ${dur((was.b - was.a) / 6e4)}`);
+  if (r) toast(`${showName(c)} started`); else stoppedToast(was, showName(c));
 };
-ACT['m-stop'] = () => { const r = stopMoment(); if (r) { r.u = Date.now(); haptic(); commit(); toast(`Stopped · ${dur((r.b - r.a) / 6e4)}`); } };
+// Stopped within a minute is usually a mis-tap: say so, and offer to drop it instead of keeping 1 minute.
+function stoppedToast(b, name) {
+  if (Date.now() - b.a < 60000) toast(`${name ? `${name} s` : 'S'}topped within a minute`, () => { removeBlock(b.id); commit(); }, 'Remove');
+  else toast(`${name ? `${name} s` : 'S'}topped · ${dur((b.b - b.a) / 6e4)}`);
+}
+ACT['m-stop'] = () => { const r = stopMoment(); if (r) { r.u = Date.now(); haptic(); commit(); stoppedToast(r); } };
 ACT['m-edit'] = () => openEditor('moments');
 
 // Log a block: from the "Log a past block" button, a gap, or editing an existing block.

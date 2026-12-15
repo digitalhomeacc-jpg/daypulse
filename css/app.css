@@ -1096,3 +1096,9 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 .chip:active, .btn:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .card.tap:active, .t2:active, .dw-r:active, .chip:active, .btn:active { transform: none; } }
 .wn-card .dim { color: var(--muted, #8e8e93); padding-left: 2px; }
+
+/* 9.8.1 data check */
+.cl-g { padding: 12px 0; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.cl-g:first-of-type { border-top: 0; }
+.cl-g p { margin: 4px 0 10px; line-height: 1.45; }
+.cl-g .row-btns { display: flex; gap: 8px; }

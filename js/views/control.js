@@ -119,15 +119,36 @@ SCREENS.logs = { title: () => 'All logs', render(p) {
   return by.size ? [...by].map(([d, es]) => group(`${fmtDay(d)} · ${es.length}`, es.map(e => logRow(hb, e)), `ld-${d}`)).join('') : '<div class="empty">Nothing logged. Good.</div>';
 } };
 
+// The App Opened automation can't send which app it was, so every open is "App". Then the honest
+// numbers are how often the phone gets opened and when, and back-to-back opens as one stretch.
+const unnamed = ss => ss.every(x => !x.app || x.app === 'App');
+const opensOn = d => eventsOn(d).filter(e => e.k === 'app_open').length;
+function stretches(ss) { // newest first in, newest first out; a gap under 3 min joins two sessions
+  const out = [];
+  for (const x of ss.slice().sort((a, b) => a.a - b.a)) {
+    const l = out[out.length - 1];
+    if (l && l.dev === x.dev && x.a - l.b < 18e4) { l.b = Math.max(l.b, x.b); l.n++; l.m += (x.b - x.a) / 6e4; l.est = l.est || x.est; }
+    else out.push({ a: x.a, b: x.b, dev: x.dev, n: 1, m: (x.b - x.a) / 6e4, est: x.est });
+  }
+  return out.reverse();
+}
+function opensBlock(d) {
+  const n = opensOn(d); if (!n && !opensOn(addDays(d, -1))) return '';
+  const hs = Array(24).fill(0); for (const e of eventsOn(d)) if (e.k === 'app_open') hs[new Date(e.at).getHours()]++;
+  const L = days(8).slice(0, -1), a7 = avg(L.map(x => opensOn(x) || null)), top = hs.indexOf(Math.max(...hs));
+  return `${sec('App opens', 's-op', d === today() ? 'today' : fmtDay(d))}${stats([[n, d === today() ? 'today' : 'that day'], [opensOn(addDays(d, -1)), 'the day before'], [a7 == null ? '–' : Math.round(a7), 'a day, last 7']])}
+    ${card(`${hours(hs, { color: 'var(--violet)', tip: v => plural(v, 'open') })}${n ? `<p class="hint" style="margin:10px 0 0">Most opens: <b>${clock(new Date(d + 'T00:00').getTime() + top * 36e5)}–${clock(new Date(d + 'T00:00').getTime() + (top + 1) * 36e5)}</b> (${hs[top]}). Each open is a small decision; fewer opens is the habit, the minutes follow.</p>` : ''}`, 's-oph')}`;
+}
 SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="link" data-act="c-screen">Set up</button>', render(p = {}) {
   const d = p.d && p.d <= today() ? p.d : today(), sc = screenMins(d), cap = +S.settings.screenCap || 90, L = days(14), v = L.map(x => screenMins(x).total || null), ss = screenSessions(d).slice().reverse();
   const a7 = avg(days(8).slice(0, -1).map(x => screenMins(x).total || null)), over = L.slice(0, -1).filter(x => screenMins(x).total > cap).length;
   return `${card(`<div class="hstack"><span class="big num">${sc.est ? '~' : ''}${dur(sc.total)}<small class="muted" style="font-size:15px"> / ${dur(cap)}</small></span><span class="grow"></span><span class="small muted num">📱 ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</span></div><div style="margin-top:12px">${bar(sc.total / cap, sc.total > cap ? 'bad' : '')}</div>`, 's-now')}
     ${stats([[a7 == null ? '–' : dur(a7), 'a day, last 7'], [`${over}/13`, 'days over limit']])}
     ${sec('14 days', 's14', `limit ${dur(cap)}`)}${card(bars(v, { goal: cap, over: true, dayList: L, color: 'var(--violet)', fmt: dur }), 's-b')}
-    ${group(d === today() ? 'Today\'s sessions' : `Sessions · ${fmtDay(d)}`, ss.length ? ss.slice(0, 30).map(x => row({ key: `ss-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${h(x.app || 'App')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur((x.b - x.a) / 6e4), chev: false })) : [`<div class="empty">No sessions ${d === today() ? 'today' : 'that day'}.</div>`], 'sess')}
+    ${opensBlock(d)}
+    ${group(d === today() ? 'Today\'s sessions' : `Sessions · ${fmtDay(d)}`, ss.length ? (unnamed(ss) ? stretches(ss).slice(0, 30).map(x => row({ key: `st-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${x.dev === 2 ? 'iPad' : 'Phone'} · ${plural(x.n, 'open')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur(x.m), chev: false })) : ss.slice(0, 30).map(x => row({ key: `ss-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${h(x.app || 'App')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur((x.b - x.a) / 6e4), chev: false }))) : [`<div class="empty">No sessions ${d === today() ? 'today' : 'that day'}.</div>`], 'sess')}
     <div class="btns" data-key="s-typed"><button class="btn sm" data-act="c-screen-total" data-v="1">Type iPhone total</button><button class="btn sm" data-act="c-screen-total" data-v="2">Type iPad total</button></div>
-    ${note(scrNote(sc))}
+    ${note(scrNote(sc) + (ss.length && unnamed(ss) ? ' iOS doesn\'t tell a Shortcut which app was opened, so opens show as Phone; back-to-back opens are one stretch.' : ''))}
     ${related([['ctx', { m: 'screen' }, '🧩', 'What drives your Screen Time'], ['pattern', { k: 'screen' }, '📚', 'Screen Time vs study'], ['watch', { id: 'drift' }, '⏳', 'Idle / Drift'], ['day', { d }, '🗺️', 'Today on the Map']])}`;
 } };
 

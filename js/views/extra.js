@@ -210,10 +210,11 @@ export const accentRow = () => `<div class="acc-row" data-key="acc">${ACCENTS.ma
 /* ---------- what's new ---------- */
 const NEW = [['🗓', 'Time blocks', 'Your day as a full-screen timeline. Mark each block on time, late or missed; a timer answers for you.'], ['⌨️', 'Type it in one line', '“Gym 6:30pm 75m tomorrow” sets the time, length and day. Return saves.'], ['👉', 'Swipe tasks', 'Right to tick, left for later.'], ['🎯', 'Focus mode & 2-minute start', 'A full-screen timer for the task in front of you, or just two minutes to get going.'], ['☑️', 'Notes, checklists, ⭐', 'Steps inside a task, a note, and a star that puts it on top.'], ['📋', 'Templates & copy yesterday', 'A duty day or off day in one tap.'], ['📅', 'Move to any day, duplicate', 'From the ⋯ menu.'], ['🩺', 'Duty balance', 'Your opening balance from PG27, the projected last day, and a night-before alarm card.'], ['🔍', 'Search', 'Tasks, pages, habits and screens.'], ['🏆', 'Achievements & your year', 'A year of day scores, trends and what you\'ve earned.'], ['✍️', 'Writing & mood', 'Mood chart, words a night, tonight\'s question, export.']];
 // A quiet card on Today until opened or dismissed; never a pop-up over what you're tapping.
-export const newCard = () => S.ui.seenNew === '9.8' || !S.settings.setupDone ? '' : `<div class="card tip wn-card" data-key="wn-card"><span class="em">✨</span><p class="small"><b>New in ${h(APP_VERSION.v)}</b> · time blocks, one-line add, swipe, focus, search and more.</p><button class="link small" data-act="wn-open">See what's new</button><button class="link small dim" data-act="wn-x" aria-label="Dismiss">✕</button></div>`;
+const isNewUser = () => !S.settings.start || S.settings.start >= today(); // brand-new: nothing is "new" yet
+export const newCard = () => S.ui.seenNew === '9.8' || isNewUser() ? '' : `<div class="card tip wn-card" data-key="wn-card"><span class="em">✨</span><p class="small"><b>New in ${h(APP_VERSION.v)}</b> · time blocks, one-line add, swipe, focus, search and more.</p><button class="link small" data-act="wn-open">See what's new</button><button class="link small dim" data-act="wn-x" aria-label="Dismiss">✕</button></div>`;
 ACT['wn-x'] = () => { S.ui.seenNew = '9.8'; commit(); };
 export function whatsNew(force) {
-  if (!force && (S.ui.seenNew === '9.8' || !S.settings.setupDone)) return;
+  if (!force && (S.ui.seenNew === '9.8' || isNewUser())) return;
   S.ui.seenNew = '9.8'; commit();
   openSheet(() => `<h3>New in ${h(APP_VERSION.v)}</h3><div class="wn" data-key="wn">${NEW.map(([i, t, s]) => `<div class="wn-r"><span>${i}</span><div><b>${t}</b><p>${s}</p></div></div>`).join('')}</div><button class="btn primary block" data-act="wn-ok">Let's go</button>`);
 }

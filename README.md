@@ -259,6 +259,21 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### From real use (9.8.1)
+
+Built from a real three-day export, read on this machine only:
+
+- **Data check** (Today, Insights, Settings): finds a Shortcut test run (6+ Shortcut logs of 5+ kinds,
+  each within 30 s of the last) and timers kept at the 1-minute floor. Nothing goes until you tap
+  Remove; "They're real" hides a group for good. The private habit shows only its alias there.
+- **Mis-tapped timers**: a Map timer stopped within a minute says so, with Remove.
+- **App opens**: the App Opened automation can't send which app it was, so Screen Time counts opens
+  a day, by hour, and joins back-to-back opens into one stretch instead of a list of "App".
+- **Floor twins**: a planned "Brush" and the Floor's "Brush teeth" are one thing; ticking either
+  counts for both.
+- **Fixes**: the greeting no longer says "wind down" in the morning when the day's first open was
+  after midnight; the What's new card shows for everyone who used the app before.
+
 ## Cloud (same Supabase project as PG27)
 1. Supabase → SQL Editor → run [`tools/daypulse_supabase.sql`](tools/daypulse_supabase.sql) once.
    It adds `daypulse_state`, `daypulse_inbox` and three key-checked functions, and never alters PG27's tables.

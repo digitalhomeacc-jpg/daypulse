@@ -1,6 +1,7 @@
 // Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
 import { S, h, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf , screenModel } from '../core.js';
 import { accentRow } from './extra.js';
+import { testRuns, ghosts } from '../clean.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON, seg } from '../ui.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import * as sync from '../sync.js';
@@ -39,6 +40,7 @@ function mainView() {
   <div class="grouped">
     <div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>
     <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="badge" ${S.settings.badge === false ? '' : 'checked'}><span class="grow"><div class="g-t">Badge on the app icon</div><div class="g-s">How many planned things are left today</div></span></label>
+    ${navRow('cl-open', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
     ${navRow('wn-open', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Time blocks, Focus mode, swipe, templates, search')}
   </div>
   <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;

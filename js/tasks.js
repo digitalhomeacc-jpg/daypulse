@@ -59,6 +59,13 @@ export function tasksOn(d) {
   return out;
 }
 export const taskBy = (d, key) => tasksOn(d).find(t => t.key === key) || (key.startsWith('f:') ? (f => f && { key, kind: 'floor', it: f, name: f.name, est: nameMins(f.name) })(active('floor').find(f => `f:${f.id}` === key)) : null);
+// A planned task that's also on the Floor: every word of one is in the other ("Brush" / "Brush teeth").
+const TW_STOP = new Set(['the', 'a', 'an', 'my', 'in', 'on', 'of', 'to', 'and', 'before', 'after', 'do', 'done', 'take', 'get']);
+const words = n => String(n || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w && !TW_STOP.has(w));
+export function floorTwin(name) {
+  const A = words(name); if (!A.length || !A.some(w => w.length >= 4)) return null;
+  return active('floor').find(f => { const B = words(f.name); return B.length && (A.every(w => B.includes(w)) || B.every(w => A.includes(w))); }) || null;
+}
 export const isDone = (d, key) => {
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); return f ? floorDone(d, f) : false; }
   if (chk(d, key)) return true;
@@ -69,6 +76,8 @@ export const isDone = (d, key) => {
     // A routine is done when each Floor item in it is.
     const fl = (t.it.items || []).map(id => active('floor').find(f => f.id === id)).filter(Boolean);
     if (fl.length && fl.every(f => floorDone(d, f))) return true;
+    // "Brush" planned for the morning and "Brush teeth" on the Floor are the same thing.
+    const tw = key.startsWith('t:') && !t.it.items ? floorTwin(t.name) : null; if (tw && floorDone(d, tw)) return true;
     return !!autoProg(t.it, d)?.done;
   }
   return false;
@@ -95,6 +104,9 @@ function tick(d, key, on = true) {
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
   // A routine (brush + shower + skincare) done = each of its Floor items done.
   if (on && key.startsWith('r:')) { const rp = repeats().find(x => `r:${x.id}` === key); for (const id of rp?.items || []) if (active('floor').some(f => f.id === id)) tick(d, `f:${id}`); }
+  // Its Floor twin goes with it (and only a tick made this way is undone with it).
+  if (key.startsWith('t:')) { const t = (r.tasks || []).find(x => `t:${x.id}` === key), tw = t && !t.items ? floorTwin(t.name) : null;
+    if (tw) { if (on && !r.c[`f:${tw.id}`]) { tick(d, `f:${tw.id}`); r.c[`tw:${key}`] = 1; } else if (!on && r.c[`tw:${key}`]) { delete r.c[`tw:${key}`]; tick(d, `f:${tw.id}`, false); } } }
   stampDay(d);
 }
 const addTook = (d, key, m) => { const r = day(d); r.tm = r.tm || {}; r.tm[key] = (+r.tm[key] || 0) + Math.max(1, Math.round(m)); stampDay(d); };
