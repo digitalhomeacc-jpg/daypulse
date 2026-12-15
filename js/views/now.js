@@ -86,9 +86,9 @@ export function moves(now = new Date()) {
   // Missing duty is what extends the internship, so this sits near the top.
   const started = (pgDay(d)?.duty?.segs || []).find(([a, b]) => a + 10 <= M && b > M), snz = `duty-late-${d}`;
   if (started && !dutyAttend(d) && !S.blocks.some(b => b.c === 'duty' && dayOf(b.a) === d) && running()?.c !== 'duty' && !(S.ui.snooze?.[snz] > Date.now())) {
-    const aw = pgCache()?.away, left = aw ? aw.limit - aw.n : null;
+    const B = internBalance();
     add({ k: snz, pri: 94, icon: '🩺', tag: `Duty started ${dur(M - started[0])} ago`, title: 'Get to duty',
-      why: `PG27 has duty from ${hm(started[0])} to ${hm(started[1])}.${aw ? ` ${aw.n} of your ${aw.limit} days away are used${left < 0 ? `: ${plural(-left, 'day')} over already` : left <= 3 ? `: only ${left} left` : ''}.` : ''} ${aw?.end && aw.n + 1 > aw.limit ? `Missing today moves your last day of internship from ${fmtDay(aw.end)} to ${fmtDay(addDays(aw.end, 1))}.` : 'Every day past the limit is a day added to your internship.'}`,
+      why: `PG27 has duty from ${hm(started[0])} to ${hm(started[1])}.${B ? ` ${B.leaves} of ${B.limit} allowed leaves used${B.missed ? ` · ${plural(B.missed, 'missed day')}` : ''}.` : ''} ${B?.end ? `Missing today moves your last day of internship from ${fmtDay(B.end)} to ${fmtDay(addDays(B.end, 1))}.` : 'Every unapproved missed day adds a day to your internship.'}`,
       go: ['I\'m at the hospital', () => { startMoment('duty'); commit(); haptic(2); toast('Duty started. Say yes in PG27 so it counts.'); }],
       alt: ['On my way', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [snz]: Date.now() + 30 * 6e4 }; commit(); toast('Go. Asking again in 30 minutes.'); }] });
   }
@@ -170,7 +170,7 @@ export function moves(now = new Date()) {
   if (seg && H >= 19 && !(peekDay(dtm)?.tasks || []).some(x => x.duty) && !(S.ui.snooze?.[`duty-tmr-${dtm}`] > Date.now())) {
     const prep = +S.settings.dutyPrep || 75, up = ((seg[0] - prep) % 1440 + 1440) % 1440, bed = ((up - Math.round(SGh() * 60)) % 1440 + 1440) % 1440, B = internBalance();
     add({ k: `duty-tmr-${dtm}`, pri: 72, icon: '🩺', tag: 'Duty tomorrow', title: `Duty at ${hm(seg[0])} tomorrow`,
-      why: `Up by ${hm(up)} (${prep} min to get ready and get there), so asleep by ${hm(bed)} for ${SGh()} h.${B ? ` ${B.n} of ${B.limit} days away used${B.n >= B.limit ? `; a miss moves your last day to ${fmtDay(addDays(B.end || dtm, 1))}` : ''}.` : ''}`,
+      why: `Up by ${hm(up)} (${prep} min to get ready and get there), so asleep by ${hm(bed)} for ${SGh()} h.${B ? ` ${B.leaves}/${B.limit} allowed leaves used${B.end ? `; a miss moves your last day to ${fmtDay(addDays(B.end, 1))}` : ''}.` : ''}`,
       go: [`Alarm ${hm(up)}`, () => { const t = addTask(dtm, 'Up for duty', 15, 'none', { at: `${String(Math.floor(up / 60)).padStart(2, '0')}:${String(up % 60).padStart(2, '0')}`, icon: '🩺' }); t.alarm = 0; t.duty = 1; commit(); haptic(2); toast(`Tomorrow ${hm(up)}: Up for duty, alarm at the time. Asleep by ${hm(bed)}.`); }],
       alt: ['Got it', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`duty-tmr-${dtm}`]: Date.now() + 12 * 36e5 }; commit(); }] });
   }

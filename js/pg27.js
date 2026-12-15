@@ -6,7 +6,7 @@ import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
 const CACHE = 'daypulse.pg27', RT = 'daypulse.rt';
-export const PGV = 5; // cache shape; an older cache is rebuilt from PG27 on the next sync
+export const PGV = 6; // cache shape; an older cache is rebuilt from PG27 on the next sync
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let C = read(CACHE);
 const store = () => { try { localStorage.setItem(CACHE, JSON.stringify(C)); } catch { /* ignore */ } };
@@ -88,20 +88,36 @@ export async function ingestPg27State(st, stamp, src = 'cloud') {
   C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st), away: awayOf(st), today: st.digest?.d ? st.digest : C?.today || null };
   store();
 }
-// Days away from duty (Leave + Missed in PG27) since the internship started, against the limit.
-// Counted from "Tracking from" when you started with an opening balance (the days away before it
-// are added once), else from the internship start. Also the projected last day of internship.
+// Duty balance from PG27 (matches PG27 v109): allowed leaves (before + since tracking began)
+// count as present up to the leave limit; leaves past the limit and any unapproved missed days
+// (before + since) extend the internship day-for-day.
 function awayOf(st) {
-  const g = st.settings || {}, from = [g.attendFrom, g.internStart].filter(Boolean).sort().pop() || '', limit = +(g.leaveLimit ?? 15);
-  const b0 = Math.max(0, Math.round(+g.leave0 || 0)) + Math.max(0, Math.round(+g.missed0 || 0)); let n = b0;
-  for (const [d, x] of Object.entries(st.attend || {})) if (d >= from && (x?.s === 'missed' || x?.s === 'leave')) n++;
+  const g = st.settings || {}, t = today();
+  const from = [g.attendFrom, g.internStart].filter(Boolean).sort().pop() || '';
+  const lv = g.leaveLimit, limit = lv === 0 || lv === '0' ? 0 : Math.max(0, +lv || 15);
+  const leave0 = Math.max(0, Math.round(+g.leave0 || 0)), missed0 = Math.max(0, Math.round(+g.missed0 || 0));
+  const hasDuty = !st.duty || !Object.keys(st.duty).length
+    ? () => true
+    : d => { const x = st.duty[d]; return typeof x === 'number' ? x > 0 : shiftsOf(x).length > 0; };
+  let postLeave = 0, postMissed = 0;
+  for (const [d, x] of Object.entries(st.attend || {})) {
+    if (d < from || d > t || !hasDuty(d)) continue;
+    if (x?.s === 'leave') postLeave++;
+    else if (x?.s === 'missed') postMissed++;
+  }
+  const leaves = leave0 + postLeave, missed = missed0 + postMissed;
+  const left = Math.max(0, limit - leaves), leaveOver = Math.max(0, leaves - limit), over = missed + leaveOver;
   let end0 = g.internEnd || null; if (!end0 && g.internStart) { const [y, m, d] = g.internStart.split('-'); end0 = addDays(`${+y + 1}-${m}-${d}`, -1); }
-  const over = Math.max(0, n - limit);
-  return { n, limit, before: b0, over, end0, end: end0 ? addDays(end0, over) : null, finishBy: g.finishBy || null };
+  return { leaves, missed, n: leaves + missed, limit, left, leaveOver, over, before: leave0 + missed0, leave0, missed0, postLeave, postMissed, end0, end: end0 ? addDays(end0, over) : null, finishBy: g.finishBy || null };
 }
-// Your internship's balance, from PG27: days away of the limit (opening balance included) and the
-// last day of internship, which moves one day for every day past the limit.
-export const internBalance = () => C?.away || null;
+// Your internship's balance, from PG27: allowed leaves against the limit, missed days, and the
+// projected last day of internship.
+export function internBalance() {
+  const a = C?.away; if (!a) return null;
+  if (a.leaves != null) return a;
+  const leaves = a.n || 0, limit = a.limit ?? 15, left = Math.max(0, limit - leaves);
+  return { ...a, leaves, missed: 0, left, leaveOver: a.over || 0, leave0: a.before || 0, missed0: 0, postLeave: Math.max(0, leaves - (a.before || 0)), postMissed: 0 };
+}
 // Were you on duty that day: your answer in PG27 (on duty, with the hours if it was part of the
 // shift; on leave; missed), or null while it's unanswered.
 export function dutyAttend(d) {
@@ -158,7 +174,7 @@ if (C?.raw && !C.nights) { keepNights(C.raw, C.hk?.at || Date.now()); store(); }
 // Signed out: Safari shares storage with PG27 on this origin, so read its local copy.
 export async function ingestLocal() {
   const raw = read('pg27.v1');
-  if (!raw || (C?.src === 'cloud' && Date.now() - C.at < 864e5)) return false;
+  if (!raw || (C?.src === 'cloud' && C?.v === PGV && Date.now() - C.at < 864e5)) return false;
   await ingestPg27State(raw, null, 'local');
   return true;
 }
