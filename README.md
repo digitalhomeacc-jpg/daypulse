@@ -259,6 +259,11 @@ Action Button menu) is editable in the app: Settings → Customize.
 - **Feel**: numbers count up, taps press in, one tip at a time, an accent colour, a badge on the app
   icon with what's left today (Settings), and a "What's new" card on Today until you open or dismiss it (never a pop-up).
 
+### Zoom and planned vs took in Flow (9.24)
+
+- **Zoom.** Flow has − / ＋ (or pinch the list): Compact, Normal, Detailed, Hour by hour. From Detailed up a pill's height follows its length and free time is drawn to scale; duty stays short so the rest fits.
+- **Planned vs took, in colour.** Each pill is the time you planned; it fills with its timer colour up to how long it really took, and a red tail hangs below for the minutes over. The line under the name says "took 50m (+20m)": green when within 10% of the plan, amber up to 25% over, red beyond. PG27's blocks fill with the minutes you studied in them.
+
 ### Order ahead, and one day in both apps (9.23)
 
 - **Order ahead.** A meal at a time (Dinner, Lunch, anything named like food, or any task you set it on) has "I order it in": No / 20 / 30 / 45 / 60 min or your own. At that time an alarm goes to the Clock app (DP Alarms, or PG27's alarm Shortcut) labelled "Order Dinner now (9p)", NOW shows "Order dinner now" with **Ordered** and **In 10 min**, Today's row says "🛵 order by 8:15p", and Flow shows a Time to order box. Ordered late, it says when the food will arrive. The Dinner preset (9 pm, 30 min, order 45 min before) is in Repeats.

@@ -17,7 +17,24 @@ import { callOf, kitOf, rotOn } from './duty.js';
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayWord = d => d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : `${DOW[parseD(d).getDay()]} ${fmtDay(d).replace(/^\w+ /, '')}`;
-const pillH = len => Math.round(Math.max(44, Math.min(150, 26 + len * 1.1)));
+// Zoom: Compact, Normal, Detailed, Hour by hour (buttons, or pinch the list). From Detailed up a
+// pill's height is its length and free time is drawn to scale.
+const ZOOM = [{ n: 'Compact', f: 0.5, max: 84 }, { n: 'Normal', f: 1.1, max: 150 }, { n: 'Detailed', f: 2, max: 1e4 }, { n: 'Hour by hour', f: 3.4, max: 1e4 }];
+const zoomI = () => Math.max(0, Math.min(3, S.ui.flZoom ?? 1)), Z = () => ZOOM[zoomI()];
+const pillH = len => { const z = Z(); return Math.round(Math.max(40, Math.min(z.max, (z.f >= 2 ? 16 : 26) + len * z.f))); };
+// Planned against how long it took: the pill is the plan, the fill what it took, a red tail the minutes past it.
+const fillOf = (got, plan) => plan > 0 && got > 0 ? `<i class="fl-fill" style="height:${Math.round(Math.min(1, got / plan) * 100)}%"></i>` : '';
+const overOf = (got, plan) => plan > 0 && got > plan + 2 ? `<i class="fl-over" style="height:${Math.round(Math.max(6, Math.min(240, (got - plan) * Z().f)))}px"></i>` : '';
+const vsCls = (got, plan) => !plan || !got ? '' : got <= plan * 1.1 ? 'v-ok' : got <= plan * 1.25 ? 'v-late' : 'v-miss';
+let pinch = 1;
+document.addEventListener('gesturestart', e => { if (e.target?.closest?.('.fl-list')) { e.preventDefault(); pinch = 1; } }, { passive: false });
+document.addEventListener('gesturechange', e => { if (e.target?.closest?.('.fl-list')) { e.preventDefault(); pinch = e.scale; } }, { passive: false });
+document.addEventListener('gestureend', e => {
+  if (!e.target?.closest?.('.fl-list')) return;
+  const d = pinch > 1.25 ? 1 : pinch < 0.8 ? -1 : 0; pinch = 1; if (!d) return;
+  const z = Math.max(0, Math.min(3, zoomI() + d)); if (z !== zoomI()) { S.ui.flZoom = z; commit(); }
+});
+ACT['fl-zoom'] = el => { S.ui.flZoom = Math.max(0, Math.min(3, zoomI() + +el.dataset.v)); haptic(); commit(); };
 const colorOf = t => timerOf(t.it)?.color || 'var(--accent)';
 const VLAB = { ok: '✓ on time', late: 'late', miss: '✗ missed', done: '✓ done', ask: 'how did it go?' };
 const isRoutine = t => t.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length);
@@ -74,7 +91,8 @@ SCREENS.flow = {
     return `<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : ''}
-      <div class="fl-list" data-key="fl-list">${out.join('') || ''}</div>
+      ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
+      <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
       ${!L.length && !wake.length ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
       ${note('Tap a block to start it, move it, or say how it went. Done · next ticks it and starts what comes next, so the day keeps rolling.')}
       ${related([['blocks', { d }, '🗓', 'Time blocks: on time, late, missed'], ['plan', null, '⏱', 'How long things really take']])}`;
@@ -101,11 +119,11 @@ function pgRow(d, x, M) {
   const b = x.pg, a = x.at, e = a + x.len, got = +b.got || 0, isT = d === today();
   const s = got >= b.m * 0.8 ? 'done' : (d < today() || (isT && M >= e)) ? (got >= Math.min(10, b.m / 2) ? 'part' : 'miss') : isT && M >= a ? 'now' : 'next';
   const lab = { done: `<span class="v-ok">✓ ${dur(got)} done</span>`, part: `<span class="v-late">◐ ${dur(got)} of ${dur(b.m)}</span>`, miss: '<span class="v-miss">✗ missed</span>', now: `<span class="v-ok">now${got ? ` · ${dur(got)} done` : ''}</span>`, next: '' }[s];
-  return `<div class="fl-i fl-pg s-${s === 'done' ? 'done' : s === 'miss' ? 'miss' : s === 'part' ? 'late' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pg-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${hm(e % 1440)}</small></div><div class="fl-p" style="--c:${PGC[b.kind] || '#3b82f6'};height:${pillH(x.len)}px"><span>${PGI[b.kind] || '📚'}</span></div>
+  return `<div class="fl-i fl-pg s-${s === 'done' ? 'done' : s === 'miss' ? 'miss' : s === 'part' ? 'late' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pg-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${PGC[b.kind] || '#3b82f6'};height:${pillH(x.len)}px">${fillOf(got, b.m)}<span>${PGI[b.kind] || '📚'}</span></div>
     <div class="fl-b"><a class="fl-n" href="${pgUrl(`blk:${b.id}`)}"><b>${h(b.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(b.m)}${lab ? ` · ${lab}` : ''}${b.what ? ` · ${h(b.what)}` : ''} · <span class="faint">PG27</span></small></a></div><span></span></div>`;
 }
 function gapRow(d, a, free, word = 'free') {
-  return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
+  return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i${Z().f >= 2 ? ` style="height:${Math.round(Math.max(26, Math.min(400, free * Z().f * 0.6)))}px"` : ''}></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
 }
 // Duty: your answer in PG27 first; else a Duty timer here; else where the clock is against the shift.
 function dutyState(d, x, M) {
@@ -146,18 +164,19 @@ function dutyRow(d, x, M, cur) {
   } else if (kitB) {
     box = `<div class="fl-c"><div class="fl-bt">${kitB}</div></div>`;
   }
-  return `<div class="fl-i fl-duty ${cls}${cur || st.s === 'late' ? ' fl-cur' : ''}" data-key="fl-duty-${x.at}"><div class="fl-tm num">${hm(a)}<small>${hm(b % 1440)}</small></div><div class="fl-p" style="--c:${st.s === 'miss' || st.s === 'late' ? 'var(--bad)' : '#38bdf8'};height:${pillH(Math.min(x.len, 120))}px"><span>🩺</span>${st.s === 'on' ? '<i class="fl-pulse"></i>' : ''}</div><div class="fl-b"><div class="fl-n"><b>Duty</b><small>${sub}</small></div>${box}</div></div>`;
+  return `<div class="fl-i fl-duty ${cls}${cur || st.s === 'late' ? ' fl-cur' : ''}" data-key="fl-duty-${x.at}"><div class="fl-tm num">${hm(a)}<small>${hm(b % 1440)}</small></div><div class="fl-p" style="--c:${st.s === 'miss' || st.s === 'late' ? 'var(--bad)' : '#38bdf8'};height:${pillH(Math.min(x.len, zoomI() >= 2 ? 45 : 120))}px"><span>🩺</span>${st.s === 'on' ? '<i class="fl-pulse"></i>' : ''}</div><div class="fl-b"><div class="fl-n"><b>Duty</b><small>${sub}</small></div>${box}</div></div>`;
 }
 ACT['fl-duty-in'] = () => { startMoment('duty'); commit(); haptic(2); toast('Duty timer on. Say yes in PG27 so it counts.'); };
 function item(d, x, M, cur, lt, P) {
   const { t } = x, k = t.key, done = isDone(d, k), at = x.at, len = x.len || Math.max(10, x.est || 30), isCur = cur && cur.t?.key === k, live = lt?.key === k && lt.d === d;
-  const v = x.v?.s, vl = v === 'late' && x.v.late ? `${dur(x.v.late)} late` : VLAB[v] || '';
+  const v = x.v?.s, vl = v === 'late' && x.v.late ? `${dur(x.v.late)} late` : VLAB[v] || '', took = Math.round(tookOf(d, k) || 0);
+  const tk = took && (done || live) ? ` · <span class="${vsCls(took, len)}">took ${dur(took)}${Math.abs(took - len) < 3 ? ' (on plan)' : took > len ? ` (+${dur(took - len)})` : ` (−${dur(len - took)})`}</span>` : '';
   const when = at != null ? `${hm(at)}–${hm((at + len) % 1440)} · ${dur(len)}` : `${dur(len)}`;
   const st = done ? 's-done' : v ? `s-${v}` : '';
   return `<div class="fl-i ${st}${isCur ? ' fl-cur' : ''}${live ? ' live' : ''}" data-key="fl-${h(k)}">
     <div class="fl-tm num">${at != null ? `${hm(at)}<small>${hm((at + len) % 1440)}</small>` : '☀️'}</div>
-    <div class="fl-p" style="--c:${colorOf(t)};height:${pillH(len)}px"><span>${h(taskIcon(t))}</span>${live ? '<i class="fl-pulse"></i>' : ''}</div>
-    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${isRoutine(t) ? ` · ${stepsOf(t.it, d).length} steps` : ''}${ordTxt(d, t, at, done)}</small></button>
+    <div class="fl-p fl-pv" style="--c:${colorOf(t)};height:${pillH(len)}px">${done && !took ? '<i class="fl-fill" style="height:100%"></i>' : fillOf(took, len)}<span>${h(taskIcon(t))}</span>${live ? '<i class="fl-pulse"></i>' : ''}${overOf(took, len)}</div>
+    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${isRoutine(t) ? ` · ${stepsOf(t.it, d).length} steps` : ''}${ordTxt(d, t, at, done)}</small></button>
       ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done ? curBox(d, x, M, lt, P, len) : ''}</div>
     <button class="fl-ck${done ? ' on' : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="${done ? 'Not done' : 'Done'}: ${h(t.name)}">${CHECK}</button>
   </div>`;
