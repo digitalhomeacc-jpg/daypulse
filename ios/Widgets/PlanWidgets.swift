@@ -335,6 +335,7 @@ private enum TLItem { case row(TLRow), free(Double), now }
 
 private struct TLRowView: View {
     let r: TLRow, at: Date, isNow: Bool, action: Bool
+    var maxH: CGFloat = 44
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(hm(r.a)).font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
@@ -342,7 +343,7 @@ private struct TLRowView: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(r.ok ? r.color : r.color.opacity(isNow ? 0.45 : 0.25))
                 if r.ok { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.black) } else { Text(r.i).font(.system(size: 12)) }
             }
-            .frame(width: 26, height: max(24, min(44, r.m / 2)))
+            .frame(width: 26, height: max(24, min(maxH, r.m / 2)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.n).font(.system(size: 13, weight: isNow ? .bold : .semibold)).lineLimit(1)
                     .strikethrough(r.ok).foregroundStyle(r.ok ? .secondary : .primary)
@@ -372,6 +373,128 @@ private struct TLRowView: View {
     }
 }
 
+/// What's left of today: the time till lights out, the study still planned, and the free time
+/// between everything planned (to-dos, PG27 lectures, duty, and the ideal day's study blocks),
+/// with when that free time is. Worked out at each redraw, so it shrinks as the day goes.
+struct DayLeft {
+    let end: Date, src: String
+    let left: Double, study: Double, free: Double
+    let windows: [(Date, Date)]
+    /// Now falls in a free stretch: the free time runs down live.
+    let inFree: Bool
+
+    private static let studyK: Set<String> = ["rev", "block1", "block2", "studyA", "studyB"]
+    private static let dutyK: Set<String> = ["duty", "duty2"]
+
+    init?(_ s: J, now: Date) {
+        let x = s["tle"]
+        guard let e = x["e"].num, let b = x["b"].num else { return nil }
+        end = Date(ms: e); src = x["src"].str ?? "bed"
+        let n = now.timeIntervalSince1970 * 1000
+        var busy: [(Double, Double)] = [], st: [(Double, Double)] = []
+        for r in s["tl"].arr where !r["ok"].bool {
+            let m = max(5, r["m"].num ?? 30) * 6e4
+            var a = b + (r["a"].num ?? 0) * 6e4, z = a + m
+            if r["run"].bool, let ra = r["ra"].num, ra > 0 { a = ra; z = max(n, ra + m) }
+            busy.append((a, z)); if r["ty"].str == "pg" { st.append((a, z)) }
+        }
+        for p in s["idl"]["ph"].arr {
+            let k = p["k"].str ?? ""
+            guard Self.studyK.contains(k) || Self.dutyK.contains(k), let a = p["a"].num, let z = p["b"].num else { continue }
+            busy.append((a, z)); if Self.studyK.contains(k) { st.append((a, z)) }
+        }
+        /// Clipped to now...lights out, overlaps merged (a lecture inside Block 1 counts once).
+        func merged(_ L: [(Double, Double)]) -> [(Double, Double)] {
+            var out: [(Double, Double)] = []
+            for (a, z) in L.map({ (max($0.0, n), min($0.1, e)) }).filter({ $0.1 > $0.0 }).sorted(by: { $0.0 < $1.0 }) {
+                if let l = out.last, a <= l.1 { out[out.count - 1].1 = max(l.1, z) } else { out.append((a, z)) }
+            }
+            return out
+        }
+        let B = merged(busy), S = merged(st)
+        left = max(0, (e - n) / 6e4)
+        study = S.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
+        free = max(0, left - B.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4)
+        var w: [(Date, Date)] = [], from = n
+        for (a, z) in B + [(e, e)] {
+            if a - from >= 15 * 6e4 { w.append((Date(ms: from), Date(ms: a))) }
+            from = max(from, z)
+        }
+        windows = w
+        inFree = B.first.map { $0.0 > n } ?? true
+    }
+    /// Every moment the picture changes: a free stretch starts or ends.
+    var marks: [Date] { windows.flatMap { [$0.0, $0.1] } + [end] }
+}
+
+private func clockOf(_ d: Date) -> String {
+    let c = Calendar.current
+    return hm(Double(c.component(.hour, from: d) * 60 + c.component(.minute, from: d)))
+}
+
+/// "9:40:12 left till lights out 1:00a" running live, and the study and free time left.
+private struct DayLeftHeader: View {
+    let L: DayLeft, now: Date, large: Bool
+    var body: some View {
+        if large { full } else { compact }
+    }
+    /// Medium: one line of numbers and one of free windows, so the rows still fit.
+    private var compact: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if L.left > 0 {
+                HStack(spacing: 4) {
+                    Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(dmTeal).frame(maxWidth: 66, alignment: .leading)
+                    Group {
+                        if L.inFree && L.free > 0 { Text("left · 📚 \(dur(L.study)) · 🟢 ") + Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free") }
+                        else { Text("left · 📚 \(dur(L.study)) · 🟢 \(dur(L.free)) free") }
+                    }
+                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                }
+                if let w = L.windows.first {
+                    Text("Free \(clockOf(w.0))–\(clockOf(w.1))\(L.windows.count > 1 ? " · +\(L.windows.count - 1) more" : "") · till \(L.src) \(clockOf(L.end))")
+                        .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            } else {
+                Text("Day's done: \(L.src) was \(clockOf(L.end))").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            }
+        }
+    }
+    private var full: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                if L.left > 0 {
+                    Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(dmTeal).frame(maxWidth: 80, alignment: .leading)
+                    Text("left till \(L.src) \(clockOf(L.end))").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    Text("Day's done: \(L.src) was \(clockOf(L.end))").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                }
+            }
+            if L.left > 0 {
+                HStack(spacing: 10) {
+                    Label { Text("\(dur(L.study)) study planned").monospacedDigit() } icon: { Text("📚") }
+                    Label {
+                        // In a free stretch it runs down live; inside a plan it waits.
+                        if L.inFree && L.free > 0 { Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true).monospacedDigit() + Text(" free") }
+                        else { Text("\(dur(L.free)) free").monospacedDigit() }
+                    } icon: { Text("🟢") }
+                }
+                .font(.system(size: 11, weight: .semibold)).labelStyle(TightLabel())
+                if !L.windows.isEmpty {
+                    let shown = L.windows.prefix(4)
+                    Text("Free " + shown.map { "\(clockOf($0.0))–\(clockOf($0.1))" }.joined(separator: " · ") + (L.windows.count > shown.count ? " · +\(L.windows.count - shown.count)" : ""))
+                        .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+        }
+    }
+}
+
+private struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 3) { configuration.icon; configuration.title } }
+}
+
 struct DayTimelineView: View {
     @Environment(\.widgetFamily) private var family
     let e: PickEntry
@@ -381,6 +504,14 @@ struct DayTimelineView: View {
     var body: some View {
         let all = e.s["tl"].arr.map(TLRow.init).filter { !$0.k.isEmpty }
         if e.s["tl"].isNil { Need(text: "Open DoctorMe once to fill this in") }
+        else if all.isEmpty, family != .accessoryRectangular, let L = DayLeft(e.s, now: e.date) {
+            VStack(alignment: .leading, spacing: 6) {
+                DMKicker(text: "Today's timeline", color: dmTeal)
+                DayLeftHeader(L: L, now: e.date, large: family == .systemLarge)
+                Text("Nothing else has a time today. Give a to-do or routine a time in DayPulse.").font(.system(size: 11)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        }
         else if all.isEmpty { Need(text: "Nothing has a time today. Give a to-do or routine a time in DayPulse.") }
         else { content(all) }
     }
@@ -403,11 +534,15 @@ struct DayTimelineView: View {
                 } else {
                     Text("Today").font(.system(size: 12, weight: .semibold)).widgetAccentable()
                     Text("\(all.filter(\.ok).count) of \(all.count) done").font(.system(size: 14, weight: .bold))
+                    if let L = DayLeft(e.s, now: e.date), L.left > 0 {
+                        (Text(timerInterval: e.date...L.end, countsDown: true) + Text(" left · \(dur(L.free)) free")).font(.system(size: 11)).monospacedDigit().lineLimit(1)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            let n = family == .systemLarge ? 7 : 3
+            let L = DayLeft(e.s, now: e.date)
+            let n = family == .systemLarge ? (L == nil ? 7 : 6) : (L == nil ? 3 : 2)
             let from = max(0, min((f ?? all.count) - (family == .systemLarge ? 1 : 0), all.count - n))
             let shown = Array(all[from..<min(all.count, from + n)])
             VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 4) {
@@ -416,10 +551,11 @@ struct DayTimelineView: View {
                     Spacer()
                     Text("\(all.filter(\.ok).count)/\(all.count)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.secondary)
                 }
+                if let L { DayLeftHeader(L: L, now: e.date, large: family == .systemLarge) }
                 ForEach(Array(items(shown).enumerated()), id: \.offset) { _, it in
                     switch it {
                     case .row(let r):
-                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false)
+                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 44 : 28)
                     case .free(let m):
                         HStack(spacing: 8) {
                             Spacer().frame(width: 38)
@@ -462,7 +598,9 @@ struct DayTimelineProvider: TimelineProvider {
         // Redraw as each row starts and ends, so "now" moves along the rail by itself.
         var marks = Set<Date>()
         for r in first.s["tl"].arr.map(TLRow.init) { for d in [r.start(now), r.end(now)] where d > now && d < now.addingTimeInterval(8 * 3600) { marks.insert(d) } }
-        for d in marks.sorted().prefix(20) { list.append(entry(d)) }
+        if let L = DayLeft(first.s, now: now) { for d in L.marks where d > now && d < now.addingTimeInterval(20 * 3600) { marks.insert(d) } }
+        for q in 1...12 { marks.insert(now.addingTimeInterval(Double(q) * 900)) }
+        for d in marks.sorted().prefix(36) { list.append(entry(d)) }
         completion(Timeline(entries: list, policy: .after(now.addingTimeInterval(15 * 60))))
     }
     private func entry(_ d: Date) -> PickEntry {
@@ -480,7 +618,7 @@ struct TimelineWidget: Widget {
                 .widgetURL(URL(string: "doctorme://dp"))
         }
         .configurationDisplayName("Timeline")
-        .description("Today on one rail: to-dos, routines, PG27 lectures and duty at their times, free time between, now moving along. Start or tick the one now.")
+        .description("Today on one rail: the time left till lights out running live, study planned, how much is free and when. To-dos, routines, PG27 lectures and duty at their times. Start or tick the one now.")
         .supportedFamilies([.systemMedium, .systemLarge, .accessoryRectangular])
     }
 }

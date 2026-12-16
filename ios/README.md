@@ -3,7 +3,7 @@
 DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
 
 - **Ten Home Screen widgets**, each a different job (see "Adding the widgets"): Today, Now, Log,
-  Timers, Day, PG27, Habit, Next move, Routine, Timeline, Gym, Fuel, Battery and PG27 list. Today and Now are built on what you planned against what it really took:
+  Timers, Day, PG27, Habit, Next move, Routine, Timeline, Gym, Fuel, Battery, PG27 list and Exams. Today and Now are built on what you planned against what it really took:
   tap a to-do or Floor item and it asks "Starting now" (its timer runs) or "Already done" (ticks it).
 - **Lock Screen widgets**: Now, At a glance, Day, PG27, Habit, Next move, and one-tap **+ Water**,
   **Urge beaten** (for a habit you pick, named on the widget) and **Shutdown**.
@@ -135,7 +135,11 @@ The app keeps its own copy of each app's data, separate from Safari's.
   - **Timeline** (medium, large; Lock Screen wide): everything today that has a time (to-dos,
     routines, PG27 lectures and blocks, duty) on one rail, with free time between and a line at
     now. The row now fills as it goes; done rows are crossed off; the one now or next has Start
-    and Done (a routine: Start).
+    and Done (a routine: Start). On top: the time left till lights out (the Ideal day's, else half
+    an hour after Shutdown), ticking live; the study still planned (PG27 lectures and the Ideal
+    day's study blocks); how much is free once to-dos, duty and study are taken out (overlaps
+    counted once), running down live while you're in a free stretch; and when the free stretches
+    are (15 minutes or more). Data: the snapshot's `tle` with `tl` and `idl`.
   - **Gym** (small, medium, large; Lock Screen round or wide): today's session set by set. The next
     set's weight and reps (your progression), a rest countdown after each set, **+ Set** in one
     tap. No session yet: the next plan in your rotation, with **Start** (it starts the Gym timer).
@@ -144,6 +148,11 @@ The app keeps its own copy of each app's data, separate from Safari's.
   - **Battery** (small, medium; Lock Screen round or wide): 1 to 5 in one tap, and your last 7 days.
   - **PG27 list** (small, medium, large; Lock Screen wide): today's revisions and new lectures. ✓
     marks one done on the widget; tapping it opens it in PG27.
+  - **Exams** (small, medium, large; Lock Screen round or wide): every exam ahead (PG27 → Settings)
+    counting down live: whole days, then the hours, minutes and seconds ticking (redrawn each time
+    the day count drops). The next GT rehearsal, whether the revisions fit before the first exam,
+    weeks and Sundays left, and today's study against its goal. Exams start at 9:00 am. Data:
+    PG27's snapshot `ex`, `gt`, `fit`. `ExamWidgets.swift`.
   - Logging, ticking and the "starting or done?" question run inside the widget, so it redraws at
     once. Starting or stopping a timer wakes the app for a moment, because the Lock Screen timer
     can only be started from the app.
