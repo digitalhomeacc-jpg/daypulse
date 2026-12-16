@@ -35,11 +35,11 @@ Most useful first. ✅ done (build 17 or the next build), 🟡 planned, ⛔ left
 | Score, plan vs actual | Day, At a glance | ✅ |
 | PG27 focus, study today | PG27 widget, PG27 focus Control | ✅ |
 | PG27 lectures at their times | Timeline + Today (named, no duplicates) | ✅ |
-| Every timer has a clock (running timer per task) | Today/Now/Timeline rows show their own clock while running | 🟡 make the clock visible on every running row in Timeline, not only "now" |
-| Gym sets | Live Activity "+ Set" | 🟡 Gym widget: next exercise, last weight × reps, + Set, rest countdown |
-| Mood / battery check-in | — | 🟡 5 taps (1–5) on a small widget, writes mood |
-| Protein / kcal | Day large | 🟡 Fuel widget: protein vs goal, last 3 foods as buttons |
-| PG27 revision due / questions | PG27 widget | 🟡 Revisions widget: due count, Start the next one; Right/Wrong counter |
+| Every timer has a clock (running timer per task) | Today/Now/Timeline rows show their own clock while running | ✅ build 19: the running row counts up from when you really started, against its plan |
+| Gym sets | Live Activity "+ Set" | ✅ build 19: Gym widget, set by set, + Set, rest countdown, Start the next plan |
+| Mood / battery check-in | — | ✅ build 19: Battery widget, 1–5 in one tap (Home and Lock Screen), 7 days |
+| Protein / kcal | Day large | ✅ build 19: Fuel widget, protein, kcal, water, the food that closes the gap |
+| PG27 revision due / questions | PG27 widget | ✅ build 19: PG27 list widget, today's revisions and lectures, ✓ on the widget, tap opens it |
 | Weekly review, Insights | — | ⛔ reading screens; the app is the right place |
 | Editing lists, settings, plans | — | ⛔ needs typing |
 | Journal | — | ⛔ needs typing |
@@ -67,11 +67,18 @@ In the app (long press or ⋯ menu):
 | Idle / Drift 7h 26m during duty | All Screen Time (iPhone + iPad, lectures included) counted as drift | Only phone time outside good timers (Duty, Study, Strength...) and outside study apps counts |
 | "Urge beaten" didn't say which habit | One generic button | Per-habit everywhere; old buttons go to the likeliest habit |
 | PG27 Plan it for me made nameless "New lectures" and duplicates in DayPulse | Only hand-planned lectures were used; both blocks and lectures were sent | Uses the day's lined-up lectures; sends each once at its time; picker to move lectures between blocks |
+| Duty on the timer (place-started) didn't count | Only PG27's answer counted | Duty timer ≥ 60 min counts as attended when PG27 has no answer: score, Doctor week, Floor "Duty" |
+| Score's screen part counted lectures and duty phone time | It used all Screen Time | Leisure screen time only; no Screen Time data = no screen part (was a free full mark) |
+| Two good timers at once took drift minutes off twice | Overlaps not merged | Merged first |
+| No sleep on a free Apple ID without the Watch Shortcut | Sleep timer nights were ignored | A Sleep timer night (2h+, ended before 4 pm) counts when there's no Watch night |
+| Watch workouts never counted for gym | Workouts are text; the check read a number | Uses the workout count; one gym rule everywhere (20 min, a set, or a workout) |
+| ₹ "typical price" skewed | Only priced logs were averaged | Every log at its price (plain + = the default) |
+| Reclaimed money negative for a habit added later | Its baseline was zero | Left out until it has a baseline |
 | Caps went back to defaults | A fresh copy's defaults beat the cloud | Fixed earlier (9.24.9), with a restore button |
 
 ## 5. Logic audit: still to go through
 
-Not checked yet, in this order: Floor auto-ticks (steps, water, protein, sleep from names),
-repeats due rules (every n days, weekdays), score and Doctor mode week, pace and taper, money,
-sleep mapping (Shutdown → Sleep → wake), shift attendance against PG27, PG27 revision spacing,
-backlog and forecast, sync merge for lists and days, alarms sent to the phone.
+Checked in build 19: Floor auto-ticks, repeats due rules, score, Doctor mode week, pace, money,
+sleep mapping, duty attendance (fixes above). Pace and repeats were right as they were.
+Not checked yet: taper steps, PG27 revision spacing, backlog and forecast, sync merge for lists
+and days, alarms sent to the phone.
