@@ -122,6 +122,10 @@ The app keeps its own copy of each app's data, separate from Safari's.
 - **Controls:** open Control Center → long press → Add a Control → DoctorMe: + Water,
   Urge beaten, Shutdown, Quick log (any button), Study timer, PG27 focus. Or Lock Screen →
   Customize → the buttons at the bottom. Or Settings → Action Button → Controls.
+- **Still seeing only the old widgets** (DayPulse and PG27) after installing a new build? Restart the
+  iPhone once. iOS keeps its list of an app's widgets until the app's build number changes or the
+  phone restarts. Builds up to 16 Dec 03:40 all had build number 1, so the list could stay old;
+  each build now has its own number (shown in the Setup check after the time).
 - **The Lock Screen timer** appears by itself when a timer runs. Settings → DoctorMe → Live
   Activities must be on (it is by default).
 
@@ -151,8 +155,9 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
 - **Apple Health.** Meals (calories, protein, carbs, fat) and water logged in DayPulse are saved
   to Health once each (today's and yesterday's). Undo one in DayPulse and it leaves Health too.
   Meals the app saved are marked as sent, so the DP Food to Health Shortcut skips them. The app
-  never reads Health. If this install was signed without Health, the Setup check shows it red:
-  keep the Shortcut then.
+  never reads Health. **On a free Apple ID this doesn't work:** Sideloadly signs the app without
+  Apple Health (Apple doesn't give it to free Apple IDs), so the section says "Not on this install"
+  and DP Food to Health stays. A paid developer account would allow it.
 - **Quick log Control.** In Control Center: long press → Add a Control → DoctorMe → Quick log,
   then choose the button: water, a counter, a timer, a Floor item or Shutdown. Add as many as
   you like. The same Control goes on the Lock Screen's bottom buttons and the Action button.

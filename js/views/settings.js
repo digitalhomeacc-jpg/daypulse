@@ -10,7 +10,7 @@ import { pgCache } from '../pg27.js';
 import { openEditor, LISTS } from './editor.js';
 import { openPin } from './flows.js';
 import { APP_VERSION } from '../version.js';
-import { widgetsSec, nudgeSec, menuCode, silentCode, extraGet, get } from './widgets.js';
+import { widgetsSec, dmWidgetsSec, nudgeSec, menuCode, silentCode, extraGet, get } from './widgets.js';
 import { openSetup, setupProgress } from './setup.js';
 import { tile } from '../install.js';
 import { calib, baselineOf } from '../coach.js';
@@ -120,7 +120,7 @@ function studioView() {
   const getL = (code, label) => get(code, label);
   const bt2 = S.settings.backTap2 || 'cigs:10';
   let sec = '';
-  if (SEC === 'widgets') sec = widgetsSec();
+  if (SEC === 'widgets') sec = dmApp() ? dmWidgetsSec() : widgetsSec();
   if (SEC === 'nudge') sec = nudgeSec();
   if (SEC === 'tap') sec = `<div class="card"><h2>Easiest: use a DP button</h2><p class="hint" style="margin:0 0 10px">Got DP Core and the buttons from the Widgets tab? Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → pick any DP shortcut, e.g. <b>DP Air Break - C Rs10</b>. For a log with only a vibration (no notification):</p>
       <div class="btns">${getL(silentCode(S.settings.backTap2 || 'cigs:10'), 'Get DP Silent Tap')}</div><p class="hint">Logs whatever is picked below, with a vibration only. Re-get it after changing the pick.</p></div>
@@ -133,7 +133,8 @@ function studioView() {
     <div class="card"><h2>Triple Tap · beat an urge</h2>${seg('s-bt3', S.settings.backTap3 || 'sos', [['sos', 'Open SOS'], ['urge_resisted', 'Silent log']])}
       ${(S.settings.backTap3 || 'sos') === 'sos' ? `<div class="field" style="margin-top:12px"><span>Open URLs</span><code>${h(appUrl())}#sos</code></div>${cp(`${appUrl()}#sos`)}<ol class="steps"><li>New shortcut <b>DP SOS</b> → <b>Open URLs</b> → paste.</li><li>Back Tap → <b>Triple Tap</b> → DP SOS. Opens straight into the 90-second shield.</li></ol>`
         : `<div class="field" style="margin-top:12px"><span>JSON body (same URL as above)</span><code>${h(body('urge_resisted'))}</code></div>${cp(body('urge_resisted'), 'Body')}`}</div>`;
-  if (SEC === 'action') sec = `<div class="card"><h2>Get it ready-made</h2><p class="hint" style="margin:0 0 10px">A menu Shortcut built from the list below (needs DP Core from the Widgets tab). Settings → <b>Action Button</b> → Shortcut → <b>DP Menu</b>. Edit the list, then get it again.</p>
+  if (SEC === 'action' && dmApp()) sec = `<div class="card"><h2>Use a DoctorMe Control</h2><p class="hint" style="margin:0 0 10px">Settings → <b>Action Button</b> → <b>Controls</b> → <b>DoctorMe</b> → <b>Quick log</b>, then pick the button (water, a counter, a timer, a Floor item or Shutdown). Or <b>+ Water</b>, <b>Urge beaten</b>, <b>Shutdown</b>, <b>Study timer</b>, <b>PG27 focus</b>. No Shortcut needed.</p></div>`;
+  else if (SEC === 'action') sec = `<div class="card"><h2>Get it ready-made</h2><p class="hint" style="margin:0 0 10px">A menu Shortcut built from the list below (needs DP Core from the Widgets tab). Settings → <b>Action Button</b> → Shortcut → <b>DP Menu</b>. Edit the list, then get it again.</p>
       <div class="btns">${getL(menuCode(), 'Get DP Menu')}</div><p class="hint">Items that open DayPulse open it in Safari: iOS doesn't let anything open a Home Screen web app directly.</p></div>
     <div class="card"><h2>Action Button menu</h2><p class="hint" style="margin:0 0 10px">Edit, rename or reorder here. The hand-built version below reads it live; the ready-made one needs a re-get.</p>
       ${S.actionMap.map((x, i) => `<div class="ed" data-key="am-${x.id}"><input class="in sm grow" data-in="s-am" data-i="${i}" data-f="label" value="${h(x.label)}"><select class="in sm" style="width:42%" data-ch="s-amk" data-i="${i}">${KINDS().map(([k, l]) => `<option value="${k}" ${k === x.kind ? 'selected' : ''}>${h(l)}</option>`).join('')}</select>
@@ -177,14 +178,18 @@ function studioView() {
   if (SEC === 'links') sec = `<div class="card"><h2>Deep links · work offline</h2><p class="hint" style="margin:0 0 10px">For Shortcuts "Open URLs", widgets or the Home Screen. Logged on this phone instantly, synced later.</p>
       ${[['cigs:10', 1], ['cigs:25', 1], ['urge_resisted', 1], ['water', 250], ['toggle:study', 1], ['toggle:gang', 1], ['reset', 1]].map(([k, v]) => { const u = `${appUrl()}#quick?kind=${encodeURIComponent(k)}&val=${v}`; return `<div class="field"><span>${h(kindLabel(k))}</span><div class="hstack"><code class="grow">${h(u)}</code>${cp(u, '')}</div></div>`; }).join('')}
       <p class="hint">Also: <b>#sos</b>, <b>#reset</b>, <b>#debrief</b>, <b>#map</b>, <b>#health</b>.</p></div>`;
-  return `<div class="shead">${back('s-main')}<h3>Widgets & Shortcuts</h3></div>
-    <div class="grouped">${navRow('s-setup', ICON.sparkle, '#30b0c7', 'Setup Assistant', 'The easy way: adds DP Core and every button, step by step')}</div>
-    <div class="card"><h2>Your private Shortcut key</h2>
+  const keyCard = `<div class="card"><h2>Your private Shortcut key</h2>${dmApp() ? '<p class="hint" style="margin:0 0 8px">Only for the Shortcuts you still keep (DP Watch, Nudges, Wake Brief). The widgets and Controls above don\'t need it.</p>' : ''}
       ${!a ? '<p class="hint" style="margin:0">Sign in first (Cloud & PG27). The key comes from your PG27 account.</p>'
         : key ? `<code class="${keyShown ? '' : 'mask'}">${keyShown ? h(key) : '••••••••••••••••••••••••'}</code><div class="btns" style="margin-top:8px"><button class="btn sm" data-act="s-key-show">${keyShown ? 'Hide' : 'Show'}</button>${cp(key, 'Copy key')}<button class="btn sm" data-act="s-test">Test</button></div>
           <p class="hint">Same key as PG27's Health Shortcut: one secret for both apps. <button class="link small" data-act="s-key-rotate">Replace key</button></p>`
-        : '<button class="btn primary block" data-act="s-key-make">Get my key</button>'}</div>
-    <div class="tabsx" role="tablist">${tabs.map(([v, l]) => `<button class="chip${v === SEC ? ' on' : ''}" data-act="s-sec" data-v="${v}" aria-pressed="${v === SEC}">${l}</button>`).join('')}</div>${sec}`;
+        : '<button class="btn primary block" data-act="s-key-make">Get my key</button>'}</div>`;
+  const tabRow = `<div class="tabsx" role="tablist">${tabs.map(([v, l]) => `<button class="chip${v === SEC ? ' on' : ''}" data-act="s-sec" data-v="${v}" aria-pressed="${v === SEC}">${l}</button>`).join('')}</div>`;
+  // In the iPhone app: no Setup Assistant (that adds Shortcuts), and the key comes last.
+  if (dmApp()) return `<div class="shead">${back('s-main')}<h3>Widgets & Shortcuts</h3></div>${tabRow}${sec}${keyCard}`;
+  return `<div class="shead">${back('s-main')}<h3>Widgets & Shortcuts</h3></div>
+    <div class="grouped">${navRow('s-setup', ICON.sparkle, '#30b0c7', 'Setup Assistant', 'The easy way: adds DP Core and every button, step by step')}</div>
+    ${keyCard}
+    ${tabRow}${sec}`;
 }
 ACT['s-sec'] = el => { SEC = el.dataset.v; haptic(); refreshSheet(); };
 ACT['s-copy'] = el => copy(el.dataset.v);

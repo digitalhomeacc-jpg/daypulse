@@ -26,12 +26,15 @@ final class SettingsModel: ObservableObject {
     @Published var notif: UNAuthorizationStatus = .notDetermined
     @Published var ringState = ""
     @Published var setup = SetupCheck.Report(ok: true, head: "", text: "", hasReport: false)
+    /// Whether this install may use Apple Health (a free Apple ID through Sideloadly can't).
+    @Published var health: Bool? = Health.allowed
 
     init() { refresh() }
 
     func refresh() {
         ringState = Ring.stateText
         setup = SetupCheck.report()
+        if health == nil { Health.check { ok in self.health = ok } }
         Task {
             let st = await UNUserNotificationCenter.current().notificationSettings()
             self.notif = st.authorizationStatus
@@ -217,13 +220,21 @@ struct SettingsView: View {
 
     private var healthSection: some View {
         Section {
-            Toggle("Meals: calories, protein, carbs, fat", isOn: Binding(get: { hFood }, set: { v in hFood = v; if v { Health.ask { _ in tick += 1; Health.sync() } } }))
-            Toggle("Water", isOn: Binding(get: { hWater }, set: { v in hWater = v; if v { Health.ask { _ in tick += 1; Health.sync() } } }))
+            if m.health == false {
+                Label("Not on this install", systemImage: "heart.slash").foregroundStyle(.secondary)
+            } else {
+            Toggle("Meals: calories, protein, carbs, fat", isOn: Binding(get: { hFood }, set: { v in hFood = v; if v { Health.ask { _ in tick += 1; m.health = Health.allowed ?? m.health; Health.sync() } } }))
+            Toggle("Water", isOn: Binding(get: { hWater }, set: { v in hWater = v; if v { Health.ask { _ in tick += 1; m.health = Health.allowed ?? m.health; Health.sync() } } }))
             if !Health.lastError.isEmpty { Text(Health.lastError).font(.footnote).foregroundStyle(.red).id(tick) }
+            }
         } header: {
             Text("Apple Health")
         } footer: {
-            Text("Each meal and glass logged in DayPulse goes to Health once (today's and yesterday's). Undo one in DayPulse and it leaves Health too. Nothing is read from Health. If the Setup check below shows Apple Health in red, this install was signed without Health: keep the DP Food to Health Shortcut then.")
+            if m.health == false {
+                Text("Sideloadly signs DoctorMe with your free Apple ID, and Apple doesn't let free Apple IDs use Apple Health. So this install can't save to Health: keep the DP Food to Health Shortcut. A paid Apple developer account would allow it.")
+            } else {
+                Text("Each meal and glass logged in DayPulse goes to Health once (today's and yesterday's). Undo one in DayPulse and it leaves Health too. Nothing is read from Health.")
+            }
         }
     }
 
@@ -265,9 +276,9 @@ struct SettingsView: View {
             Retire(old: "DP Alarms (and PG27's alarm Shortcut)", now: "Reminders, above")
             Retire(old: "DP water, habit, moment, Floor and food buttons, DP Shutdown, DP Menu", now: "The Quick log Control, the widgets")
             Retire(old: "DP Night Charger, DP App Opened, DP App Closed", now: "The DoctorMe actions, above")
-            Retire(old: "DP Food to Health", now: "Apple Health, above (once its row in the Setup check is green)")
+            if m.health != false { Retire(old: "DP Food to Health", now: "Apple Health, above (once its row in the Setup check is green)") }
             Retire(old: "DP Core", now: "Keep it while anything above still runs a DP Shortcut")
-            Retire(old: "DP Nudge, DP Wake Brief, DP Watch", now: "Keep these: the app can't do them yet")
+            Retire(old: m.health == false ? "DP Nudge, DP Wake Brief, DP Watch, DP Food to Health" : "DP Nudge, DP Wake Brief, DP Watch", now: "Keep these: the app can't do them yet")
         } header: {
             Text("Shortcuts you can delete")
         }
@@ -285,7 +296,7 @@ struct SettingsView: View {
             CheckRow(name: "Notifications", value: notif, ok: m.notif == .authorized || m.notif == .provisional)
             CheckRow(name: "Live Activities", value: live ? "on" : "off (iPhone Settings → DoctorMe)", ok: live)
             if m.ring { CheckRow(name: "Ring as alarms", value: m.ringState, ok: m.ringState == "Allowed") }
-            if hFood || hWater { CheckRow(name: "Apple Health", value: health, ok: health == "on") }
+            if m.health != false && (hFood || hWater) { CheckRow(name: "Apple Health", value: health, ok: health == "on") }
             if places.places.contains(where: { $0.on }) { CheckRow(name: "Location", value: loc.0, ok: loc.1) }
             Text("Build: \(Build.time)").font(.footnote)
             Text(m.setup.head).font(.footnote).foregroundStyle(.secondary)

@@ -246,7 +246,8 @@ ACT['setup-hide'] = () => { setup.hidden = 1; persist(); haptic(); app.render();
 
 // "Finish Setting Up DayPulse", like the iPhone's own card, until it's done or dismissed.
 export function setupCard() {
-  if (setup.complete || setup.hidden) return '';
+  // In the iPhone app its own widgets and Controls do this without Shortcuts (Settings → DoctorMe settings).
+  if (setup.complete || setup.hidden || window.webkit?.messageHandlers?.dm) return '';
   const p = setupProgress();
   return `<button class="card setupcard" data-key="setupcard" data-act="setup">${tile(ICON.sparkle, TEAL, 'lg')}
     <span class="grow"><b>Finish Setting Up DayPulse</b><small>${p.done ? `${p.done} of ${p.total} done · ` : ''}One-tap logging from your Home Screen</small></span>

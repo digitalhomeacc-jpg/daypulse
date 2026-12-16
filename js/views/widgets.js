@@ -40,6 +40,23 @@ function watchCard(key) {
       <li>On the Watch: touch and hold the watch face → <b>Edit</b> → Complications → <b>Shortcuts → DP Watch</b>. Put the <b>Timer</b> complication next to it: that's your countdown, always on the face.</li></ol>
     <p class="hint">The list is today as DayPulse last synced it (it syncs whenever you change something, and every few minutes while it's open). The Watch needs your iPhone nearby or Wi-Fi. If you finish on the iPhone, dismiss the Watch countdown yourself: DayPulse can't reach Apple's timer.</p></div>`;
 }
+// Inside the iPhone app (DoctorMe): its own widgets and Controls, no Shortcuts needed. The names are
+// exactly as the phone shows them. Safari keeps the Shortcuts guide below.
+export function dmWidgetsSec() {
+  const li = (t, s) => `<li><b>${t}</b>${s ? ` · ${s}` : ''}</li>`;
+  return `<div class="card"><h2>DoctorMe's own widgets</h2>
+    <p class="hint" style="margin:0 0 10px">Long-press the Home Screen → <b>Edit</b> → <b>Add Widget</b> → <b>DoctorMe</b>. Every tap logs at once, with the app closed. No Shortcuts, no key.</p>
+    <ol class="steps">${li('One habit', 'a counter against its cap, + to log. Edit Widget picks the counter')}${li('Floor', "today's Floor, tick from the Home Screen")}${li('Timers', 'four timers, tap to start or stop. Edit Widget: DayPulse or PG27')}${li('Next up', 'the next to-do, a countdown, Start')}${li('Menu', 'tap an option, then pick: water, a habit and its price, a timer, the Floor, food')}${li('DayPulse', 'what is running and what is next')}${li('PG27', 'study today and the focus timer')}</ol></div>
+  <div class="card"><h2>Lock Screen</h2>
+    <p class="hint" style="margin:0 0 10px">Long-press the Lock Screen → <b>Customize</b> → <b>Lock Screen</b> → the widget row → <b>DoctorMe</b>.</p>
+    <ol class="steps">${li('+ Water')}${li('Urge beaten')}${li('Shutdown')}${li('DayPulse')}${li('PG27')}</ol></div>
+  <div class="card"><h2>Controls and the Action button</h2>
+    <p class="hint" style="margin:0 0 10px">Control Center → long-press → <b>Add a Control</b> → <b>DoctorMe</b>. The same Controls go on the Lock Screen's two bottom buttons, and on the Action button: Settings → <b>Action Button</b> → <b>Controls</b> → DoctorMe.</p>
+    <ol class="steps">${li('Quick log', 'then pick the button: water, a counter, a timer, a Floor item or Shutdown')}${li('+ Water')}${li('Urge beaten')}${li('Shutdown')}${li('Study timer')}${li('PG27 focus')}</ol>
+    <p class="hint">Not seeing them after installing a new build? Restart the iPhone once: iOS refreshes its list of widgets then.</p>
+    <div class="btns"><button class="btn sm" data-act="s-dm">DoctorMe settings</button></div></div>`;
+}
+
 export function widgetsSec() {
   const G = groups(), key = sync.status.key;
   const s1 = G.filter(g => g.screen === 1).map(g => ({ size: g.size, title: g.folder, items: g.items.map(b => short(b.name)) }));
