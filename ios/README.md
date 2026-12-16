@@ -2,8 +2,8 @@
 
 DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
 
-- **Eight Home Screen widgets**, each a different job (see "Adding the widgets"): Today, Now, Log,
-  Timers, Day, PG27, Habit and Next move. Today and Now are built on what you planned against what it really took:
+- **Ten Home Screen widgets**, each a different job (see "Adding the widgets"): Today, Now, Log,
+  Timers, Day, PG27, Habit, Next move, Routine and Timeline. Today and Now are built on what you planned against what it really took:
   tap a to-do or Floor item and it asks "Starting now" (its timer runs) or "Already done" (ticks it).
 - **Lock Screen widgets**: Now, At a glance, Day, PG27, Habit, Next move, and one-tap **+ Water**,
   **Urge beaten** (for a habit you pick, named on the widget) and **Shutdown**.
@@ -119,6 +119,15 @@ The app keeps its own copy of each app's data, separate from Safari's.
   - **Next move** (small, medium, large; Lock Screen wide): the top of DayPulse's Now list (a slip
     just now, a risky hour, the next to-do, a meal, water), with its one-tap action. Worked out
     when the app last saved; after 3 hours it asks you to open DoctorMe.
+  - **Routine** (small, medium, large; Lock Screen round or wide): a routine as a timeline of its
+    steps, each with its minutes and clock time. Running: the step now counts down with a bar,
+    done steps are crossed off, **Done** and **Skip** move it on, and the end time moves with
+    you. Not started: **Start** (from its time, or now). Edit Widget picks the routine; left
+    empty it shows the one playing, else the next one due today.
+  - **Timeline** (medium, large; Lock Screen wide): everything today that has a time (to-dos,
+    routines, PG27 lectures and blocks, duty) on one rail, with free time between and a line at
+    now. The row now fills as it goes; done rows are crossed off; the one now or next has Start
+    and Done (a routine: Start).
   - Logging, ticking and the "starting or done?" question run inside the widget, so it redraws at
     once. Starting or stopping a timer wakes the app for a moment, because the Lock Screen timer
     can only be started from the app.
@@ -128,7 +137,7 @@ The app keeps its own copy of each app's data, separate from Safari's.
   **Urge beaten** and **Shutdown**, round or wide; a tap logs it. Urge beaten names its habit:
   the one picked in Edit Widget, else the one whose risky hour it is (or your last one).
 - **Controls:** open Control Center → long press → Add a Control → DoctorMe: + Water,
-  Urge beaten (pick the habit), Shutdown, Quick log (any button), Sleep, Duty, Floor: next, Study timer, PG27 focus. Or Lock Screen →
+  Urge beaten (pick the habit), Shutdown, Quick log (any button), Sleep, Duty, Floor: next, Study timer, PG27 focus, Routine: next step. Or Lock Screen →
   Customize → the buttons at the bottom. Or Settings → Action Button → Controls.
 - **Still seeing only the old widgets** (DayPulse and PG27) after installing a new build? Restart the
   iPhone once. iOS keeps its list of an app's widgets until the app's build number changes or the
@@ -245,7 +254,7 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
   Log and Day. `HomeWidgets.swift`: Timers and the shared entry and gate. `MoreWidgets.swift`: shared
   parts, At a glance, and the Sleep, Duty and Floor: next Controls. `LockActions.swift`: + Water,
   Urge beaten and Shutdown. `SmartWidgets.swift`: Habit, Next move, and the habit picker the
-  Urge beaten widget and Control use.
+  Urge beaten widget and Control use. `PlanWidgets.swift`: Routine, Timeline and the Next step Control.
 - `ios/WidgetUI`: how the Timers widget, the Lock Screen timer and the Dynamic Island look (plain
   SwiftUI views fed from the snapshot; widget extension only). `ios/App/HapticPatterns.swift`:
   the app's own haptics (app only).

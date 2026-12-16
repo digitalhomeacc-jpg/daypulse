@@ -314,6 +314,33 @@ enum Optimistic {
                 for i in dayL.indices { dayL[i]["run"] = (dayL[i]["k"] as? String) == key ? 1 : 0 }
                 if let i = dayL.firstIndex(where: { ($0["k"] as? String) == key }) { dayL[i]["b"] = before }
             }
+        } else if kind == "routine_start" {
+            // The Routine widget: the routine starts at its first step not done.
+            if let r = (s["rt"] as? [[String: Any]])?.first(where: { ($0["k"] as? String) == key }), s["pl"] == nil || s["pl"] is NSNull {
+                let st = (r["s"] as? [[String: Any]]) ?? []
+                let cur = st.firstIndex { !J($0)["ok"].bool } ?? 0
+                s["pl"] = ["src": key, "n": r["n"] ?? "", "i": r["i"] ?? "🔁", "cur": cur, "a": now, "e": 0, "p": 0,
+                           "s": st.map { ["n": $0["n"] ?? "", "i": $0["i"] ?? "•", "m": $0["m"] ?? 0, "st": J($0)["ok"].bool ? "done" : ""] as [String: Any] }] as [String: Any]
+            }
+        } else if kind == "routine_next" || kind == "routine_skip" {
+            // Ticks (or skips) the step you're on and starts the next; the last one ends the routine.
+            if var pl = s["pl"] as? [String: Any], var st = pl["s"] as? [[String: Any]] {
+                let c = J(pl)["cur"].int, src = pl["src"] as? String ?? ""
+                if c < st.count { st[c]["st"] = kind == "routine_next" ? "done" : "skip" }
+                var rts = (s["rt"] as? [[String: Any]]) ?? []
+                let ri = rts.firstIndex { ($0["k"] as? String) == src }
+                if kind == "routine_next", let ri, var rs = rts[ri]["s"] as? [[String: Any]], c < rs.count { rs[c]["ok"] = 1; rts[ri]["s"] = rs }
+                var nx = c + 1
+                while nx < st.count && (st[nx]["st"] as? String ?? "") == "done" { nx += 1 }
+                if nx >= st.count {
+                    s["pl"] = NSNull()
+                    if let ri { rts[ri]["ok"] = 1 }
+                    if var tl = s["tl"] as? [[String: Any]], let i = tl.firstIndex(where: { ($0["k"] as? String) == src }) { tl[i]["ok"] = 1; s["tl"] = tl }
+                } else {
+                    pl["s"] = st; pl["cur"] = nx; pl["a"] = now; pl["e"] = 0; s["pl"] = pl
+                }
+                s["rt"] = rts
+            }
         } else if kind.hasPrefix("floor:") {
             if let i = floor.firstIndex(where: { ($0["k"] as? String) == kind }) { floor[i]["ok"] = 1 }
             let dk = "f:" + String(kind.dropFirst(6))
@@ -336,6 +363,13 @@ enum Optimistic {
             var sh = (s["shut"] as? [String: Any]) ?? [:]
             sh["done"] = 1
             s["shut"] = sh
+        }
+        // The Timeline widget's rows follow: ticked, or the one now running.
+        if var tl = s["tl"] as? [[String: Any]] {
+            if kind == "task_done", let i = tl.firstIndex(where: { ($0["k"] as? String) == key }) { tl[i]["ok"] = 1; tl[i]["run"] = 0 }
+            if kind == "task" { for i in tl.indices { tl[i]["run"] = (tl[i]["k"] as? String) == key ? 1 : 0 } }
+            if kind.hasPrefix("floor:"), let i = tl.firstIndex(where: { ($0["k"] as? String) == "f:" + String(kind.dropFirst(6)) }) { tl[i]["ok"] = 1 }
+            s["tl"] = tl
         }
         s["btn"] = btn; s["todo"] = todo; s["floor"] = floor; s["day"] = dayL
         Store.setSnap("dp", s)

@@ -82,10 +82,24 @@ function begin(d, P) {
   P.a = Date.now(); P.e = 0; P.t0 = Date.now(); P.log = {}; delete P.p;
   day(d).play = P; runStep(d, P); stampDay(d); return true;
 }
-export function startRoutine(key) {
+// For the widgets: today's routines (steps, minutes, what's ticked), never a private one.
+export function widgetRoutines(d = today()) {
+  return tasksOn(d).filter(t => isRoutine(t) && !timerOf(t.it)?.vault).map(t => {
+    const st = routineSteps(d, t), at = atOf(d, t);
+    return { k: t.key, n: t.name, i: t.it.icon || '🔁', at, ok: isDone(d, t.key) ? 1 : 0, s: st.map(x => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), ok: stepDone(d, x) ? 1 : 0 })) };
+  });
+}
+// The one playing: each step with how it went, the current one, and when it started.
+export function widgetPlay() {
+  const P = playing(), d = today(); if (!P) return null;
+  return { src: P.src, n: P.name, i: P.icon || '▶', cur: P.i, a: P.a || Date.now(), e: Math.round(P.e || 0), p: P.p ? 1 : 0,
+    s: P.steps.map((x, j) => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), st: P.log?.[j]?.st || (j !== P.i && stepDone(d, x) ? 'done' : '') })) };
+}
+// A widget tap starts it without opening the player over whatever is on screen.
+export function startRoutine(key, quiet = false) {
   const d = today(), t = taskBy(d, key); if (!isRoutine(t)) return;
   const P = { id: uid(), name: t.name, icon: t.it.icon || '🔁', src: key, steps: routineSteps(d, t) };
-  if (!begin(d, P)) return; haptic(2); commit(); open();
+  if (!begin(d, P)) return; haptic(2); commit(); if (!quiet) open();
 }
 export function startRun(fromKey = null) {
   const d = today(), L = chainFrom(d, fromKey); if (!L.length) { toast('Nothing open to start'); return; }
