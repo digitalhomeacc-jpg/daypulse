@@ -14,7 +14,7 @@ private func mainTime(_ x: LiveSlot) -> Text {
     return upTimer(x.a)
 }
 
-private func tint(_ x: LiveSlot, stale: Bool) -> Color {
+private func slotTint(_ x: LiveSlot, stale: Bool) -> Color {
     guard x.al, x.g > 0 else { return Color(hex: x.c) }
     let used = x.p ? x.el : Date().timeIntervalSince(x.a)
     if stale || used >= x.g * 60 { return .red }
@@ -59,7 +59,7 @@ private struct LiveRow: View {
     let stale: Bool
     var compact = false
     var body: some View {
-        let col = tint(x, stale: stale)
+        let col = slotTint(x, stale: stale)
         VStack(alignment: .leading, spacing: compact ? 4 : 6) {
             HStack(spacing: 10) {
                 Text(x.i).font(compact ? .title3 : .title)
@@ -125,7 +125,7 @@ struct TimerLive: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        if let d = s.dp { LiveProgress(x: d, color: tint(d, stale: ctx.isStale)); LiveButtons(x: d, color: tint(d, stale: ctx.isStale)) }
+                        if let d = s.dp { LiveProgress(x: d, color: slotTint(d, stale: ctx.isStale)); LiveButtons(x: d, color: slotTint(d, stale: ctx.isStale)) }
                         if let p = s.pg { LiveProgress(x: p, color: Color(hex: p.c)); LiveButtons(x: p, color: Color(hex: p.c)) }
                     }
                 }
