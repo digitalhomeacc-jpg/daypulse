@@ -147,13 +147,14 @@ struct DoctorMeWidgets: WidgetBundle {
     }
 }
 
-/// One habit, Floor, Timers, Next up.
+/// One habit, Floor, Timers, Next up, Menu.
 struct HomeWidgets: WidgetBundle {
     var body: some Widget {
         OneHabitWidget()
         FloorWidget()
         TimersWidget()
         NextUpWidget()
+        MenuWidget()
     }
 }
 

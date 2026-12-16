@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, lastLog, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf } from './core.js';
+import { S, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight } from './coach.js';
 import { topMoves } from './views/now.js';
 import { applyQuick } from './quick.js';
@@ -32,7 +32,7 @@ export function nativeSnap() {
       btn.push({ k: `toggle:${m.id}`, ty: 't', n: showName(m), i: m.icon || '⏱', c: m.color || '#64748b', on: r?.c === m.id ? 1 : 0, a: r?.c === m.id ? r.a : 0 });
     // Counters: each tap is one (or one glass of water).
     for (const hb of active('habits').filter(hb => !hb.vault && !hb.quiet))
-      btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0 });
+      btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0, pr: hb.unit === 'min' ? [] : pricesOf(hb) });
     btn.push({ k: 'water', ty: 'c', n: 'Water', i: '💧', c: '#38bdf8', cnt: water(t), cap: 0, u: 'ml', step: +S.settings.glass || 250, goal: +S.settings.waterGoal || 0, la: lastLog('water')?.at || 0 });
     btn.push({ k: 'urge_resisted', ty: 'c', n: 'Urge beaten', i: '🛡️', c: '#22c55e', cnt: countOn(t, 'urge_resisted'), cap: 0, u: '', step: 1, la: lastLog('urge_resisted')?.at || 0 });
     // Tonight's shutdown for the Lock Screen widget: the time (minutes after midnight), done, nights on time.
@@ -40,6 +40,9 @@ export function nativeSnap() {
     const fl = (w.floor || []).map(f => ({ k: `floor:${f.id}`, i: f.i, n: f.n, ok: (w.floorDone || []).includes(f.id) ? 1 : 0 }));
     return {
       v: 1, at: Date.now(), d: t, run, todo: (w.todo || []).map(x => ({ k: x.k, i: x.i, n: x.n, at: x.at, e: x.e, ok: x.ok })),
+      // For the widget menu: your foods (one tap logs the meal) and whether gum is on your swap list.
+      food: (S.lists.foods || []).filter(f => !f.archived).slice(0, 6).map(f => ({ k: `meal:${f.id}`, n: f.name, p: +f.p || 0 })),
+      gum: (S.lists.swaps || []).some(x => x.id === 'nrt' && !x.archived) ? 1 : 0,
       btn, floor: fl, shut: { t: T, done: shutdownEv(tonight()) ? 1 : 0, ok: ss?.ok || 0, n: ss?.nights || 0 }, study: w.study || 0, sleep: w.sleep, next: w.next || '', lvl: w.lvl || '',
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
       alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,

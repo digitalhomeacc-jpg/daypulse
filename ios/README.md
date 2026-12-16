@@ -109,6 +109,12 @@ The app keeps its own copy of each app's data, separate from Safari's.
     picks DayPulse's timers or PG27's sessions (tap the running one to pause or resume it).
   - **Next up** (small): the next to-do (or PG27's next study block), a countdown to it, and
     Start. Edit Widget → App picks which.
+  - **Menu** (small, medium or large): tap an option, then pick inside the widget. DayPulse:
+    Water (one, two or three glasses), Habits (each habit, then its price or minutes), Timers,
+    Floor, Food (one of your foods) and Urge (beaten, or gum instead). PG27: start a session
+    (Q-bank, Anki, PYQs, Notes), or Pause/Resume, Finish, Right and Wrong for the one going.
+    A pick logs at once and the menu closes with a ✓. Back steps up a level, Done closes it.
+    Medium shows two levels side by side, large three. Edit Widget → App picks DayPulse or PG27.
   - The older **DayPulse** (small, medium or large) and **PG27** (small or medium) widgets are
     still there.
 - **Lock Screen:** long press the Lock Screen → Customize → Lock Screen → tap the widget area →
@@ -195,7 +201,9 @@ Open it from DayPulse → Settings → **iPhone app**, from a long press on the 
   - `Live.swift`: the Lock Screen timer.
   - `QuickLog.swift`: the buttons the Quick log Control and action can choose from.
 - `ios/Widgets`: the widgets, the Live Activity and the Controls. `HomeWidgets.swift`: the four
-  Home Screen widgets. `LockActions.swift`: + Water, Urge beaten and Shutdown.
+  Home Screen widgets. `LockActions.swift`: + Water, Urge beaten and Shutdown. `MenuWidget.swift`:
+  the Menu widget (its tree and taps are in `ios/Shared/Menu.swift`; which branch is open is kept
+  in the shared store, so the app and the widget agree).
 - `ios/WidgetUI`: how the new widgets, the Lock Screen timer and the Dynamic Island look (plain
   SwiftUI views fed from the snapshot; widget extension only). `ios/App/HapticPatterns.swift`:
   the app's own haptics (app only).
