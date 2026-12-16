@@ -144,7 +144,7 @@ ACT['ch-f'] = el => { filt = el.dataset.v; lim = 80; haptic(); app.render(); };
 ACT['ch-more'] = () => { lim += 100; app.render(); };
 ACT['ch-open'] = el => { openId = el.dataset.v; armed = false; openSheet(sheet, { cls: 'tall' }); };
 ACT['ch-undo'] = el => {
-  const e = changeLog().find(x => x.id === el.dataset.v), r = undoEntry(e); haptic();
+  const e = changeLog().find(x => x.id === el.dataset.v), r = undoEntry(e); haptic(1, 'undo');
   if (!r) return toast('That one can\'t be undone.');
   const redo = e.src === 'undo';
   if (redo) { const o = changeLog().find(x => x.id === e.of); if (o) openId = o.id; }

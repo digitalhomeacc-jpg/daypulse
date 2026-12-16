@@ -46,12 +46,12 @@ function update(cur, next) {
 /* ---------- haptics ---------- */
 // iOS Safari has no vibrate(); toggling a hidden native switch gives the system tick (iOS 18+).
 let tick = null;
-export function haptic(n = 1) {
+export function haptic(n = 1, k) {
   try {
-    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // no buzz before the first tap
-    // In the iPhone app: its own patterns (a tick, a done double-tap, a flourish).
+    // In the iPhone app: its own patterns (log, done, Floor complete, undo…), as set in its Settings.
     const dm = window.webkit?.messageHandlers?.dm;
-    if (dm) { dm.postMessage({ t: 'haptic', d: { p: n >= 3 ? 'floorComplete' : n === 2 ? 'done' : 'log' } }); return; }
+    if (dm) { dm.postMessage({ t: 'haptic', d: { k: k || (n >= 3 ? 'floor' : n > 1 ? 'done' : 'log') } }); return; }
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // no buzz before the first tap
     if (navigator.vibrate) { navigator.vibrate(n > 1 ? [12, 60, 12] : 12); return; }
     if (!tick) {
       tick = document.createElement('label'); tick.ariaHidden = 'true';

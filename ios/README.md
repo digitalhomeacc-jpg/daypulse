@@ -127,18 +127,32 @@ The app keeps its own copy of each app's data, separate from Safari's.
 
 ## DoctorMe's Settings (in place of Shortcuts)
 
-Open it from DayPulse → Settings → **iPhone app**, from a long press on the app icon →
-**Settings**, or by typing `doctorme://settings` in Safari.
+Open it from DayPulse → Settings → **DoctorMe settings** (only in the app; Safari is unchanged),
+from a long press on the app icon → **Settings**, or by typing `doctorme://settings` in Safari.
 
 - **Places.** Stand at the hospital (or the gym) and tap **Use where I am now**. From then on,
   arriving starts Duty (or Strength) in DayPulse and leaving ends it, at the moment it happened,
-  even with the app closed. Pick how big the place is (100 to 400 m). It needs Location set to
-  **Always**: iPhone Settings → DoctorMe → Location → Always. A silent banner says what it
-  logged; you can turn that off. Replaces DP At Hospital, DP Left Hospital, DP At Gym and
-  DP Left Gym.
-- **Reminders.** Turn DayPulse's or PG27's reminders on or off. **Ring as alarms** (iOS 26) makes
-  them ring through silent mode and Focus, full screen, like the Clock app. The notification still
-  comes, quietly, with its button. Replaces DP Alarms and PG27's alarm Shortcut.
+  even with the app closed. Pick how big the place is (100 to 500 m); a small map shows it. It
+  needs Location set to **Always**: iPhone Settings → DoctorMe → Location → Always. A silent
+  banner says what it logged; you can turn that off. Replaces DP At Hospital, DP Left Hospital,
+  DP At Gym and DP Left Gym.
+- **Reminders.** Turn DayPulse's or PG27's reminders on or off, and under **Which ones** each
+  kind (timed to-dos, order ahead, allowance used up, study blocks, sprint and break ends, duty),
+  the sound, the **Snooze** length and **quiet hours** (they hold every reminder except the wake
+  alarm). Every reminder has a Snooze button next to its own (Start, Ordered…). **Ring as
+  alarms** (iOS 26, AlarmKit) makes them ring through silent mode and Focus, full screen, like
+  the Clock app; the notification still comes, quietly, with its buttons. Replaces DP Alarms and
+  PG27's alarm Shortcut.
+- **Wake alarm.** Every day at the time you set. **I'm up** on it (or tapping it) ends Sleep in
+  DayPulse, which logs your wake time. With Ring as alarms on, it rings like the Clock app too.
+- **Haptics.** On or off, Subtle / Standard / Strong, and the pattern for each of DayPulse's
+  moments (Log, Done, All done, Undo), each with **Test**. The patterns are the app's own
+  (Core Haptics), in the app only.
+- **Apple Health.** Meals (calories, protein, carbs, fat) and water logged in DayPulse are saved
+  to Health once each (today's and yesterday's). Undo one in DayPulse and it leaves Health too.
+  Meals the app saved are marked as sent, so the DP Food to Health Shortcut skips them. The app
+  never reads Health. If this install was signed without Health, the Setup check shows it red:
+  keep the Shortcut then.
 - **Quick log Control.** In Control Center: long press → Add a Control → DoctorMe → Quick log,
   then choose the button: water, a counter, a timer, a Floor item or Shutdown. Add as many as
   you like. The same Control goes on the Lock Screen's bottom buttons and the Action button.
@@ -151,12 +165,23 @@ Open it from DayPulse → Settings → **iPhone app**, from a long press on the 
   - App → Is Opened / Is Closed → **DoctorMe · App opened** / **App closed**. These are kept in the
     app until DayPulse next opens (up to 500 taps), so open it at least once a day.
   - Back Tap: a Shortcut with only **DoctorMe · Quick log**.
+  - **Open DayPulse's Widgets & Shortcuts** goes straight to DayPulse's own setup (Sleep Focus,
+    Apple Watch and the rest).
 - **Shortcuts you can delete** once the above is set up: the four place automations, DP Alarms,
-  the DP buttons, DP Shutdown, DP Menu, DP Night Charger, DP App Opened, DP App Closed. Keep
-  DP Core while any DP Shortcut still runs. Keep DP Nudge, DP Wake Brief, DP Watch and DP Food to
-  Health: the app can't do those yet.
-- **Setup check**, at the bottom: the build time, whether the widgets are connected, and the
+  the DP buttons, DP Shutdown, DP Menu, DP Night Charger, DP App Opened, DP App Closed, and
+  DP Food to Health once Apple Health is green. Keep DP Core while any DP Shortcut still runs.
+  Keep DP Nudge, DP Wake Brief and DP Watch: the app can't do those yet.
+- **Setup check**, at the bottom: widgets, notifications, Live Activities, and (when they're in
+  use) Ring as alarms, Apple Health and Location, each green or red; the build time; and the
   details with a Copy button.
+
+### Status (for whoever continues)
+
+- Parts A, B, C and D are in. Two Part D builds were made in parallel (this one and commit
+  f9ad29c); they were merged into one Settings screen, keeping f9ad29c's wake alarm, snooze,
+  reminder kinds, quiet hours, haptics settings and Apple Health.
+- Left: reading sleep from Health, widget customisation (item 18), Siri phrases (item 19), and
+  timer / sprint / cap haptics (the pages don't send those moments yet).
 
 ## Things to know
 
@@ -193,6 +218,8 @@ Open it from DayPulse → Settings → **iPhone app**, from a long press on the 
   - `Alarms.swift`: notifications. `Ring.swift`: the same reminders as AlarmKit alarms (iOS 26).
   - `SettingsView.swift`: DoctorMe's own Settings. `Places.swift`: arrive / leave a place, and
     the app's settings (`Prefs`).
+  - `Haptics.swift`: which haptic pattern each moment plays (Settings → Haptics).
+    `Health.swift`: meals and water to Apple Health.
   - `AutomationIntents.swift`: the actions the Shortcuts app shows (Night charger, App opened,
     App closed, Quick log).
 - `ios/Shared`: code used by both the app and the widgets.

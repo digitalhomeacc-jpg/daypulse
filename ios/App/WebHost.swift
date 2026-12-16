@@ -111,7 +111,13 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             while let p = top.presentedViewController { top = p }
             if top is UIHostingController<SettingsView> { return }
             weak var shown: UIViewController?
-            let h = UIHostingController(rootView: SettingsView(m: SettingsModel(), places: Places.shared) { shown?.dismiss(animated: true) })
+            let h = UIHostingController(rootView: SettingsView(m: SettingsModel(), places: Places.shared, openInDayPulse: { [weak self] act in
+                // A DayPulse screen (its Widgets & Shortcuts): closes this, then opens it in the page.
+                shown?.dismiss(animated: true) {
+                    self?.show(.dp, url: nil)
+                    self?.views[.dp]?.evaluateJavaScript("window.__dmOpen && window.__dmOpen('\(act)')", completionHandler: nil)
+                }
+            }) { shown?.dismiss(animated: true) })
             shown = h
             h.overrideUserInterfaceStyle = .dark
             top.present(h, animated: true)
@@ -157,6 +163,13 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             guard let app = d["app"] as? String, app == "dp" || app == "pg", let snap = d["snap"] as? [String: Any] else { return }
             Store.setSnap(app, snap)
             Alarms.sync()
+            if app == "dp" {
+                Health.onSaved = { [weak self] ids in
+                    guard let data = try? JSONSerialization.data(withJSONObject: ids), let js = String(data: data, encoding: .utf8) else { return }
+                    self?.views[.dp]?.evaluateJavaScript("window.__dmHealthSent && window.__dmHealthSent(\(js))", completionHandler: nil)
+                }
+                Health.sync()
+            }
             Task { await Live.sync() }
             reloadSoon()
         case "drain":
@@ -169,7 +182,8 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         case "settings":
             openSettings()
         case "haptic":
-            if !HapticPatterns.play(named: d["p"] as? String ?? "log") { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            // The page's events (log, done, floor, undo…) play the pattern chosen in Settings → Haptics.
+            Haptics.play((d["k"] as? String) ?? (d["p"] as? String) ?? "log")
         default:
             break
         }

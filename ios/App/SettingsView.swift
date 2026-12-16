@@ -1,11 +1,14 @@
 // DoctorMe's own Settings: what the Shortcuts used to do, done by the app itself. Places (arrive /
-// leave), reminders that ring as alarms, the Quick log Control, the app's actions for the automations
-// iOS still needs, and the Setup check. Open it from DayPulse → Settings → iPhone app, a long press
-// on the app icon, or doctorme://settings.
+// leave), reminders (each kind, quiet hours, snooze) that can ring as alarms, the wake alarm, haptics,
+// Apple Health, the Quick log Control, the app's actions for the automations iOS still needs, and the
+// Setup check. Open it from DayPulse → Settings → DoctorMe settings, a long press on the app icon, or
+// doctorme://settings.
 import SwiftUI
 import UIKit
 import CoreLocation
+import MapKit
 import UserNotifications
+import ActivityKit
 import Combine
 
 @MainActor
@@ -50,13 +53,40 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var m: SettingsModel
     @ObservedObject var places: Places
+    /// Opens a DayPulse screen (its Widgets & Shortcuts) after closing this.
+    var openInDayPulse: (String) -> Void
     var done: () -> Void
+
+    // Each reminder kind, sound, snooze, quiet hours and the wake alarm (Alarms reads the same keys).
+    @AppStorage("notif.todo") private var nTodo = true
+    @AppStorage("notif.order") private var nOrder = true
+    @AppStorage("notif.allow") private var nAllow = true
+    @AppStorage("notif.block") private var nBlock = true
+    @AppStorage("notif.duty") private var nDuty = true
+    @AppStorage("notif.sprint") private var nSprint = true
+    @AppStorage("notif.sound") private var nSound = true
+    @AppStorage("notif.snooze") private var snooze = 10
+    @AppStorage("quiet.on") private var quietOn = false
+    @AppStorage("quiet.from") private var quietFrom = 23 * 60
+    @AppStorage("quiet.to") private var quietTo = 6 * 60
+    @AppStorage("wake.on") private var wakeOn = false
+    @AppStorage("wake.time") private var wakeTime = 6 * 60 + 30
+    // Haptics (Haptics reads the same keys).
+    @AppStorage("hap.on") private var hapOn = true
+    @AppStorage("hap.strength") private var hapStrength = 1
+    // Apple Health (Health reads the same keys).
+    @AppStorage("health.food") private var hFood = false
+    @AppStorage("health.water") private var hWater = false
+    @State private var tick = 0
 
     var body: some View {
         NavigationStack {
             Form {
                 placesSection
                 remindersSection
+                wakeSection
+                hapticsSection
+                healthSection
                 controlsSection
                 automationsSection
                 retireSection
@@ -67,6 +97,8 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
         }
         .onAppear { m.refresh() }
+        // Reminder and wake changes take effect when the screen closes (by Done or a swipe).
+        .onDisappear { Alarms.reset() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in m.refresh() }
     }
 
@@ -124,10 +156,74 @@ struct SettingsView: View {
             if m.ring && Ring.available && m.ringState.hasPrefix("Turned off") {
                 Button("Allow alarms in the iPhone's Settings", action: openPhoneSettings).foregroundStyle(.orange)
             }
+            DisclosureGroup("Which ones, sound, snooze, quiet hours") {
+                if m.remindDP {
+                    Toggle("Timed to-dos", isOn: $nTodo)
+                    Toggle("Order ahead (dinner)", isOn: $nOrder)
+                    Toggle("Allowance used up", isOn: $nAllow)
+                }
+                if m.remindPG {
+                    Toggle("Study blocks", isOn: $nBlock)
+                    Toggle("Sprint and break ends", isOn: $nSprint)
+                }
+                Toggle("Duty", isOn: $nDuty)
+                Toggle("Sound", isOn: $nSound)
+                Stepper("Snooze: \(snooze) min", value: $snooze, in: 5...30, step: 5)
+                Toggle("Quiet hours", isOn: $quietOn)
+                if quietOn {
+                    DatePicker("From", selection: minutes($quietFrom), displayedComponents: .hourAndMinute)
+                    DatePicker("To", selection: minutes($quietTo), displayedComponents: .hourAndMinute)
+                }
+            }
         } header: {
             Text("Reminders")
         } footer: {
-            Text("Each reminder keeps its button (Start, Stop, Ordered, Start break). Replaces the DP Alarms Shortcut and PG27's alarm Shortcut.")
+            Text("Each reminder keeps its button (Start, Stop, Ordered, Start break) and has Snooze. Quiet hours hold every reminder except the wake alarm. Replaces the DP Alarms Shortcut and PG27's alarm Shortcut.")
+        }
+    }
+
+    // MARK: Wake alarm
+
+    private var wakeSection: some View {
+        Section {
+            Toggle("Wake alarm", isOn: $wakeOn)
+            if wakeOn { DatePicker("Time", selection: minutes($wakeTime), displayedComponents: .hourAndMinute) }
+        } header: {
+            Text("Wake alarm")
+        } footer: {
+            Text("Every day at that time. \"I'm up\" on it ends Sleep in DayPulse, which logs your wake time. With Ring as alarms on, it rings like the Clock app too.")
+        }
+    }
+
+    // MARK: Haptics
+
+    private var hapticsSection: some View {
+        Section {
+            Toggle("Haptics", isOn: $hapOn)
+            if hapOn {
+                Picker("Strength", selection: $hapStrength) {
+                    ForEach(Haptics.strengths.indices, id: \.self) { i in Text(Haptics.strengths[i].displayName).tag(i) }
+                }
+                ForEach(Haptics.events, id: \.0) { e in HapticRow(event: e.key, name: e.name, def: e.def) }
+            }
+        } header: {
+            Text("Haptics")
+        } footer: {
+            Text("What DayPulse's taps feel like in this app. Test plays one.")
+        }
+    }
+
+    // MARK: Apple Health
+
+    private var healthSection: some View {
+        Section {
+            Toggle("Meals: calories, protein, carbs, fat", isOn: Binding(get: { hFood }, set: { v in hFood = v; if v { Health.ask { _ in tick += 1; Health.sync() } } }))
+            Toggle("Water", isOn: Binding(get: { hWater }, set: { v in hWater = v; if v { Health.ask { _ in tick += 1; Health.sync() } } }))
+            if !Health.lastError.isEmpty { Text(Health.lastError).font(.footnote).foregroundStyle(.red).id(tick) }
+        } header: {
+            Text("Apple Health")
+        } footer: {
+            Text("Each meal and glass logged in DayPulse goes to Health once (today's and yesterday's). Undo one in DayPulse and it leaves Health too. Nothing is read from Health. If the Setup check below shows Apple Health in red, this install was signed without Health: keep the DP Food to Health Shortcut then.")
         }
     }
 
@@ -153,10 +249,11 @@ struct SettingsView: View {
             Auto(when: "App · Is Opened (pick your apps)", action: "App opened", does: "Counts the switch for the screen map. Shows nothing.")
             Auto(when: "App · Is Closed (the same apps)", action: "App closed", does: "The other half of the screen map.")
             Auto(when: "Back Tap (Settings → Accessibility → Touch → Back Tap): make a Shortcut with only", action: "Quick log", does: "Logs any DayPulse button, like the Control.")
+            Button("Open DayPulse's Widgets & Shortcuts") { openInDayPulse("s-studio") }
         } header: {
             Text("Automations iOS still has to start")
         } footer: {
-            Text("Only iOS can notice the charger or another app, so these stay as automations in the Shortcuts app: Automation → New → the trigger → Run Immediately → add the DoctorMe action named. One step, no key, works offline. Then delete the old one.")
+            Text("Only iOS can notice the charger or another app, so these stay as automations in the Shortcuts app: Automation → New → the trigger → Run Immediately → add the DoctorMe action named. One step, no key, works offline. Then delete the old one. Sleep Focus on the charger and Apple Watch are set up in DayPulse's Widgets & Shortcuts.")
         }
     }
 
@@ -168,8 +265,9 @@ struct SettingsView: View {
             Retire(old: "DP Alarms (and PG27's alarm Shortcut)", now: "Reminders, above")
             Retire(old: "DP water, habit, moment, Floor and food buttons, DP Shutdown, DP Menu", now: "The Quick log Control, the widgets")
             Retire(old: "DP Night Charger, DP App Opened, DP App Closed", now: "The DoctorMe actions, above")
+            Retire(old: "DP Food to Health", now: "Apple Health, above (once its row in the Setup check is green)")
             Retire(old: "DP Core", now: "Keep it while anything above still runs a DP Shortcut")
-            Retire(old: "DP Nudge, DP Wake Brief, DP Watch, DP Food to Health", now: "Keep these: the app can't do them yet")
+            Retire(old: "DP Nudge, DP Wake Brief, DP Watch", now: "Keep these: the app can't do them yet")
         } header: {
             Text("Shortcuts you can delete")
         }
@@ -178,9 +276,17 @@ struct SettingsView: View {
     // MARK: Setup check
 
     private var setupSection: some View {
-        Section {
-            Label(m.setup.ok ? "Widgets connected" : "Widgets not connected", systemImage: m.setup.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(m.setup.ok ? Color.green : Color.orange)
+        let live = ActivityAuthorizationInfo().areActivitiesEnabled
+        let health = Health.status()
+        let loc: (String, Bool) = places.auth == .authorizedAlways ? ("Always", true) : places.auth == .authorizedWhenInUse ? ("only While Using", false) : places.auth == .notDetermined ? ("not asked yet", false) : ("off", false)
+        let notif = m.notif == .authorized ? "on" : m.notif == .provisional ? "quiet" : m.notif == .denied ? "off" : "not asked yet"
+        return Section {
+            CheckRow(name: "Widgets", value: m.setup.ok ? (DM.groupWorks ? "connected (App Group)" : "connected (Keychain)") : "not connected", ok: m.setup.ok)
+            CheckRow(name: "Notifications", value: notif, ok: m.notif == .authorized || m.notif == .provisional)
+            CheckRow(name: "Live Activities", value: live ? "on" : "off (iPhone Settings → DoctorMe)", ok: live)
+            if m.ring { CheckRow(name: "Ring as alarms", value: m.ringState, ok: m.ringState == "Allowed") }
+            if hFood || hWater { CheckRow(name: "Apple Health", value: health, ok: health == "on") }
+            if places.places.contains(where: { $0.on }) { CheckRow(name: "Location", value: loc.0, ok: loc.1) }
             Text("Build: \(Build.time)").font(.footnote)
             Text(m.setup.head).font(.footnote).foregroundStyle(.secondary)
             DisclosureGroup("Details") {
@@ -189,6 +295,40 @@ struct SettingsView: View {
             Button("Copy details") { UIPasteboard.general.string = m.setup.text }
         } header: {
             Text("Setup check")
+        }
+        .id(tick)
+    }
+
+    /// Minutes after midnight as a time for a DatePicker.
+    private func minutes(_ m: Binding<Int>) -> Binding<Date> {
+        Binding(get: { Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(m.wrappedValue) * 60) },
+                set: { d in let c = Calendar.current.dateComponents([.hour, .minute], from: d); m.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0) })
+    }
+}
+
+private struct CheckRow: View {
+    let name: String, value: String, ok: Bool
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(ok ? Color.green : Color.red)
+            Text(name)
+            Spacer()
+            Text(value).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+private struct HapticRow: View {
+    let event: String, name: String
+    @AppStorage private var pattern: String
+    init(event: String, name: String, def: HapticPattern) {
+        self.event = event; self.name = name
+        _pattern = AppStorage(wrappedValue: def.rawValue, "hap.\(event)")
+    }
+    var body: some View {
+        HStack {
+            Picker(name, selection: $pattern) { ForEach(HapticPattern.allCases) { Text($0.displayName).tag($0.rawValue) } }
+            Button("Test") { HapticPatterns.play(Haptics.pattern(event), strength: Haptics.strength) }.buttonStyle(.bordered)
         }
     }
 }
@@ -209,9 +349,19 @@ private struct PlaceRow: View {
                     .buttonStyle(.bordered).font(.footnote)
                 Spacer()
                 Picker("Size", selection: $p.radius) {
-                    ForEach([100.0, 150, 250, 400], id: \.self) { Text("\(Int($0)) m").tag($0) }
+                    ForEach([100.0, 150, 200, 250, 400, 500], id: \.self) { Text("\(Int($0)) m").tag($0) }
                 }
                 .pickerStyle(.menu).font(.footnote)
+            }
+            if let la = p.lat, let lo = p.lon {
+                // Where it is and how big, to check it covers the building.
+                let c = CLLocationCoordinate2D(latitude: la, longitude: lo)
+                Map(initialPosition: .region(MKCoordinateRegion(center: c, latitudinalMeters: p.radius * 5, longitudinalMeters: p.radius * 5))) {
+                    MapCircle(center: c, radius: p.radius).foregroundStyle(.teal.opacity(0.3)).stroke(.teal, lineWidth: 2)
+                    Marker(p.name, coordinate: c)
+                }
+                .frame(height: 140).clipShape(RoundedRectangle(cornerRadius: 10))
+                .id("\(la),\(lo),\(p.radius)")
             }
         }
         .padding(.vertical, 2)

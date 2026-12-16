@@ -9,8 +9,13 @@ import UserNotifications
 
 /// The app's own settings (this phone only).
 enum Prefs {
-    private static let d = UserDefaults.standard
+    static let d = UserDefaults.standard
     private static func flag(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
+    // The rest of Settings (haptics, wake alarm, each reminder kind, quiet hours, Health) by key,
+    // the same keys the screen's @AppStorage switches write.
+    static func bool(_ k: String, _ def: Bool = true) -> Bool { d.object(forKey: k) == nil ? def : d.bool(forKey: k) }
+    static func int(_ k: String, _ def: Int) -> Int { d.object(forKey: k) == nil ? def : d.integer(forKey: k) }
+    static func str(_ k: String, _ def: String) -> String { d.string(forKey: k) ?? def }
     static var remindDP: Bool { get { flag("p.remind.dp", true) } set { d.set(newValue, forKey: "p.remind.dp") } }
     static var remindPG: Bool { get { flag("p.remind.pg", true) } set { d.set(newValue, forKey: "p.remind.pg") } }
     /// Reminders also ring as alarms (through silent mode and Focus), on iOS 26.
@@ -45,6 +50,16 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
         let def = [Place(id: "duty", name: "Hospital", does: "Duty"), Place(id: "gym", name: "Gym", does: "Strength")]
         var have = (UserDefaults.standard.data(forKey: Places.key).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }) ?? []
         for p in def where !have.contains(where: { $0.id == p.id }) { have.append(p) }
+        // A place set in the earlier Settings screen (keys place.hospital.* and place.gym.*) carries over once.
+        let ud = UserDefaults.standard
+        if ud.data(forKey: Places.key) == nil {
+            for (old, id) in [("hospital", "duty"), ("gym", "gym")] {
+                let la = ud.double(forKey: "place.\(old).lat"), lo = ud.double(forKey: "place.\(old).lon")
+                guard la != 0 || lo != 0, let i = have.firstIndex(where: { $0.id == id }) else { continue }
+                have[i].lat = la; have[i].lon = lo; have[i].on = ud.bool(forKey: "place.\(old).on")
+                if ud.object(forKey: "place.\(old).r") != nil { have[i].radius = Double(ud.integer(forKey: "place.\(old).r")) }
+            }
+        }
         places = have
         auth = .notDetermined
         super.init()

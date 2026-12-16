@@ -1,0 +1,108 @@
+// Apple Health: each meal (calories, protein, carbs, fat) and each glass of water logged in DayPulse
+// is saved to Health once, switched on in Settings → Apple Health. Nothing is read. A log undone in
+// DayPulse comes out of Health too. Replaces the DP Food to Health Shortcut.
+import Foundation
+import HealthKit
+
+enum Health {
+    static let store = HKHealthStore()
+    static let types: [HKQuantityTypeIdentifier] = [.dietaryEnergyConsumed, .dietaryProtein, .dietaryCarbohydrates, .dietaryFatTotal, .dietaryWater]
+    static var shareTypes: Set<HKSampleType> { Set(types.compactMap { HKObjectType.quantityType(forIdentifier: $0) }) }
+    static var available: Bool { HKHealthStore.isHealthDataAvailable() }
+    /// "on", "off", "denied" or an error (for example when this install was signed without HealthKit).
+    static var lastError = ""
+
+    static func ask(_ done: @escaping (Bool) -> Void) {
+        guard available else { lastError = "Health isn't available on this device"; done(false); return }
+        store.requestAuthorization(toShare: shareTypes, read: []) { ok, err in
+            lastError = err.map { $0.localizedDescription } ?? ""
+            DispatchQueue.main.async { done(ok && err == nil) }
+        }
+    }
+    static func status() -> String {
+        guard available else { return "not available" }
+        // On when either kind it saves is allowed (meals or water).
+        let ts = [HKQuantityTypeIdentifier.dietaryEnergyConsumed, .dietaryWater].compactMap { HKObjectType.quantityType(forIdentifier: $0) }
+        guard !ts.isEmpty else { return "not available" }
+        let st = ts.contains { store.authorizationStatus(for: $0) == .sharingAuthorized } ? HKAuthorizationStatus.sharingAuthorized
+            : ts.contains { store.authorizationStatus(for: $0) == .sharingDenied } ? .sharingDenied : .notDetermined
+        switch st {
+        case .sharingAuthorized: return "on"
+        case .sharingDenied: return "denied"
+        default: return lastError.isEmpty ? "not asked yet" : lastError
+        }
+    }
+
+    /// Writes what DayPulse logged that Health doesn't have yet. Each sample carries the log's id
+    /// (a sync identifier), so nothing is written twice; a log removed in DayPulse is removed here.
+    /// Told which DayPulse meals were just saved (so its Send to Health Shortcut skips them).
+    static var onSaved: (([String]) -> Void)?
+    private static var saving = false
+    static func sync() {
+        guard available, !saving, Prefs.bool("health.food", false) || Prefs.bool("health.water", false) else { return }
+        let h = Store.snap("dp")["health"]
+        guard !h.isNil else { return }
+        var want: [String: [HKQuantitySample]] = [:], dayOf: [String: String] = [:]
+        func q(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ v: Double, _ at: Date, _ key: String, _ name: String) -> HKQuantitySample? {
+            guard v > 0, let t = HKObjectType.quantityType(forIdentifier: id), store.authorizationStatus(for: t) == .sharingAuthorized else { return nil }
+            var md: [String: Any] = [HKMetadataKeySyncIdentifier: key, HKMetadataKeySyncVersion: 1]
+            if !name.isEmpty { md[HKMetadataKeyFoodType] = name }
+            return HKQuantitySample(type: t, quantity: HKQuantity(unit: unit, doubleValue: v), start: at, end: at, metadata: md)
+        }
+        if Prefs.bool("health.food", false) {
+            for m in h["meals"].arr {
+                guard let id = m["id"].str, let ms = m["at"].num else { continue }
+                let at = Date(ms: ms), n = m["n"].str ?? ""
+                dayOf["m.\(id)"] = m["d"].str
+                want["m.\(id)"] = [q(.dietaryEnergyConsumed, .kilocalorie(), m["kcal"].num ?? 0, at, "dm.m.\(id).k", n),
+                                   q(.dietaryProtein, .gram(), m["p"].num ?? 0, at, "dm.m.\(id).p", n),
+                                   q(.dietaryCarbohydrates, .gram(), m["cb"].num ?? 0, at, "dm.m.\(id).c", n),
+                                   q(.dietaryFatTotal, .gram(), m["ft"].num ?? 0, at, "dm.m.\(id).f", n)].compactMap { $0 }
+            }
+        }
+        if Prefs.bool("health.water", false) {
+            for w in h["water"].arr {
+                guard let id = w["id"].str, let ms = w["at"].num else { continue }
+                dayOf["w.\(id)"] = w["d"].str
+                want["w.\(id)"] = [q(.dietaryWater, .literUnit(with: .milli), w["ml"].num ?? 0, Date(ms: ms), "dm.w.\(id)", "")].compactMap { $0 }
+            }
+        }
+        // Logs from the days the snapshot covers that are gone (undone) come out of Health too.
+        let days = Set(h["days"].arr.compactMap { $0.str })
+        var written = (Prefs.d.dictionary(forKey: "health.written") as? [String: String]) ?? [:]
+        // Only for the kinds still switched on: switching one off leaves what was saved in Health.
+        let food = Prefs.bool("health.food", false), drink = Prefs.bool("health.water", false)
+        let gone = written.filter { days.contains($0.value) && want[$0.key] == nil && ($0.key.hasPrefix("m.") ? food : drink) }.map(\.key)
+        if !gone.isEmpty {
+            let keys = gone.flatMap { k -> [String] in k.hasPrefix("m.") ? ["k", "p", "c", "f"].map { "dm.\(k).\($0)" } : ["dm.\(k)"] }
+            for id in types { if let t = HKObjectType.quantityType(forIdentifier: id) {
+                store.deleteObjects(of: t, predicate: HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: keys)) { _, _, _ in }
+            } }
+            for k in gone { written[k] = nil }
+        }
+        let new = want.filter { written[$0.key] == nil && !$0.value.isEmpty }
+        let samples = new.values.flatMap { $0 }
+        guard !samples.isEmpty else { Prefs.d.set(written, forKey: "health.written"); return }
+        // One save at a time (snapshots come quickly); the next snapshot picks up anything left.
+        Prefs.d.set(written, forKey: "health.written")
+        saving = true
+        store.save(samples) { ok, err in
+            DispatchQueue.main.async {
+                saving = false
+                lastError = err.map { $0.localizedDescription } ?? ""
+                guard ok else { return }
+                // Kept by DayPulse's own day (it can end after midnight), so only that day's list can take one out.
+                var w = (Prefs.d.dictionary(forKey: "health.written") as? [String: String]) ?? [:]
+                for k in new.keys { w[k] = dayOf[k] ?? DateFormatter.dmDay.string(from: new[k]?.first?.startDate ?? Date()) }
+                Prefs.d.set(w, forKey: "health.written")
+                let ids = new.keys.filter { $0.hasPrefix("m.") }.map { String($0.dropFirst(2)) }
+                if !ids.isEmpty { onSaved?(ids) }
+            }
+        }
+    }
+}
+
+extension DateFormatter {
+    static let dmDay: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+}
+

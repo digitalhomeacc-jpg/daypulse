@@ -30,6 +30,7 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.io.github.digitalhomeacc.doctorme
+        com.apple.developer.healthkit: true
     info:
       path: App/Info.plist
       properties:
@@ -55,6 +56,8 @@ targets:
         NSLocationWhenInUseUsageDescription: To set your hospital and gym in Places.
         NSLocationAlwaysAndWhenInUseUsageDescription: So arriving at or leaving your hospital or gym starts or ends Duty or Strength in DayPulse, with the app closed.
         NSAlarmKitUsageDescription: So your reminders can ring through silent mode, like the Clock app.
+        NSHealthUpdateUsageDescription: Saves the meals (calories, protein, carbs, fat) and water you log in DayPulse to Apple Health.
+        NSHealthShareUsageDescription: "DoctorMe doesn't read your Health data. It only saves the meals and water you log."
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: io.github.digitalhomeacc.doctorme
