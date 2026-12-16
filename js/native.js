@@ -16,10 +16,10 @@ import { dutyPlanned, dutyAttend } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
 import { pace } from './views/quit.js';
 import { applyQuick } from './quick.js';
-import { alarmsAhead, orderDue, taskBy, liveTask } from './tasks.js';
+import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay } from './pg27.js';
-import { playSnap, playing } from './player.js';
+import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun } from './player.js';
 import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, addSet, exOf, nextSet, macro, kcalGoal } from './body.js';
 import { startRest, resting } from './rest.js';
@@ -112,6 +112,22 @@ function glance(t) {
   safe('mv', () => widgetMoves(3));
   // Which habit a bare "Urge beaten" is for right now (the Lock Screen widget's default).
   safe('ug', () => urgeGuess()?.id || null);
+  // The Routine widget: today's routines, step by step, and the one playing.
+  safe('rt', () => widgetRoutines(t));
+  safe('pl', () => widgetPlay());
+  // The Timeline widget: everything today that has a time, in order (to-dos, routines, PG27
+  // lectures and blocks, the duty shift), with its length and whether it's done.
+  safe('tl', () => {
+    const r = peekDay(t), lt = liveTask(), rows = [];
+    const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+    for (const x of tasksOn(t)) {
+      const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
+      const rt = (out.rt || []).find(y => y.k === x.key), m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
+      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: mm(at), m: Math.round(m), ok: isDone(t, x.key) ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ...(rt ? { st: rt.s.length } : {}) });
+    }
+    for (const [a, b] of pgDay(t)?.duty?.segs || []) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: b - a, ok: 0, ty: 'd', run: 0 });
+    return rows.sort((x, y) => x.a - y.a).slice(0, 24);
+  });
   safe('pv', () => {
     const P = dayPlan(t), A = allTasks(28).filter(x => x.both), e = A.reduce((a, x) => a + x.est, 0), tk = A.reduce((a, x) => a + x.took, 0);
     const D = (out.day || []), dn = D.filter(x => x.ok && x.e && x.tk);
@@ -191,6 +207,11 @@ function custom(x, at) {
     addSet(note, kg, reps, d); startRest(note);
     return `Set: ${exName(note)} ${kg ? `${kg}×` : ''}${reps}`;
   });
+  // Routine widget: start one (without opening the player over the screen), skip a step, or start
+  // the run of what's next.
+  if (k === 'routine_start') { const tk = taskBy(d, note); if (!tk) return null; atTime(at, () => startRoutine(note, true)); return playing() ? `Started · ${tk.name}` : null; }
+  if (k === 'routine_skip') { if (!playing()) return null; atTime(at, () => ACT['pl-skip']()); return 'Step skipped'; }
+  if (k === 'run_start') { if (playing()) return null; atTime(at, () => startRun(note || null)); return playing() ? 'Started what\'s next' : null; }
   if (k === 'routine_next') { if (!playing()) return null; changeSrc('Lock Screen: next step', 'shortcut'); atTime(at, () => ACT['pl-next']()); return 'Next step'; }
   if (k === 'ordered') {
     const t = taskBy(d, note); if (!t) return null;

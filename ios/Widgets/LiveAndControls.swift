@@ -139,6 +139,7 @@ struct DoctorMeWidgets: WidgetBundle {
         TimerLive()
         HomeWidgets().body
         ActionWidgets().body
+        PlanWidgets().body
         AllControls().body
     }
 }
@@ -155,6 +156,14 @@ struct HomeWidgets: WidgetBundle {
         DMGlanceWidget()
         HabitWidget()
         MoveWidget()
+    }
+}
+
+/// Routine and Timeline: the day step by step.
+struct PlanWidgets: WidgetBundle {
+    var body: some Widget {
+        RoutineWidget()
+        TimelineWidget()
     }
 }
 
@@ -179,5 +188,6 @@ struct AllControls: WidgetBundle {
         FloorNextControl()
         StudyControl()
         FocusControl()
+        RoutineNextControl()
     }
 }

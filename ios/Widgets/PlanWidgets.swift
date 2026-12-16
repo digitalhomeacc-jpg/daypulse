@@ -1,0 +1,493 @@
+// Two widgets for the shape of the day, step by step:
+// - Routine: one routine (your morning, the night shutdown...) as a timeline of its steps, each with
+//   its minutes and the clock time it falls at. While it runs, the current step counts down with a
+//   bar, done steps are crossed off, and Done / Skip move it on. Not started: Start.
+// - Timeline: everything today that has a time (to-dos, routines, PG27 lectures and blocks, duty)
+//   on one rail with the free time between them; the one now fills as it goes, done ones are
+//   crossed off, and the one now or next has its button.
+// Steps and rows come from DayPulse's snapshot; a tap redraws at once (Optimistic) and the app
+// takes it in (it also moves the Lock Screen timer). Stealth names only, no private habit.
+import SwiftUI
+import WidgetKit
+import AppIntents
+
+// MARK: - Picking a routine
+
+struct RoutinePick: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Routine"
+    static var defaultQuery = RoutinePickQuery()
+    var id: String
+    var name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    static func all() -> [RoutinePick] {
+        Store.snap("dp")["rt"].arr.compactMap { r in r["k"].str.map { RoutinePick(id: $0, name: "\(r["i"].str ?? "") \(r["n"].str ?? $0)") } }
+    }
+}
+
+struct RoutinePickQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [RoutinePick] {
+        let all = RoutinePick.all()
+        return identifiers.map { id in all.first { $0.id == id } ?? RoutinePick(id: id, name: id) }
+    }
+    func suggestedEntities() async throws -> [RoutinePick] { RoutinePick.all() }
+}
+
+struct RoutineConfig: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Routine"
+    @Parameter(title: "Routine") var routine: RoutinePick?
+    init() {}
+}
+
+// MARK: - A routine, as it stands
+
+struct RStep { let n: String, i: String, m: Double; let done: Bool, skip: Bool }
+
+struct RoutineState {
+    let k: String, n: String, i: String
+    let steps: [RStep]
+    let live: Bool        // started (running or paused)
+    let paused: Bool
+    let cur: Int          // the current step, or the first not done
+    let curStart: Date    // when the current step started (running), or when it would
+    let finished: Bool
+
+    private static func minuteDate(_ m: Double, _ now: Date) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(m * 60) }
+
+    /// The routine picked; else the one playing; else the next one today not done yet.
+    static func make(_ s: J, pick: String, now: Date) -> RoutineState? {
+        let pl = s["pl"], rts = s["rt"].arr
+        if !pl.isNil, pick.isEmpty || pl["src"].str == pick {
+            let st = pl["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: $0["st"].str == "done", skip: $0["st"].str == "skip") }
+            let a = Date(ms: pl["a"].num ?? now.timeIntervalSince1970 * 1000).addingTimeInterval(-(pl["e"].num ?? 0))
+            return RoutineState(k: pl["src"].str ?? "", n: pl["n"].str ?? "", i: pl["i"].str ?? "▶", steps: st, live: true, paused: pl["p"].bool,
+                                cur: min(pl["cur"].int, max(0, st.count - 1)), curStart: a, finished: false)
+        }
+        let nowM = Double(Calendar.current.component(.hour, from: now) * 60 + Calendar.current.component(.minute, from: now))
+        func total(_ r: J) -> Double { r["s"].arr.reduce(0) { $0 + ($1["m"].num ?? 0) } }
+        let r = pick.isEmpty
+            ? (rts.first { !$0["ok"].bool && ($0["at"].num ?? 0) + total($0) >= nowM } ?? rts.first { !$0["ok"].bool } ?? rts.first)
+            : (rts.first { $0["k"].str == pick } ?? rts.first)
+        guard let r else { return nil }
+        let st = r["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: $0["ok"].bool, skip: false) }
+        let cur = st.firstIndex { !$0.done } ?? st.count
+        // Not started: from its time if that's still ahead, else from now.
+        var start = now
+        if let at = r["at"].num {
+            let before = st.prefix(cur).reduce(0) { $0 + $1.m }
+            let planned = minuteDate(at + before, now)
+            if planned > now { start = planned }
+        }
+        return RoutineState(k: r["k"].str ?? "", n: r["n"].str ?? "", i: r["i"].str ?? "🔁", steps: st, live: false, paused: false,
+                            cur: cur, curStart: start, finished: r["ok"].bool || cur >= st.count)
+    }
+
+    var doneCount: Int { steps.filter { $0.done || $0.skip }.count }
+    /// When each step starts: the current one at curStart, later ones back to back, earlier ones before.
+    var starts: [Date] {
+        var out = Array(repeating: curStart, count: steps.count)
+        guard !steps.isEmpty else { return out }
+        let c = min(cur, steps.count - 1)
+        if c + 1 < steps.count { for j in (c + 1)..<steps.count { out[j] = out[j - 1].addingTimeInterval(steps[j - 1].m * 60) } }
+        if c > 0 { for j in stride(from: c - 1, through: 0, by: -1) { out[j] = out[j + 1].addingTimeInterval(-steps[j].m * 60) } }
+        return out
+    }
+    var curEnd: Date { steps.indices.contains(cur) ? curStart.addingTimeInterval(max(1, steps[cur].m) * 60) : curStart }
+    var ends: Date { steps.isEmpty ? curStart : (starts.last ?? curStart).addingTimeInterval((steps.last?.m ?? 0) * 60) }
+}
+
+private func clockText(_ d: Date) -> String {
+    let c = Calendar.current
+    return hm(Double(c.component(.hour, from: d) * 60 + c.component(.minute, from: d)))
+}
+
+struct RoutineProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> PickEntry { PickEntry(date: Date(), s: J(nil), ok: true) }
+    func snapshot(for c: RoutineConfig, in context: Context) async -> PickEntry { entry(c, Date()) }
+    func timeline(for c: RoutineConfig, in context: Context) async -> Timeline<PickEntry> {
+        let now = Date(), first = entry(c, now)
+        var list = [first]
+        // Redraw when the current step runs out (it turns to "over by"), and when a routine is due.
+        if let r = RoutineState.make(first.s, pick: first.pick, now: now) {
+            for d in [r.curEnd, r.curStart] where d > now && d < now.addingTimeInterval(12 * 3600) { list.append(entry(c, d)) }
+        }
+        list.sort { $0.date < $1.date }
+        return Timeline(entries: list, policy: .after(now.addingTimeInterval(15 * 60)))
+    }
+    private func entry(_ c: RoutineConfig, _ d: Date) -> PickEntry {
+        Box.hello()
+        let ok = DM.shared
+        var e = PickEntry(date: d, s: Store.snap("dp"), ok: ok, why: ok ? "" : DM.diagnosis)
+        e.pick = c.routine?.id ?? ""
+        return e
+    }
+}
+
+// MARK: - Routine views
+
+private struct PlanChip: View {
+    let text: String, symbol: String, color: Color
+    var filled = false
+    var body: some View {
+        Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled ? 0.9 : 0.22)))
+            .foregroundStyle(filled ? Color.black : Color.primary)
+    }
+}
+
+/// The step's dot on the rail: a tick when done, a ring while it runs, its icon when it's ahead.
+private struct RailDot: View {
+    let icon: String, done: Bool, skip: Bool, now: Bool, color: Color
+    var body: some View {
+        ZStack {
+            Circle().fill(done ? color : now ? color.opacity(0.28) : Color.primary.opacity(0.1))
+            if now { Circle().stroke(color, lineWidth: 2) }
+            if done { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.black) }
+            else if skip { Image(systemName: "forward.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary) }
+            else { Text(icon == "•" ? "" : icon).font(.system(size: 11)) }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+private struct StepRow: View {
+    let st: RStep, start: Date, end: Date, isNow: Bool, live: Bool, at: Date, color: Color
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            RailDot(icon: st.i, done: st.done, skip: st.skip, now: isNow, color: color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(st.n).font(.system(size: 13, weight: isNow ? .bold : .semibold)).lineLimit(1)
+                    .strikethrough(st.done || st.skip).foregroundStyle(st.done || st.skip ? .secondary : .primary)
+                if isNow && live {
+                    if at < end {
+                        HStack(spacing: 6) {
+                            Text(timerInterval: start...end, countsDown: true).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color).frame(width: 44, alignment: .leading)
+                            ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color)
+                        }
+                    } else {
+                        (Text("over by ") + Text(end, style: .timer)).font(.system(size: 11, weight: .semibold)).foregroundStyle(WidgetUIPalette.warning).monospacedDigit()
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(clockText(start)).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+                Text(dur(st.m)).font(.system(size: 10)).foregroundStyle(.tertiary)
+            }
+        }
+    }
+}
+
+struct RoutineView: View {
+    @Environment(\.widgetFamily) private var family
+    let e: PickEntry
+
+    var body: some View {
+        if let r = RoutineState.make(e.s, pick: e.pick, now: e.date), !r.steps.isEmpty { content(r) }
+        else { Need(text: "Make a routine with steps in DayPulse (Today → Repeats), then open DoctorMe once") }
+    }
+
+    @ViewBuilder private func buttons(_ r: RoutineState) -> some View {
+        if r.live {
+            Button(intent: TapIntent(app: "dp", kind: "routine_next")) { PlanChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
+            Button(intent: TapIntent(app: "dp", kind: "routine_skip")) { PlanChip(text: "Skip", symbol: "forward.fill", color: .gray) }.buttonStyle(.plain)
+        } else if !r.finished {
+            Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { PlanChip(text: r.doneCount > 0 ? "Carry on" : "Start", symbol: "play.fill", color: dmTeal, filled: true) }.buttonStyle(.plain)
+        } else {
+            PlanChip(text: "All done", symbol: "checkmark.seal.fill", color: WidgetUIPalette.positive)
+        }
+    }
+
+    private func header(_ r: RoutineState) -> some View {
+        HStack(spacing: 6) {
+            Text(r.i).font(.system(size: 15))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(r.n).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                Text(subtitle(r))
+                    .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func subtitle(_ r: RoutineState) -> String {
+        if r.finished { return "Done · \(r.steps.count) steps" }
+        if r.live { return "\(r.doneCount) of \(r.steps.count) · ends \(clockText(r.ends))" + (r.paused ? " · paused" : "") }
+        let total: Double = r.steps.reduce(0) { $0 + $1.m }
+        let when = r.curStart > e.date.addingTimeInterval(60) ? "starts \(clockText(r.curStart))" : "ends \(clockText(r.ends)) if you start now"
+        return "\(r.steps.count) steps · \(dur(total)) · \(when)"
+    }
+
+    private func bar(_ r: RoutineState) -> some View {
+        ProgressView(value: Double(r.doneCount), total: Double(max(1, r.steps.count))).tint(dmTeal)
+    }
+
+    private func rows(_ r: RoutineState, max n: Int) -> some View {
+        let S = r.starts
+        let from = Swift.max(0, Swift.min(r.cur - (n > 4 ? 2 : 0), r.steps.count - n))
+        let idx = Array(from..<Swift.min(r.steps.count, from + n))
+        return VStack(alignment: .leading, spacing: n > 4 ? 7 : 5) {
+            ForEach(idx, id: \.self) { j in
+                StepRow(st: r.steps[j], start: S[j], end: S[j].addingTimeInterval(Swift.max(1, r.steps[j].m) * 60), isNow: j == r.cur && !r.finished,
+                        live: r.live && !r.paused, at: e.date, color: dmTeal)
+            }
+        }
+        .background(alignment: .leading) { Rectangle().fill(dmTeal.opacity(0.25)).frame(width: 2).padding(.leading, 10).padding(.vertical, 8) }
+    }
+
+    @ViewBuilder private func content(_ r: RoutineState) -> some View {
+        switch family {
+        case .accessoryCircular:
+            Gauge(value: Double(r.doneCount), in: 0...Double(max(1, r.steps.count))) { Text(r.i) } currentValueLabel: { Text("\(r.doneCount)") }
+                .gaugeStyle(.accessoryCircular).widgetAccentable()
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(r.i) \(r.n) · \(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
+                if r.steps.indices.contains(r.cur) && !r.finished {
+                    Text(r.steps[r.cur].n).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    if r.live && !r.paused && e.date < r.curEnd {
+                        ProgressView(timerInterval: r.curStart...r.curEnd, countsDown: false) { EmptyView() } currentValueLabel: { Text(timerInterval: r.curStart...r.curEnd, countsDown: true) }
+                    } else {
+                        Text(r.live ? "over plan" : "at \(clockText(r.curStart))").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                } else { Text("All done").font(.system(size: 14, weight: .bold)) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        case .systemSmall:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack { Text(r.i); Text("\(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .bold)).monospacedDigit(); Spacer() }
+                bar(r)
+                if r.steps.indices.contains(r.cur) && !r.finished {
+                    Text(r.steps[r.cur].n).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
+                    if r.live && !r.paused && e.date < r.curEnd {
+                        Text(timerInterval: r.curStart...r.curEnd, countsDown: true).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(dmTeal)
+                    } else {
+                        Text(r.live ? "over plan" : "\(dur(r.steps[r.cur].m)) · \(clockText(r.curStart))").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Label("All done", systemImage: "checkmark.seal.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(dmTeal)
+                }
+                Spacer(minLength: 0)
+                if r.live {
+                    Button(intent: TapIntent(app: "dp", kind: "routine_next")) { PlanChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
+                } else if !r.finished {
+                    Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { PlanChip(text: "Start", symbol: "play.fill", color: dmTeal, filled: true) }.buttonStyle(.plain)
+                }
+            }
+        case .systemLarge:
+            VStack(alignment: .leading, spacing: 8) {
+                header(r)
+                bar(r)
+                rows(r, max: 8)
+                Spacer(minLength: 0)
+                HStack(spacing: 8) { buttons(r) }
+            }
+        default:
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    header(r)
+                    rows(r, max: 3)
+                    Spacer(minLength: 0)
+                }
+                VStack(spacing: 6) { buttons(r); Spacer(minLength: 0) }.frame(width: 84)
+            }
+        }
+    }
+}
+
+struct RoutineWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "dm.routine", intent: RoutineConfig.self, provider: RoutineProvider()) { e in
+            gate(e) { RoutineView(e: e) }
+                .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
+                .widgetURL(URL(string: "doctorme://dp"))
+        }
+        .configurationDisplayName("Routine")
+        .description("A routine step by step: each step's minutes and time, the one now counting down, done ones crossed off. Start, Done and Skip right here.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
+// MARK: - Timeline (today on one rail)
+
+struct TLRow {
+    let k: String, i: String, n: String, a: Double, m: Double, ok: Bool, ty: String, run: Bool, steps: Int
+    init(_ x: J) {
+        k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(5, x["m"].num ?? 30)
+        ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int
+    }
+    var color: Color {
+        switch ty {
+        case "r": return dmTeal
+        case "pg": return Color(hex: "#818cf8")
+        case "d": return WidgetUIPalette.danger
+        case "f": return WidgetUIPalette.positive
+        default: return Color(hex: "#f59e0b")
+        }
+    }
+    func start(_ now: Date) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(a * 60) }
+    func end(_ now: Date) -> Date { start(now).addingTimeInterval(m * 60) }
+}
+
+private enum TLItem { case row(TLRow), free(Double), now }
+
+private struct TLRowView: View {
+    let r: TLRow, at: Date, isNow: Bool, action: Bool
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(hm(r.a)).font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(r.ok ? r.color : r.color.opacity(isNow ? 0.45 : 0.25))
+                if r.ok { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.black) } else { Text(r.i).font(.system(size: 12)) }
+            }
+            .frame(width: 26, height: max(24, min(44, r.m / 2)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.n).font(.system(size: 13, weight: isNow ? .bold : .semibold)).lineLimit(1)
+                    .strikethrough(r.ok).foregroundStyle(r.ok ? .secondary : .primary)
+                if isNow && !r.ok && at < r.end(at) {
+                    ProgressView(timerInterval: r.start(at)...r.end(at), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(r.color)
+                } else {
+                    Text("\(hm(r.a))–\(hm(r.a + r.m)) · \(dur(r.m))\(r.steps > 0 ? " · \(r.steps) steps" : "")").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 2)
+            if action && !r.ok && r.ty != "d" {
+                if r.ty == "r" {
+                    Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                } else if r.run {
+                    Button(intent: QuickTapIntent(kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                } else {
+                    HStack(spacing: 4) {
+                        Button(intent: TapIntent(app: "dp", kind: "task", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                        Button(intent: QuickTapIntent(kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(Color.primary.opacity(0.15))) }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct DayTimelineView: View {
+    @Environment(\.widgetFamily) private var family
+    let e: PickEntry
+
+    private var nowM: Double { let c = Calendar.current; return Double(c.component(.hour, from: e.date) * 60 + c.component(.minute, from: e.date)) }
+
+    var body: some View {
+        let all = e.s["tl"].arr.map(TLRow.init).filter { !$0.k.isEmpty }
+        if e.s["tl"].isNil { Need(text: "Open DoctorMe once to fill this in") }
+        else if all.isEmpty { Need(text: "Nothing has a time today. Give a to-do or routine a time in DayPulse.") }
+        else { content(all) }
+    }
+
+    /// The row on now (started, not done), else the next one ahead.
+    private func focus(_ all: [TLRow]) -> Int? {
+        all.firstIndex { !$0.ok && ($0.run || ($0.a <= nowM && $0.a + $0.m > nowM)) } ?? all.firstIndex { !$0.ok && $0.a >= nowM }
+    }
+
+    @ViewBuilder private func content(_ all: [TLRow]) -> some View {
+        let f = focus(all)
+        switch family {
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 1) {
+                if let f {
+                    let r = all[f], on = r.a <= nowM || r.run
+                    Text(on ? "Now" : "Next · \(hm(r.a))").font(.system(size: 12, weight: .semibold)).widgetAccentable()
+                    Text("\(r.i) \(r.n)").font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    if f + 1 < all.count { Text("then \(hm(all[f + 1].a)) \(all[f + 1].n)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+                } else {
+                    Text("Today").font(.system(size: 12, weight: .semibold)).widgetAccentable()
+                    Text("\(all.filter(\.ok).count) of \(all.count) done").font(.system(size: 14, weight: .bold))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default:
+            let n = family == .systemLarge ? 7 : 3
+            let from = max(0, min((f ?? all.count) - (family == .systemLarge ? 1 : 0), all.count - n))
+            let shown = Array(all[from..<min(all.count, from + n)])
+            VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 4) {
+                HStack {
+                    DMKicker(text: "Today's timeline", color: dmTeal)
+                    Spacer()
+                    Text("\(all.filter(\.ok).count)/\(all.count)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                ForEach(Array(items(shown).enumerated()), id: \.offset) { _, it in
+                    switch it {
+                    case .row(let r):
+                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false)
+                    case .free(let m):
+                        HStack(spacing: 8) {
+                            Spacer().frame(width: 38)
+                            Text("Free · \(dur(m))").font(.system(size: 10, weight: .medium)).foregroundStyle(.tertiary)
+                        }
+                    case .now:
+                        HStack(spacing: 4) {
+                            Text("now").font(.system(size: 9, weight: .heavy)).foregroundStyle(WidgetUIPalette.danger).frame(width: 38, alignment: .trailing)
+                            Circle().fill(WidgetUIPalette.danger).frame(width: 6, height: 6)
+                            Rectangle().fill(WidgetUIPalette.danger).frame(height: 1.5)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// Rows with the free time between them (30 minutes or more) and a "now" line where now falls
+    /// between two rows (inside a row, that row's own bar shows it).
+    private func items(_ rows: [TLRow]) -> [TLItem] {
+        var out: [TLItem] = [], nowPut = false, prevEnd: Double? = nil
+        for r in rows {
+            if !nowPut, nowM < r.a, prevEnd.map({ nowM >= $0 - 1 }) ?? true { out.append(.now); nowPut = true }
+            if let p = prevEnd, r.a - p >= 30, family == .systemLarge { out.append(.free(r.a - p)) }
+            out.append(.row(r))
+            if r.a <= nowM && r.a + r.m > nowM { nowPut = true }
+            prevEnd = max(prevEnd ?? 0, r.a + r.m)
+        }
+        return out
+    }
+}
+
+struct DayTimelineProvider: TimelineProvider {
+    func placeholder(in context: Context) -> PickEntry { PickEntry(date: Date(), s: J(nil), ok: true) }
+    func getSnapshot(in context: Context, completion: @escaping (PickEntry) -> Void) { completion(entry(Date())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<PickEntry>) -> Void) {
+        let now = Date(), first = entry(now)
+        var list = [first]
+        // Redraw as each row starts and ends, so "now" moves along the rail by itself.
+        var marks = Set<Date>()
+        for r in first.s["tl"].arr.map(TLRow.init) { for d in [r.start(now), r.end(now)] where d > now && d < now.addingTimeInterval(8 * 3600) { marks.insert(d) } }
+        for d in marks.sorted().prefix(20) { list.append(entry(d)) }
+        completion(Timeline(entries: list, policy: .after(now.addingTimeInterval(15 * 60))))
+    }
+    private func entry(_ d: Date) -> PickEntry {
+        Box.hello()
+        let ok = DM.shared
+        return PickEntry(date: d, s: Store.snap("dp"), ok: ok, why: ok ? "" : DM.diagnosis)
+    }
+}
+
+struct TimelineWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "dm.timeline", provider: DayTimelineProvider()) { e in
+            gate(e) { DayTimelineView(e: e) }
+                .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
+                .widgetURL(URL(string: "doctorme://dp"))
+        }
+        .configurationDisplayName("Timeline")
+        .description("Today on one rail: to-dos, routines, PG27 lectures and duty at their times, free time between, now moving along. Start or tick the one now.")
+        .supportedFamilies([.systemMedium, .systemLarge, .accessoryRectangular])
+    }
+}
+
+// MARK: - Control: next step (Action button friendly)
+
+struct RoutineNextControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dm.control.routine") {
+            ControlWidgetButton(action: TapIntent(app: "dp", kind: "routine_next")) { Label("Next step", systemImage: "forward.end.fill") }
+        }
+        .displayName("Routine: next step")
+        .description("Ticks the routine step you're on and starts the next.")
+    }
+}
