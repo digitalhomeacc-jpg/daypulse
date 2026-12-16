@@ -96,6 +96,44 @@ and extensions count toward that limit. DoctorMe already uses 2 (app + widgets).
 - DP Watch;
 - DP Core, only while one of those still runs.
 
+## More widget options (sizes, types, and choosing what each one shows: item 18)
+
+Everything here fits in the existing widget extension. That means no new app IDs, and it all works
+on the free Apple ID. Most useful first:
+
+1. **Choose what each widget shows (item 18).** Long press → Edit Widget would offer:
+   - which timers appear on Timers, and in what order;
+   - which Floor items appear;
+   - which counter (One habit has this already);
+   - an accent colour;
+   - **Hide numbers**, for when other people can see the phone.
+2. **More sizes for the four new widgets:**
+   - **One habit:** a medium version (two habits, or one with a 7-day bar chart) and a round Lock Screen gauge.
+   - **Floor:** a small version (a ring and the next item, ticked with a tap) and a large version (the full list plus water and food).
+   - **Timers:** a small version (one big start/stop button) and a large version (eight timers plus today's totals).
+   - **Next up:** a medium version (the next three to-dos, each with Start and Done).
+3. **New widgets:**
+   - **Water:** a gauge with +250 and +500 buttons. Home Screen small, and a round Lock Screen gauge.
+   - **Day ring:** today's score as a ring that fills, on the Home and Lock Screen. A "close your
+     ring" pull, for the "come back to it" feeling you asked for.
+   - **Food:** your top foods as tap-to-log buttons, with protein against the goal.
+   - **Study week (PG27):** hours this week against the goal, as bars (medium), plus Q-bank accuracy.
+   - **Beat an urge:** one tap opens the 90-second breathing. Uses stealth names only.
+   - **Rules for tomorrow:** shows last night's rule first thing in the morning.
+   - **Duty:** on call today, and the shift timer.
+   - **One-line Lock Screen text** above the clock, for example "Water 1.5/3 L · Study 2h".
+   - **iPad extra-large:** a whole-day board with the Floor, timers and water together.
+   - **StandBy night look:** dim red, for Next up and Timers.
+4. **More Controls** (each can also go on the Action button):
+   - Floor: next item;
+   - Sleep / I'm up;
+   - Log food (pick one);
+   - Gym: next set;
+   - Start a sprint.
+
+Not included, as you asked: anything driven by the planned daily schedule. The private habit stays
+out of all of them.
+
 ## Screen Time for both devices, with no Shortcut
 
 - **Free Apple ID: not possible.**
@@ -153,11 +191,18 @@ screens are fuller. I didn't review PG27, which is in another repository.
 7. **First open.** The pages load from the web each launch, so a slow network shows black for a moment.
    - The fix: a native placeholder that matches Today's layout, shown while the page loads.
 
+## Install this build first?
+
+Yes. Install the current build (03:40 UTC c0c38c2) and run its test list first. Whether Sideloadly
+accepts Apple Health decides step 1 below, and anything that looks wrong on the phone is best fixed
+before more is added on top.
+
 ## Suggested order for the next builds
 
-1. Read Apple Health, plus Wake Brief and nudges as notifications.
-2. Focus filters, plus Siri and Spotlight actions.
-3. iPad as a real app.
-4. Today and Insights redesign (items 1–3 above).
+1. Widgets: choose what each one shows, the extra sizes, and Water, Day ring and Food.
+2. Read Apple Health, plus Wake Brief and nudges as notifications.
+3. Focus filters, plus Siri and Spotlight actions.
+4. iPad as a real app.
+5. Today and Insights redesign (items 1–3 under "Ease of use").
 
 Then decide whether a paid developer account is worth it for Screen Time.
