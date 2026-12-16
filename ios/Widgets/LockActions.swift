@@ -51,7 +51,7 @@ private struct LockActionView: View {
         if !e.ok || e.s.isNil {
             Image(systemName: "iphone.slash").widgetAccentable()
         } else {
-            Button(intent: TapIntent(app: "dp", kind: action.kind)) { face }.buttonStyle(.plain)
+            Button(intent: QuickTapIntent(kind: action.kind)) { face }.buttonStyle(.plain)
         }
     }
 
@@ -94,7 +94,7 @@ struct ShutdownLockWidget: Widget {
 struct WaterControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "dm.control.water") {
-            ControlWidgetButton(action: TapIntent(app: "dp", kind: "water")) { Label("+ Water", systemImage: "drop.fill") }
+            ControlWidgetButton(action: QuickTapIntent(kind: "water")) { Label("+ Water", systemImage: "drop.fill") }
         }
         .displayName("+ Water")
         .description("Adds a glass of water in DayPulse.")
@@ -104,7 +104,7 @@ struct WaterControl: ControlWidget {
 struct UrgeControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "dm.control.urge") {
-            ControlWidgetButton(action: TapIntent(app: "dp", kind: "urge_resisted")) { Label("Urge beaten", systemImage: "checkmark.shield.fill") }
+            ControlWidgetButton(action: QuickTapIntent(kind: "urge_resisted")) { Label("Urge beaten", systemImage: "checkmark.shield.fill") }
         }
         .displayName("Urge beaten")
         .description("Logs an urge you rode out.")
@@ -114,7 +114,7 @@ struct UrgeControl: ControlWidget {
 struct ShutdownControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "dm.control.shutdown") {
-            ControlWidgetButton(action: TapIntent(app: "dp", kind: "shutdown")) { Label("Shutdown", systemImage: "moon.zzz.fill") }
+            ControlWidgetButton(action: QuickTapIntent(kind: "shutdown")) { Label("Shutdown", systemImage: "moon.zzz.fill") }
         }
         .displayName("Shutdown")
         .description("Logs your shutdown and starts Sleep.")

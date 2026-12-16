@@ -29,6 +29,10 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         view.backgroundColor = .black
         WebHost.current = self
         NotificationCenter.default.addObserver(self, selector: #selector(tapsArrived), name: .dmTaps, object: nil)
+        // A widget logged something in its own process: take it in now if the app is open.
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .dmTaps, object: nil) }
+        }, Taps.name, nil, .deliverImmediately)
     }
 
     // MARK: - Views
