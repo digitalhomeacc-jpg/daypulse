@@ -30,6 +30,7 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.io.github.digitalhomeacc.doctorme
+        com.apple.developer.healthkit: true
     info:
       path: App/Info.plist
       properties:
@@ -52,6 +53,10 @@ targets:
         NSPhotoLibraryUsageDescription: Pick progress photos and food photos.
         NSPhotoLibraryAddUsageDescription: Save images you export.
         NSMicrophoneUsageDescription: Only if a page asks to record audio.
+        NSHealthUpdateUsageDescription: Saves the meals (calories, protein, carbs, fat) and water you log in DayPulse to Apple Health.
+        NSHealthShareUsageDescription: "DoctorMe doesn't read your Health data. It only saves the meals and water you log."
+        NSLocationWhenInUseUsageDescription: Sets where your hospital and gym are.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Starts and ends Duty and Gym when you arrive at and leave the hospital or gym.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: io.github.digitalhomeacc.doctorme

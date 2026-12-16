@@ -5,6 +5,7 @@ import UserNotifications
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Places.shared.start()
         return true
     }
 
@@ -23,6 +24,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
         let app = (info["app"] as? String) ?? "dp"
+        // Snooze: the same reminder again later. I'm up (wake alarm): ends Sleep, which logs the wake.
+        if response.actionIdentifier == "dm.snooze" { Alarms.snooze(response.notification.request); return }
+        if response.actionIdentifier == "dm.up" { await recordTap(app: "dp", kind: "stop:sleep", val: 1, note: ""); return }
+        if (info["wake"] as? Bool) == true, response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            await recordTap(app: "dp", kind: "stop:sleep", val: 1, note: "")
+        }
         // The reminder's own button (Start, Stop, Ordered, Start break…): logged at the tap's time.
         if response.actionIdentifier == "dm.go" {
             await recordTap(app: (info["tapApp"] as? String) ?? app, kind: (info["k"] as? String) ?? "", val: 1, note: (info["n"] as? String) ?? "", fx: (info["fx"] as? String) ?? "")

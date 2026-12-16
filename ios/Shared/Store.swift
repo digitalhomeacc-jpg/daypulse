@@ -256,6 +256,9 @@ enum Optimistic {
             }
         } else if kind == "stop" || kind == "task_stop" {
             timersOff(); s["run"] = NSNull()
+        } else if kind.hasPrefix("stop:") {
+            // Only stops that one timer (as the page does).
+            if btn.contains(where: { ($0["k"] as? String) == "toggle:" + kind.dropFirst(5) && J($0)["on"].bool }) { timersOff(); s["run"] = NSNull() }
         } else if kind == "task_done" {
             let k = key == "*" ? (run?["k"] as? String ?? "") : key
             if let i = todo.firstIndex(where: { ($0["k"] as? String) == k }) { todo[i]["ok"] = 1 }

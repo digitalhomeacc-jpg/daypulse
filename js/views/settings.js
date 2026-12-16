@@ -30,7 +30,7 @@ function mainView() {
     ${a ? '' : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study')}
   </div>
   <div class="grouped">
-    ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
+    ${window.DoctorMe ? navRow('s-dmset', ICON.bolt, '#ff375f', 'DoctorMe settings', 'Haptics, alarms, Health, places, setup check') : navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
     ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
   </div>
   <div class="grouped">
@@ -56,6 +56,7 @@ ACT['s-wn'] = () => import('./extra.js').then(m => m.whatsNew(true, { back: 'Set
 ACT['s-main'] = () => openSheet(mainView);
 ACT['s-cloud'] = () => openCloud();
 ACT['s-studio'] = () => openStudio();
+ACT['s-dmset'] = () => { try { window.webkit.messageHandlers.dm.postMessage({ t: 'settings', d: {} }); } catch { openStudio(); } };
 ACT['s-privacy'] = () => openSheet(privacyView);
 ACT['s-custom'] = () => openSheet(customView);
 ACT['s-goals'] = () => openSheet(goalsView);

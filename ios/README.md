@@ -104,6 +104,54 @@ The app keeps its own copy of each app's data, separate from Safari's.
 - **The Lock Screen timer** appears by itself when a timer runs. Settings → DoctorMe → Live
   Activities must be on (it is by default).
 
+## DoctorMe settings (Part D)
+
+In the app, DayPulse → Settings → **DoctorMe settings** opens the app's own Settings screen. It takes
+the place of Widgets & Shortcuts, which Safari still shows as before. You can also open it any
+time with `doctorme://settings`.
+
+- **Setup check:** shows each piece in green or red: notifications, Live Activities, widgets
+  (App Group or Keychain), Apple Health, location and the build time. **Full details** opens the
+  same report as `doctorme://check`.
+- **Haptics:** on or off, a strength, and a pattern for each event, each with a **Test** button.
+  DayPulse sends Log, Done and Undo today. Floor complete, Cap passed, Timer and Sprint end can be
+  set already, but the pages don't send them yet.
+- **Alarms:**
+  - A daily **wake alarm**. Tapping it, or **I'm up**, ends Sleep in DayPulse, which logs your
+    wake time.
+  - A **Snooze** button on every reminder, with a length you choose.
+- **Notifications:**
+  - Each kind can be switched on or off: timed to-dos, order ahead, study blocks, duty,
+    allowance used up, and sprint or break ends.
+  - Sound, and quiet hours. Quiet hours hold every reminder except the wake alarm.
+- **Apple Health:**
+  - Meals (calories, protein, carbs, fat) and water from DayPulse are saved to Health once each.
+  - Undoing one in DayPulse takes it out of Health too.
+  - Meals the app saves are marked as sent, so the food-to-Health Shortcut won't send them again.
+  - The app never reads Health.
+- **Places:** set the hospital and the gym to where you are now, with a radius of 100 to 500 m.
+  Arriving starts Duty or Gym, and leaving stops it. Location must be set to **Always**.
+- **Still needs a Shortcut:** the four things only Shortcuts can do (the charger at night,
+  opening other apps, Back Tap, Apple Watch). Each has an **Add** button that opens DayPulse's
+  setup for it.
+
+Limits on a free Apple ID install:
+- Reminders can't ring through silent mode, because that needs Apple's Critical Alerts
+  permission. **AlarmKit isn't used yet.**
+- If the install was signed without Health, the Setup check shows Health in red. Keep using the
+  Shortcut then.
+
+### Status of the four parts (for whoever continues)
+
+- **Part A (Lock Screen and Dynamic Island):** done. It was built but not fully checked on a phone.
+- **Part D (Settings):** done, except these:
+  - AlarmKit;
+  - the Floor, Cap, Timer and Sprint haptics from the pages;
+  - reading sleep from Health;
+  - widget customisation (item 18);
+  - Siri phrases (item 19).
+- **Part C, then Part B:** next, in that order. See the commits after this one for what is done.
+
 ## Things to know
 
 - **The old Shortcut alarms:** the app now sets these reminders as notifications. Once you're

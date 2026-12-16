@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf } from './core.js';
+import { S, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { applyQuick } from './quick.js';
@@ -11,7 +11,7 @@ import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay } from './pg27.js';
 import { playSnap, playing } from './player.js';
 import { shieldSnap } from './views/flows.js';
-import { gymOn, setsOn, addSet, exOf, nextSet } from './body.js';
+import { gymOn, setsOn, addSet, exOf, nextSet, macro } from './body.js';
 import { startRest, resting } from './rest.js';
 import { ACT } from './act.js';
 
@@ -44,8 +44,20 @@ export function nativeSnap() {
         // Each reminder's button: start the to-do, or mark the food ordered.
         act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm)],
       live: liveList(t, r, rm, w),
+      health: healthList(t),
     };
   } finally { S.settings.stealth = st; }
+}
+
+// Meals and water of today and yesterday, for Apple Health (the app saves the ones switched on in
+// DoctorMe settings, once each, and takes out any that were undone here).
+function healthList(t) {
+  const days = [t, addDays(t, -1)], R = x => Math.round(x * 10) / 10;
+  return {
+    days,
+    meals: days.flatMap(d => meals(d).filter(e => !e.hs || e.hn).map(e => ({ id: e.id, d, at: e.at, kcal: R(+e.kcal || 0), p: R(+e.p || 0), cb: R(macro(e, 'cb')), ft: R(macro(e, 'ft')), n: e.name || e.n || '' }))),
+    water: days.flatMap(d => eventsOn(d, 'water').map(e => ({ id: e.id, d, at: e.at, ml: +e.v || 0 }))),
+  };
 }
 
 // The Lock Screen and Dynamic Island: what each running timer shows, and its buttons (kind + note,
@@ -128,6 +140,14 @@ const push = () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap'
 
 // The app calls this with the widget taps it holds (oldest first); each is applied once, at its time.
 const SEEN = 'daypulse.native.seen';
+// DoctorMe settings opens a DayPulse screen (Add a Shortcut and the like).
+// The app saved these meals to Apple Health: marked sent, so the Send to Health Shortcut skips them.
+window.__dmHealthSent = ids => {
+  const set = new Set(Array.isArray(ids) ? ids : []), now = Date.now(); let n = 0;
+  for (const e of S.events) if (e.k === 'meal' && set.has(e.id) && !e.hs) { e.hs = now; e.hn = 1; e.u = now; n++; }
+  if (n) { changeSrc(`Apple Health: ${n} food${n > 1 ? 's' : ''} saved`, 'shortcut'); save(); }
+};
+window.__dmOpen = act => { try { ACT[act]?.(); } catch { /* not on this screen */ } };
 window.__dmTaps = list => {
   let seen; try { seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]')); } catch { seen = new Set(); }
   const msgs = [], ids = [];

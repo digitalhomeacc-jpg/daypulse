@@ -18,6 +18,8 @@ enum Alarms {
             }
         }
         let now = Date().timeIntervalSince1970 * 1000
+        // Settings: each kind on or off, and quiet hours.
+        all = all.filter { on(kind($0.key)) && !quiet($0.value.ms) }
         let want = Array(all.filter { $0.value.ms > now + 30_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(60))
         let c = UNUserNotificationCenter.current()
         // One category per button label: the button runs the tap (in the background, or opening the app to start something).
@@ -25,8 +27,10 @@ enum Alarms {
         for (_, a) in want where !a.act.isNil {
             let l = a.act["l"].str ?? "Open", fg = a.act["fg"].bool
             let id = "dm.act.\(l).\(fg ? 1 : 0)"
-            cats[id] = UNNotificationCategory(identifier: id, actions: [UNNotificationAction(identifier: "dm.go", title: l, options: fg ? [.foreground] : [])], intentIdentifiers: [], options: [])
+            cats[id] = UNNotificationCategory(identifier: id, actions: [UNNotificationAction(identifier: "dm.go", title: l, options: fg ? [.foreground] : []), snoozeAct], intentIdentifiers: [], options: [])
         }
+        cats["dm.snooze"] = UNNotificationCategory(identifier: "dm.snooze", actions: [snoozeAct], intentIdentifiers: [], options: [])
+        cats["dm.wake"] = UNNotificationCategory(identifier: "dm.wake", actions: [UNNotificationAction(identifier: "dm.up", title: "I'm up", options: []), snoozeAct], intentIdentifiers: [], options: [])
         c.setNotificationCategories(Set(cats.values))
         c.getNotificationSettings { st in
             if st.authorizationStatus == .notDetermined {
@@ -35,8 +39,9 @@ enum Alarms {
                 return
             }
             guard st.authorizationStatus == .authorized || st.authorizationStatus == .provisional else { return }
+            wake(c)
             c.getPendingNotificationRequests { reqs in
-                let mine = reqs.map(\.identifier).filter { $0.hasPrefix("dm|") }
+                let mine = reqs.map(\.identifier).filter { $0.hasPrefix("dm|") && $0 != "dm|wake" && !$0.hasPrefix("dm|snz|") }
                 let wantIDs = Set(want.map { "dm|" + $0.key })
                 c.removePendingNotificationRequests(withIdentifiers: mine.filter { !wantIDs.contains($0) })
                 let have = Set(mine)
@@ -44,7 +49,9 @@ enum Alarms {
                     let n = UNMutableNotificationContent()
                     n.title = a.title
                     n.body = a.body
-                    n.sound = .default
+                    n.sound = sound
+                    n.interruptionLevel = .timeSensitive
+                    n.categoryIdentifier = "dm.snooze"
                     n.userInfo = ["app": a.app]
                     if !a.act.isNil {
                         let k = a.act["k"].str ?? "", l = a.act["l"].str ?? "Open", fg = a.act["fg"].bool
@@ -59,5 +66,50 @@ enum Alarms {
                 }
             }
         }
+    }
+
+    static let snoozeAct = UNNotificationAction(identifier: "dm.snooze", title: "Snooze", options: [])
+    static var sound: UNNotificationSound? { Prefs.bool("notif.sound") ? .default : nil }
+
+    /// Which Settings switch an alarm id belongs to.
+    static func kind(_ id: String) -> String {
+        if id.contains("|dp|o:") { return "order" }
+        if id.contains("|dp|allow|") { return "allow" }
+        if id.contains("|pg|goal") || id.contains("|pg|brk") || id.contains("|pg|sprint") { return "sprint" }
+        if id.contains("|duty") { return "duty" }
+        if id.contains("|dp|") { return "todo" }
+        return "block"
+    }
+    static func on(_ kind: String) -> Bool { Prefs.bool("notif.\(kind)") }
+    static func quiet(_ ms: Double) -> Bool {
+        guard Prefs.bool("quiet.on", false) else { return false }
+        let cal = Calendar.current, d = Date(timeIntervalSince1970: ms / 1000)
+        let m = cal.component(.hour, from: d) * 60 + cal.component(.minute, from: d)
+        let f = Prefs.int("quiet.from", 23 * 60), t = Prefs.int("quiet.to", 6 * 60)
+        return f == t ? false : f < t ? (m >= f && m < t) : (m >= f || m < t)
+    }
+
+    /// The wake alarm: every day at the set time, with I'm up (logs the wake and ends Sleep) and Snooze.
+    static func wake(_ c: UNUserNotificationCenter) {
+        c.removePendingNotificationRequests(withIdentifiers: ["dm|wake"])
+        guard Prefs.bool("wake.on", false) else { return }
+        let t = Prefs.int("wake.time", 6 * 60 + 30)
+        let n = UNMutableNotificationContent()
+        n.title = "Wake up"
+        n.body = "Tap I'm up to log your wake and end Sleep."
+        n.sound = .defaultCritical
+        n.interruptionLevel = .timeSensitive
+        n.categoryIdentifier = "dm.wake"
+        n.userInfo = ["app": "dp", "wake": true]
+        let trig = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: t / 60, minute: t % 60), repeats: true)
+        c.add(UNNotificationRequest(identifier: "dm|wake", content: n, trigger: trig))
+    }
+
+    /// Snooze: the same reminder again in the set number of minutes.
+    static func snooze(_ r: UNNotificationRequest) {
+        let n = (r.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+        let mins = max(1, Prefs.int("notif.snooze", 10))
+        let trig = UNTimeIntervalNotificationTrigger(timeInterval: Double(mins * 60), repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "dm|snz|\(Int(Date().timeIntervalSince1970))", content: n, trigger: trig))
     }
 }

@@ -46,8 +46,11 @@ function update(cur, next) {
 /* ---------- haptics ---------- */
 // iOS Safari has no vibrate(); toggling a hidden native switch gives the system tick (iOS 18+).
 let tick = null;
-export function haptic(n = 1) {
+export function haptic(n = 1, k) {
   try {
+    // In the iPhone app the phone's own haptics play, as set in DoctorMe settings.
+    const dm = window.webkit?.messageHandlers?.dm;
+    if (dm) { dm.postMessage({ t: 'haptic', d: { k: k || (n > 1 ? 'done' : 'log') } }); return; }
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // no buzz before the first tap
     if (navigator.vibrate) { navigator.vibrate(n > 1 ? [12, 60, 12] : 12); return; }
     if (!tick) {

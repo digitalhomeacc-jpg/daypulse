@@ -4,6 +4,7 @@
 // app through window.webkit.messageHandlers.dm (see js/native.js in each repo).
 import UIKit
 import WebKit
+import SwiftUI
 import WidgetKit
 
 private final class WeakHandler: NSObject, WKScriptMessageHandler {
@@ -90,6 +91,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     /// doctorme://dp, doctorme://pg?open=focus, doctorme://dp#quick?kind=water
     func open(deepLink u: URL) {
         if u.host == "check" { setupCheck(force: true); return }
+        if u.host == "settings" { openSettings(); return }
         let s: Side = u.host == "pg" ? .pg : .dp
         var c = URLComponents(url: s == .dp ? DM.dpURL : DM.pgURL, resolvingAgainstBaseURL: false)!
         c.query = URLComponents(url: u, resolvingAgainstBaseURL: false)?.query
@@ -131,6 +133,23 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             self.present(a, animated: true)
         }
     }
+    /// DoctorMe's own Settings (DayPulse's Widgets & Shortcuts menu opens this in the app).
+    func openSettings() {
+        var top: UIViewController = self
+        while let p = top.presentedViewController { top = p }
+        if top is UIHostingController<SettingsView> { return }
+        let close: () -> Void = { [weak self] in self?.dismiss(animated: true) }
+        let vc = UIHostingController(rootView: SettingsView(
+            openInDayPulse: { [weak self] act in
+                self?.dismiss(animated: true) {
+                    self?.show(.dp, url: nil)
+                    self?.views[.dp]?.evaluateJavaScript("window.__dmOpen && window.__dmOpen('\(act)')", completionHandler: nil)
+                }
+            },
+            showDetails: { [weak self] in self?.dismiss(animated: true) { self?.setupCheck(force: true) } },
+            close: close))
+        top.present(vc, animated: true)
+    }
     private func poke() {
         for w in views.values { w.evaluateJavaScript("window.dispatchEvent(new Event('dm-foreground'))", completionHandler: nil) }
     }
@@ -145,6 +164,13 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             guard let app = d["app"] as? String, app == "dp" || app == "pg", let snap = d["snap"] as? [String: Any] else { return }
             Store.setSnap(app, snap)
             Alarms.sync()
+            if app == "dp" {
+                Health.onSaved = { [weak self] ids in
+                    guard let data = try? JSONSerialization.data(withJSONObject: ids), let js = String(data: data, encoding: .utf8) else { return }
+                    self?.views[.dp]?.evaluateJavaScript("window.__dmHealthSent && window.__dmHealthSent(\(js))", completionHandler: nil)
+                }
+                Health.sync()
+            }
             Task { await Live.sync() }
             reloadSoon()
         case "drain":
@@ -155,7 +181,9 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         case "ack":
             if let ids = d["ids"] as? [String] { Store.ack(ids) }
         case "haptic":
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.play((d["k"] as? String) ?? "log")
+        case "settings":
+            openSettings()
         default:
             break
         }
