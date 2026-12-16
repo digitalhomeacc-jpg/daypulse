@@ -103,7 +103,15 @@ The app keeps its own copy of each app's data, separate from Safari's.
     ticks it. The running one sits on top with its clock, a bar that fills to its plan, and Done.
     Large adds how far over plan you usually run (last 4 weeks).
   - **Now** (small): the one running, its clock against its plan, and Done. Nothing running: the
-    next one, with Start and Done.
+    next one, with Start and Done. **Medium and large: the ideal day as it happens.** The part of the
+    day you're in (Morning, Breakfast, Head to duty, Duty, Snack, Block 1, Gym or a walk, Dinner,
+    Block 2, Free hour, Close the day, Shutdown), duty days, off days and Sundays each their own;
+    how far into it you are, what's next, one or two taps for it (I'm up, Start sprint 1, the next
+    PG27 lecture, + Set, Phone on the charger), and the Today strip: study against goal, the counted
+    habit against its cap, the basics, last night's sleep. The large one also shows what's happening
+    inside the part: the morning routine crossing itself off, the duty clock, the PG27 lecture or
+    focus timer, protein so far, the gym exercise. The timeline holds an entry for each change, so it
+    turns by itself. On a Low-Battery day the optional parts say so. Data: the snapshot's `idl`.
   - **Log** (small 4 buttons, medium 8): one tap each, with today's count. Long press → Edit Widget
     → Buttons picks them: water, your counters, urge beaten for each habit, gum instead, foods,
     Floor items, timers, Shutdown.
@@ -262,7 +270,7 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
   - `Live.swift`: the Lock Screen timer.
   - `QuickLog.swift`: the buttons the Quick log Control and action can choose from.
 - `ios/Widgets`: the widgets, the Live Activity and the Controls. `DayWidgets.swift`: Today, Now,
-  Log and Day. `HomeWidgets.swift`: Timers and the shared entry and gate. `MoreWidgets.swift`: shared
+  Log and Day. `NowDay.swift`: the medium and large Now (the ideal day). `HomeWidgets.swift`: Timers and the shared entry and gate. `MoreWidgets.swift`: shared
   parts, At a glance, and the Sleep, Duty and Floor: next Controls. `LockActions.swift`: + Water,
   Urge beaten and Shutdown. `SmartWidgets.swift`: Habit, Next move, and the habit picker the
   Urge beaten widget and Control use. `PlanWidgets.swift`: Routine, Timeline and the Next step Control. `BodyWidgets.swift`: Gym (set by

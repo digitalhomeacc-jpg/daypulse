@@ -67,3 +67,53 @@ export function makeMorning() {
   S.lists.repeats = [...(S.lists.repeats || []), o]; touch('lists');
   return o;
 }
+
+/* ---------- the day, phase by phase (the Now widget) ---------- */
+// What you should be doing at each point of day d: a duty day, an off day or Sunday. Duty comes from
+// PG27's plan; with PG27 not linked, the written week (Mon–Fri 9–5, Sat 9–1). Minutes after d's
+// midnight (the night runs past 1440). Each: { k, t, i, a, b, s (what to do), c (colour), opt }.
+const GYM_DAYS = [1, 3, 5];
+export function dutyOf(d, planned, linked) {
+  if (linked) { const s = (planned?.segs || []).filter(([a, b]) => b > a); return s.length ? [Math.min(...s.map(x => x[0])), Math.max(...s.map(x => x[1]))] : null; }
+  const wd = parseD(d).getDay(); return wd === 0 ? null : wd === 6 ? [540, 780] : [540, 1020];
+}
+export function dayPhases(d, { duty = null, low = false } = {}) {
+  const I = ideal(); if (!I) return null;
+  const W = wakeFor(d, I), O = lightsOutFor(d, I), sun = isSunday(d), wd = parseD(d).getDay(), P = [];
+  if (W == null || O == null) return null;
+  const add = (k, t, i, a, b, s = '', c = '#4cc9c0', x = {}) => { if (b - a >= 5) P.push({ k, t, i, a, b, s, c, ...x }); };
+  add('morning', 'Morning', '🌅', W, W + 30, 'Water, 10 min outside, brush, shower', '#f59e0b');
+  add('breakfast', 'Breakfast', '🍳', W + 30, W + 50, 'Protein first', '#30d158');
+  let at = W + 50, snackFrom = 1035;
+  if (duty) {
+    const [dA, dB] = duty;
+    add('rev', 'Revisions or 20 Q-bank', '🔁', at, dA - 25, 'Before duty, while it\'s quiet', '#818cf8');
+    add('go', 'Head to duty', '🚶', Math.max(at, dA - 25), dA, 'Bag, ID, water bottle', '#64d2ff'); at = dA;
+    const lunch = dA < 780 && dB > 810;
+    if (lunch) { add('duty', 'Duty', '🏥', dA, 780, 'Q-bank in sets of 10 in quiet stretches', '#64d2ff'); add('lunch', 'Lunch', '🍛', 780, 810, '', '#30d158'); add('duty2', 'Duty', '🏥', 810, dB, 'Q-bank in sets of 10 in quiet stretches', '#64d2ff'); }
+    else add('duty', 'Duty', '🏥', dA, dB, 'Q-bank in sets of 10 in quiet stretches', '#64d2ff');
+    at = dB;
+    if (!lunch && dB <= 840) { add('lunch', 'Lunch', '🍛', Math.max(dB, 780), Math.max(dB, 780) + 40, '', '#30d158'); at = Math.max(dB, 780) + 40; }
+    if (1035 - at >= 30) add('free', 'Your afternoon', '🌤️', at, 1035, 'Rest first, then a study block if you can', '#94a3b8');
+    else if (at < 1035) snackFrom = at;
+  } else {
+    add('studyA', 'Study', '📚', Math.max(at, 540), 660, sun ? 'Or the monthly grand test, 9 to 12:30' : 'One subject, sprints of 50/10', '#818cf8');
+    add('break', 'Break', '🚶', 660, 720, 'Move, eat something, no reels', '#94a3b8');
+    add('studyB', 'Study', '📚', 720, 810, 'Q-bank on what you read', '#818cf8');
+    add('lunch', 'Lunch', '🍛', 810, 855, '', '#30d158');
+    add('free', 'Your afternoon', '🌤️', 855, 1035, 'Life admin, a walk, rest', '#94a3b8');
+  }
+  add('snack', 'Snack', '🍌', snackFrom, 1080, `A 20-min rest if you need it, done by ${hmm(mm(I.napBy) ?? 1050)}`, '#30d158');
+  add('block1', 'Block 1', '🎬', 1080, 1190, 'One lecture, two 50/10 sprints', '#818cf8');
+  if (sun) { add('walk', 'Walk', '🚶', 1190, 1215, '', '#94a3b8'); add('review', 'Review the week', '🗓️', 1215, 1245, 'What worked, what to change, next week\'s plan', '#f59e0b'); }
+  else if (GYM_DAYS.includes(wd)) add('gym', 'Gym', '🏋️', 1190, 1245, 'Order dinner at 8:00', '#ff9f0a', { opt: low ? 1 : 0 });
+  else add('walk', 'Walk', '🚶', 1190, 1245, 'Order dinner at 8:00', '#94a3b8', { opt: low ? 1 : 0 });
+  add('dinner', 'Dinner', '🍛', 1245, 1290, '', '#30d158');
+  add('block2', 'Block 2', '🧠', 1290, 1365, 'Q-bank on the same subject, then revisions due', '#818cf8', { opt: low ? 1 : 0 });
+  add('free2', 'Free hour', '🎧', 1365, Math.min(1425, O - 30), 'Yours. Off the phone if you can', '#94a3b8');
+  add('close', 'Close the day', '🌙', Math.min(1425, O - 30), O - 15, 'PG27 close, Night Debrief, tomorrow\'s rule', '#a78bfa');
+  add('shutdown', 'Shutdown', '🔌', O - 15, O, 'Phone on the charger, across the room', '#a78bfa');
+  add('sleep', 'Lights out', '😴', O, 1440 + (wakeFor(addDays(d, 1), I) ?? W), `Up at ${hmm(wakeFor(addDays(d, 1), I) ?? W)}`, '#64748b');
+  return P;
+}
+const hmm = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')}${h < 12 ? 'a' : 'p'}`; };

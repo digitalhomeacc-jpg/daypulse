@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
+import { parseD, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -12,7 +12,7 @@ const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === '
 import { score } from './analysis.js';
 import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn } from './tasks.js';
 import { dayPlan, allTasks } from './pva.js';
-import { dutyPlanned, dutyAttend } from './pg27.js';
+import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
 import { pace } from './views/quit.js';
 import { applyQuick } from './quick.js';
@@ -24,7 +24,8 @@ import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
 import { startRest, resting, restFor } from './rest.js';
 import { ACT } from './act.js';
-import { wakeTimes, wakeFor, morningRoutine, makeMorning } from './ideal.js';
+import { paint } from './ledger.js';
+import { wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf } from './ideal.js';
 import { rise } from './audio.js';
 
 const H = window.webkit?.messageHandlers?.dm;
@@ -137,6 +138,9 @@ function glance(t) {
   // The Routine widget: today's routines, step by step, and the one playing.
   safe('rt', () => widgetRoutines(t));
   safe('pl', () => widgetPlay());
+  // The Now widget through the day: the ideal day's phases from last night to tomorrow night (each
+  // with its times in ms and one or two taps), what kind of day it is, and the Today strip.
+  safe('idl', () => idealNow(t, out));
   // The Timeline widget: everything today that has a time, in order (to-dos, routines, PG27
   // lectures and blocks, the duty shift), with its length and whether it's done.
   safe('tl', () => {
@@ -156,6 +160,42 @@ function glance(t) {
     return { n: D.length, ok: D.filter(x => x.ok).length, e: dn.reduce((a, x) => a + x.e, 0), tk: dn.reduce((a, x) => a + x.tk, 0), pe: P.est, ptk: P.took, r: e >= 30 ? Math.round(tk / e * 100) / 100 : null };
   });
   return out;
+}
+
+function idealNow(t, out) {
+  const linked = pgLinked(), now = Date.now(), r = running(), ph = [];
+  // A bad day: Battery 1–2, or Low-Battery picked for today when your default is Full-Build.
+  const low = (+peekDay(t)?.mood || 3) <= 2 || (peekDay(t)?.mode === 'low' && S.settings.mode === 'full');
+  const shutDone = !!shutdownEv(tonight()), mr = morningRoutine(), mk = mr ? `r:${mr.id}` : null, fx = out.fuel?.nx, g = out.gym, cur = g?.ex?.[g.cur];
+  const act = (k, l, x = {}) => ({ k, l, ...x });
+  const acts = (p, d) => {
+    if (d !== t) return [];
+    switch (p.k) {
+      case 'morning': return mk && taskBy(t, mk) ? [isDone(t, mk) ? null : act('routine_start', 'Start the morning', { n: mk, live: 1, s: 'play.fill' })].filter(Boolean) : [act('im_up', "I'm up", { live: 1, s: 'sun.max.fill' })];
+      case 'breakfast': case 'lunch': case 'dinner': case 'snack': return fx ? [act(fx.k, `${fx.n} · ${fx.p} g`, { s: 'plus' })] : [act('', 'Fuel', { url: 'doctorme://dp#s/fuel', s: 'fork.knife' })];
+      case 'rev': return [act('focus:qbank', 'Start 20 Q', { app: 'pg', live: 1, s: 'play.fill' }), act('', 'Revisions', { url: 'doctorme://pg', s: 'arrow.triangle.2.circlepath' })];
+      case 'duty': case 'duty2': return r?.c === 'duty' ? [act('focus:qbank', '10 Q-bank', { app: 'pg', live: 1, s: 'play.fill' })] : [act('start:duty', 'Start duty', { live: 1, s: 'cross.case.fill' })];
+      case 'block1': case 'studyA': return [act('focus:other', 'Start sprint 1', { app: 'pg', live: 1, s: 'play.fill' }), act('', 'Lecture', { lec: 1, s: 'play.rectangle.fill' })];
+      case 'studyB': case 'block2': return [act('focus:qbank', 'Start Q-bank', { app: 'pg', live: 1, s: 'play.fill' })];
+      case 'gym': return cur ? [act('gym_set', `+ Set · ${cur.kg != null ? `${cur.kg} kg × ` : '× '}${cur.r}`, { n: cur.x, s: 'checkmark' })] : g?.np ? [act('gym_plan', `Start ${g.np.n}`, { n: g.np.k, live: 1, s: 'play.fill' })] : [];
+      case 'walk': return moment('walk') ? [act('toggle:walk', 'Start the walk', { live: 1, s: 'figure.walk' })] : [];
+      case 'review': return [act('', 'Open the review', { url: 'doctorme://dp#review', s: 'calendar' })];
+      case 'close': return [act('', 'Night Debrief', { url: 'doctorme://dp#debrief', s: 'moon.stars.fill' }), act('', 'PG27', { url: 'doctorme://pg', s: 'books.vertical.fill' })];
+      case 'shutdown': return shutDone ? [] : [act('shutdown', 'Phone on the charger', { live: 1, s: 'powerplug.fill' })];
+      default: return [];
+    }
+  };
+  const okOf = (p, d) => d !== t ? 0 : p.k === 'morning' ? (mk && isDone(t, mk) ? 1 : 0) : p.k.startsWith('duty') ? (dutyAttend(t)?.s === 'in' ? 1 : 0) : p.k === 'gym' ? (g?.sets && (g.cur ?? -1) < 0 ? 1 : 0) : p.k === 'shutdown' ? (shutDone ? 1 : 0) : 0;
+  for (const d of [addDays(t, -1), t, addDays(t, 1)]) {
+    const L = dayPhases(d, { duty: dutyOf(d, dutyPlanned(d), linked), low: d === t && low }); if (!L) continue;
+    const d0 = dayStart(d);
+    for (const p of L) { const a = d0 + p.a * 6e4, b = d0 + p.b * 6e4; if (b < now - 36e5 || a > now + 30 * 36e5) continue; ph.push({ ...p, a, b, ok: okOf(p, d), go: acts(p, d) }); }
+  }
+  if (!ph.length) return null;
+  const sw = out.sw, sg = sw ? Math.round(sw.g / 7) : 120, sl = sleepHours(t), fl = floorOn(t).map(f => ({ ok: floorDone(t, f) }));
+  const hb = (out.hab || []).find(x => x.id === 'cigs') || (out.hab || []).find(x => x.cap > 0) || null;
+  return { kind: dutyOf(t, dutyPlanned(t), linked) ? 'duty' : parseD(t).getDay() === 0 ? 'sun' : 'off', low: low ? 1 : 0, ph,
+    strip: { st: Math.round(paint(t).totals.study || 0), sg, hb: hb ? { i: hb.i, n: hb.n, cnt: hb.cnt, cap: hb.cap } : null, fl: [fl.filter(x => x.ok).length, fl.length], sl: sl ? Math.round(sl.h * 10) / 10 : null, slg: +S.settings.sleepGoal || 7.5 } };
 }
 
 // Meals and water of today and yesterday, for Apple Health (the app saves the ones switched on in
