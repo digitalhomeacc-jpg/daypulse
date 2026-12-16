@@ -95,7 +95,7 @@ SCREENS.flow = {
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
       ${!L.length && !wake.length ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
       ${note('Tap a block to start it, move it, or say how it went. Done · next ticks it and starts what comes next, so the day keeps rolling.')}
-      ${related([['blocks', { d }, '🗓', 'Time blocks: on time, late, missed'], ['plan', null, '⏱', 'How long things really take']])}`;
+      ${related([['plan', null, '⏱', 'How long things really take']])}`;
   },
 };
 function screenRuns(d) {

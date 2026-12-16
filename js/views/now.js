@@ -234,7 +234,7 @@ export function moves(now = new Date()) {
   if (H >= 20 && !(S.ui.snooze?.[`blk-${d}`] > Date.now())) {
     const B = blocksOf(d);
     if (B.ask >= 2) add({ k: `blk-${d}`, pri: 58, icon: '🗓', tag: 'Time blocks', title: `How did ${B.ask} blocks go?`, why: `${B.ok} on time${B.late ? `, ${B.late} late` : ''}${B.miss ? `, ${B.miss} missed` : ''} so far. On time, late or missed: one tap each.`,
-      go: ['Mark them', () => push('blocks')], alt: ['Later', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`blk-${d}`]: Date.now() + 3 * 36e5 }; commit(); }] });
+      go: ['Mark them', () => push('flow')], alt: ['Later', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`blk-${d}`]: Date.now() + 3 * 36e5 }; commit(); }] });
   }
   // The morning after an unwritten night: the page stays open until it's written (30 seconds).
   const jy = addDays(d, -1);

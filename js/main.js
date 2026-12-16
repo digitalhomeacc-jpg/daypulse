@@ -135,8 +135,26 @@ document.addEventListener('click', e => {
   // A tick lands with a little spring.
   if (/^(tk-tick|floor|sub|rep|edge-done|pin-done|fd-tick|built-all)$/.test(el.dataset.act) || el.classList.contains('chip')) motion.pop(el);
 });
-document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
-document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) withUndo(el.dataset.ch, el, () => CHANGE[el.dataset.ch](el, e)); });
+// Date and time pickers. On the iPhone a date or time wheel sends a change at every turn; taking
+// each one in redraws the sheet under the open picker, which then lets go of it, so the next turn
+// goes nowhere ("sometimes the date doesn't take"). A picker's value is taken in once: when it
+// closes, or at once when it isn't open (a value set without the picker).
+const PICK = 'input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"]';
+const isPick = el => !!el?.matches?.(PICK);
+// The value each open picker started with (kept off the element: a redraw resets its attributes).
+const TOOK = new WeakMap();
+function takePick(el, e) {
+  if (!el.isConnected || TOOK.get(el) === el.value) return; TOOK.set(el, el.value);
+  if (el.dataset.ch && CHANGE[el.dataset.ch]) withUndo(el.dataset.ch, el, () => CHANGE[el.dataset.ch](el, e));
+  else if (el.dataset.in && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e);
+}
+document.addEventListener('focusin', e => { if (isPick(e.target)) TOOK.set(e.target, e.target.value); });
+document.addEventListener('focusout', e => { if (isPick(e.target) && TOOK.has(e.target)) takePick(e.target, e); });
+document.addEventListener('input', e => { if (isPick(e.target)) return; const el = e.target.closest('[data-in]'); if (el && INPUT[el.dataset.in]) INPUT[el.dataset.in](el, e); });
+document.addEventListener('change', e => {
+  if (isPick(e.target)) { if (document.activeElement !== e.target) takePick(e.target, e); return; }
+  const el = e.target.closest('[data-ch]'); if (el && CHANGE[el.dataset.ch]) withUndo(el.dataset.ch, el, () => CHANGE[el.dataset.ch](el, e));
+});
 ACT['sheet-close'] = () => closeSheet();
 ACT['sheet-back'] = () => sheetBack();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });

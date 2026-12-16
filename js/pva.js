@@ -75,13 +75,15 @@ export function startStats(n = 28) {
 
 // One day: the plan (tasks with a time and length) against the timers that ran.
 export function dayPlan(d) {
-  const r = peekDay(d), L = tasksOn(d).filter(t => t.kind !== 'pg');
+  // PG27's lectures and revisions count as planned time; the Floor, habit reps and the goals that
+  // tick themselves (steps, water...) are not tasks.
+  const r = peekDay(d), L = tasksOn(d).filter(t => t.kind !== 'floor' && t.kind !== 'rep' && !autoOf(t.it));
   const items = L.map(t => {
     const at = r?.c?.[`l:${t.key}`] || t.at || null, st = startOf(d, t.key), took = tookOf(d, t.key), done = isDone(d, t.key);
     return { t, at: at ? hhmm(at) : null, st: st ? minOfDay(st) : null, took, done, est: t.est || null, late: at && st ? Math.round(minOfDay(st) - hhmm(at)) : null };
-  }).filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.done || x.took);
+  }).filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg' || x.done || x.took);
   const blocks = S.blocks.filter(b => b.task && dayOf(b.a) === d).map(b => ({ a: minOfDay(b.a), b: b.b ? Math.min(1440, minOfDay(b.a) + (b.b - b.a) / 6e4) : minOfDay(Date.now()), key: b.task }));
-  const planned = items.filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat');
+  const planned = items.filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg');
   return {
     items, blocks, planned,
     est: planned.reduce((a, x) => a + (x.est || 0), 0), took: items.reduce((a, x) => a + (x.took || 0), 0),
@@ -101,7 +103,7 @@ export function flowOut() {
   for (const d of [today(), addDays(today(), 1)]) {
     const r = peekDay(d);
     for (const x of dayPlan(d).planned) {
-      const t = x.t; if (r?.c?.[`x:${t.key}`] || timerOf(t.it)?.vault || priv(t.name) || AUTOK.includes(autoOf(t.it)?.k)) continue;
+      const t = x.t; if (t.kind === 'pg' || r?.c?.[`x:${t.key}`] || timerOf(t.it)?.vault || priv(t.name) || AUTOK.includes(autoOf(t.it)?.k)) continue;
       if (x.at == null && !t.wake) continue;
       out.push({ d, k: t.key, n: String(t.name).slice(0, 60), i: taskIcon(t), c: timerOf(t.it)?.color || null, at: x.at != null ? toHM(x.at) : null, wake: t.wake ? 1 : 0, m: +x.est || 0,
         done: x.done ? 1 : 0, st: x.st, took: Math.round(x.took || 0), star: t.it.star ? 1 : 0, o: orderOf(t.it), od: orderedAt(d, t.key), pt: +r?.c?.[`pt:${t.key}`] || 0 });

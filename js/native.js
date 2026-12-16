@@ -115,9 +115,8 @@ function glance(t) {
     const lt = liveTask(), live = lt && lt.d === t && !lt.m?.vault ? lt : null;
     const row = (k, i, n, at, e, ok, f) => { const tk = tookOf(t, k), u = usualOf(k, t); return { k, i, n, at: at ?? null, e: e || null, u: u && u !== e ? u : null, tk: tk || 0, ok: ok ? 1 : 0, f: f ? 1 : 0, run: live?.key === k ? 1 : 0 }; };
     const todo = widgetTasks(t).map(x => row(x.k, x.i, x.n, x.at, x.e, x.ok, 0));
-    const fe = Object.fromEntries(tasksOn(t).filter(x => x.kind === 'floor').map(x => [x.key, x.est]));
-    const floor = floorOn(t).map(f => row(`f:${f.id}`, f.icon || '✅', f.name, null, fe[`f:${f.id}`] || null, floorDone(t, f), 1));
-    const all = [...todo, ...floor];
+    // To-dos and PG27's list only: the Floor has its own card (and its count on the Now strip).
+    const all = todo;
     return [...all.filter(x => x.run), ...all.filter(x => !x.run && !x.ok), ...all.filter(x => !x.run && x.ok)].slice(0, 14);
   });
   safe('lt', () => {
