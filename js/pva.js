@@ -3,7 +3,7 @@
 // A task you plan by hand is new each day, so it's followed by its name; repeats, Floor items and
 // reps by their own key.
 import { S, today, addDays, peekDay, dayOf, minOfDay, parseD, active } from './core.js';
-import { tasksOn, isDone, tookOf, timerOf, taskIcon, orderOf, orderedAt, autoOf } from './tasks.js';
+import { tasksOn, isDone, tookOf, timerOf, taskIcon, orderOf, orderedAt, autoOf, doneAt } from './tasks.js';
 
 export const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const tid = t => t.kind === 'plan' ? `n:${norm(t.name)}` : t.key;
@@ -30,7 +30,9 @@ export function history(n = 60) {
     for (const t of tasksOn(d)) {
       if (t.kind === 'pg') continue;
       const done = isDone(d, t.key), took = tookOf(d, t.key), st = startOf(d, t.key);
-      const at = r.c?.[`l:${t.key}`] || t.at || null, late = at && st ? Math.round(minOfDay(st) - hhmm(at)) : null;
+      // No timer: a tick says when it ended, so it started about its length before that.
+      const at = r.c?.[`l:${t.key}`] || t.at || null, dt = done && !st ? doneAt(d, t.key) : null;
+      const late = at && st ? Math.round(minOfDay(st) - hhmm(at)) : at && dt && dayOf(dt) === d ? Math.round(minOfDay(dt) - (t.est || 30) - hhmm(at)) : null;
       // Floor items and reps are on every day: they only count where something happened.
       if ((t.kind === 'floor' || t.kind === 'rep') && !done && !took) continue;
       out.push({ d, id: tid(t), key: t.key, kind: t.kind, name: t.name, est: t.est || null, took: took || null, done, at, st, late, moved: t.it?.moved || null, moves: +t.it?.moves || 0, wake: !!t.wake, m: timerOf(t.it), it: t.it });
@@ -80,7 +82,8 @@ export function dayPlan(d) {
   const r = peekDay(d), L = tasksOn(d).filter(t => t.kind !== 'floor' && t.kind !== 'rep' && !autoOf(t.it));
   const items = L.map(t => {
     const at = r?.c?.[`l:${t.key}`] || t.at || null, st = startOf(d, t.key), took = tookOf(d, t.key), done = isDone(d, t.key);
-    return { t, at: at ? hhmm(at) : null, st: st ? minOfDay(st) : null, took, done, est: t.est || null, late: at && st ? Math.round(minOfDay(st) - hhmm(at)) : null };
+    const dt = done ? doneAt(d, t.key) : null, dm = dt ? minOfDay(dt) + (dayOf(dt) > d ? 1440 : 0) : null;
+    return { t, at: at ? hhmm(at) : null, st: st ? minOfDay(st) : null, took, done, dt: dm, est: t.est || null, late: at && st ? Math.round(minOfDay(st) - hhmm(at)) : null };
   }).filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg' || x.done || x.took);
   const blocks = S.blocks.filter(b => b.task && dayOf(b.a) === d).map(b => ({ a: minOfDay(b.a), b: b.b ? Math.min(1440, minOfDay(b.a) + (b.b - b.a) / 6e4) : minOfDay(Date.now()), key: b.task }));
   const planned = items.filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg');

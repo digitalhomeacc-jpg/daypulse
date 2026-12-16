@@ -64,7 +64,8 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     const r = verb === 'start' ? startMoment(arg, at) : toggleMoment(arg, at);
     for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();
     if (r) r.u = Date.now();
-    return r ? `${showName(m)} started · ${clock(at)}` : `${showName(m)} stopped · ${clock(at)}`;
+    const back = !r ? running() : null;
+    return r ? `${showName(m)} started · ${clock(at)}` : `${showName(m)} stopped · ${clock(at)}${back?.back ? ` · ${showName(moment(back.c))} back on` : ''}`;
   }
   // The widget's ▶ and ✓ on a to-do: "task" + note "<task key>" starts its timer at the tap,
   // "task_done" finishes it (or ticks it). Only on the day it was tapped.
