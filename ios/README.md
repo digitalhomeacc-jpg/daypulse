@@ -172,8 +172,11 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
   alarms** (iOS 26, AlarmKit) makes them ring through silent mode and Focus, full screen, like
   the Clock app; the notification still comes, quietly, with its buttons. Replaces DP Alarms and
   PG27's alarm Shortcut.
-- **Wake alarm.** Every day at the time you set. **I'm up** on it (or tapping it) ends Sleep in
-  DayPulse, which logs your wake time. With Ring as alarms on, it rings like the Clock app too.
+- **Wake alarm.** It follows DayPulse's **Ideal day** (7:45 am until 22 Dec, 7:15 am from 23 Dec,
+  Sunday 8:15; change it in DayPulse → Settings → Shutdown → Ideal day); with that off, every day at
+  the time you set here. **I'm up** on it (or tapping it) ends Sleep, logs your wake time and starts
+  the 30-minute morning (water, 10 min outside, brush, shower). With Ring as alarms on (iOS 26), it
+  rings through silent mode like the Clock app, with **I'm up** beside Stop.
 - **Haptics.** On or off, Subtle / Standard / Strong, and the pattern for each of DayPulse's
   moments (Log, Done, All done, Undo), each with **Test**. The patterns are the app's own
   (Core Haptics), in the app only.

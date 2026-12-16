@@ -24,6 +24,8 @@ import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
 import { startRest, resting, restFor } from './rest.js';
 import { ACT } from './act.js';
+import { wakeTimes, wakeFor, morningRoutine, makeMorning } from './ideal.js';
+import { rise } from './audio.js';
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;
@@ -85,6 +87,8 @@ function glance(t) {
     return { p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0, w: water(t), wg: +S.settings.waterGoal || 0, gl: +S.settings.glass || 250,
       n: ml.length, la: ml.length ? Math.max(...ml.map(e => e.at)) : 0, nx: pp?.items?.[0] ? { k: `meal:${pp.items[0].f.id}`, n: pp.items[0].f.name, p: +pp.items[0].f.p || 0, w: pp.items[0].when || '' } : null }; });
   safe('mood', () => peekDay(t)?.mood ?? null);
+  // The wake alarm's next times (the ideal day), for the phone to ring; empty = its own fixed time.
+  safe('wk', () => wakeTimes(3).map(x => ({ ms: x.ms, l: hm(x.m) })));
   // The Battery widget: today's 1–5 and the last 7 days, oldest first (0 = not said).
   safe('m7', () => Array.from({ length: 7 }, (_, i) => +peekDay(addDays(t, i - 6))?.mood || 0));
   // The Gym widget: today's session exercise by exercise (what the next set is, sets done of the
@@ -224,6 +228,16 @@ function custom(x, at) {
     const kg = z ? z[0] : ns?.kg, reps = z ? z[1] : ns?.reps; if (!exOf(note) || kg == null || !reps) return null;
     addSet(note, kg, reps, d); startRest(note);
     return `Set: ${exName(note)} ${kg ? `${kg}×` : ''}${reps}`;
+  });
+  // "I'm up" on the wake alarm: Sleep ends (that's the wake time), and the 30-minute morning starts.
+  if (k === 'im_up') return atTime(at, () => {
+    const r = running(); if (r?.c === 'sleep') { addEvent('stop:sleep', 1, { at, src: 'alarm' }); const x = stopMoment(at); if (x) x.u = Date.now(); }
+    if (!eventsOn(d, 'wake').length) addEvent('wake', 1, { at, src: 'alarm' });
+    let rp = morningRoutine(), made = false; if (!rp) { rp = makeMorning(); made = true; }
+    if (document.visibilityState === 'visible') rise();
+    if (!playing()) startRoutine(`r:${rp.id}`, true);
+    const W = wakeFor(d), late = W != null ? Math.round(minOfDay(at) - W) : null;
+    return `Up at ${hm(minOfDay(at))}${late == null ? '' : late > 5 ? ` · ${dur(late)} after the alarm` : ' · on time'}. ${playing() ? `${rp.name} started` : 'Morning'}${made ? ' (made for you: water, 10 min outside, brush, shower)' : ''}.`;
   });
   // Gym widget: start the next plan in the rotation (and the Gym timer: you're there).
   if (k === 'gym_plan') return atTime(at, () => {

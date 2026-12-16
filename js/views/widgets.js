@@ -1,7 +1,8 @@
 // Widgets: two Home Screens of one-tap buttons (Shortcuts widgets run them in the background, no
 // app opens), plus a live "Today" widget through the free Scriptable app. Every Shortcut has a
 // "Get" link that opens the Cherri Playground with its code filled in; it signs it so iOS imports it.
-import { S, h, active, showName, dur, hm, touch } from '../core.js';
+import { ideal, wakeFor } from '../ideal.js';
+import { S, h, active, showName, dur, hm, touch, today, addDays } from '../core.js';
 import { copy, toast, haptic, refreshSheet, ICON } from '../ui.js';
 import { ACT, CHANGE, commit, app } from '../act.js';
 import * as sync from '../sync.js';
@@ -101,7 +102,8 @@ export function nudgeSec() {
   const at12 = m => `${(Math.floor(m / 60) % 12) || 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'am' : 'pm'}`;
   return `<div class="card" data-key="shut"><h2>🌙 Shutdown</h2>
     <p class="hint" style="margin:0 0 10px">One fixed time the phone goes on the charger, across the room. Most of your evening slips happen with the phone in reach: this cuts that off at the source.${ss.nights ? ` Last 7 nights: ${ss.ok} of ${ss.nights} on time.` : ''}</p>
-    <label class="field" style="margin:0"><span>Shutdown time</span><input class="in" type="time" data-ch="w-shut" value="${h(S.settings.shutdown || '')}"></label>
+    ${ideal() ? `<button class="row lrow" data-act="s" data-s="ideal" data-key="shut-ideal"><span class="em">🌅</span><span class="grow"><div class="t">Shutdown ${hm(T)} tonight, from your ideal day</div><div class="s">Up at ${hm(wakeFor(addDays(today(), 1)))} tomorrow. Change both in Ideal day.</div></span></button>`
+      : `<label class="field" style="margin:0"><span>Shutdown time</span><input class="in" type="time" data-ch="w-shut" value="${h(S.settings.shutdown || '')}"></label><button class="link" data-act="s" data-s="ideal" style="margin-top:6px">Or follow an ideal day →</button>`}
     <div class="btns" style="margin-top:10px">${get(shutdownCode(), 'Get DP Shutdown')}</div>
     <ol class="steps"><li>It's already in the <b>DP Moments</b> widget. Tap it: logs the time, starts Sleep, turns on <b>Sleep Focus</b>.</li>
       ${pre != null ? `<li>Reminder: <b>Automation → + → Time of Day</b> → <b>${at12(pre)}</b>, Daily → Run Immediately → <b>DP Nudge</b>. Ten minutes before, it reminds you, with how many of the last 7 nights you made it.</li>` : ''}

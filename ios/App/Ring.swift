@@ -5,6 +5,7 @@ import Foundation
 import CryptoKit
 #if canImport(AlarmKit)
 import AlarmKit
+import AppIntents
 import SwiftUI
 #endif
 
@@ -69,10 +70,15 @@ extension Ring {
         guard m.authorizationState == .authorized else { return }
         let haveIDs = Set(have.map(\.id))
         for (id, w) in byID where !haveIDs.contains(id) {
-            let alert = AlarmPresentation.Alert(title: "\(w.title)", stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
+            // The wake alarm has I'm up beside Stop: Sleep ends, the wake is logged, the morning starts.
+            let isWake = w.id.hasPrefix("wake")
+            let alert = isWake
+                ? AlarmPresentation.Alert(title: "\(w.title)", stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"),
+                                          secondaryButton: AlarmButton(text: "I'm up", textColor: .black, systemImageName: "sun.max.fill"), secondaryButtonBehavior: .custom)
+                : AlarmPresentation.Alert(title: "\(w.title)", stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"))
             let attrs = AlarmAttributes<RingMeta>(presentation: AlarmPresentation(alert: alert), metadata: RingMeta(), tintColor: .orange)
             let cfg = AlarmManager.AlarmConfiguration<RingMeta>(countdownDuration: nil, schedule: .fixed(Date(ms: w.ms)), attributes: attrs,
-                                                                stopIntent: nil, secondaryIntent: nil, sound: .default)
+                                                                stopIntent: nil, secondaryIntent: isWake ? (TapIntent(app: "dp", kind: "im_up") as any LiveActivityIntent) : nil, sound: .default)
             _ = try? await m.schedule(id: id, configuration: cfg)
         }
     }

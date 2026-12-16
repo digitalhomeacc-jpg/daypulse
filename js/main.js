@@ -29,6 +29,7 @@ import * as insightsV from './views/insights.js';
 import './views/day.js';
 import { autoStart } from './tasks.js';
 import './views/plan.js';
+import './views/ideal.js';
 import './menu.js';
 import './focus.js';
 import './templates.js';

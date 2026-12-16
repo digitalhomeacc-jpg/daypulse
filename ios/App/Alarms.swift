@@ -34,7 +34,8 @@ enum Alarms {
         // Settings → Ring as alarms: the same reminders also ring through silent mode (iOS 26).
         // The wake alarm rings too, at its next time (quiet hours never hold it).
         var rings = want.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) }
-        if let w = nextWake() { rings.insert(Ring.Want(id: "wake", ms: w.timeIntervalSince1970 * 1000, title: "Wake up"), at: 0) }
+        // Its id carries the time, so a changed wake time replaces the old alarm instead of keeping it.
+        if let w = nextWake() { let ms = w.timeIntervalSince1970 * 1000; rings.insert(Ring.Want(id: "wake|\(Int(ms))", ms: ms, title: "Wake up"), at: 0) }
         Ring.sync(Prefs.ring ? rings : [])
         let c = UNUserNotificationCenter.current()
         // One category per button label: the button runs the tap (in the background, or opening the app to start something).
@@ -56,7 +57,7 @@ enum Alarms {
             guard st.authorizationStatus == .authorized || st.authorizationStatus == .provisional else { return }
             wake(c)
             c.getPendingNotificationRequests { reqs in
-                let mine = reqs.map(\.identifier).filter { $0.hasPrefix("dm|") && $0 != "dm|wake" && !$0.hasPrefix("dm|snz|") }
+                let mine = reqs.map(\.identifier).filter { $0.hasPrefix("dm|") && !$0.hasPrefix("dm|wake") && !$0.hasPrefix("dm|snz|") }
                 let wantIDs = Set(want.map { "dm|" + $0.key })
                 c.removePendingNotificationRequests(withIdentifiers: mine.filter { !wantIDs.contains($0) })
                 let have = Set(mine)
@@ -105,27 +106,48 @@ enum Alarms {
         return f == t ? false : f < t ? (m >= f && m < t) : (m >= f || m < t)
     }
 
-    /// The next time the wake alarm rings, if it's on.
+    /// The wake times DayPulse's ideal day sets (7:45 until 22 Dec, then 7:15, Sunday 8:15), still ahead.
+    static func planWakes() -> [Date] {
+        let now = Date()
+        return Store.snap("dp")["wk"].arr.compactMap { $0["ms"].num.map { Date(ms: $0) } }.filter { $0 > now.addingTimeInterval(30) }.sorted()
+    }
+
+    /// The next time the wake alarm rings, if it's on: the ideal day's, else the fixed time.
     static func nextWake() -> Date? {
         guard Prefs.bool("wake.on", false) else { return nil }
+        if let w = planWakes().first { return w }
         let t = Prefs.int("wake.time", 6 * 60 + 30)
         return Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: t / 60, minute: t % 60), matchingPolicy: .nextTime)
     }
 
-    /// The wake alarm: every day at the set time, with I'm up (logs the wake and ends Sleep) and Snooze.
+    /// The wake alarm, with I'm up (ends Sleep, logs the wake, starts the morning) and Snooze: at the
+    /// ideal day's next times when DayPulse sends them, else every day at the fixed time.
     static func wake(_ c: UNUserNotificationCenter) {
-        c.removePendingNotificationRequests(withIdentifiers: ["dm|wake"])
-        guard Prefs.bool("wake.on", false) else { return }
-        let t = Prefs.int("wake.time", 6 * 60 + 30)
-        let n = UNMutableNotificationContent()
-        n.title = "Wake up"
-        n.body = "Tap I'm up to log your wake and end Sleep."
-        n.sound = Prefs.ring && Ring.available ? nil : .defaultCritical
-        n.interruptionLevel = .timeSensitive
-        n.categoryIdentifier = "dm.wake"
-        n.userInfo = ["app": "dp", "wake": true]
-        let trig = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: t / 60, minute: t % 60), repeats: true)
-        c.add(UNNotificationRequest(identifier: "dm|wake", content: n, trigger: trig))
+        c.getPendingNotificationRequests { reqs in
+            c.removePendingNotificationRequests(withIdentifiers: reqs.map(\.identifier).filter { $0.hasPrefix("dm|wake") })
+            guard Prefs.bool("wake.on", false) else { return }
+            func content(_ body: String) -> UNMutableNotificationContent {
+                let n = UNMutableNotificationContent()
+                n.title = "Wake up"
+                n.body = body
+                n.sound = Prefs.ring && Ring.available ? nil : .defaultCritical
+                n.interruptionLevel = .timeSensitive
+                n.categoryIdentifier = "dm.wake"
+                n.userInfo = ["app": "dp", "wake": true]
+                return n
+            }
+            let plan = planWakes()
+            if plan.isEmpty {
+                let t = Prefs.int("wake.time", 6 * 60 + 30)
+                let trig = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: t / 60, minute: t % 60), repeats: true)
+                c.add(UNNotificationRequest(identifier: "dm|wake", content: content("Tap I'm up: Sleep ends and your morning starts."), trigger: trig))
+                return
+            }
+            for (i, w) in plan.prefix(3).enumerated() {
+                let trig = UNTimeIntervalNotificationTrigger(timeInterval: max(1, w.timeIntervalSinceNow), repeats: false)
+                c.add(UNNotificationRequest(identifier: "dm|wake|\(i)|\(Int(w.timeIntervalSince1970))", content: content("Your ideal day starts now. Tap I'm up: Sleep ends and the 30-minute morning starts."), trigger: trig))
+            }
+        }
     }
 
     /// Snooze: the same reminder again in the set number of minutes.

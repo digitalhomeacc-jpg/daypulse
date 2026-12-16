@@ -194,7 +194,9 @@ struct SettingsView: View {
         } header: {
             Text("Wake alarm")
         } footer: {
-            Text("Every day at that time. \"I'm up\" on it ends Sleep in DayPulse, which logs your wake time. With Ring as alarms on, it rings like the Clock app too.")
+            Text(Alarms.planWakes().isEmpty
+                 ? "Every day at that time. \"I'm up\" on it ends Sleep in DayPulse, which logs your wake time, and starts your morning routine. With Ring as alarms on, it rings like the Clock app too."
+                 : "It follows your ideal day in DayPulse: next at \(Alarms.planWakes().first.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? ""). The time here is only used when that's off. \"I'm up\" ends Sleep, logs your wake and starts your morning. With Ring as alarms on, it rings like the Clock app too.")
         }
     }
 

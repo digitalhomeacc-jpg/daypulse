@@ -6,7 +6,7 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { S, h, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
+import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
@@ -798,6 +798,8 @@ export function wakeAt(d = today()) {
   if (running()?.c === 'sleep') return null;
   const d0 = dayStart(d), real = [];
   for (const b of S.blocks) if (b.c === 'sleep' && b.b && b.b > d0 + 3 * 36e5 && b.b < d0 + 15 * 36e5) real.push(b.b);
+  // "I'm up" on the wake alarm.
+  for (const e of eventsOn(d, 'wake')) if (e.at > d0 + 3 * 36e5 && e.at < d0 + 15 * 36e5) real.push(e.at);
   const ns = nightSpan(d); if (ns?.[1] > d0 + 3 * 36e5 && ns[1] < d0 + 15 * 36e5) real.push(ns[1]);
   if (real.length) return Math.max(...real);
   const seen = +peekDay(d)?.seen; return seen > d0 + 4 * 36e5 ? seen : null;
