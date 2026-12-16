@@ -173,6 +173,7 @@ function studioView() {
         <li>Want per-app totals? Make one pair per app and put the app's name in <b>note</b>.</li></ol>
       <p class="hint"><b>No need to swipe apps closed.</b> Going to the Home Screen or another app counts as closing. Locking the phone inside an app sends nothing, so a session with no close counts as your usual session (${screenModel().U} min now), and any session at most ${screenModel().L} min. Typing Apple's number in the Night Debrief fits both to your real use.</p>
       <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="screenAsDrift" ${S.settings.screenAsDrift ? 'checked' : ''}><span>Count Screen Time as time wasted (Idle / Drift)</span></label>
+      <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="checkin" ${S.settings.checkin !== false ? 'checked' : ''}><span>Hourly check-in: ask what any untimed time was (fills a timer, or a kind of Idle / Drift)</span></label>
       <label class="field"><span>Daily Screen Time limit (minutes)</span><input class="in sm" type="number" data-in="s-num" data-k="screenCap" value="${S.settings.screenCap}"></label>
       <p class="hint">PG27 sees it too: DayPulse saves each day's Screen Time in your synced data, and PG27 can show it under Wasted.</p></div>`;
   if (SEC === 'links') sec = `<div class="card"><h2>Deep links · work offline</h2><p class="hint" style="margin:0 0 10px">For Shortcuts "Open URLs", widgets or the Home Screen. Logged on this phone instantly, synced later.</p>

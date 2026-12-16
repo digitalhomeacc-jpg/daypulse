@@ -27,6 +27,7 @@ import { ACT } from './act.js';
 import { paint } from './ledger.js';
 import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
+import { checkAlarms } from './checkin.js';
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;
@@ -70,7 +71,7 @@ export function nativeSnap() {
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
       alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,
         // Each reminder's button: start the to-do, or mark the food ordered.
-        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm)],
+        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms()],
       live: liveList(t, r, rm, w),
       ...glance(t),
       health: healthList(t),
