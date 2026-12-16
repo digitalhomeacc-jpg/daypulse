@@ -94,6 +94,14 @@ export function answer(h, a, d = today()) {
   stampDay(d);
   return msg;
 }
+// An answer from the notification: "m:study", "d:<kind id>", "idle" or "t:<typed text>".
+export function answerFrom(d, h, v) {
+  v = String(v || ''); if (!v) return null;
+  const [k, ...rest] = v.split(':'), id = rest.join(':');
+  const a = k === 't' ? matchAnswer(id) : k === 'm' || k === 'd' ? { k, id } : k === 'idle' ? { k: 'idle' } : null;
+  if (!a || (peekDay(d)?.ck || {})[h]) return null;
+  return answer(h, a, d);
+}
 // Skip an hour: you'd rather not say. It isn't asked again and counts as nothing.
 export function skipHour(h, d = today()) { const r = day(d); (r.ck || (r.ck = {}))[h] = { k: 'skip', m: 0 }; stampDay(d); }
 
@@ -105,8 +113,10 @@ export function checkAlarms(now = Date.now()) {
   for (let h = Math.ceil((M + 1) / H) * H; h <= Math.min(lo, M + 12 * H); h += H) {
     if (h - H < up) continue;
     if ((dutyPlanned(d)?.segs || []).some(([a, b]) => a <= h - H && b >= h)) continue;
-    const ms = dayStart(d) + h * 6e4;
-    out.push({ id: `${d}|dp|ck|${h}`, ms, title: 'What were you doing?', body: `${hm(h - H)}–${hm(h)}: tap to fill in any time that wasn't on a timer` });
+    const ms = dayStart(d) + h * 6e4, C = choices({ duty: onDuty(d, h - H) });
+    // Answered right on the notification: two of your timers, Just idle, or type it.
+    const c = [...C.ms.slice(0, 2).map(m => ({ l: `${m.icon || '⏱'} ${showName(m)}`, v: `m:${m.id}` })), { l: '⏳ Just idle', v: 'idle' }];
+    out.push({ id: `${d}|dp|ck|${h}`, ms, title: 'What were you doing?', body: `${hm(h - H)}–${hm(h)}: hold to answer, or tap to fill in any time that wasn't on a timer`, ck: { d, h: h - H, c } });
   }
   return out;
 }

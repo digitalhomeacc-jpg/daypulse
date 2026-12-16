@@ -1,6 +1,6 @@
 // The guided moments: 5-Min Get-Up Reset, 60-second Night Debrief, 90-second Urge Shield,
 // Hard Moment SOS, Shutdown, and the 4-digit PIN for the vault.
-import { S, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, removeEvent, habit, showName, vault, touch, clock, hm, dur, running, stopMoment, typicalCost, rupee, dayStart, eventsOn, thisDev, typedScreen, screenMins, DEVICES } from '../core.js';
+import { S, screenOn, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, removeEvent, habit, showName, vault, touch, clock, hm, dur, running, stopMoment, typicalCost, rupee, dayStart, eventsOn, thisDev, typedScreen, screenMins, DEVICES } from '../core.js';
 import { applyQuick } from '../quick.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
@@ -87,7 +87,7 @@ function debriefView() {
 // Apple's own Screen Time number for the day: optional, and it teaches DayPulse how long your
 // sessions really last when the phone gets locked inside an app.
 function scrField(d) {
-  const dev = thisDev(), on = [0, 1, 2, 3, 4, 5, 6].some(i => eventsOn(addDays(d, -i)).some(e => e.k === 'app_open' && (+e.v === 2 ? 2 : 1) === dev));
+  const dev = thisDev(), on = screenOn() && [0, 1, 2].some(i => eventsOn(addDays(d, -i)).some(e => e.k === 'app_open' && (+e.v === 2 ? 2 : 1) === dev));
   if (!on) return '';
   const t = typedScreen(d, dev), est = screenMins(d)[dev === 2 ? 'ipad' : 'iphone'];
   return `<label class="field"><span>${DEVICES[dev]} Screen Time today (optional)</span><input class="in" type="number" inputmode="numeric" min="0" max="1439" data-in="db-scr" value="${t ? +t.v : ''}" placeholder="In minutes. DayPulse counted about ${dur(est)}"></label>

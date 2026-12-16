@@ -27,7 +27,7 @@ import { ACT } from './act.js';
 import { paint } from './ledger.js';
 import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
-import { checkAlarms } from './checkin.js';
+import { checkAlarms, answerFrom } from './checkin.js';
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;
@@ -326,6 +326,8 @@ function custom(x, at) {
     return aw ? `Back on duty · away ${dur(Math.round((at - aw.at) / 6e4))}` : `Duty started · arrived ${hm(minOfDay(at))}`;
   }
   if (k === 'routine_start') { const tk = taskBy(d, note); if (!tk) return null; atTime(at, () => startRoutine(note, true)); return playing() ? `Started · ${tk.name}` : null; }
+  // The hourly check-in answered on the notification: "<day>|<hour>|<answer>".
+  if (k === 'ck') { const [cd, ch, ...v] = note.split('|'); return atTime(at, () => answerFrom(cd, +ch, v.join('|'))) || null; }
   if (k === 'routine_skip') { if (!playing()) return null; atTime(at, () => ACT['pl-skip']()); return 'Step skipped'; }
   if (k === 'run_start') { if (playing()) return null; atTime(at, () => startRun(note || null)); return playing() ? 'Started what\'s next' : null; }
   if (k === 'routine_next') { if (!playing()) return null; changeSrc('Lock Screen: next step', 'shortcut'); atTime(at, () => ACT['pl-next']()); return 'Next step'; }
