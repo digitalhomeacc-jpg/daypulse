@@ -239,6 +239,8 @@ struct NowView: View {
         let all = Today.items(e.s), live = Today.live(e.s), next = all.first { !$0.ok && !$0.run }
         let done = all.filter(\.ok).count
         switch family {
+        case .systemMedium, .systemLarge:
+            IdealNowView(e: e)
         case .accessoryCircular:
             if let l = live, let p = l.plan, p > 0 {
                 ProgressView(timerInterval: l.start...l.start.addingTimeInterval(p * 60), countsDown: false) { Text(l.i) } currentValueLabel: { Text(l.i) }
@@ -297,14 +299,14 @@ struct NowView: View {
 
 struct NowWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "dm.now", provider: DPSnapProvider()) { e in
+        StaticConfiguration(kind: "dm.now", provider: NowProvider()) { e in
             gate(e) { if e.s["day"].isNil { Need(text: "Open DoctorMe once to fill this in") } else { NowView(e: e) } }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
                 .widgetURL(URL(string: "doctorme://dp"))
         }
         .configurationDisplayName("Now")
-        .description("What's running against its plan, with Done. Or what's next, with Start and Done.")
-        .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryCircular])
+        .description("Small: what's running, or what's next. Medium and large: your ideal day as it happens, the part you're in, what's next, a tap for it, and today's strip.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
     }
 }
 
