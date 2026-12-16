@@ -2,13 +2,19 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal } from './core.js';
-import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek } from './coach.js';
+import { S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
+import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
+// Counted habits a widget may name: never the private one or a quiet one.
+const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
+// Urges beaten for one habit on a day ('nrt' = gum instead), and the last one.
+const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt');
+const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
 import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn } from './tasks.js';
 import { dayPlan, allTasks } from './pva.js';
 import { dutyPlanned, dutyAttend } from './pg27.js';
-import { topMoves } from './views/now.js';
+import { topMoves, widgetMoves } from './views/now.js';
+import { pace } from './views/quit.js';
 import { applyQuick } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
@@ -40,7 +46,13 @@ export function nativeSnap() {
     for (const hb of active('habits').filter(hb => !hb.vault && !hb.quiet))
       btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0, pr: hb.unit === 'min' ? [] : pricesOf(hb), h7: h7(hb.id) });
     btn.push({ k: 'water', ty: 'c', n: 'Water', i: '💧', c: '#38bdf8', cnt: water(t), cap: 0, u: 'ml', step: +S.settings.glass || 250, goal: +S.settings.waterGoal || 0, la: lastLog('water')?.at || 0, h7: h7('water') });
-    btn.push({ k: 'urge_resisted', ty: 'c', n: 'Urge beaten', i: '🛡️', c: '#22c55e', cnt: countOn(t, 'urge_resisted'), cap: 0, u: '', step: 1, la: lastLog('urge_resisted')?.at || 0, h7: h7('urge_resisted') });
+    // Urge beaten, one per habit, so every win says what it was for (and gum, when it's a swap of yours).
+    for (const hb of urgeHabits()) {
+      const k = `urge_resisted:${hb.id}`, ev = urgesOf(hb.id);
+      btn.push({ k, ty: 'c', n: `Urge · ${showName(hb)}`, l: `Urge beaten · ${showName(hb)}`, i: '🛡️', hi: hb.icon || '•', on_: hb.id, c: '#22c55e', cnt: ev(t).length, cap: 0, u: '', step: 1, la: lastUrge(hb.id), h7: Array.from({ length: 7 }, (_, i) => ev(addDays(t, i - 6)).length) });
+    }
+    const gm = (S.lists.swaps || []).find(x => x.id === 'nrt' && !x.archived), gh = gm && habit(gm.on || 'cigs');
+    if (gm && gh && !gh.vault) { const ev = urgesOf('nrt'); btn.push({ k: 'urge_resisted:nrt', ty: 'c', n: 'Gum instead', l: `Gum instead of ${showName(gh)}`, i: '🟩', on_: gh.id, c: '#16a34a', cnt: ev(t).length, cap: 0, u: '', step: 1, la: lastUrge('nrt'), h7: Array.from({ length: 7 }, (_, i) => ev(addDays(t, i - 6)).length) }); }
     // Tonight's shutdown for the Lock Screen widget: the time (minutes after midnight), done, nights on time.
     const T = shutdownMin(), ss = T != null ? shutdownStats(7) : null;
     const fl = (w.floor || []).map(f => ({ k: `floor:${f.id}`, i: f.i, n: f.n, ok: (w.floorDone || []).includes(f.id) ? 1 : 0 }));
@@ -88,6 +100,18 @@ function glance(t) {
     const x = (out.day || []).find(y => y.k === lt.key); if (!x) return null;
     return { k: lt.key, i: x.i, n: x.n, a: lt.a, e: x.e || x.u || null, b: Math.max(0, x.tk - Math.round((Date.now() - lt.a) / 6e4)) };
   });
+  // The Habit widget: each counted habit (never the private one) with what decides the next hour.
+  safe('hab', () => urgeHabits().map(hb => {
+    const p = pace(hb), w = riskWindow([hb.id]), ev = urgesOf(hb.id);
+    return { id: hb.id, i: hb.icon || '•', n: showName(hb), c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, la: lastLog(hb.id)?.at || 0,
+      nx: p?.early ? p.next : null, left: p ? p.left : null, ro: p?.runOut || null, w: w.from != null ? { f: w.from, t: w.to, n: w.n, of: w.total } : null,
+      sp: Math.round(spentOn(t, hb.id)), ub: ev(t).length, gb: urgesOf('nrt')(t).filter(e => (e.on || 'cigs') === hb.id).length, gum: (S.lists.swaps || []).some(x => x.id === 'nrt' && !x.archived && (x.on || 'cigs') === hb.id) ? 1 : 0,
+      h7: Array.from({ length: 7 }, (_, i) => countOn(addDays(t, i - 6), hb.id)) };
+  }));
+  // The Next move widget: the top of the Now list, each with a one-tap action where there is one.
+  safe('mv', () => widgetMoves(3));
+  // Which habit a bare "Urge beaten" is for right now (the Lock Screen widget's default).
+  safe('ug', () => urgeGuess()?.id || null);
   safe('pv', () => {
     const P = dayPlan(t), A = allTasks(28).filter(x => x.both), e = A.reduce((a, x) => a + x.est, 0), tk = A.reduce((a, x) => a + x.took, 0);
     const D = (out.day || []), dn = D.filter(x => x.ok && x.e && x.tk);
@@ -144,8 +168,8 @@ function liveList(t, r, rm, w) {
   if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}`, a: now, k: P.k, of: P.of,
     ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next')] });
   const U = shieldSnap();
-  if (U) out.push({ id: 'urge', t: 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
-    b: [B('I beat it', 'checkmark.shield.fill', 'urge_resisted')] });
+  if (U) out.push({ id: 'urge', t: U.n ? `Urge Shield · ${U.n}` : 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
+    b: [B(U.n ? `Beat it · ${U.n}` : 'I beat it', 'checkmark.shield.fill', U.on ? `urge_resisted:${U.on}` : 'urge_resisted')] });
   const o = orderDue(now)[0];
   if (o) out.push({ id: 'order', t: `Order ${o.t.name} now`, i: '🛵', c: '#f97316', sub: `For ${hm(o.a)}`, a: dayStart(t) + o.from * 6e4, cd: dayStart(t) + o.a * 6e4, cdl: 'Meal', x: dayStart(t) + (o.a + 30) * 6e4,
     b: [B('Ordered', 'checkmark', 'ordered', o.t.key)] });

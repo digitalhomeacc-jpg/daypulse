@@ -3,6 +3,7 @@
 import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf, qty, paidOf, shareTxt } from './core.js';
 import { num, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
+import { urgeGuess } from './coach.js';
 import { startTask, finishTask, liveTask } from './tasks.js';
 import { libFood, mealFields } from './body.js';
 
@@ -41,10 +42,11 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
   if (verb === 'water') { const ml = /^\d+$/.test(arg || '') ? +arg : v === 1 ? +S.settings.glass || 250 : v; return addEvent('water', ml, opt) ? `+${ml} ml water` : null; }
   if (verb === 'urge_resisted') {
     // "urge_resisted:nrt" = nicotine gum instead of a cigarette; "urge_resisted:cigs" = an urge for that habit.
+    // A bare "urge_resisted" (an old Shortcut or button) goes to the likeliest habit, never left blank.
     const sw = arg === 'nrt' ? (S.lists.swaps || []).find(x => x.id === 'nrt') : null;
-    const on = sw ? sw.on || 'cigs' : habit(arg) ? arg : null;
+    const on = sw ? sw.on || 'cigs' : habit(arg) ? arg : urgeGuess()?.id || null, hb = habit(on);
     if (!addEvent('urge_resisted', 1, { ...opt, ...(on ? { on } : {}), ...(arg === 'nrt' ? { sw: 'nrt' } : {}) })) return null;
-    return arg === 'nrt' ? 'Gum instead of a cigarette. That counts as a win.' : 'Urge beaten. +10 XP';
+    return arg === 'nrt' ? 'Gum instead of a cigarette. That counts as a win.' : `Urge beaten${hb ? `: ${showName(hb)}` : ''}. +10 XP`;
   }
   // Shutdown: the phone goes on the charger. Logs the time and starts mapping Sleep.
   if (kind === 'shutdown') {

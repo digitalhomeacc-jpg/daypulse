@@ -102,7 +102,7 @@ function habitRows(d) {
   };
   const urges = eventsOn(d, 'urge_resisted');
   return group('Watchlist', [...active('habits').map(r),
-    urges.length ? row({ id: 'triggers', key: 'durges', icon: '🛡️', title: `${plural(urges.length, 'urge')} beaten`, sub: urges.slice(0, 6).map(e => `${clock(e.at)}${e.sw === 'nrt' ? ' gum' : ''}`).join(' · ') }) : ''], 'dhab');
+    urges.length ? row({ id: 'triggers', key: 'durges', icon: '🛡️', title: `${plural(urges.length, 'urge')} beaten`, sub: urges.slice(0, 6).map(e => `${habit(e.on)?.icon || ''}${clock(e.at)}${e.sw === 'nrt' ? ' gum' : ''}`).join(' · ') }) : ''], 'dhab');
 }
 function workRows(d) {
   const L = paint(d), du = dutyOf(d), st = L.totals.study || 0, P = pgDay(d);

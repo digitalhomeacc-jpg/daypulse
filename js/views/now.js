@@ -88,7 +88,7 @@ export function moves(now = new Date()) {
     const hb = habit(lastS.k), cr = chainRate(lastS.k) || chainRate(), t = trig(lastS.tr), risky = cr && cr.chained / cr.of >= 0.3;
     // With pace on, "not before" is the pace time when that's later than 2 hours; your reason comes with it.
     const pc = pace(hb), until = Math.max(lastS.at + 2 * 36e5, pc?.next || 0), why1 = reasonFor(hb, lastS.id);
-    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right after a slip', title: `No second one before ${clock(until)}`, ...(why1 ? { quote: why1 } : {}),
+    add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right after a slip', vault: !!hb?.vault, tap: { k: `urge_resisted:${lastS.k}`, l: `Urge beaten · ${showName(hb)}` }, title: `No second one before ${clock(until)}`, ...(why1 ? { quote: why1 } : {}),
       why: `${showName(hb)} logged at ${clock(lastS.at)}. ${risky ? `${cr.chained} of your last ${cr.of} were followed by another within 2 hours, so the next 2 hours are when one turns into three. ` : cr ? `You usually stop at one: only ${cr.chained} of your last ${cr.of} led to another within 2 hours. Keep it that way. ` : 'The next 2 hours are when one usually turns into more. '}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : 'Get out of the spot where it happened.'}`,
       go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['What set it off?', () => askTrigger(lastS)],
       alt: gumFor(lastS.k) ? ['Gum for the next one', () => gumWin(lastS.k)] : ['+250 ml water', logWater] });
@@ -103,7 +103,7 @@ export function moves(now = new Date()) {
   for (const w of windows()) {
     const m = minsToWindow(w, now); if (m > 45) continue;
     const wt = windowTrigger(w, [w.hb.id]);
-    add({ k: `win-${w.hb.id}-${d}`, pri: 90, icon: '⚠️', tag: m ? `Opens in ${m} min` : 'Danger window', title: `${showName(w.hb)} · ${winLabel(w)}`,
+    add({ k: `win-${w.hb.id}-${d}`, pri: 90, icon: '⚠️', vault: !!w.hb.vault, tap: { k: `urge_resisted:${w.hb.id}`, l: 'Rode it out' }, tag: m ? `Opens in ${m} min` : 'Danger window', title: `${showName(w.hb)} · ${winLabel(w)}`,
       why: `${w.n} of your ${w.total} logs in 3 weeks landed in this window.${wt?.t ? ` Most came "${wt.t.name.toLowerCase()}". Your plan: ${wt.t.plan}` : ' Tag your logs to see what sets it off here.'}${costLine(w.hb.id)}`,
       ...(w.hb.wplan ? { title: `${winLabel(w)}: ${planText(w.hb)}`, go: [m ? 'Start it now' : 'Start the plan', () => runWinPlan(w.hb, startStudy)], alt: ['90-s Shield', () => openShield(w.hb.id)] }
         : { go: ['90-s Shield', () => openShield(w.hb.id)], alt: ['Plan this window', () => openWinPlan(w.hb.id)] }) });
@@ -123,7 +123,7 @@ export function moves(now = new Date()) {
   // A task running past what you planned for it.
   const lt = liveTask(), ltk = lt && taskBy(lt.d, lt.key);
   if (ltk?.est) { const took = tookOf(lt.d, lt.key); if (took >= ltk.est + 10 && !(S.ui.snooze?.[`tk-over-${lt.key}`] > Date.now()))
-    add({ k: `tk-over-${lt.key}`, pri: 70, icon: '⏱️', tag: `${dur(took - ltk.est)} over`, title: `${ltk.name}: planned ${dur(ltk.est)}, now ${dur(took)}`,
+    add({ k: `tk-over-${lt.key}`, pri: 70, icon: '⏱️', tap: { k: 'task_done', n: lt.key, l: 'Done', live: 1 }, tag: `${dur(took - ltk.est)} over`, title: `${ltk.name}: planned ${dur(ltk.est)}, now ${dur(took)}`,
       why: 'Finish it, or keep going on purpose. Either way the plan learns how long this really takes you.',
       go: ['Done', () => { stopTask(true); commit(); haptic(2); }], alt: ['Keep going', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`tk-over-${lt.key}`]: Date.now() + 30 * 6e4 }; commit(); }] }); }
   // Food you order: time to order it, so it's here when it's due.
@@ -143,12 +143,12 @@ export function moves(now = new Date()) {
     const then = play ? (rt ? ` Plays its ${(t.it.steps || t.it.items).length} steps one at a time.` : ` Then ${ch.slice(1, 3).map(x => x.name).join(', ')}, one Start.`) : '';
     if (how === 'wake') {
       const late = lateBy(d);
-      add({ k: `wake-${t.key}-${d}`, pri: 89, icon: ic, tag: late >= 45 ? `Up ${dur(late)} later than usual` : 'First thing', title: t.name,
+      add({ k: `wake-${t.key}-${d}`, pri: 89, icon: ic, tap: { k: 'task', n: t.key, l: 'Start now', live: 1 }, tag: late >= 45 ? `Up ${dur(late)} later than usual` : 'First thing', title: t.name,
         why: late >= 45 ? `Slept in? It still counts. The short version is ${dur(sh)}${est ? `, or all ${est} now` : ''}.` : `${t.it.made ? 'You planned it last night. ' : ''}Do it before the phone gets a vote.${est ? ` ${est}.` : ''}${then}`,
         go: late >= 45 ? [`Short version · ${dur(sh)}`, goNow({ short: sh })] : ['Start now', goNow()],
         alt: late >= 45 ? [`All of it${est ? ` · ${est}` : ''}`, goNow()] : ['Not now', () => openLater(t.key)] });
     } else if (how === 'at') {
-      add({ k: `at-${t.key}-${d}-${a}`, pri: 88, icon: ic, tag: M >= a ? `${hm(a)} · now` : `At ${hm(a)}`, title: t.name,
+      add({ k: `at-${t.key}-${d}-${a}`, pri: 88, icon: ic, tap: { k: 'task', n: t.key, l: 'Start', live: 1 }, tag: M >= a ? `${hm(a)} · now` : `At ${hm(a)}`, title: t.name,
         why: `${est ? `${est}. ` : ''}${M - a >= 5 ? 'Already on it? It counts from when you started.' : 'Its timer starts the moment you say go.'}${then}`,
         go: M - a >= 5 ? [`Yes, since ${hm(a)}`, goNow({ since: atMs })] : ['Start', goNow()],
         alt: M - a >= 5 ? ['Starting now', goNow()] : ['Not now', () => openLater(t.key)] });
@@ -252,7 +252,7 @@ export function moves(now = new Date()) {
       af.sort((a, b) => a - b); const med = af.length >= 1 ? af[af.length >> 1] : null;
       const opens = eventsOn(d).filter(e => (e.k === 'app_open' || e.k === 'app_seen') && minOfDay(e.at) >= 240).map(e => minOfDay(e.at)), wk = fx(d).wake ?? (opens.length ? Math.min(...opens) : null);
       if (med != null && med <= 30 && wk != null && M - wk <= 90)
-        add({ k: `gum-${d}`, pri: 91, icon: '🫧', tag: `First one ~${med} min after waking`, title: 'Gum before the first one', why: `On your mornings the first one comes ${med <= 5 ? 'within minutes' : `about ${med} minutes`} after you get up. Gum or a lozenge now takes the edge off before the urge peaks; then the shower.`, go: ['Gum instead', () => gumWin('cigs')], alt: ['Not now', snoozeFor(`gum-${d}`, 2 * 36e5)] });
+        add({ k: `gum-${d}`, pri: 91, icon: '🫧', tap: { k: 'urge_resisted:nrt', l: 'Had the gum' }, tag: `First one ~${med} min after waking`, title: 'Gum before the first one', why: `On your mornings the first one comes ${med <= 5 ? 'within minutes' : `about ${med} minutes`} after you get up. Gum or a lozenge now takes the edge off before the urge peaks; then the shower.`, go: ['Gum instead', () => gumWin('cigs')], alt: ['Not now', snoozeFor(`gum-${d}`, 2 * 36e5)] });
     } }
   // Opens piling up: the phone is winning this half hour.
   { const r = running(), busy = r && ['study', 'gym', 'duty'].includes(r.c), n30 = eventsOn(d).filter(e => e.k === 'app_open' && (+e.v === 2 ? 2 : 1) === 1 && e.at > now.getTime() - 30 * 6e4 && e.at <= now.getTime()).length;
@@ -262,12 +262,12 @@ export function moves(now = new Date()) {
   { const mon = mondayOf(d); let n = 0; for (let x = mon; x <= d; x = addDays(x, 1)) if (fx(x).gym) n++;
     const r = running(), left = 7 - Math.round((Date.parse(d) - Date.parse(mon)) / 864e5), NP = nextPlan(d);
     if (moment('gym') && H >= 16 && H < 22 && !fx(d).gym && !setsOn(d) && r?.c !== 'gym' && n < 4 && left >= 1 && !isSnz(`gym-${d}`))
-      add({ k: `gym-${d}`, pri: 54 + (4 - n === left ? 8 : 0), icon: '🏋️', tag: `${n} of 4 this week`, title: `Gym: ${NP[1]}`, why: `${4 - n > left ? `One today makes it ${n + 1} this week. ` : 4 - n === left ? `${4 - n} to go, ${plural(left, 'day')} left: today counts. ` : ''}${NP[3] ? NP[3].items.map(i => `${i.sets}×${i.reps}`).length + ' exercises, ' + NP[3].items.reduce((a, i) => a + i.sets, 0) + ' sets.' : `${NP[2].length} exercises.`} The timer starts when you do.`,
+      add({ k: `gym-${d}`, pri: 54 + (4 - n === left ? 8 : 0), icon: '🏋️', tap: { k: 'toggle:gym', l: 'Start gym', live: 1 }, tag: `${n} of 4 this week`, title: `Gym: ${NP[1]}`, why: `${4 - n > left ? `One today makes it ${n + 1} this week. ` : 4 - n === left ? `${4 - n} to go, ${plural(left, 'day')} left: today counts. ` : ''}${NP[3] ? NP[3].items.map(i => `${i.sets}×${i.reps}`).length + ' exercises, ' + NP[3].items.reduce((a, i) => a + i.sets, 0) + ' sets.' : `${NP[2].length} exercises.`} The timer starts when you do.`,
         go: [`Start ${NP[1]}`, () => { startPlan(NP[0]); if (running()?.c !== 'gym') startMoment('gym'); commit(); haptic(2); push('gym'); }], alt: ['Not today', snoozeFor(`gym-${d}`, 12 * 36e5)] }); }
   // Protein: what's left and exactly what closes it.
   { const pp = H >= 15 && H < 22 && meals(d).length ? proteinPlan(d, now) : null;
     if (pp && pp.gap >= 40 && !isSnz(`prot-${d}`)) { const first = pp.items.find(x => !x.when) || pp.items[0];
-      add({ k: `prot-${d}`, pri: 52, icon: '🍗', tag: `${pp.have} of ${pp.goal} g`, title: `${pp.gap} g protein to go`, why: `${pp.items.map(x => `${x.when ? `mess ${x.when}` : x.f.name} (${x.f.p} g)`).join(' + ')} gets you to ${pp.total} g.`, go: first ? [`Log ${first.f.name}`, () => ACT['h-food']?.({ dataset: { id: first.f.id } })] : null, alt: ['Not now', snoozeFor(`prot-${d}`, 3 * 36e5)] }); } }
+      add({ k: `prot-${d}`, pri: 52, icon: '🍗', ...(first?.f?.id && !first.when ? { tap: { k: `meal:${first.f.id}`, l: `Log ${first.f.name}` } } : {}), tag: `${pp.have} of ${pp.goal} g`, title: `${pp.gap} g protein to go`, why: `${pp.items.map(x => `${x.when ? `mess ${x.when}` : x.f.name} (${x.f.p} g)`).join(' + ')} gets you to ${pp.total} g.`, go: first ? [`Log ${first.f.name}`, () => ACT['h-food']?.({ dataset: { id: first.f.id } })] : null, alt: ['Not now', snoozeFor(`prot-${d}`, 3 * 36e5)] }); } }
   // No real meal by the afternoon.
   if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
     const f = active('foods'), mess = f.find(x => x.meal) || f[0];
@@ -279,12 +279,12 @@ export function moves(now = new Date()) {
     const mh = measHist(60), lastM = mh[mh.length - 1]?.d;
     if (dw === 0 && H >= 7 && H < 13 && (S.settings.weightGoal || mh.length) && (!lastM || lastM < addDays(d, -6))) add({ k: `meas-${d}`, pri: 39, icon: '📏', tag: 'Sunday', title: 'Tape and a photo', why: 'Arm, chest, waist, thigh: 2 minutes. The scale can\'t tell muscle from fat; the tape can.', go: ['Measure', () => push('weight')] });
   }
-    add({ k: `meal-${d}`, pri: 60, icon: '🍛', tag: 'Fuel', title: 'No real meal logged yet', why: `Protein ${protein(d)} of ${S.settings.proteinGoal} g so far.`, go: mess ? [`Log ${mess.name}`, () => ACT['h-food']?.({ dataset: { id: mess.id } })] : null, alt: ['Other food', () => app.go('health')] });
+    add({ k: `meal-${d}`, pri: 60, icon: '🍛', ...(mess ? { tap: { k: `meal:${mess.id}`, l: `Log ${mess.name}` } } : {}), tag: 'Fuel', title: 'No real meal logged yet', why: `Protein ${protein(d)} of ${S.settings.proteinGoal} g so far.`, go: mess ? [`Log ${mess.name}`, () => ACT['h-food']?.({ dataset: { id: mess.id } })] : null, alt: ['Other food', () => app.go('health')] });
   }
   // Water behind pace (from when you woke).
   if (H >= 9 && H < 22) {
     const goal = +S.settings.waterGoal || 3000, w = water(d), wk = wakeMin(d), pace = goal * clamp((M - wk) / (22 * 60 - wk), 0, 1);
-    if (pace - w >= 500) add({ k: `water-${d}-${H}`, pri: 55, icon: '💧', tag: 'Behind pace', title: `Drink ${S.settings.glass} ml now`, why: `${(w / 1000).toFixed(2)} L so far. On pace for ${(goal / 1000).toFixed(1)} L by 10pm would be ${(pace / 1000).toFixed(1)} L by now.`, go: [`+${S.settings.glass} ml`, logWater] });
+    if (pace - w >= 500) add({ k: `water-${d}-${H}`, pri: 55, icon: '💧', tap: { k: 'water', l: `+${S.settings.glass || 250} ml` }, tag: 'Behind pace', title: `Drink ${S.settings.glass} ml now`, why: `${(w / 1000).toFixed(2)} L so far. On pace for ${(goal / 1000).toFixed(1)} L by 10pm would be ${(pace / 1000).toFixed(1)} L by now.`, go: [`+${S.settings.glass} ml`, logWater] });
   }
   // Next Floor item that fits the time of day.
   const timeOk = f => f.id === 'pm' ? H >= 19 || H < 3 : f.id === 'am' ? H < 15 : true;
@@ -292,11 +292,11 @@ export function moves(now = new Date()) {
   const tw = floor.find(f => !fd(f) && f.id !== 'up' && f.auto !== 'fuel' && timeOk(f) && missedYesterday(f, d));
   if (tw) add({ k: `twice-${tw.id}-${d}`, pri: 53, icon: tw.icon || '•', tag: "Don't miss twice", title: tw.name, why: 'Missed yesterday. One miss is nothing; two in a row is how habits fade. The smallest version counts.', go: ['Done', () => tickFloor(tw.id)] });
   const nf = floor.filter(f => f !== tw && !fd(f) && f.id !== 'up' && f.auto !== 'fuel').find(timeOk);
-  if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tag: `Floor ${nDone}/${floor.length}`, title: nf.name, why: nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`, go: ['Done', () => tickFloor(nf.id)] });
+  if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tap: { k: `floor:${nf.id}`, l: 'Done' }, tag: `Floor ${nDone}/${floor.length}`, title: nf.name, why: nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`, go: ['Done', () => tickFloor(nf.id)] });
   // Study (PG27 + DayPulse), evenings when duty is over.
   if (pgLinked() && H >= 17 && H < 23 && !(pgDay(d)?.duty?.segs || []).some(([, b]) => b > M) && running()?.c !== 'study' && !pgLive()) {
     const st = paint(d).totals.study || 0;
-    if (st < 60) add({ k: `study-${d}`, pri: 45, icon: '📚', tag: 'NEET PG', title: st ? `${dur(st)} studied today` : 'No study logged today', why: `Your last 7 days averaged ${dur(studyAvg(d))} a day (PG27 + DayPulse). ${IN_PG}`, go: null, alt: ['Time it here instead', startStudy] });
+    if (st < 60) add({ k: `study-${d}`, pri: 45, icon: '📚', tap: { k: 'toggle:study', l: 'Start study', live: 1 }, tag: 'NEET PG', title: st ? `${dur(st)} studied today` : 'No study logged today', why: `Your last 7 days averaged ${dur(studyAvg(d))} a day (PG27 + DayPulse). ${IN_PG}`, go: null, alt: ['Time it here instead', startStudy] });
   }
   // The unmapped hours, filled from your usual day in one tap. Yesterday's first, in the morning.
   const yd = addDays(d, -1), yg = H < 12 ? dayGuesses(yd) : [], ym = guessedMins(yg);
@@ -375,6 +375,12 @@ export function nowCard() {
 }
 export const topMoveTitle = () => { try { const m = moves()[0]; return m ? `${m.icon} ${m.title}` : null; } catch { return null; } };
 // The first few moves for the widget: title, tag ("Right now", "Opens in 20 min") and why.
+// For the Next move widget: the top moves with the one tap each can take from the widget (water, a
+// food, the next Floor item, start a task, beat the next urge…). Never one about a private habit.
+// Never a move about the private habit: flagged ones, and any whose words or key name it.
+const vaultWords = () => active('habits').filter(hb => hb.vault).flatMap(hb => [hb.id, hb.name, hb.alias, showName(hb)]).filter(x => x && String(x).length > 2).map(x => String(x).toLowerCase());
+const private_ = (m, V) => m.vault || V.some(v => `${m.k} ${m.title} ${m.tag} ${m.why} ${m.tap?.k || ''} ${m.tap?.l || ''}`.toLowerCase().includes(v));
+export const widgetMoves = (n = 3) => { try { const V = vaultWords(); return moves().filter(m => !private_(m, V)).slice(0, n).map(m => ({ k: m.k, i: m.icon, t: m.title, tag: m.tag || '', why: String(m.why || '').replace(/<[^>]+>/g, '').slice(0, 160), ...(m.tap ? { tap: m.tap } : {}) })); } catch { return []; } };
 export const topMoves = (n = 4) => { try { return moves().slice(0, n).map(m => ({ t: `${m.icon} ${m.title}`, tag: m.tag || '', why: m.why || '' })); } catch { return []; } };
 
 ACT['rv-open'] = () => openReview(mondayOf(today()));

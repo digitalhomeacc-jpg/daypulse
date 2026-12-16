@@ -33,7 +33,7 @@ struct LogButton: AppEntity {
         for b in s["btn"].arr {
             guard let k = b["k"].str, !k.isEmpty else { continue }
             let n = b["n"].str ?? k
-            out.append(LogButton(id: k, name: b["ty"].str == "t" ? "\(n) timer" : k == "water" ? "Water \(b["step"].int) ml" : n))
+            out.append(LogButton(id: k, name: b["ty"].str == "t" ? "\(n) timer" : k == "water" ? "Water \(b["step"].int) ml" : b["l"].str ?? n))
         }
         for f in s["floor"].arr {
             guard let k = f["k"].str else { continue }

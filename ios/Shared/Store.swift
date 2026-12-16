@@ -265,6 +265,25 @@ enum Optimistic {
             if J(b)["on"].bool == kind.hasPrefix("start:") { return }
             kind = tk
         }
+        // A bare "Urge beaten" (an old button or Shortcut) goes to the habit the app guessed for now.
+        if kind == "urge_resisted", let g = s["ug"] as? String, !g.isEmpty { kind = "urge_resisted:" + g }
+        // The Habit widget's numbers and the Next move list move with the tap too.
+        if var hab = s["hab"] as? [[String: Any]] {
+            let arg = kind.hasPrefix("urge_resisted:") ? String(kind.dropFirst(14)) : ""
+            for i in hab.indices {
+                let id = hab[i]["id"] as? String ?? ""
+                if kind == id { hab[i]["cnt"] = (J(hab[i])["cnt"].num ?? 0) + 1; hab[i]["la"] = now; hab[i]["nx"] = NSNull() }
+                if arg == id { hab[i]["ub"] = (J(hab[i])["ub"].num ?? 0) + 1 }
+                if arg == "nrt" && J(hab[i])["gum"].bool { hab[i]["gb"] = (J(hab[i])["gb"].num ?? 0) + 1 }
+            }
+            s["hab"] = hab
+        }
+        if let mv = s["mv"] as? [[String: Any]] {
+            s["mv"] = mv.filter { m in
+                let t = J(m)["tap"]
+                return !(t["k"].str == kind && (t["n"].isNil || t["n"].str == key))
+            }
+        }
         if kind.hasPrefix("toggle:") {
             if let i = btn.firstIndex(where: { ($0["k"] as? String) == kind }) {
                 let wasOn = J(btn[i])["on"].bool

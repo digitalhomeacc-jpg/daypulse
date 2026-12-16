@@ -39,7 +39,7 @@ const label = k => {
   const [c, id] = k.split(':');
   if (c === 'floor') return S.lists.floor.find(x => x.id === id)?.name || 'Floor';
   if (c === 'toggle' || c === 'start' || c === 'stop') return `${showName(moment(id)) || id} timer`;
-  if (c === 'urge_resisted') return 'Beat an urge';
+  if (c === 'urge_resisted') return id === 'nrt' ? 'Gum instead' : habit(id) ? `Beat an urge · ${showName(habit(id))}` : 'Beat an urge';
   if (c === 'shutdown') return 'Shutdown';
   const hb = habit(c); if (hb) return showName(hb);
   return { water: 'Water', meal: 'Meal' }[c] || c;

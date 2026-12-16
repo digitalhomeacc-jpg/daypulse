@@ -124,15 +124,22 @@ public struct UrgeBeatenActionInput: Hashable, Sendable {
     public let beatenToday: Int
     public let lastBeatenAt: Date?
     public let app: WidgetUIApp
+    /// Which urge: "Urge · Air Break · C". The round one shows the habit's icon (badge).
+    public let label: String
+    public let badge: String?
 
     public init(
         beatenToday: Int,
         lastBeatenAt: Date? = nil,
-        app: WidgetUIApp = .dayPulse
+        app: WidgetUIApp = .dayPulse,
+        label: String = "Urge beaten",
+        badge: String? = nil
     ) {
         self.beatenToday = beatenToday
         self.lastBeatenAt = lastBeatenAt
         self.app = app
+        self.label = label
+        self.badge = badge
     }
 
 }
@@ -158,12 +165,12 @@ public struct UrgeBeatenAccessoryCircularView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .widgetAccentable()
-                Text("+1")
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                Text(input.badge ?? "+1")
+                    .font(.system(size: input.badge == nil ? 8 : 10, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary)
             }
         }
-        .accessibilityLabel("Urge beaten \(input.beatenToday) today, tap to log one")
+        .accessibilityLabel("\(input.label) \(input.beatenToday) today, tap to log one")
     }
 }
 
@@ -188,7 +195,7 @@ public struct UrgeBeatenAccessoryRectangularView: View {
             .widgetAccentable()
 
             VStack(alignment: .leading, spacing: 1.5) {
-                Text("Urge beaten")
+                Text(input.label)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -226,7 +233,7 @@ public struct UrgeBeatenAccessoryRectangularView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityLabel("Urge beaten \(input.beatenToday) today, tap to add one")
+        .accessibilityLabel("\(input.label) \(input.beatenToday) today, tap to add one")
     }
 }
 
