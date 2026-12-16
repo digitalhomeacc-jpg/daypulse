@@ -1,5 +1,6 @@
 // Insights: 30-day consistency, where the hours go, and correlations from your own data.
 // Each one says how many days it's based on, and stays quiet until there's enough.
+import { briefAll } from '../brief.js';
 import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak } from '../core.js';
 import { ICON } from '../ui.js';
 import { SCREENS } from '../nav.js';
@@ -107,8 +108,10 @@ export function render() {
   const caps = active('habits').map(hb => ({ hb, ok: done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length })), capsOk = caps.reduce((a, x) => a + x.ok, 0), capsAll = caps.length * done.length;
   const x = expStatus(), sx = !x && suggestExp(), due = reviewDue(), money = sp.reduce((a, y) => a + y.money, 0), ws = windows();
   const st = score(t), nq = openQs(t).length + openQs(addDays(t, -1)).length;
+  const rd = briefAll();
   return `${topBar('Insights', 'From your own data only')}
   ${cleanCard()}
+  ${rd.length ? `<div class="card brief" data-key="i-brief"><div class="br-h"><b>What your data says</b><span class="faint small">${rd.length} ${rd.length === 1 ? 'thing' : 'things'}, clearest first</span></div>${rd.map((x, i) => `<div class="br-r" data-key="ib-${i}"><span class="em">${x.i}</span><p class="small">${x.t}</p>${x.go ? `<button class="iconbtn sm br-go" ${go(x.go, x.p)} aria-label="More">›</button>` : ''}</div>`).join('')}</div>` : ''}
   ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
     row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
@@ -127,9 +130,7 @@ export function render() {
     tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: 'full days, 30d', viz: heatStrip(range(14)) }),
     tile({ id: 'hours', icon: '⏱️', title: 'Your week', value: topCat ? dur(tot[topCat.id]) : '–', sub: topCat ? `${h(showName(topCat))}, 7 days` : 'Nothing mapped', c: topCat?.color || 'var(--accent)', viz: weekStack(tot) }),
     tile({ id: 'studylink', icon: '📚', title: 'Habits vs study', value: sl.length || '–', sub: sl.length ? `${sl.length === 1 ? 'habit' : 'habits'} measured` : 'Collecting days', c: 'var(--blue)' }),
-    tile({ id: 'caps', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' }),
-    tile({ id: 'money', icon: '₹', title: 'Money', value: rupee(money), sub: 'spent, 30d', c: 'var(--accent-2)' }),
-    tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : '–', sub: ws[0] ? h(showName(ws[0].hb)) : 'No window yet', c: 'var(--bad)' })])}
+    tile({ id: 'caps', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
   ${group('Your patterns', insights().map(p => row({ id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
 }
 const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];

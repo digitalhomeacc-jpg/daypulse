@@ -1,6 +1,6 @@
 // The body side of the goal: a lean bulk you can measure (targets from your own body, food with
 // macros, a weight pace that says when to eat more), and a gym log that says what to lift next.
-import { S, today, addDays, peekDay, day, stampDay, meals, touch } from './core.js';
+import { S, today, addDays, dayOf, peekDay, day, stampDay, meals, touch } from './core.js';
 
 /* ---------- body & targets ---------- */
 export const ACTS = [[1.375, 'Light', 'Desk days, little walking'], [1.55, 'Moderate', 'Ward work + gym 3–4 days'], [1.725, 'High', 'On your feet all duty + gym 5–6 days']];
@@ -199,7 +199,9 @@ export function weekSets(d = today()) {
   return out;
 }
 // Sessions (days with sets) in the 7 days ending d.
-export const sessions7 = (d = today()) => { let n = 0; for (let i = 0; i < 7; i++) if (setsOn(addDays(d, -i))) n++; return n; };
+// Gym days in the last 7: sets logged, or 20 min+ on the Strength timer (the same as Doctor mode).
+const gymMins = x => S.blocks.filter(b => b.c === 'gym' && dayOf(b.a) === x).reduce((m, b) => m + ((b.b ?? Date.now()) - b.a) / 6e4, 0);
+export const sessions7 = (d = today()) => { let n = 0; for (let i = 0; i < 7; i++) { const x = addDays(d, -i); if (setsOn(x) || gymMins(x) >= 20) n++; } return n; };
 export function history(x, n = 180) {
   const out = []; for (let i = n - 1; i >= 0; i--) { const d = addDays(today(), -i), e = gymOn(d).find(y => y.x === x); if (e?.s?.length) out.push({ d, s: e.s, e1: best(e.s) }); }
   return out;

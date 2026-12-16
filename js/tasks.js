@@ -990,6 +990,8 @@ export function alarmsAhead(now = Date.now()) {
 // For PG27's alarm Shortcut (the ones not set from here yet).
 export const alarmsOutDp = () => alarmsAhead().filter(a => !a.sent).map(({ id, at, local, label }) => ({ id, at, local, label: `DayPulse: ${label}` }));
 export function alarmRow() {
+  // In the DoctorMe app the phone sets these itself: nothing to do here.
+  if (document.documentElement.classList.contains('in-app')) return '';
   const L = alarmsAhead(), todo = L.filter(a => !a.sent); if (!L.length) return '';
   const when = a => `${a.d !== today() ? 'tmrw ' : ''}${hm(minOfDay(a.ms))}`;
   const code = alarmsCode(), names = todo.slice(0, 3).map(a => `${a.name.length > 22 ? `${a.name.slice(0, 21)}…` : a.name} ${when(a)}`).join(' · ');

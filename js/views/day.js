@@ -211,8 +211,9 @@ SCREENS.calendar = {
 
 /* ---------- one week ---------- */
 SCREENS.week = {
-  title: p => p.w === mondayOf(today()) ? 'This week' : `Week of ${short(p.w)}`,
-  render(p) {
+  title: (p = {}) => !p.w || p.w === mondayOf(today()) ? 'This week' : `Week of ${short(p.w)}`,
+  render(p = {}) {
+    if (!p.w) p = { ...p, w: mondayOf(today()) };
     const w = p.w || mondayOf(today()), t = today(), D = [...Array(7)].map((_, i) => addDays(w, i)), W = studyWeek(D[6] > t ? t : D[6]);
     const done = D.filter(d => d < t && tracked(d)), sl = D.map(d => d <= t ? sleepHours(d)?.h ?? null : null), sls = sl.filter(x => x != null);
     const spent = D.filter(d => d <= t).reduce((a, d) => a + active('habits').reduce((b, hb) => b + spentOn(d, hb.id), 0), 0), gd = goalDay();

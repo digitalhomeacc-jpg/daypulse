@@ -7,7 +7,7 @@ import { openHours, choices, matchAnswer, answer, skipHour } from '../checkin.js
 export function ckCard() {
   if (S.settings.checkin === false) return '';
   const L = openHours(); if (!L.length) return '';
-  const o = L[0], { ms, dk } = choices(o), b = `data-h="${o.h}"`;
+  const o = L[0], { ms: ms0, dk } = choices(o), ms = ms0.slice(0, 4), b = `data-h="${o.h}"`;
   const chip = (k, id, lab) => `<button class="chip" data-act="ck-pick" ${b} data-k="${k}" data-id="${h(id)}">${lab}</button>`;
   return `<div class="card ck" data-key="ck">
     <div class="ck-h"><b>What were you doing, ${hm(o.h)}–${hm(o.h + 60)}?</b>${L.length > 1 ? `<span class="faint small num">1 of ${L.length}</span>` : ''}</div>
