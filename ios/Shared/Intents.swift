@@ -41,6 +41,19 @@ struct TapIntent: LiveActivityIntent {
     }
 }
 
+/// The Floor: next Control and the Floor's round Lock Screen widget: ticks the first item not done yet.
+struct FloorNextIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Tick the next Floor item"
+    static var isDiscoverable: Bool = false
+    init() {}
+    func perform() async throws -> some IntentResult {
+        if let k = Store.snap("dp")["floor"].arr.first(where: { !$0["ok"].bool })?["k"].str {
+            await recordTap(app: "dp", kind: k, val: 1, note: "")
+        }
+        return .result()
+    }
+}
+
 /// Control Center / Lock Screen / Action button: DayPulse's study timer on or off.
 struct StudyToggleIntent: SetValueIntent, LiveActivityIntent {
     static var title: LocalizedStringResource = "Study timer"

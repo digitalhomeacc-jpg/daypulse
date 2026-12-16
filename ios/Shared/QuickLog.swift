@@ -18,6 +18,7 @@ struct LogButton: AppEntity {
         if k.hasPrefix("urge_resisted") { return "checkmark.shield.fill" }
         if k == "shutdown" { return "moon.zzz.fill" }
         if k.hasPrefix("floor:") { return "checkmark.circle" }
+        if k.hasPrefix("meal:") { return "fork.knife" }
         if k == "toggle:study" { return "book.fill" }
         if k == "toggle:gym" { return "dumbbell.fill" }
         if k == "toggle:duty" { return "cross.case.fill" }
@@ -37,6 +38,11 @@ struct LogButton: AppEntity {
         for f in s["floor"].arr {
             guard let k = f["k"].str else { continue }
             out.append(LogButton(id: k, name: "Floor: \(f["n"].str ?? k)"))
+        }
+        // Your foods (one tap logs the meal).
+        for f in s["food"].arr {
+            guard let k = f["k"].str else { continue }
+            out.append(LogButton(id: k, name: "Food: \(f["n"].str ?? k)"))
         }
         out.append(LogButton(id: "shutdown", name: "Shutdown"))
         return out

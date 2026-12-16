@@ -277,9 +277,18 @@ enum Optimistic {
             if let i = floor.firstIndex(where: { ($0["k"] as? String) == kind }) { floor[i]["ok"] = 1 }
         } else if let i = btn.firstIndex(where: { ($0["k"] as? String) == kind && ($0["ty"] as? String) == "c" }) {
             let step = J(btn[i])["step"].num ?? 1
-            let by = kind == "water" || J(btn[i])["u"].str == "min" ? step : 1
+            // Water: a glass, or the amount sent (+500 on the Water widget).
+            let by = kind == "water" ? (val > 1 ? val : step) : J(btn[i])["u"].str == "min" ? step : 1
             btn[i]["cnt"] = (J(btn[i])["cnt"].num ?? 0) + by
             btn[i]["la"] = now
+        } else if kind == "mood" {
+            s["mood"] = max(1, min(5, Int(val)))
+        } else if kind.hasPrefix("meal:") {
+            // One of your foods: its protein goes on the Food widget straight away.
+            let p = ((s["food"] as? [[String: Any]]) ?? []).first { ($0["k"] as? String) == kind }.flatMap { J($0)["p"].num } ?? 0
+            var f = (s["fuel"] as? [String: Any]) ?? [:]
+            f["p"] = (J(f)["p"].num ?? 0) + p
+            s["fuel"] = f
         } else if kind == "shutdown" {
             var sh = (s["shut"] as? [String: Any]) ?? [:]
             sh["done"] = 1
