@@ -97,7 +97,8 @@ The app keeps its own copy of each app's data, separate from Safari's.
 ## Adding the widgets
 
 - **Home Screen:** long press the Home Screen → Edit → Add Widget → DoctorMe. Pick:
-  - **Today** (medium, large): your to-dos and the Floor in one list. Each row shows what you
+  - **Today** (medium, large): your to-dos and PG27's list for the day in one list (the Floor and
+    the goals that tick themselves stay in the app). Each row shows what you
     planned (or what it usually takes you, "~25m"), and once done what it took, with +7m or "on
     plan". Tap a row: **Starting now** starts its timer and the Lock Screen timer, **Already done**
     ticks it. The running one sits on top with its clock, a bar that fills to its plan, and Done.
