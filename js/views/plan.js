@@ -1,5 +1,6 @@
 // Planned vs actual: today's plan on Today, each day's on its Day page, and the screen that
 // learns how long things really take you.
+import { studyWeek } from '../coach.js';
 import { S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid, minOfDay } from '../core.js';
 import { CHECK, ICON, haptic, toast } from '../ui.js';
 import { SCREENS } from '../nav.js';
@@ -152,6 +153,7 @@ function weekCard(d) {
   const onToday = new Set(tasksOn(d).filter(t => t.kind === 'repeat').map(t => t.it.id));
   const up = rs.filter(rp => !onToday.has(rp.id)).map(rp => ({ rp, x: nextDue(rp, d) })).filter(o => o.x && o.x <= addDays(d, 6)).sort((a, b) => a.x < b.x ? -1 : 1);
   const nd = due.filter(t => isDone(d, t.key)).length;
+  if (!due.length && !up.length) return '';
   return `<div class="sec" data-key="wk-h"><button class="sec-l" ${go('repeats')}>This week<span class="faint">${ICON.chev}</span></button>${due.length ? `<span class="end num">${nd}/${due.length} today</span>` : ''}</div>
   <div class="card flush" data-key="wk">${due.map(t => taskRow(d, t, live)).join('')}
     ${up.map(({ rp, x }) => `<button class="row wk-up" data-key="wk-${rp.id}" data-act="rp-edit" data-id="${rp.id}" data-menu="r:${rp.id}"><span class="em">${h(rp.icon || '🔁')}</span><span class="grow"><div class="t">${h(rp.name)}</div><div class="s">${x === addDays(d, 1) ? 'Tomorrow' : DOW[parseD(x).getDay()]}${rp.est ? ` · ${dur(rp.est)}` : ''}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}
@@ -257,10 +259,17 @@ export function doctorCard(d = today()) {
     <div class="dw-h"><b>Doctor mode</b><span class="muted small">this week</span>${(B => B ? `<button class="pill ib-pill ${B.over ? 'bad' : B.left <= 3 ? 'warn' : ''}" ${go('sa-duty')} aria-label="Allowed leaves and missed duty">🩺 ${B.leaves}/${B.limit}${B.over ? ` +${B.over}d` : ''}</button>` : '')(internBalance())}${(K => K ? `<button class="pill ib-pill" ${go('sa-duty')} aria-label="${K.left} days of internship to go">🎓 ${K.left}d</button>` : '')(internCount())}<span class="end">${W.score != null ? `<b class="num">${W.score}%</b>` : ''}${delta ? ` <span class="small ${delta > 0 ? 'good-t' : 'warn-t'}">${delta > 0 ? '↑' : '↓'}${Math.abs(delta)} vs last week</span>` : ''}</span></div>
     <div class="dw-r dw-days" aria-hidden="true"><span class="dw-l"></span><span class="dw-dots">${'MTWTFSS'.split('').map((x, i) => `<i class="${i === col ? 'on' : ''}">${x}</i>`).join('')}</span><span class="dw-n"></span></div>
     ${W.p.map(p => `<button class="dw-r" ${p.k === 'duty' ? go('sa-duty') : go(...DW_GO[p.k])} style="--c:${DW_C[p.k]}" aria-label="${p.n}: ${fmtN(p.got)} of ${p.goal} this week"><span class="dw-l">${p.i} ${p.n}</span><span class="dw-dots">${p.v.map((v, i) => `<i class="v${v ?? 'n'}${i === col ? ' on' : ''}"${v != null ? ` title="${DW_T[v]}"` : ''}></i>`).join('')}</span><span class="dw-n num${p.goal && p.got >= p.goal ? ' good-t' : ''}">${fmtN(p.got)}/${p.goal}</span></button>`).join('')}
+    ${pgWeek(d)}
     ${open.length ? `<p class="hint dw-open">Still open today: ${open.map(p => `<b>${p.i} ${p.n}</b> <span class="faint">${h(p.now)}</span>`).join(' · ')}</p>` : W.score != null ? '<p class="hint dw-open">Nothing left open today. That\'s the doctor you\'re building.</p>' : ''}
   </div>`;
 }
 const fmtN = n => String(Math.round(n * 10) / 10);
+// NEET PG's week in one line under Doctor mode: done of the target, ahead or behind.
+function pgWeek(d) {
+  const W = studyWeek(d), gap = W.done - W.pace;
+  const st = W.done >= W.goal ? '<span class="good-t">target hit</span>' : Math.abs(gap) < 30 ? 'on pace' : gap > 0 ? `<span class="good-t">${dur(gap)} ahead</span>` : `<span class="bad-t">${dur(-gap)} behind</span>`;
+  return `<button class="dw-pg" ${go('study')}>📚 NEET PG week: <b class="num">${dur(W.done)}</b> of ${dur(W.goal)} · ${st}</button>`;
+}
 
 /* ---------- Plan vs actual, in depth ---------- */
 const lateTxt = m => Math.abs(m) <= 10 ? 'on time' : m > 0 ? `+${dur(m)}` : `${dur(-m)} early`;

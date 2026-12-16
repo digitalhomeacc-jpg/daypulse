@@ -363,7 +363,9 @@ export function nowCard() {
   let list = moves(); REG.clear();
   if (pick && Date.now() - pick.at < 3 * 6e4) { const i = list.findIndex(m => m.k === pick.k); if (i > 0) list = [list[i], ...list.slice(0, i), ...list.slice(i + 1)]; else if (i < 0) pick = null; } else pick = null;
   for (const m of list) REG.set(m.k, m);
-  const [top, ...rest] = list, r = running(), x = expStatus(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
+  const [top, ...rest0] = list, r = running(),
+    // A two-minute rescue for the thing already on top says the same twice: one is enough.
+    rest = rest0.filter(m => !(m.k.startsWith('rescue-') && top && String(top.title || '').includes(String(m.title).replace('Just 2 minutes of ', '')))), x = expStatus(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
   const btn = (m, w, cls) => m[w] ? `<button class="btn ${cls}" data-act="mv" data-k="${h(m.k)}" data-w="${w}">${h(m[w][0])}</button>` : '';
   const lv = pgLive(), sm = moment('study');
   const live = r ? (() => { const mo = moment(r.c), tk = r.task ? taskBy(dayOf(r.a), r.task) : null;

@@ -1481,3 +1481,11 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .ck .chips.flat { flex-wrap: wrap; gap: 6px; }
 .ck-in { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .ck-in .in { flex: 1; min-width: 0; }
+/* Your brief */
+.brief .br-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.brief .br-h .br-m { margin-left: auto; background: none; border: 0; font-size: 20px; padding: 0 2px; }
+.brief .br-r { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line, rgba(255,255,255,.06)); }
+.brief .br-r:first-of-type { border-top: 0; }
+.brief .br-r p { margin: 0; flex: 1; line-height: 1.4; }
+.brief .br-go { font-size: 20px; opacity: .6; }
+.dw .dw-pg { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; padding: 8px 0 0; }

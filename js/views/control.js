@@ -68,9 +68,6 @@ export function render() {
     tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
     tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
   ${group('Go deeper', [row({ id: 'quitinfo', key: 'c-qi', icon: '📖', title: 'What works for quitting', sub: 'Cutting down vs a quit day, gum, withdrawal, J\'s' }),
-    row({ id: 'triggers', key: 'c-tr', icon: '🎯', title: 'Triggers and your plans', sub: tc.total ? `${tc.tagged} of ${tc.total} logs tagged · 30 days` : 'Tag a few logs to see what sets them off' }),
-    row({ id: 'danger', key: 'c-dg', icon: '⏰', title: 'Danger hours', sub: ws[0] ? `${winLabel(ws[0])} · ${h(showName(ws[0].hb))}` : 'When slips land, over 24 hours' }),
-    row({ id: 'money', key: 'c-mo', icon: '₹', title: 'Money and the jar', sub: `${rupee(money)} in 30 days` }),
     row({ id: 'sound', icon: '🎧', title: 'Focus & sleep sound', value: np ? (np === 'brown' ? 'Brown' : 'Rain') : 'Off' })], 'snd')}`;
 }
 // This week so far against last week up to the same weekday: the honest "am I better?".
