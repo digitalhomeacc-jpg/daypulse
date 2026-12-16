@@ -114,6 +114,9 @@ starts Shutdown and Sleep.
    part, the large one's inside view (morning checklist, duty clock, PG27 lecture or focus, protein,
    gym exercise), the Today strip. Low-Battery (mood ≤2) marks optional parts. Gaps under 30 min
    fold into the next part; "Head to duty" fills the walk in.
+   ✅ build 22 (web 9.26.3, PG27 v124), asked for on the day: Timeline shows the time left till
+   lights out ticking live, study planned, free time (running down live inside a free stretch) and
+   when it is; new Exams widget (every exam ahead, days plus a ticking h:m:s, next GT, plan fit).
 3. Study: Study block widget (next PG27 lecture, Start, sprint 1 of 2, questions against 200,
    revisions due); Quick study (10 questions, Recall, Log revision, Open lecture); 50/10 sprints with
    a break alarm; one running timer whose time goes to its topic, with Undo.
