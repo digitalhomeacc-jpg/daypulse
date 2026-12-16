@@ -117,8 +117,19 @@ toastHooks.run = (fn, e) => {
   if (c.e) linkUndo(e, c.e);
 };
 later.wrap = (label, fn) => withUndo('later', { getAttribute: () => label }, fn);
+// Only the circle ticks: a tap anywhere else on a to-do, PG27 lecture, Floor item, habit rep or
+// checklist step never marks it done. It opens the item instead (its menu), or says where to tap.
+const TICKS = /^(tk-tick|floor|rep|tm-sub|fo-sub|sh-have)$/;
+let tickHint = 0;
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
+  if (TICKS.test(el.dataset.act) && el.querySelector(':scope > .chk') && !e.target.closest('.chk')) {
+    e.preventDefault();
+    const m = el.closest('[data-menu]');
+    if (m && ACT['tm-open']) ACT['tm-open']({ dataset: { k: m.dataset.menu, d: m.dataset.d || '' } });
+    else if (Date.now() - tickHint > 8000) { tickHint = Date.now(); toast('Tap the circle to tick it'); }
+    return;
+  }
   const fn = ACT[el.dataset.act]; if (!fn) return;
   e.preventDefault(); withUndo(el.dataset.act, el, () => fn(el, e));
   // A tick lands with a little spring.
