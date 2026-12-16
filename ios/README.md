@@ -94,9 +94,23 @@ The app keeps its own copy of each app's data, separate from Safari's.
   happy with them, you can turn off the "DP Alarms" automation so you don't get both.
 - **Shortcuts and Back Tap** still work as before: they go through the cloud inbox to whichever
   copy is open.
-- **If the widgets say "Reinstall with App Groups on":** the signing step dropped the shared space
-  that the app and its widgets use. In Sideloadly's Advanced Options, make sure app extensions
-  are kept, not removed, then install again.
+- **If the widgets say "Not connected to the app on this install":** the widgets and the app share
+  their data through an App Group, or, when the install has none, through a shared Keychain. The
+  app tries every App Group name the install was given, then the Keychain, and picks the first
+  that works. If none works, the app shows a **Setup check** when it opens (also at any time from
+  Safari with the link `doctorme://check`). It lists what this install allows, with a Copy button.
+  Sideloadly has no App Group option, so with a free Apple ID it may give the app none. If the
+  Setup check says "not connected":
+  1. If you keep private notes only on the phone, first save a backup in the app: DayPulse →
+     Settings → Data & Backup → Save a backup to Files. Everything else is on the server.
+  2. Delete DoctorMe from the iPhone.
+  3. Install **DoctorMe.ipa** with **AltStore** or **SideStore** instead, with the same free Apple
+     ID. They register the App Group for the app and its widgets.
+  4. Open DoctorMe, sign in on DayPulse's Settings (and import the backup if you made one). The
+     widgets connect.
+
+  The app itself, the Lock Screen timers and the reminders work with or without the App Group.
+  Only the Home Screen and Lock Screen widgets and the Controls need it.
 - **The app needs iOS 18 or later.**
 
 ## How it's built (for later changes)

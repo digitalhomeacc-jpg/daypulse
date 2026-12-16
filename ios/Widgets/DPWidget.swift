@@ -100,7 +100,7 @@ struct DPView: View {
 
     @ViewBuilder var content: some View {
         let d = DP(s: e.s)
-        if !e.ok { Need(text: "Reinstall with App Groups on (see the guide)") }
+        if !e.ok { Need(text: "Not connected to the app on this install. Open DoctorMe for the Setup check.") }
         else if e.s.isNil { Need(text: "Open DoctorMe once") }
         else {
             switch family {

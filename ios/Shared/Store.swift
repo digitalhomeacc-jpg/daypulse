@@ -2,6 +2,7 @@
 // and the taps made on a widget that the web app hasn't taken in yet. Both live in the App Group,
 // whose name is read from this build's own provisioning profile (a signing tool may rename it).
 import Foundation
+import Security
 import WidgetKit
 
 enum DM {
@@ -10,23 +11,106 @@ enum DM {
     static let pgURL = URL(string: "https://digitalhomeacc-jpg.github.io/neetpg-2027/")!
     static let fallbackGroup = "group.io.github.digitalhomeacc.doctorme"
 
-    static let groupID: String = provisionedGroups().first ?? fallbackGroup
-
-    static func provisionedGroups() -> [String] {
+    /// This build's own provisioning profile (the signing tool writes one into the app and one into the widgets).
+    static let profile: [String: Any] = {
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let data = try? Data(contentsOf: url),
               let s = data.range(of: Data("<?xml".utf8)),
-              let e = data.range(of: Data("</plist>".utf8), in: s.lowerBound..<data.endIndex) else { return [] }
+              let e = data.range(of: Data("</plist>".utf8), in: s.lowerBound..<data.endIndex) else { return [:] }
         let xml = data.subdata(in: s.lowerBound..<e.upperBound)
-        guard let pl = try? PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any],
-              let ent = pl["Entitlements"] as? [String: Any],
-              let groups = ent["com.apple.security.application-groups"] as? [String] else { return [] }
-        return groups.filter { !$0.contains("*") }
-    }
+        return (try? PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any]) ?? [:]
+    }()
+    static var entitlements: [String: Any] { profile["Entitlements"] as? [String: Any] ?? [:] }
+    static var teamID: String { (profile["TeamIdentifier"] as? [String])?.first ?? (profile["ApplicationIdentifierPrefix"] as? [String])?.first ?? "" }
+    static func provisionedGroups() -> [String] { (entitlements["com.apple.security.application-groups"] as? [String]) ?? [] }
 
-    static var defaults: UserDefaults { UserDefaults(suiteName: groupID) ?? .standard }
-    /// False when the build was signed without the App Group: the widgets can't see the app's data then.
-    static var groupWorks: Bool { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) != nil }
+    /// The app's bundle id, also when read from inside the widgets (whose id is the app's plus one part).
+    static let appBundle: String = {
+        let b = Bundle.main.bundleIdentifier ?? ""
+        guard Bundle.main.bundleURL.pathExtension == "appex", let i = b.lastIndex(of: ".") else { return b }
+        return String(b[..<i])
+    }()
+
+    /// Every App Group name this install might have been given, in the same order in the app and in the
+    /// widgets, so both settle on the same one: names built from the app's id first (a signing tool that
+    /// changes the bundle id renames the group the same way), then whatever the profile lists.
+    static let groupCandidates: [String] = {
+        var out: [String] = []
+        let t = teamID
+        for g in ["group." + appBundle, fallbackGroup, "group." + appBundle + "." + t, fallbackGroup + "." + t] + provisionedGroups().sorted()
+        where !g.contains("*") && !g.hasSuffix(".") && !out.contains(g) { out.append(g) }
+        return out
+    }()
+    static let groupID: String? = groupCandidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
+    /// False when the build was signed without any usable App Group: the shared Keychain is tried then.
+    static var groupWorks: Bool { groupID != nil }
+    static var defaults: UserDefaults? { groupID.flatMap { UserDefaults(suiteName: $0) } }
+
+    /// Keychain groups the app and the widgets could share (a free Apple ID's profile usually allows TEAM.*).
+    static let keychainCandidates: [String] = {
+        let t = teamID; guard !t.isEmpty else { return [] }
+        let kg = (entitlements["keychain-access-groups"] as? [String]) ?? []
+        var out = ["\(t).io.github.digitalhomeacc.doctorme.shared", "\(t).\(appBundle)", "\(t).\(appBundle).shared"]
+        out += kg.filter { !$0.contains("*") && $0.hasPrefix(t) }.sorted()
+        return out.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }()
+    static let keychainGroup: String? = keychainCandidates.first { KC.probe($0) }
+
+    /// Where the app and the widgets meet: "group", "keychain" or "none".
+    static var channel: String { groupWorks ? "group" : keychainGroup != nil ? "keychain" : "none" }
+    static var shared: Bool { channel != "none" }
+    /// What this install allows, for the Setup check (no personal data).
+    static var diagnosis: String {
+        let g = provisionedGroups()
+        return """
+        Bundle: \(appBundle)
+        App Groups in this install's profile: \(g.isEmpty ? "none" : g.joined(separator: ", "))
+        App Group in use: \(groupID ?? "none")
+        Shared Keychain in use: \(keychainGroup.map { _ in "yes" } ?? "no")
+        Channel: \(channel)
+        """
+    }
+}
+
+/// The Keychain as a fallback shared store, in a group both the app and the widgets may open.
+enum KC {
+    private static func q(_ group: String, _ key: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "doctorme.shared", kSecAttrAccount as String: key,
+         kSecAttrAccessGroup as String: group, kSecUseDataProtectionKeychain as String: true]
+    }
+    static func get(_ group: String, _ key: String) -> Data? {
+        var x = q(group, key); x[kSecReturnData as String] = true; x[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        return SecItemCopyMatching(x as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+    }
+    @discardableResult
+    static func set(_ group: String, _ key: String, _ data: Data) -> Bool {
+        let st = SecItemUpdate(q(group, key) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if st == errSecSuccess { return true }
+        guard st == errSecItemNotFound else { return false }
+        var add = q(group, key); add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+    /// Can this process write to (and read back from) the group?
+    static func probe(_ group: String) -> Bool {
+        let d = Data("\(Date().timeIntervalSince1970)".utf8)
+        return set(group, "probe", d) && get(group, "probe") == d
+    }
+}
+
+/// One place to read and write what the app and the widgets share, whichever channel this install has.
+enum Box {
+    static func data(_ key: String) -> Data? {
+        if let d = DM.defaults { return d.data(forKey: key) }
+        if let g = DM.keychainGroup { return KC.get(g, key) }
+        return UserDefaults.standard.data(forKey: key)
+    }
+    static func set(_ key: String, _ v: Data) {
+        if let d = DM.defaults { d.set(v, forKey: key); return }
+        if let g = DM.keychainGroup { KC.set(g, key, v); return }
+        UserDefaults.standard.set(v, forKey: key)
+    }
 }
 
 /// A forgiving view of JSON: missing or odd values read as nil, never a crash.
@@ -47,23 +131,23 @@ enum Store {
     private static let lock = NSLock()
 
     static func snapObject(_ app: String) -> [String: Any] {
-        guard let d = DM.defaults.data(forKey: "snap.\(app)"),
+        guard let d = Box.data("snap.\(app)"),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
         return o
     }
     static func snap(_ app: String) -> J { J(snapObject(app)) }
     static func setSnap(_ app: String, _ obj: [String: Any]) {
         guard JSONSerialization.isValidJSONObject(obj), let d = try? JSONSerialization.data(withJSONObject: obj) else { return }
-        DM.defaults.set(d, forKey: "snap.\(app)")
+        Box.set("snap.\(app)", d)
     }
 
     static func taps() -> [[String: Any]] {
-        guard let d = DM.defaults.data(forKey: "taps"),
+        guard let d = Box.data("taps"),
               let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return [] }
         return a
     }
     private static func setTaps(_ a: [[String: Any]]) {
-        if let d = try? JSONSerialization.data(withJSONObject: Array(a.suffix(500))) { DM.defaults.set(d, forKey: "taps") }
+        if let d = try? JSONSerialization.data(withJSONObject: Array(a.suffix(500))) { Box.set("taps", d) }
     }
     @discardableResult
     static func addTap(app: String, kind: String, val: Double, note: String) -> String {

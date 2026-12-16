@@ -80,6 +80,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
 
     /// doctorme://dp, doctorme://pg?open=focus, doctorme://dp#quick?kind=water
     func open(deepLink u: URL) {
+        if u.host == "check" { setupCheck(force: true); return }
         let s: Side = u.host == "pg" ? .pg : .dp
         var c = URLComponents(url: s == .dp ? DM.dpURL : DM.pgURL, resolvingAgainstBaseURL: false)!
         c.query = URLComponents(url: u, resolvingAgainstBaseURL: false)?.query
@@ -90,10 +91,30 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
 
     // Back from the background: each page takes in widget taps and sends a fresh snapshot.
     func foreground() {
+        setupCheck(force: false)
         poke()
         Task { await Live.sync() }
     }
     @objc private func tapsArrived() { poke() }
+
+    // Setup check: can the widgets and Controls see the app's data on this install? Shown once a
+    // launch when they can't (and at doctorme://check any time), with what this install allows.
+    private var checked = false
+    func setupCheck(force: Bool) {
+        if !force && (checked || DM.shared) { return }
+        checked = true
+        let ok = DM.shared
+        let head = ok ? (DM.channel == "group" ? "Widgets connected through the App Group." : "Widgets connected through the shared Keychain (this install has no App Group).")
+            : "The widgets and Controls can't see the app's data on this install: the signing gave it no App Group and no shared Keychain. The app, the Lock Screen timers and the reminders still work."
+        let fix = ok ? "" : "\n\nFix: install DoctorMe.ipa with AltStore or SideStore (free, same Apple ID). They register the App Group for a free Apple ID; Sideloadly doesn't offer that. Delete this copy first: your data is on the server and in each app's own storage, so sign in again after."
+        let a = UIAlertController(title: ok ? "Setup check: OK" : "Setup check: widgets not connected", message: "\(head)\(fix)\n\n\(DM.diagnosis)", preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Copy details", style: .default) { _ in UIPasteboard.general.string = DM.diagnosis })
+        a.addAction(UIAlertAction(title: "OK", style: .cancel))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.presentedViewController == nil else { return }
+            self.present(a, animated: true)
+        }
+    }
     private func poke() {
         for w in views.values { w.evaluateJavaScript("window.dispatchEvent(new Event('dm-foreground'))", completionHandler: nil) }
     }

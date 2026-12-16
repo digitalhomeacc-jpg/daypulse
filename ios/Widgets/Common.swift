@@ -16,7 +16,7 @@ struct SnapProvider: TimelineProvider {
         // The app reloads this whenever something changes; the clock ticks by itself in between.
         completion(Timeline(entries: [entry()], policy: .after(Date().addingTimeInterval(15 * 60))))
     }
-    private func entry() -> SnapEntry { SnapEntry(date: Date(), s: Store.snap(app), ok: DM.groupWorks) }
+    private func entry() -> SnapEntry { SnapEntry(date: Date(), s: Store.snap(app), ok: DM.shared) }
 }
 
 extension Color {
