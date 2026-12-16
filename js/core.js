@@ -603,9 +603,22 @@ export function screenSeen() {
 }
 
 /* ---------- habits ---------- */
-// Idle / Drift also counts Screen Time automatically (Settings → Goals to turn off).
+// Idle / Drift also counts Screen Time automatically (Settings → Goals to turn off), but only the
+// drifting part: not phone time while a good timer runs (Duty, Study, Strength...: the phone is a
+// work tool there) and not study apps (lectures on the iPad are study, not drift).
+const STUDY_APP = /marrow|prepladder|dams|cerebellum|anki|pg ?27|neet|doctorme|daypulse|kindle|books|pdf|notes|goodnotes|notability|uptodate|medscape|epocrates|pubmed/i;
+export function driftScreen(d) {
+  const sc = screenMins(d), now = Date.now();
+  const good = S.blocks.filter(b => moment(b.c)?.kind === 'good').map(b => [b.a, b.b ?? now]);
+  let off = 0;
+  for (const x of sc.sessions) {
+    if (STUDY_APP.test(String(x.app || ''))) { off += (x.b - x.a) / 6e4; continue; }
+    for (const [a, b] of good) { const o = Math.min(x.b, b) - Math.max(x.a, a); if (o > 0) off += o / 6e4; }
+  }
+  return Math.max(0, Math.round(sc.total - off));
+}
 // Rounded so three ⅓ shares make exactly 1.
-export const countOn = (d, id) => Math.round((sumOn(d, id) + (id === 'drift' && S.settings.screenAsDrift ? screenMins(d).total : 0)) * 1000) / 1000;
+export const countOn = (d, id) => Math.round((sumOn(d, id) + (id === 'drift' && S.settings.screenAsDrift ? driftScreen(d) : 0)) * 1000) / 1000;
 // A count that can hold shares: 1½, ⅓, 2.
 const FR = [[1 / 2, '½'], [1 / 3, '⅓'], [2 / 3, '⅔'], [1 / 4, '¼'], [3 / 4, '¾'], [1 / 5, '⅕'], [2 / 5, '⅖'], [3 / 5, '⅗'], [4 / 5, '⅘'], [1 / 6, '⅙'], [5 / 6, '⅚']];
 export const qty = n => { n = +n || 0; const w = Math.floor(n + 1e-6), f = n - w; if (f < 0.006) return String(w); const g = FR.find(([x]) => Math.abs(x - f) < 0.006); return g ? `${w || ''}${g[1]}` : String(Math.round(n * 100) / 100); };

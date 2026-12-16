@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
+import { addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -106,7 +106,7 @@ function glance(t) {
     return { id: hb.id, i: hb.icon || '•', n: showName(hb), c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, la: lastLog(hb.id)?.at || 0,
       nx: p?.early ? p.next : null, left: p ? p.left : null, ro: p?.runOut || null, w: w.from != null ? { f: w.from, t: w.to, n: w.n, of: w.total } : null,
       sp: Math.round(spentOn(t, hb.id)), ub: ev(t).length, gb: urgesOf('nrt')(t).filter(e => (e.on || 'cigs') === hb.id).length, gum: (S.lists.swaps || []).some(x => x.id === 'nrt' && !x.archived && (x.on || 'cigs') === hb.id) ? 1 : 0,
-      h7: Array.from({ length: 7 }, (_, i) => countOn(addDays(t, i - 6), hb.id)) };
+      h7: Array.from({ length: 7 }, (_, i) => countOn(addDays(t, i - 6), hb.id)), pr: pricesOf(hb).slice(0, 3) };
   }));
   // The Next move widget: the top of the Now list, each with a one-tap action where there is one.
   safe('mv', () => widgetMoves(3));
@@ -209,6 +209,21 @@ function custom(x, at) {
   });
   // Routine widget: start one (without opening the player over the screen), skip a step, or start
   // the run of what's next.
+  // Leaving the hospital: Duty pauses (it's usually lunch or another block), it doesn't quietly end.
+  // The pause shows on Now and in the day's Places line; arriving again carries on.
+  if (k === 'away:duty') {
+    const r = running(); if (r?.c !== 'duty') return null;
+    addEvent('away:duty', 1, { at, src: 'place' }); stopMoment(at); r.away = 1; r.u = Date.now();
+    const dd = day(d); dd.away = { c: 'duty', at }; stampDay(d);
+    return `Duty paused · left at ${hm(minOfDay(at))}`;
+  }
+  if (k === 'start:duty' && x.note === 'place') {
+    const dd = peekDay(d), aw = dd?.away?.c === 'duty' ? dd.away : null;
+    addEvent('start:duty', 1, { at, src: 'place' });
+    const rr = startMoment('duty', at); if (rr) rr.u = Date.now();
+    if (aw) { delete day(d).away; stampDay(d); }
+    return aw ? `Back on duty · away ${dur(Math.round((at - aw.at) / 6e4))}` : `Duty started · arrived ${hm(minOfDay(at))}`;
+  }
   if (k === 'routine_start') { const tk = taskBy(d, note); if (!tk) return null; atTime(at, () => startRoutine(note, true)); return playing() ? `Started · ${tk.name}` : null; }
   if (k === 'routine_skip') { if (!playing()) return null; atTime(at, () => ACT['pl-skip']()); return 'Step skipped'; }
   if (k === 'run_start') { if (playing()) return null; atTime(at, () => startRun(note || null)); return playing() ? 'Started what\'s next' : null; }
@@ -247,7 +262,7 @@ window.__dmTaps = list => {
     if (!x || x.app !== 'dp' || !x.id) continue; ids.push(x.id);
     if (seen.has(x.id)) continue; seen.add(x.id);
     const at = Math.min(+x.at || Date.now(), Date.now()), c = custom(x, at);
-    const m = c !== undefined ? c : applyQuick({ kind: x.kind, val: x.val, note: x.note || '', at, id: `w${x.id}`, src: 'widget' });
+    const m = c !== undefined ? c : applyQuick({ kind: x.kind, val: x.val, note: x.note || '', at, id: `w${x.id}`, src: x.note === 'place' ? 'place' : 'widget' });
     if (m) msgs.push(m);
     // "I beat it" on the Lock Screen closes the shield if it's still open here.
     if (m && x.kind === 'urge_resisted' && shieldSnap()) closeSheet();

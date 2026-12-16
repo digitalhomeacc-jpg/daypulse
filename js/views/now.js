@@ -1,6 +1,6 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
+import { day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
@@ -108,6 +108,15 @@ export function moves(now = new Date()) {
       ...(w.hb.wplan ? { title: `${winLabel(w)}: ${planText(w.hb)}`, go: [m ? 'Start it now' : 'Start the plan', () => runWinPlan(w.hb, startStudy)], alt: ['90-s Shield', () => openShield(w.hb.id)] }
         : { go: ['90-s Shield', () => openShield(w.hb.id)], alt: ['Plan this window', () => openWinPlan(w.hb.id)] }) });
     break;
+  }
+  // Duty paused because you left the hospital (lunch, another block): it carries on when you're back.
+  const aw = peekDay(d)?.away;
+  if (aw?.c === 'duty' && running()?.c !== 'duty' && !S.blocks.some(b => b.c === 'duty' && b.a > aw.at)) {
+    const gone = Math.round((Date.now() - aw.at) / 6e4);
+    add({ k: `away-${d}-${aw.at}`, pri: 93, icon: '⏸️', tag: `Paused ${dur(gone)} ago`, title: `Duty paused at ${clock(aw.at)}`, tap: { k: 'start:duty', l: 'Back on duty', live: 1 },
+      why: 'You left the hospital, so Duty paused rather than ended. It carries on by itself when you arrive back. Back already, or done for the day?',
+      go: ['Back on duty', () => { const r = startMoment('duty'); if (r) r.u = Date.now(); delete day(d).away; stampDay(d); commit(); toast('Back on duty'); }],
+      alt: ['Done for the day', () => { delete day(d).away; stampDay(d); commit(); toast('Duty ended at ' + clock(aw.at)); }] });
   }
   quitMoves(add, { openShield, startStudy });
   // A planned shift has started, it's unanswered in PG27 and there's no Duty moment here.

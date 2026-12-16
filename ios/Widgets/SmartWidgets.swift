@@ -44,6 +44,7 @@ struct Hab {
     let wFrom: Int?, wTo: Int?, wN: Int, wOf: Int
     let spent: Double, beaten: Int, gums: Int, gum: Bool
     let h7: [Double]
+    let prices: [Int]
 
     init(_ x: J) {
         id = x["id"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; c = Color(hex: x["c"].str)
@@ -53,6 +54,7 @@ struct Hab {
         wFrom = x["w"]["f"].num.map { Int($0) }; wTo = x["w"]["t"].num.map { Int($0) }; wN = x["w"]["n"].int; wOf = x["w"]["of"].int
         spent = x["sp"].num ?? 0; beaten = x["ub"].int; gums = x["gb"].int; gum = x["gum"].bool
         h7 = x["h7"].arr.map { $0.num ?? 0 }
+        prices = x["pr"].arr.compactMap { $0.num.map { Int($0) } }
     }
 
     /// The habit picked, else the first one.
@@ -150,8 +152,17 @@ struct HabitView: View {
         if let h = Hab.pick(e.s, e.pick) { content(h) } else { Need(text: "Open DoctorMe once to fill this in") }
     }
 
-    private func logBtn(_ h: Hab) -> some View {
-        Button(intent: QuickTapIntent(kind: h.id)) { HabitButton(text: "+1", symbol: "plus", color: h.c) }.buttonStyle(.plain)
+    /// +1, or one button per price when the habit has two or more (₹10 / ₹25: the money is right).
+    @ViewBuilder private func logBtn(_ h: Hab) -> some View {
+        if h.prices.count >= 2 {
+            HStack(spacing: 4) {
+                ForEach(h.prices.prefix(2), id: \.self) { p in
+                    Button(intent: QuickTapIntent(kind: "\(h.id):\(p)")) { HabitButton(text: "₹\(p)", symbol: "plus", color: h.c) }.buttonStyle(.plain)
+                }
+            }
+        } else {
+            Button(intent: QuickTapIntent(kind: h.id)) { HabitButton(text: "+1", symbol: "plus", color: h.c) }.buttonStyle(.plain)
+        }
     }
     private func urgeBtn(_ h: Hab, short: Bool) -> some View {
         Button(intent: QuickTapIntent(kind: "urge_resisted:\(h.id)")) {
