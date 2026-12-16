@@ -102,6 +102,24 @@ All views take plain value-type inputs, include Xcode `#Preview` blocks with sam
   - `WidgetMenuOptionInput(id: String, title: String, subtitle: String?, symbolName: String?, accentHex: String?, isSelected: Bool, hasChildren: Bool, isPrivate: Bool)`
   - `WidgetMenuLayoutSize`: `.automatic`, `.small`, `.medium`, `.large`
 
+### 9. Haptic Feedback Helper — `HapticPatterns.swift`
+
+- **Strength Settings (`HapticStrength`)**: `.off`, `.subtle`, `.standard`, `.strong` — configurable globally via `HapticPatterns.defaultStrength`, per pattern via `HapticPatterns.setStrength(_:for:)`, or per call via `play(_:strength:)`.
+- **Patterns (`HapticPattern`)**:
+  - `.log` (~50 ms): Single crisp confirmation tap (`UIImpactFeedbackGenerator(.light)` fallback).
+  - `.done` (~140 ms): Quick ascending double-tap (`.success` fallback).
+  - `.floorComplete` (~320 ms): Three-tap rising flourish with short warm tail (`.success` + `.medium` fallback).
+  - `.capPassed` (~200 ms): Two firm low cautionary thuds (`.warning` fallback).
+  - `.undo` (~120 ms): Short descending rewind flick (`.rigid` → `.soft` fallback).
+  - `.timerStart` (~110 ms): Snappy ignition lock-in (`.medium` fallback).
+  - `.timerStop` (~140 ms): Brief settling drop (`.rigid` → `.light` fallback).
+  - `.sprintEnd` (~400 ms): Three-pulse milestone cadence with brief decay (`.success` + `.heavy` fallback).
+- **Entry Points**:
+  - `HapticPatterns.play(_ pattern: HapticPattern, strength: HapticStrength? = nil)` (or `pattern.play(strength:)`)
+  - `HapticPatterns.play(named: String, strength: HapticStrength? = nil)` (e.g. `"log"`, `"done"`, `"floorComplete"`, `"capPassed"`, `"undo"`, `"timerStart"`, `"timerStop"`, `"sprintEnd"`)
+  - `HapticPatterns.prepare()`, `HapticPatterns.strength(for:)`, `HapticPatterns.setStrength(_:for:)`, `HapticPatterns.spec(for:)`
+  - Uses `CHHapticEngine` with `isAutoShutdownEnabled = true` and `playsHapticsOnly = true` when supported, falling back automatically to `UIFeedbackGenerator` on devices without Core Haptics or Simulator.
+
 ---
 
 ## Wiring Into the Existing Widget Extension
@@ -535,5 +553,56 @@ WidgetMenuView(state: menuState) { _, label in
 }
 .containerBackground(for: .widget) {
     WidgetUIBackground(app: menuState.app)
+}
+```
+
+---
+
+### Step D — Wiring Haptics into `WebHost.swift` and `Intents.swift`
+
+`HapticPatterns.swift` compiles cleanly in both `Widgets` and `DoctorMe` targets (it does not call `UIApplication.shared` or any app-only API). Include `WidgetUI` (or just `HapticPatterns.swift`) under `targets.DoctorMe.sources` in `ios/project.yml` when wiring:
+
+```yaml
+  DoctorMe:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - path: WidgetUI/HapticPatterns.swift
+```
+
+1. **In `ios/App/WebHost.swift`** (upgrading `case "haptic":` to support named patterns and optional strength from JS):
+
+```swift
+        case "haptic":
+            let name = (d["pattern"] as? String) ?? (d["kind"] as? String) ?? "log"
+            let strength = (d["strength"] as? String).flatMap(HapticStrength.init(rawValue:))
+            if !HapticPatterns.play(named: name, strength: strength) {
+                HapticPatterns.play(.log, strength: strength)
+            }
+```
+
+2. **In `ios/Shared/Intents.swift`** (playing haptics directly inside `recordTap`, since `LiveActivityIntent` runs in the app process):
+
+```swift
+func hapticForTap(app: String, kind: String, afterSnap s: J) {
+    if kind == "task_done" || kind == "focus-finish" || kind == "watch-done" {
+        HapticPatterns.play(.done)
+    } else if kind.hasPrefix("floor:") {
+        let items = s["floor"].arr
+        let allDone = !items.isEmpty && items.allSatisfy { $0["ok"].bool }
+        HapticPatterns.play(allDone ? .floorComplete : .done)
+    } else if kind == "stop" || kind == "task_stop" {
+        HapticPatterns.play(.timerStop)
+    } else if kind.hasPrefix("toggle:") || kind.hasPrefix("focus:") || kind == "task" {
+        let active = app == "pg" ? !s["focus"].isNil : !s["run"].isNil
+        HapticPatterns.play(active ? .timerStart : .timerStop)
+    } else if let btn = s["btn"].arr.first(where: { $0["k"].str == kind }),
+              let cap = btn["cap"].num, cap > 0, (btn["cnt"].num ?? 0) > cap {
+        HapticPatterns.play(.capPassed)
+    } else {
+        HapticPatterns.play(.log)
+    }
 }
 ```
