@@ -195,7 +195,11 @@ export function mergeState(raw) {
   for (const r of Object.values(raw.days || {})) for (const k of Object.keys(r?.c || {})) if (k.startsWith('l:') && !/^\d{1,2}:\d{2}$/.test(r.c[k])) { delete r.c[k]; r.t = Date.now(); }
   return { ...base, ...raw, settings, lists, t, weeks: raw.weeks && typeof raw.weeks === 'object' ? raw.weeks : {}, ui: { ...base.ui, ...raw.ui } };
 }
-function load() { try { return mergeState(JSON.parse(localStorage.getItem(KEY))); } catch { return defaults(); } }
+// A copy that has never been saved (a new phone, the DoctorMe app's first open) starts from the
+// defaults with their settings and lists dated 0, so the cloud's always win the first merge. Dated
+// "now", they once beat the real ones and the defaults went up to the cloud (16 Dec 2026).
+const fresh = s => { s.t = { ...s.t, settings: 0, lists: 0, actionMap: 0 }; return s; };
+function load() { try { const raw = JSON.parse(localStorage.getItem(KEY)); return raw ? mergeState(raw) : fresh(defaults()); } catch { return fresh(defaults()); } }
 export let S = load();
 // Notes on private habits stay on this phone when "keep private notes local" is on.
 export let P = (() => { try { return JSON.parse(localStorage.getItem(PRIV)) || {}; } catch { return {}; } })();
@@ -379,6 +383,17 @@ export function undoEntry(e) {
   }
   return { n, skip };
 }
+// A sync from another device that replaced settings or lists (the caps, foods, the Floor, goals):
+// put back what this phone had before it. Only those parts, and only where nothing changed since.
+export const syncRestorable = e => e?.src === 'sync' && !e.restored && (e.ch || []).some(c => ['settings', 'lists', 'actionMap'].includes(c.p[0]) && ('a' in c || 'b' in c));
+export function restoreSync(e) {
+  if (!syncRestorable(e)) return null;
+  const ch = e.ch.filter(c => ['settings', 'lists', 'actionMap'].includes(c.p[0]) && ('a' in c || 'b' in c));
+  const r = undoEntry({ id: e.id, label: `the other device's change of ${clockOf(e.at)}`, src: 'sync', ch });
+  if (r?.n) { e.restored = Date.now(); persistLog(); }
+  return r;
+}
+const clockOf = ms => { const d = new Date(ms); return `${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 // The toast's Undo and "Undo last": the newest change you made yourself.
 export function undoLast(e = lastUndoable()) {
   if (!e) return null;
