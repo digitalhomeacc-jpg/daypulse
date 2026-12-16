@@ -7,7 +7,7 @@ import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
 import { pgToday, pgLinked, internBalance } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
-import { tasksOn, isDone, tookOf, liveTask, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt } from '../tasks.js';
+import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt } from '../tasks.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -15,10 +15,12 @@ import { chainFrom, playing } from '../player.js';
 import { internCount } from './duty.js';
 import { topStrip, focusScore } from './drive.js';
 
-const plans = d => tasksOn(d).filter(t => t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length && !autoOf(t.it)));
+// What was planned for a day: your tasks and PG27's list (its lectures and revisions are planned
+// time too); not routines, the Floor, or the goals that tick themselves.
+const plans = d => tasksOn(d).filter(t => t.kind === 'pg' || ((t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length)) && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
 export const isChore = it => !!it?.n || (it?.days?.length > 0 && it.days.length <= 2);
-export const tierOf = t => t.kind === 'pg' ? 'pg' : t.kind === 'repeat' ? (t.it.items?.length ? 'routine' : isChore(t.it) ? 'week' : autoOf(t.it) ? 'auto' : 'today') : t.kind === 'plan' ? (autoOf(t.it) ? 'auto' : 'today') : t.kind;
+export const tierOf = t => t.kind === 'pg' || (t.kind === 'plan' && t.it.pg) ? 'pg' : t.kind === 'repeat' ? (t.it.items?.length ? 'routine' : isChore(t.it) ? 'week' : autoOf(t.it) ? 'auto' : 'today') : t.kind === 'plan' ? (autoOf(t.it) ? 'auto' : 'today') : t.kind;
 const atOf = (d, t) => peekDay(d)?.c?.[`l:${t.key}`] || t.at || null;
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 // A timed task today whose time has come and gone with no tick, no timer and no answer: it needs a
@@ -77,7 +79,9 @@ export function planCard(d = today()) {
   const all = tasksOn(d).filter(t => !chk(d, `x:${t.key}`)), live = liveTask(), left = leftFrom(d), H = new Date().getHours(), sk = d === today() ? skippedOn(d) : [];
   const by = k => all.filter(t => tierOf(t) === k);
   const main = order(d, by('today')), autos = by('auto'), pg = by('pg');
-  const counted = [...main, ...autos], done = counted.filter(t => isDone(d, t.key)).length;
+  // The goals that tick themselves (steps, water, protein, study hours...) aren't to-dos: they sit on
+  // one line under the list, and the count is what you planned.
+  const counted = main, done = counted.filter(t => isDone(d, t.key)).length;
   // Done without a timer still counts its planned minutes (you did it; there's just no clock on it).
   const est = main.reduce((a, t) => a + (t.est || 0), 0), took = main.reduce((a, t) => a + (tookOf(d, t.key) || (isDone(d, t.key) ? t.est || 0 : 0)), 0);
   const fs = d === today() && H >= 12 ? focusScore(d) : null;
@@ -90,16 +94,23 @@ export function planCard(d = today()) {
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
   const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : need ? `${dur(need)} still planned · ${dur(awake)} of your day left` : `Nothing else planned · ${dur(awake)} of your day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
-  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button><button class="iconbtn sm bl-go" ${go('blocks')} aria-label="Time blocks">🗓</button></div>${fit}${d === today() ? topStrip(d) : ''}
+  return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button></div>${fit}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="plan">${d === today() ? runRow(d) : ''}${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}
-    ${autos.map(t => taskRow(d, t, live)).join('')}
+    ${autoLine(d, autos)}
     ${d === today() ? alarmRow() : ''}
     ${left.length ? `<button class="row tk-left" data-act="tk-carry"><span class="em">↪︎</span><span class="grow"><div class="t">${plural(left.length, 'task')} left from ${left[0].d === addDays(d, -1) ? 'yesterday' : fmtDay(left[0].d)}</div><div class="s">${h(left.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="btn sm">Move here</span></button>` : ''}
     ${sk.length ? `<button class="row tk-sk" data-key="tk-sk" data-act="tm-skipped"><span class="em faint">⏭</span><span class="grow"><div class="s">${plural(sk.length, 'thing')} skipped today: ${h(sk.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="link small">Bring back</span></button>` : ''}
     ${main.length ? `<button class="row" data-act="tk-new"><span class="em faint">＋</span><span class="link">Add a task</span></button>` : ''}
     ${H >= 17 ? tomorrowRow(d) : ''}</div>
   ${weekCard(d)}`;
+}
+// The goals that tick themselves, at a glance: tap one for its page.
+function autoLine(d, L) {
+  if (!L.length) return '';
+  const IC = { steps: '👣', water: '💧', protein: '🍗', study: '📚', sleep: '😴', gym: '🏋️', duty: '🩺' };
+  const it = L.map(t => { const p = autoProg(t.it, d); return p ? `<button class="chip${p.done ? ' on' : ''}" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}>${p.done ? '✓ ' : ''}${IC[autoOf(t.it)?.k] || h(taskIcon(t))} ${h(p.text)}</button>` : ''; }).join('');
+  return it ? `<div class="chips flat tk-auto" data-key="tk-auto"><span class="faint small">Ticks itself</span>${it}</div>` : '';
 }
 // One Start for what's next: the run of tasks back to back (or what's playing now).
 export function runRow(d) {
@@ -114,7 +125,8 @@ function pgDrop(d, pg, live) {
   if (!pgToday(d)) return pgLinked() && d === today() ? `<a class="row pg-dd" data-key="pg-dd" href="${PG27_PATH}"><span class="em">📚</span><span class="grow"><div class="t">PG27 today</div><div class="s">Open PG27 once today and its revisions, lectures and study blocks show up here.</div></span><span class="faint">↗</span></a>` : '';
   if (!pg.length) return '';
   const open = !!S.ui.pgOpen, left = pg.filter(t => !isDone(d, t.key)), m = left.reduce((a, t) => a + (t.est || 0), 0);
-  const kinds = Object.entries(left.reduce((o, t) => { o[t.pg.kind] = (o[t.pg.kind] || 0) + 1; return o; }, {})).map(([k, n]) => `${n} ${({ rev: n > 1 ? 'revisions' : 'revision', new: n > 1 ? 'lectures' : 'lecture', blk: n > 1 ? 'blocks' : 'block', mis: 'mistakes' })[k] || k}`).join(' · ');
+  const kindOf = t => (t.pg || pgItem(d, t.it.pg))?.kind || 'new';
+  const kinds = Object.entries(left.reduce((o, t) => { o[kindOf(t)] = (o[kindOf(t)] || 0) + 1; return o; }, {})).map(([k, n]) => `${n} ${({ rev: n > 1 ? 'revisions' : 'revision', new: n > 1 ? 'lectures' : 'lecture', blk: n > 1 ? 'blocks' : 'block', mis: 'mistakes' })[k] || k}`).join(' · ');
   const L = order(d, pg);
   return `<button class="row pg-dd${open ? ' on' : ''}" data-key="pg-dd" data-act="pg-dd" aria-expanded="${open}"><span class="em">📚</span><span class="grow"><div class="t">PG27 today <span class="num faint">${pg.length - left.length}/${pg.length}</span></div><div class="s">${left.length ? `${kinds}${m ? ` · ${dur(m)} left` : ''}` : '<span class="good-t">All done in PG27</span>'}</div></span><span class="pg-car">${ICON.chev}</span></button>
     ${open ? `<div class="pg-list" data-key="pg-list">${L.map(t => taskRow(d, t, live)).join('')}<a class="row pg-open" href="${PG27_PATH}"><span class="em faint">↗</span><span class="link">Open PG27</span></a></div>` : ''}`;

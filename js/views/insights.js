@@ -112,7 +112,7 @@ export function render() {
   ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
     row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
-    row({ id: 'blocks', key: 'ins-blocks', icon: '🗓', title: 'Time blocks', sub: 'Today as a timeline: on time, late or missed', value: '' }),
+    row({ id: 'flow', key: 'ins-blocks', icon: '🌊', title: 'Flow', sub: 'Today as it moves: on time, late or missed', value: '' }),
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
     row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which timers build you and which are time sinks')(fx(today())), value: '' }),
     row({ id: 'rules', key: 'ins-rules', icon: '📌', title: 'Rules for tomorrow', sub: (L => L.length ? `Today: ${h(L[0].text)}${L.length > 1 ? ` +${L.length - 1}` : ''}` : 'Decide at night, see it first thing, kept or broken counted')(rulesOn()), value: '' }),

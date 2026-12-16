@@ -23,7 +23,7 @@ const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return
 /* ---------- search ---------- */
 // Screens by name, every task you've planned (90 days), repeats, Floor items, habits and timers by
 // the name you see, templates, and your journal pages.
-const PLACES = [['journal', '📖', 'Journal'], ['flow', '🌊', 'Flow'], ['blocks', '🗓', 'Time blocks'], ['plan', '⏱', 'Plan vs actual'], ['repeats', '🔁', 'Repeats & chores'], ['self', '🪞', 'Self-analysis'], ['sa-duty', '🩺', 'Duty attendance'], ['ifs', '🔀', 'If-then plans'], ['rules', '📌', 'Rules for tomorrow'], ['fscore', '🎯', 'Focus score'], ['helped', '🌱', 'What helped'], ['people', '🤝', 'People'], ['home', '🧺', 'Room, laundry & nights'], ['floor', '🧱', 'The Floor'], ['study', '📚', 'NEET PG study'], ['ach', '🏆', 'Achievements'], ['year', '📅', 'Your year'], ['jstats', '✍️', 'Writing & mood']];
+const PLACES = [['journal', '📖', 'Journal'], ['flow', '🌊', 'Flow'], ['plan', '⏱', 'Plan vs actual'], ['repeats', '🔁', 'Repeats & chores'], ['self', '🪞', 'Self-analysis'], ['sa-duty', '🩺', 'Duty attendance'], ['ifs', '🔀', 'If-then plans'], ['rules', '📌', 'Rules for tomorrow'], ['fscore', '🎯', 'Focus score'], ['helped', '🌱', 'What helped'], ['people', '🤝', 'People'], ['home', '🧺', 'Room, laundry & nights'], ['floor', '🧱', 'The Floor'], ['study', '📚', 'NEET PG study'], ['ach', '🏆', 'Achievements'], ['year', '📅', 'Your year'], ['jstats', '✍️', 'Writing & mood']];
 let Q = '';
 function results(q) {
   q = norm(q); if (q.length < 2) return '';

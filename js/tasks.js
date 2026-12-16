@@ -347,7 +347,11 @@ function addView() {
     <div class="lbl">How long will it take?</div>
     <div class="chips tk-c" style="margin:8px 0 6px">${[10, 15, 20, 30, 45, 60, 90, 120, 180].map(n => `<button class="chip${draft.est === n ? ' on' : ''}" data-act="tk-est" data-v="${n}">${dur(n)}</button>`).join('')}<label class="chip mins${draft.est && ![10, 15, 20, 30, 45, 60, 90, 120, 180].includes(draft.est) ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tk-mins" value="${draft.est && ![10, 15, 20, 30, 45, 60, 90, 120, 180].includes(draft.est) ? draft.est : ''}" placeholder="Other"> min</label></div>
     <p class="hint tk-tmr">⏱ Timer: <b data-tk-auto>${auto ? `${h(auto.icon || '')} ${h(showName(auto))}` : 'its own'}</b> · <button class="link small" data-act="tk-apick">change</button> · <button class="link small" data-act="tk-rep">🔁 Repeat it</button></p>
-    ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">Its own timer</button></div>` : ''}
+    ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">Its own timer</button><button class="chip" data-act="tk-mnew">＋ New timer</button></div>` : ''}
+    ${draft.mnew ? `<div class="card tk-mnew" data-key="tk-mnew" style="padding:10px 12px;margin:0 0 10px"><div class="lbl" style="margin-top:0">A new timer</div>
+      <div class="hstack" style="gap:8px"><input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="tk-mi" value="${h(draft.mnew.icon)}" aria-label="Icon"><input class="in" data-in="tk-mn" value="${h(draft.mnew.name)}" placeholder="Name, e.g. Chores" aria-label="Timer name"></div>
+      <div class="chips flat" style="margin:8px 0">${[['good', 'Counts as productive'], ['bad', 'Leisure']].map(([k, l]) => `<button class="chip${draft.mnew.kind === k ? ' on' : ''}" data-act="tk-mk" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="hstack" style="gap:8px"><button class="btn sm primary" data-act="tk-madd">Add timer</button><button class="btn sm" data-act="tk-mnew">Cancel</button></div></div>` : ''}
     <div class="tk-2"><button class="btn primary" data-act="tk-add">${ed ? 'Save' : draft.d > t0 ? 'Plan it' : 'Add'}</button>${ed ? '<button class="btn danger" data-act="tk-del">Remove</button>' : draft.d === t0 && !draft.at && draft.when !== 'wake' ? '<button class="btn" data-act="tk-add" data-go="1">Add & start now</button>' : ''}</div>`;
 }
 INPUT['tk-note'] = el => { if (draft) draft.note = el.value; };
@@ -372,6 +376,22 @@ ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est ==
 CHANGE['tk-mins'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.est = v >= 1 ? Math.min(600, v) : null; haptic(); refreshSheet(); };
 ACT['tk-del'] = () => { if (!draft?.id) return; const d = draft.d0, id = draft.id; closeSheet(); ACT['tk-drop']({ dataset: { d, id } }); };
 ACT['tk-apick'] = () => { if (draft) { keepName(); draft.pick = !draft.pick; refreshSheet(); } };
+// A timer that doesn't exist yet, made right here; the task then uses it.
+const MCOL = ['#38bdf8', '#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#a78bfa', '#2dd4bf', '#eab308', '#fb7185', '#22c55e'];
+ACT['tk-mnew'] = () => { if (!draft) return; keepName(); draft.mnew = draft.mnew ? null : { name: '', icon: '⏱', kind: 'good' }; haptic(); refreshSheet();
+  if (draft.mnew) setTimeout(() => document.querySelector('[data-in="tk-mn"]')?.focus(), 80); };
+INPUT['tk-mn'] = el => { if (draft?.mnew) draft.mnew.name = el.value; };
+INPUT['tk-mi'] = el => { if (draft?.mnew) draft.mnew.icon = el.value; };
+ACT['tk-mk'] = el => { if (!draft?.mnew) return; keepName(); draft.mnew.kind = el.dataset.v; haptic(); refreshSheet(); };
+ACT['tk-madd'] = () => {
+  if (!draft?.mnew) return; keepName();
+  const n = String(draft.mnew.name || '').trim(); if (!n) { toast('Give the timer a name'); return; }
+  const same = active('moments').find(m => [m.name, m.alias].some(x => String(x || '').trim().toLowerCase() === n.toLowerCase()));
+  if (same) { draft.m = same.id; draft.mnew = null; draft.pick = false; toast(`${showName(same)} already exists: using it`); refreshSheet(); return; }
+  const m = { id: `m${uid()}`, name: n, alias: n, icon: String(draft.mnew.icon || '').trim() || '⏱', color: MCOL[(S.lists.moments || []).length % MCOL.length], kind: draft.mnew.kind === 'bad' ? 'bad' : 'good' };
+  (S.lists.moments ||= []).push(m); draft.m = m.id; draft.mnew = null; draft.pick = false;
+  haptic(); save(); toast(`New timer: ${m.icon} ${n}`); refreshSheet();
+};
 ACT['tk-aset'] = el => { if (!draft) return; draft.m = el.dataset.v; draft.pick = false; haptic(); refreshSheet(); };
 ACT['tk-us'] = el => { if (!draft) return; const s = usualTasks(draft.d)[+el.dataset.i]; if (!s) return; draft.name = s.name; draft.est = s.real || s.est || null; draft.m = s.m || null; haptic(); refreshSheet(); };
 ACT['tk-add'] = el => {
@@ -578,8 +598,9 @@ function nowOf(k, t, { pg, sd, gymAt }) {
 }
 // Today's to-dos for the widget: what's planned, repeats and PG27, timed ones by time (no Floor, no reps).
 export function widgetTasks(d = today()) {
-  // Auto habits you can't start (steps, protein, water, sleep, duty) are left to the app.
-  const tl = tasksOn(d).filter(t => t.kind === 'repeat' || t.kind === 'plan' || t.kind === 'pg').filter(t => !timerOf(t.it)?.vault && !['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k));
+  // What you planned and PG27's list: not the goals that tick themselves (steps, water, study
+  // hours...), and not routines' own steps.
+  const tl = tasksOn(d).filter(t => t.kind === 'repeat' || t.kind === 'plan' || t.kind === 'pg').filter(t => !timerOf(t.it)?.vault && !autoOf(t.it));
   const at = t => { const a = laterOf(d, t.key) || t.at; return a ? hhmm(a) : null; };
   return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
     .sort((a, b) => a.ok - b.ok || b.w - a.w || (a.at ?? 9999) - (b.at ?? 9999)).slice(0, 8);
