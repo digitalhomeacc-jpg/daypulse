@@ -89,13 +89,13 @@ export function render() {
   const floor = floorOn(d), built = builtOn(d), reps = active('reps'), fp = floorPct(d);
   const coach = mood ? COACH[mood] : null, nDone = floor.filter(f => floorDone(d, f)).length;
   const routines = tasksOn(d).filter(t => tierOf(t) === 'routine'), inRt = new Set(routines.flatMap(t => t.it.items || [])), lt = liveTask();
-  const wins = Math.round(pct * 100) >= 100;
+  const wins = Math.round(pct * 100) >= 100, rtLeft = routines.filter(t => !isDone(d, t.key)).length;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
   ${setupCard()}
   ${rulesCard()}
   ${nowCard()}
-  <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${wins ? '<b class="good-t">100% day</b>' : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
+  <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${wins ? (rtLeft ? `<b class="good-t">✓ Floor won</b> · ${rtLeft === 1 ? `${h(routines.find(t => !isDone(d, t.key)).name)} left` : `${rtLeft} routines left`}` : '<b class="good-t">100% day</b>') : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
   ${!routines.length && morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : ''}
   <div class="card flush" data-key="floor">${routines.map(t => routineRow(d, t, lt)).join('')}${floor.filter(f => !inRt.has(f.id)).map(f => floorRow(d, f)).join('')}
     <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button></div>

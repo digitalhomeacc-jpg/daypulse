@@ -1,7 +1,7 @@
 // PG 2027, read only. The same day ledger PG27 draws (neetpg-2027/js/views/duty.js): Apple Watch
 // sleep segments, hospital duty shifts, and study (first watches + focus sessions), worked out
 // per day and cached here, so DayPulse never asks you to log those hours twice.
-import { S, iso, addDays, today, dayOf, dayStart, minOfDay } from './core.js';
+import { S, iso, addDays, today, dayOf, dayStart, minOfDay, hooks } from './core.js';
 import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
@@ -132,6 +132,13 @@ export function dutyAttend(d) {
   if (!p?.att) { const m = dutyTimerMins(d); return m >= 60 ? { s: 'in', why: null, src: 'timer', part: { a: null, b: null, mins: m } } : null; }
   return { s: p.att, why: p.why || null, part: p.att === 'in' && p.duty?.from ? { a: p.duty.segs[0][0], b: p.duty.segs[0][1], mins: p.duty.mins } : null };
 }
+// A day you said you were in (PG27): those hours are duty, timer or not, so phone time in them
+// isn't drift. The shift as PG27 has it (where you were), else as planned.
+hooks.good.push(d => {
+  const p = pgDay(d); if (p?.att !== 'in') return [];
+  const segs = p.duty?.segs?.length ? p.duty.segs : p.planned?.segs || [], d0 = dayStart(d);
+  return segs.map(([a, b]) => [d0 + a * 6e4, d0 + b * 6e4]);
+});
 // PG27's list for day d (revisions due, lectures planned, study blocks, mistakes), as PG27 last
 // saved it: { d, items: [{ k, t, s, m, kind, at?, done?, got? }] }.
 export const pgToday = d => { const x = C?.today; return x?.d === d ? x : null; };

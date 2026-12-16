@@ -27,6 +27,8 @@ export function verdict(d, x) {
   if (v) return { s: v, late: v === 'late' ? +c[`vm:${k}`] || null : null, by: 'you' };
   const lt = liveTask(), auto = lt?.auto && lt.key === k && lt.d === d;
   if (x.st != null && x.at != null && !auto) { const L = x.st - x.at; return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'timer' }; }
+  // Ticked with no timer: it ended at the tick, so it started about its length before.
+  if (x.done && x.dt != null && x.at != null) { const L = Math.round(x.dt - (x.est || 30) - x.at); return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'tick' }; }
   if (x.done) return { s: 'done', by: 'tick' };
   const end = x.at + (x.est || 30), M = d === today() ? minOfDay(Date.now()) : d < today() ? 1e5 : -1;
   if (M >= x.at && M < end) return { s: 'now' };

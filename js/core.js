@@ -610,8 +610,11 @@ const STUDY_APP = /marrow|prepladder|dams|cerebellum|anki|pg ?27|neet|doctorme|d
 export function driftScreen(d) {
   const sc = screenMins(d), now = Date.now();
   // Good timers merged first: Duty and Study running together must not take the same minutes off twice.
+  // Plus time you were on duty with no timer running (PG27's attendance: you said you were in).
+  const iv = S.blocks.filter(b => moment(b.c)?.kind === 'good').map(b => [b.a, b.b ?? now]);
+  for (const f of hooks.good) { try { iv.push(...f(d).filter(x => x[1] > x[0])); } catch (e) { console.warn(e); } }
   const good = [];
-  for (const [a, b] of S.blocks.filter(b => moment(b.c)?.kind === 'good').map(b => [b.a, b.b ?? now]).sort((x, y) => x[0] - y[0])) {
+  for (const [a, b] of iv.sort((x, y) => x[0] - y[0])) {
     const l = good[good.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else good.push([a, b]);
   }
   let off = 0;
@@ -664,16 +667,28 @@ export function capStreak(hb) {
 /* ---------- moments (24h map) ---------- */
 export const running = () => S.blocks.find(b => b.b == null) || null;
 // Called with each timer block as it stops (tasks.js ticks the task a timer belongs to).
-export const hooks = { end: [] };
+export const hooks = { end: [], good: [] };
 export const ended = b => { for (const f of hooks.end) { try { f(b); } catch (e) { console.warn(e); } } };
 export function startMoment(c, at = Date.now()) {
   const r = running();
   if (r) { if (r.c === c) return r; r.b = at; ended(r); }
   const b = { id: uid(), c, a: at, b: null };
+  // What it cut off, so a slip of the finger on another tile can hand the time back (toggleMoment).
+  if (r && !r.task && r.c !== c) b.prev = r.c;
   S.blocks.push(b); return b;
 }
 export function stopMoment(at = Date.now()) { const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); ended(r); } return r; }
-export function toggleMoment(c, at = Date.now()) { const r = running(); if (r && r.c === c) { stopMoment(at); return null; } return startMoment(c, at); }
+// Toggled off within 3 minutes of cutting another timer off (a mis-tap on the wrong tile): the one
+// it cut off carries on from now, so Duty doesn't quietly end because Study was tapped by mistake.
+export function toggleMoment(c, at = Date.now()) {
+  const r = running();
+  if (r && r.c === c) {
+    stopMoment(at);
+    if (r.prev && !r.task && at - r.a <= 3 * 6e4 && moment(r.prev)) { const b = startMoment(r.prev, Math.max(at, r.a)); b.back = 1; b.u = Date.now(); }
+    return null;
+  }
+  return startMoment(c, at);
+}
 export function removeBlock(id) { const i = S.blocks.findIndex(b => b.id === id); if (i >= 0) { S.blocks.splice(i, 1); S.gone[id] = Date.now(); } }
 // The state as loaded: the first change is measured against it.
 try { last = take().parts; } catch { /* ignore */ }

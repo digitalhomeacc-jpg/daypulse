@@ -73,9 +73,11 @@ export const isDone = (d, key) => {
   if (key.startsWith('r:') || key.startsWith('t:')) {
     const t = taskBy(d, key); if (!t) return false;
     if (t.it.pg && pgDone(d, t.it.pg)) return true;
-    // A routine is done when each Floor item in it is.
+    // A routine is done when each Floor item in it is, unless another routine has one of them too:
+    // brushing in the morning doesn't do the night routine's brushing. Those need their own tick.
     const fl = (t.it.items || []).map(id => active('floor').find(f => f.id === id)).filter(Boolean);
-    if (fl.length && fl.every(f => floorDone(d, f))) return true;
+    const shared = key.startsWith('r:') && fl.some(f => repeats().some(rp => `r:${rp.id}` !== key && (rp.items || []).includes(f.id)));
+    if (fl.length && !shared && fl.every(f => floorDone(d, f))) return true;
     // "Brush" planned for the morning and "Brush teeth" on the Floor are the same thing.
     const tw = key.startsWith('t:') && !t.it.items ? floorTwin(t.name) : null; if (tw && floorDone(d, tw)) return true;
     return !!autoProg(t.it, d)?.done;
@@ -98,9 +100,9 @@ export function usualOf(key, d = today()) {
 export const runOf = () => { for (const d of [today(), addDays(today(), -1)]) { const x = peekDay(d)?.run; if (x?.k) return { ...x, d }; } return null; };
 export const liveTask = () => { const r = running(); if (r?.task) return { key: r.task, a: r.a, d: dayOf(r.a), m: moment(r.c), auto: !!r.auto }; const x = runOf(); return x ? { key: x.k, a: x.a, d: x.d, m: null, auto: !!x.auto } : null; };
 
-function tick(d, key, on = true) {
+function tick(d, key, on = true, at = Date.now()) {
   const r = day(d);
-  if (on) r.c[key] = 1; else delete r.c[key];
+  if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
   // A routine (brush + shower + skincare) done = each of its Floor items done.
   if (on && key.startsWith('r:')) { const rp = repeats().find(x => `r:${x.id}` === key); for (const id of rp?.items || []) if (active('floor').some(f => f.id === id)) tick(d, `f:${id}`); }
@@ -128,7 +130,9 @@ function setTook(d, key, mins) {
 }
 // Unticking takes back the time you gave it (not timer minutes, which really happened).
 // Set a task done or not done without the follow-up questions (the time-blocks sheet asks its own).
-export function setDone(d, key, on = true) { if (on) tick(d, key, true); else untick(d, key); stampDay(d); }
+export function setDone(d, key, on = true, at = Date.now()) { if (on) tick(d, key, true, at); else untick(d, key); stampDay(d); }
+// When it was ticked (ms), so a thing done late shows where it really happened.
+export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; return v > 0 ? v : null; }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
   if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
@@ -162,7 +166,7 @@ export function finishTask(key, at = Date.now()) {
   const r = running();
   if (r?.task === key) { const x = stopMoment(Math.max(at, r.a + 6e4)); if (x) x.u = Date.now(); return t; }
   const x = runOf(); if (x?.k === key) { endRun(true); return t; }
-  if (!isDone(d, key)) tick(d, key);
+  if (!isDone(d, key)) tick(d, key, true, at);
   return t;
 }
 // Stop the running task: done (ticks it) or pause (keeps the minutes, stays open).

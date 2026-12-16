@@ -20,7 +20,10 @@ import { topStrip, focusScore } from './drive.js';
 const plans = d => tasksOn(d).filter(t => t.kind === 'pg' || ((t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length)) && !autoOf(t.it)));
 // Which tier a task sits in: routines (on the Floor card), today, PG27, ticks-itself, this week.
 export const isChore = it => !!it?.n || (it?.days?.length > 0 && it.days.length <= 2);
-export const tierOf = t => t.kind === 'pg' || (t.kind === 'plan' && t.it.pg) ? 'pg' : t.kind === 'repeat' ? (t.it.items?.length ? 'routine' : isChore(t.it) ? 'week' : autoOf(t.it) ? 'auto' : 'today') : t.kind === 'plan' ? (autoOf(t.it) ? 'auto' : 'today') : t.kind;
+// A chore at a time (Laundry at 6p, with its alarm), or on its own day, is today's to-do; one that's
+// overdue or "any day now" stays in This week.
+const choreWeek = t => isChore(t.it) && !t.at && (!!t.it.n || !t.since || t.since < today());
+export const tierOf = t => t.kind === 'pg' || (t.kind === 'plan' && t.it.pg) ? 'pg' : t.kind === 'repeat' ? (t.it.items?.length ? 'routine' : choreWeek(t) ? 'week' : autoOf(t.it) ? 'auto' : 'today') : t.kind === 'plan' ? (autoOf(t.it) ? 'auto' : 'today') : t.kind;
 const atOf = (d, t) => peekDay(d)?.c?.[`l:${t.key}`] || t.at || null;
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 // A timed task today whose time has come and gone with no tick, no timer and no answer: it needs a
@@ -81,19 +84,20 @@ export function planCard(d = today()) {
   const main = order(d, by('today')), autos = by('auto'), pg = by('pg');
   // The goals that tick themselves (steps, water, protein, study hours...) aren't to-dos: they sit on
   // one line under the list, and the count is what you planned.
-  const counted = main, done = counted.filter(t => isDone(d, t.key)).length;
+  // PG27's list for the day counts with the rest: it's planned time like any to-do.
+  const counted = [...main, ...pg], done = counted.filter(t => isDone(d, t.key)).length;
   // Done without a timer still counts its planned minutes (you did it; there's just no clock on it).
-  const est = main.reduce((a, t) => a + (t.est || 0), 0), took = main.reduce((a, t) => a + (tookOf(d, t.key) || (isDone(d, t.key) ? t.est || 0 : 0)), 0);
+  const est = counted.reduce((a, t) => a + (t.est || 0), 0), took = counted.reduce((a, t) => a + (tookOf(d, t.key) || (isDone(d, t.key) ? t.est || 0 : 0)), 0);
   const fs = d === today() && H >= 12 ? focusScore(d) : null;
   const head = counted.length ? `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${done}/${counted.length}${est ? ` · ${dur(took)} of ${dur(est)}` : ''}</span>` : '';
   const empty = !main.length ? `<button class="row tk-empty" data-act="tk-new"><span class="em">🗒️</span><span class="grow"><div class="t">${H < 14 ? 'What does today need?' : 'What\'s left for today?'}</div><div class="s">Add what today needs: first thing after waking, at a time (with an alarm), or whenever. Each gets a timer.</div></span><span class="faint">${ICON.chev}</span></button>` : '';
   const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
   const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
   const passed = main.filter(t => passedOf(d, t, live) === 'ask');
-  const awake = d === today() ? awakeLeft() : null, need = main.filter(t => !isDone(d, t.key) && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
+  const awake = d === today() ? awakeLeft() : null, need = counted.filter(t => !isDone(d, t.key) && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
-  const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : need ? `${dur(need)} still planned · ${dur(awake)} of your day left` : `Nothing else planned · ${dur(awake)} of your day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
+  const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left. Move ${dur(over)} to tomorrow, or shorten something.` : need ? `${dur(need)} still planned${pg.some(t => !isDone(d, t.key)) ? ' (PG27 included)' : ''} · ${dur(awake)} of your day left` : `Nothing else planned · ${dur(awake)} of your day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
   return `<div class="sec" data-key="plan-h"><button class="sec-l" ${go('plan')}>To do<span class="faint">${ICON.chev}</span></button>${head}<button class="iconbtn sm bl-go" ${go('flow')} aria-label="Flow: the day as it moves">🌊</button></div>${fit}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="plan">${d === today() ? runRow(d) : ''}${empty}${quick}${main.map(t => taskRow(d, t, live)).join('')}
     ${pgDrop(d, pg, live)}
@@ -145,7 +149,8 @@ function weekCard(d) {
   const rs = repeats().filter(isChore);
   if (!rs.length) return `<button class="card tap slim" data-key="wk-empty" ${go('repeats')}><span class="em">🧺</span><span class="grow"><b>Weekly chores & routines</b> <span class="muted">Laundry, room deep clean, bedsheets, groceries, a morning routine with a time and its own timer.</span></span><span class="faint">${ICON.chev}</span></button>`;
   const due = order(d, tasksOn(d).filter(t => tierOf(t) === 'week')), live = liveTask();
-  const up = rs.filter(rp => !due.some(t => t.it.id === rp.id)).map(rp => ({ rp, x: nextDue(rp, d) })).filter(o => o.x && o.x <= addDays(d, 6)).sort((a, b) => a.x < b.x ? -1 : 1);
+  const onToday = new Set(tasksOn(d).filter(t => t.kind === 'repeat').map(t => t.it.id));
+  const up = rs.filter(rp => !onToday.has(rp.id)).map(rp => ({ rp, x: nextDue(rp, d) })).filter(o => o.x && o.x <= addDays(d, 6)).sort((a, b) => a.x < b.x ? -1 : 1);
   const nd = due.filter(t => isDone(d, t.key)).length;
   return `<div class="sec" data-key="wk-h"><button class="sec-l" ${go('repeats')}>This week<span class="faint">${ICON.chev}</span></button>${due.length ? `<span class="end num">${nd}/${due.length} today</span>` : ''}</div>
   <div class="card flush" data-key="wk">${due.map(t => taskRow(d, t, live)).join('')}

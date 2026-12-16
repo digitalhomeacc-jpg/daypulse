@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { parseD, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
+import { parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -10,8 +10,8 @@ const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
 const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt');
 const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
-import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn } from './tasks.js';
-import { dayPlan, allTasks } from './pva.js';
+import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt } from './tasks.js';
+import { dayPlan, allTasks, startOf } from './pva.js';
 import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
 import { pace } from './views/quit.js';
@@ -149,10 +149,20 @@ function glance(t) {
     const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
     for (const x of tasksOn(t)) {
       const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
-      const rt = (out.rt || []).find(y => y.k === x.key), m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
-      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: mm(at), m: Math.round(m), ok: isDone(t, x.key) ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}) });
+      const rt = (out.rt || []).find(y => y.k === x.key); let m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
+      // Done (or going) late: the row sits where it really happened, as in Flow.
+      const ok = isDone(t, x.key), s0 = startOf(t, x.key), dt = ok && !s0 ? doneAt(t, x.key) : null;
+      let a = mm(at), len = m;
+      if (s0 && Math.abs(minOfDay(s0) - a) > 10) { a = minOfDay(s0); len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
+      else if (dt && dayOf(dt) === t && minOfDay(dt) - m - a > 10) a = Math.max(0, minOfDay(dt) - Math.round(m));
+      m = len;
+      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}) });
     }
-    for (const [a, b] of pgDay(t)?.duty?.segs || []) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: b - a, ok: 0, ty: 'd', run: 0 });
+    // Duty: the Duty timer's real stretches today; else where PG27 says you were; else the plan.
+    const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b ?? now) - b.a >= 5 * 6e4);
+    const DM = []; for (const b of DB.sort((p, q) => p.a - q.a)) { const l = DM[DM.length - 1], e = b.b ?? now; if (l && b.a - l[1] < 5 * 6e4) { l[1] = Math.max(l[1], e); l[2] = l[2] || b.b == null; } else DM.push([b.a, e, b.b == null]); }
+    const ds = DM.length ? DM.map(([a, e, live]) => [minOfDay(a), minOfDay(a) + Math.round((e - a) / 6e4), live]) : (pgDay(t)?.duty?.segs || pgDay(t)?.planned?.segs || []).map(([a, b]) => [a, b, false]);
+    for (const [a, b, live] of ds) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, b - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(live ? { ra: DB.find(b => b.b == null).a } : {}) });
     return rows.sort((x, y) => x.a - y.a).slice(0, 24);
   });
   // The end of today for the Timeline's "left" and "free": lights out from the ideal day, else
