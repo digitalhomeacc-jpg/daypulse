@@ -82,3 +82,34 @@ Checked in build 19: Floor auto-ticks, repeats due rules, score, Doctor mode wee
 sleep mapping, duty attendance (fixes above). Pace and repeats were right as they were.
 Not checked yet: taper steps, PG27 revision spacing, backlog and forecast, sync merge for lists
 and days, alarms sent to the phone.
+
+## 6. The ideal day (asked for 16 Dec; building now, in this order)
+
+Stealth names only; the private habit stays out of every widget, alarm and Live Activity.
+
+**Schedule.** One wake time every day. Alarm 7:45 am 17–22 Dec, 7:15 am from 23 Dec; Sunday up
+by 8:15. Lights out 1:00 am until 22 Dec, then 12:15 am. Naps 20 min at most, before 5:30 pm.
+
+**Duty day.** 7:15 wake · 7:15–7:45 water, 10 min outside, brush, shower · 7:45 breakfast ·
+8:10–8:35 revisions or 20 Q-bank · 9–5 duty (Sat to 1 pm), Q-bank sets of 10 in quiet stretches ·
+1 pm lunch · 5:15 snack, optional 20-min rest · 6:00–7:50 block 1 (one lecture, two 50/10 sprints) ·
+7:50–8:45 gym Mon/Wed/Fri, else a walk · 8:00 dinner order reminder, 8:45 dinner ·
+9:30–10:45 block 2 (Q-bank, same subject, then revisions due) · 10:45–11:45 free hour ·
+11:45 close the day (PG27 close, Night Debrief, tomorrow's rule) · 12:00 phone on the charger
+starts Shutdown and Sleep.
+
+**Sunday.** Study 9–11 and 12–1:30; the monthly grand test 9–12:30; review at 8:30 pm.
+**Bad day.** Low-Battery mode: the win is wake on time, the 4 basics, block 1, lights out.
+
+**Build order.**
+1. Wake system: an alarm that rings through silent (AlarmKit), its time from the schedule
+   (tomorrow's from tomorrow); I'm up ends Sleep, logs the wake and starts the 30-min morning.
+2. Now widget (large) that changes through the day, duty and off-day versions, plus a Today strip
+   (study against goal, the counted habit against its cap, the 4 basics, sleep).
+3. Study: Study block widget (next PG27 lecture, Start, sprint 1 of 2, questions against 200,
+   revisions due); Quick study (10 questions, Recall, Log revision, Open lecture); 50/10 sprints with
+   a break alarm; one running timer whose time goes to its topic, with Undo.
+4. Widget pages: Duty and body (Duty, Fuel 140 g, Gym) · Control (habits, the 90 s urge shield) ·
+   Night and week (Close the day, Shutdown, week dots, re-sign countdown).
+5. Hospital and gym by location (Places already does duty; add the gym).
+6. Focus filter: only the Now view while Doctor Focus is on.
