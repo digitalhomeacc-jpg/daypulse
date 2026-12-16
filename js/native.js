@@ -25,7 +25,7 @@ import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, next
 import { startRest, resting, restFor } from './rest.js';
 import { ACT } from './act.js';
 import { paint } from './ledger.js';
-import { wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf } from './ideal.js';
+import { wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
 
 const H = window.webkit?.messageHandlers?.dm;
@@ -153,6 +153,14 @@ function glance(t) {
     }
     for (const [a, b] of pgDay(t)?.duty?.segs || []) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: b - a, ok: 0, ty: 'd', run: 0 });
     return rows.sort((x, y) => x.a - y.a).slice(0, 24);
+  });
+  // The end of today for the Timeline's "left" and "free": lights out from the ideal day, else
+  // half an hour after Shutdown, else 11:30 pm. In ms, with the day's midnight as the rows' base.
+  safe('tle', () => {
+    // Measured from tonight's date: after midnight today() has moved on but tonight hasn't.
+    const n = tonight(), o = lightsOutFor(n), sm = shutdownMin();
+    let e = o != null ? o : sm != null ? sm + 30 : 1410; if (e < 240) e += 1440;
+    return { b: parseD(t).getTime(), e: parseD(n).getTime() + e * 6e4, src: o != null ? 'lights out' : 'bed' };
   });
   safe('pv', () => {
     const P = dayPlan(t), A = allTasks(28).filter(x => x.both), e = A.reduce((a, x) => a + x.est, 0), tk = A.reduce((a, x) => a + x.took, 0);

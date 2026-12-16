@@ -175,6 +175,7 @@ struct BodyWidgets: WidgetBundle {
         FuelWidget()
         BatteryWidget()
         PGListWidget()
+        ExamWidget()
     }
 }
 
