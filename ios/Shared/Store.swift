@@ -224,6 +224,8 @@ enum Store {
 /// app sends its own.
 enum Optimistic {
     static func apply(app: String, kind: String, val: Double, note: String) {
+        // I'm up on the wake alarm: on the widgets, Sleep stops (the morning arrives with the app's snapshot).
+        if app == "dp" && kind == "im_up" { apply(app: "dp", kind: "stop:sleep", val: val, note: note); return }
         let now = Date().timeIntervalSince1970 * 1000
         if app == "pg" {
             var s = Store.snapObject("pg")

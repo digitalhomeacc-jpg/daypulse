@@ -63,3 +63,15 @@ export function ding() {
     }
   } catch { /* no audio: the buzz still comes */ }
 }
+// The wake sound for "I'm up": a bright rising chord, a few seconds, no files.
+export function rise() {
+  try {
+    dctx ||= new (window.AudioContext || window.webkitAudioContext)(); dctx.resume?.();
+    const t = dctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      const o = dctx.createOscillator(), g = dctx.createGain(), k = i * 0.28; o.type = i % 2 ? 'triangle' : 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + k); g.gain.exponentialRampToValueAtTime(0.28, t + k + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + k + 2.4);
+      o.connect(g).connect(dctx.destination); o.start(t + k); o.stop(t + k + 2.5);
+    });
+  } catch { /* no audio */ }
+}

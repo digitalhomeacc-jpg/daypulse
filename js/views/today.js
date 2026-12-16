@@ -1,4 +1,5 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
+import { lightsOutFor } from '../ideal.js';
 import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { confetti } from '../motion.js';
@@ -18,11 +19,11 @@ import { weekStrip, daySummary } from './day.js';
 import { written, streak as jStreak } from '../journal.js';
 import { tipCard, nextTip, newCard } from './extra.js';
 import { cleanCard } from '../clean.js';
-import { shutdownMin } from '../coach.js';
+import { shutdownMin, tonight } from '../coach.js';
 import { rulesCard } from './rules.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
-export const bedMin = () => { const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
+export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
 function greet(d) {
   const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), H = now.getHours(), rec = peekDay(d);
   // The day runs 4 am to 4 am: a first open at 00:14 is still last night, not when you got up.

@@ -1,5 +1,6 @@
 // The coach: patterns worked out from your own logs, and nothing else. Every function here either
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
+import { lightsOutFor } from './ideal.js';
 import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon, watchMenu } from './tasks.js';
 import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog } from './core.js';
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
@@ -240,7 +241,9 @@ export function studyLine(r) {
 
 /* ---------- Shutdown: one fixed time the phone goes on the charger ---------- */
 const hhmm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1] % 24) * 60 + +m[2] : null; };
-export const shutdownMin = () => hhmm(S.settings.shutdown); // minutes after midnight; null = off
+// Minutes after midnight; null = off. With the ideal day on: 15 minutes before tonight's lights out
+// (phone on the charger at 12:00 for lights out at 12:15).
+export const shutdownMin = () => { const o = lightsOutFor(tonight()); return o != null ? (o - 15) % 1440 : hhmm(S.settings.shutdown); };
 // A night runs noon to noon, so 11:30 pm comes before 12:30 am.
 export const sinceNoon = m => (m - 720 + 1440) % 1440;
 export const nightOf = ms => { const x = new Date(ms); return x.getHours() < 12 ? addDays(dayOf(ms), -1) : dayOf(ms); };

@@ -27,9 +27,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         let app = (info["app"] as? String) ?? "dp"
         // Snooze: the same reminder again later. I'm up (wake alarm): ends Sleep, which logs the wake.
         if response.actionIdentifier == "dm.snooze" { Alarms.snooze(response.notification.request); return }
-        if response.actionIdentifier == "dm.up" { await recordTap(app: "dp", kind: "stop:sleep", val: 1, note: ""); return }
+        // I'm up: Sleep ends (the wake time) and the 30-minute morning starts.
+        if response.actionIdentifier == "dm.up" { await recordTap(app: "dp", kind: "im_up", val: 1, note: ""); return }
         if (info["wake"] as? Bool) == true, response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            await recordTap(app: "dp", kind: "stop:sleep", val: 1, note: "")
+            await recordTap(app: "dp", kind: "im_up", val: 1, note: "")
         }
         // The reminder's own button (Start, Stop, Ordered, Start break…): logged at the tap's time.
         if response.actionIdentifier == "dm.go" {
