@@ -12,11 +12,42 @@ enum Health {
     /// "on", "off", "denied" or an error (for example when this install was signed without HealthKit).
     static var lastError = ""
 
+    /// Whether this install may use Apple Health at all. Sideloadly with a free Apple ID signs the app
+    /// without Health (Apple doesn't give it to free IDs), and every Health call then fails.
+    /// nil until checked; checked again on each new build.
+    static var allowed: Bool? {
+        guard available else { return false }
+        if lastError.localizedCaseInsensitiveContains("entitlement") { return false }
+        guard let v = Prefs.d.object(forKey: "health.allowed") as? [String] , v.count == 2, v[0] == Build.time else { return nil }
+        return v[1] == "1"
+    }
+    static func check(_ done: @escaping (Bool) -> Void) {
+        guard available else { done(false); return }
+        store.getRequestStatusForAuthorization(toShare: shareTypes, read: []) { _, err in
+            let ok = !(err.map { "\($0.localizedDescription) \($0)".localizedCaseInsensitiveContains("entitlement") } ?? false)
+            DispatchQueue.main.async {
+                Prefs.d.set([Build.time, ok ? "1" : "0"], forKey: "health.allowed")
+                if !ok {
+                    // Nothing can be saved on this install: switch the two off so nothing tries.
+                    Prefs.d.set(false, forKey: "health.food"); Prefs.d.set(false, forKey: "health.water")
+                }
+                done(ok)
+            }
+        }
+    }
+
     static func ask(_ done: @escaping (Bool) -> Void) {
         guard available else { lastError = "Health isn't available on this device"; done(false); return }
         store.requestAuthorization(toShare: shareTypes, read: []) { ok, err in
             lastError = err.map { $0.localizedDescription } ?? ""
-            DispatchQueue.main.async { done(ok && err == nil) }
+            DispatchQueue.main.async {
+                if lastError.localizedCaseInsensitiveContains("entitlement") {
+                    // Signed without Health (a free Apple ID): remember it and switch both off.
+                    Prefs.d.set([Build.time, "0"], forKey: "health.allowed")
+                    Prefs.d.set(false, forKey: "health.food"); Prefs.d.set(false, forKey: "health.water")
+                }
+                done(ok && err == nil)
+            }
         }
     }
     static func status() -> String {
@@ -39,7 +70,7 @@ enum Health {
     static var onSaved: (([String]) -> Void)?
     private static var saving = false
     static func sync() {
-        guard available, !saving, Prefs.bool("health.food", false) || Prefs.bool("health.water", false) else { return }
+        guard available, allowed != false, !saving, Prefs.bool("health.food", false) || Prefs.bool("health.water", false) else { return }
         let h = Store.snap("dp")["health"]
         guard !h.isNil else { return }
         var want: [String: [HKQuantitySample]] = [:], dayOf: [String: String] = [:]
