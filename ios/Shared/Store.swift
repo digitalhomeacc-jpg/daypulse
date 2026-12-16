@@ -2,6 +2,7 @@
 // and the taps made on a widget that the web app hasn't taken in yet. Both live in the App Group,
 // whose name is read from this build's own provisioning profile (a signing tool may rename it).
 import Foundation
+import Darwin
 import Security
 import WidgetKit
 
@@ -41,88 +42,125 @@ enum DM {
         where !g.contains("*") && !g.hasSuffix(".") && !out.contains(g) { out.append(g) }
         return out
     }()
-    static let groupID: String? = groupCandidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
-    /// False when the build was signed without any usable App Group: the shared Keychain is tried then.
+    static let groupID: String? = (signedAG + groupCandidates).first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil }
     static var groupWorks: Bool { groupID != nil }
     static var defaults: UserDefaults? { groupID.flatMap { UserDefaults(suiteName: $0) } }
 
-    /// Keychain groups the app and the widgets could share (a free Apple ID's profile usually allows TEAM.*).
+    // MARK: What this part was really signed with (not only what the profile allows).
+    static let isWidget = Bundle.main.bundleURL.pathExtension == "appex"
+    static let signedID: String = (Ent.value("application-identifier") as? String) ?? ""
+    static let signedKAG: [String] = (Ent.value("keychain-access-groups") as? [String]) ?? []
+    static let signedAG: [String] = (Ent.value("com.apple.security.application-groups") as? [String]) ?? []
+    static var prefix: String { signedID.firstIndex(of: ".").map { String(signedID[..<$0]) } ?? teamID }
+    /// The widgets' bundle id, also when read from inside the app (from the widgets' own Info.plist).
+    static let extBundle: String = {
+        if isWidget { return Bundle.main.bundleIdentifier ?? "" }
+        let u = Bundle.main.bundleURL.appendingPathComponent("PlugIns/Widgets.appex/Info.plist")
+        return (NSDictionary(contentsOf: u)?["CFBundleIdentifier"] as? String) ?? appBundle + ".widgets"
+    }()
+
+    /// Keychain groups the two parts might share. The app writes to every one it may; the widgets
+    /// look in every group they may open, so they meet wherever the signing allows it.
     static let keychainCandidates: [String] = {
-        let t = teamID; guard !t.isEmpty else { return [] }
-        let kg = (entitlements["keychain-access-groups"] as? [String]) ?? []
-        var out = ["\(t).io.github.digitalhomeacc.doctorme.shared", "\(t).\(appBundle)", "\(t).\(appBundle).shared"]
-        out += kg.filter { !$0.contains("*") && $0.hasPrefix(t) }.sorted()
+        let t = prefix; guard !t.isEmpty else { return [] }
+        let out = ["\(t).\(extBundle)", "\(t).io.github.digitalhomeacc.doctorme.shared", "\(t).\(appBundle)"] + signedKAG.filter { !$0.contains("*") }
         return out.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }()
-    // Worked out once it works; a failed try (another process writing at that moment) is tried again next time.
-    private static var kcFound: String?
-    static var keychainGroup: String? {
-        if let g = kcFound { return g }
-        let g = keychainCandidates.first { KC.probe($0) }
-        kcFound = g
-        return g
-    }
 
-    /// Where the app and the widgets meet: "group", "keychain" or "none".
-    static var channel: String { groupWorks ? "group" : keychainGroup != nil ? "keychain" : "none" }
-    static var shared: Bool { channel != "none" }
-    /// What this install allows, for the Setup check (no personal data).
+    /// The widgets: can they read what the app wrote? The app: did a widget leave its report?
+    static var widgetSeesApp: Bool { groupWorks || KC.find("hello").data != nil }
+    static var shared: Bool { isWidget ? widgetSeesApp : (groupWorks || KC.find("diag.widget.ok").data != nil) }
+    static var channel: String { groupWorks ? "group" : KC.find("hello").data != nil ? "keychain" : "none" }
+
+    /// What this part allows and what happened, for the Setup check and the widget (no personal data).
     static var diagnosis: String {
-        let g = provisionedGroups()
+        let r = KC.find("hello")
         return """
-        Bundle: \(appBundle)
-        App Groups in this install's profile: \(g.isEmpty ? "none" : g.joined(separator: ", "))
+        Build: \(Build.time)
+        Part: \(isWidget ? "widgets" : "app") · signed as \(signedID.isEmpty ? "?" : signedID)
+        App Groups signed: \(signedAG.isEmpty ? "none" : signedAG.joined(separator: ", ")) · in profile: \(provisionedGroups().isEmpty ? "none" : provisionedGroups().joined(separator: ", "))
         App Group in use: \(groupID ?? "none")
-        Shared Keychain in use: \(keychainGroup.map { _ in "yes" } ?? "no")
-        Channel: \(channel)
+        Keychain groups signed: \(signedKAG.isEmpty ? "none" : signedKAG.joined(separator: ", "))
+        Keychain writes: \(KC.lastWrite.isEmpty ? "none yet" : KC.lastWrite.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value == 0 ? "ok" : "error \($0.value)")" }.joined(separator: "; "))
+        Keychain read of the app's data: \(r.data != nil ? "found in \(r.group ?? "?")" : "not found (\(r.status))")
         """
     }
 }
 
-/// The Keychain as a fallback shared store, in a group both the app and the widgets may open.
-enum KC {
-    private static func q(_ group: String, _ key: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "doctorme.shared", kSecAttrAccount as String: key,
-         kSecAttrAccessGroup as String: group, kSecUseDataProtectionKeychain as String: true]
+/// Reads this process's own signed entitlements (Security's SecTask functions, looked up at run time).
+enum Ent {
+    private typealias CreateFn = @convention(c) (CFAllocator?) -> Unmanaged<AnyObject>?
+    private typealias CopyFn = @convention(c) (AnyObject, CFString, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<AnyObject>?
+    private static let fns: (CreateFn, CopyFn)? = {
+        guard let h = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW),
+              let c = dlsym(h, "SecTaskCreateFromSelf"), let v = dlsym(h, "SecTaskCopyValueForEntitlement") else { return nil }
+        return (unsafeBitCast(c, to: CreateFn.self), unsafeBitCast(v, to: CopyFn.self))
+    }()
+    static func value(_ key: String) -> Any? {
+        guard let f = fns, let task = f.0(nil)?.takeRetainedValue() else { return nil }
+        return f.1(task, key as CFString, nil)?.takeRetainedValue()
     }
-    static func get(_ group: String, _ key: String) -> Data? {
-        var x = q(group, key); x[kSecReturnData as String] = true; x[kSecMatchLimit as String] = kSecMatchLimitOne
+}
+
+/// The Keychain as the shared store when there's no App Group.
+enum KC {
+    static var lastWrite: [String: OSStatus] = [:]
+    private static func base(_ key: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "doctorme.shared", kSecAttrAccount as String: key,
+         kSecUseDataProtectionKeychain as String: true]
+    }
+    /// Looks in every Keychain group this process may open; the newest copy wins.
+    static func find(_ key: String) -> (data: Data?, group: String?, status: OSStatus) {
+        var x = base(key)
+        x[kSecReturnData as String] = true; x[kSecReturnAttributes as String] = true; x[kSecMatchLimit as String] = kSecMatchLimitAll
         var out: AnyObject?
-        return SecItemCopyMatching(x as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        let st = SecItemCopyMatching(x as CFDictionary, &out)
+        guard st == errSecSuccess, let items = out as? [[String: Any]] else { return (nil, nil, st) }
+        let best = items.max { (($0[kSecAttrModificationDate as String] as? Date) ?? .distantPast) < (($1[kSecAttrModificationDate as String] as? Date) ?? .distantPast) }
+        return (best?[kSecValueData as String] as? Data, best?[kSecAttrAccessGroup as String] as? String, st)
     }
     @discardableResult
-    static func set(_ group: String, _ key: String, _ data: Data) -> Bool {
-        let st = SecItemUpdate(q(group, key) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if st == errSecSuccess { return true }
-        guard st == errSecItemNotFound else { return false }
-        var add = q(group, key); add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        let st2 = SecItemAdd(add as CFDictionary, nil)
-        // The app and the widgets can write the same item at once: then update the one just added.
-        if st2 == errSecDuplicateItem { return SecItemUpdate(q(group, key) as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess }
-        return st2 == errSecSuccess
+    static func set(_ group: String, _ key: String, _ data: Data) -> OSStatus {
+        var q = base(key); q[kSecAttrAccessGroup as String] = group
+        var st = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if st == errSecItemNotFound {
+            var add = q; add[kSecValueData as String] = data
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            st = SecItemAdd(add as CFDictionary, nil)
+            // The other part may have added it a moment ago: then update that one.
+            if st == errSecDuplicateItem { st = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary) }
+        }
+        return st
     }
-    static func delete(_ group: String, _ key: String) { SecItemDelete(q(group, key) as CFDictionary) }
-    /// Can this process write to (and read back from) the group? Each try uses its own item, so the
-    /// app and the widgets checking at the same moment can't spoil each other's answer.
-    static func probe(_ group: String) -> Bool {
-        let key = "probe.\(UUID().uuidString)", d = Data(key.utf8)
-        defer { delete(group, key) }
-        return set(group, key, d) && get(group, key) == d
+    /// Writes to every candidate group; remembers which worked (for the Setup check).
+    static func setAll(_ key: String, _ data: Data) {
+        for g in DM.keychainCandidates { lastWrite[g] = set(g, key, data) }
     }
 }
 
 /// One place to read and write what the app and the widgets share, whichever channel this install has.
 enum Box {
     static func data(_ key: String) -> Data? {
-        if let d = DM.defaults { return d.data(forKey: key) }
-        if let g = DM.keychainGroup { return KC.get(g, key) }
-        return UserDefaults.standard.data(forKey: key)
+        if let d = DM.defaults, let v = d.data(forKey: key) { return v }
+        if let v = KC.find(key).data { return v }
+        return DM.isWidget ? nil : UserDefaults.standard.data(forKey: key)
     }
     static func set(_ key: String, _ v: Data) {
-        if let d = DM.defaults { d.set(v, forKey: key); return }
-        if let g = DM.keychainGroup { KC.set(g, key, v); return }
-        UserDefaults.standard.set(v, forKey: key)
+        if let d = DM.defaults { d.set(v, forKey: key) }
+        KC.setAll(key, v)
+        if !DM.isWidget { UserDefaults.standard.set(v, forKey: key) }
+    }
+    /// The app says hello (with its build) so the widgets can tell they reach it; the widgets leave a
+    /// report the app's Setup check can show.
+    static func hello() {
+        let d = Data("\(Build.time) \(Date().timeIntervalSince1970)".utf8)
+        if DM.isWidget {
+            KC.setAll("diag.widget", Data(DM.diagnosis.utf8))
+            if DM.widgetSeesApp { KC.setAll("diag.widget.ok", d) }
+        } else {
+            DM.defaults?.set(d, forKey: "hello")
+            KC.setAll("hello", d)
+        }
     }
 }
 

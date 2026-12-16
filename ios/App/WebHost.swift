@@ -106,18 +106,25 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     }
     @objc private func tapsArrived() { poke() }
 
-    // Setup check: can the widgets and Controls see the app's data on this install? Shown once a
-    // launch when they can't (and at doctorme://check any time), with what this install allows.
+    // Setup check: can the widgets and Controls see the app's data on this install? The widgets leave
+    // a report of what they could read; this shows it next to the app's own. It pops up by itself
+    // only when a widget has reported that it can't connect; doctorme://check shows it any time.
     private var checked = false
     func setupCheck(force: Bool) {
-        if !force && (checked || DM.shared) { return }
-        checked = true
+        Box.hello()
+        let report = KC.find("diag.widget").data.flatMap { String(data: $0, encoding: .utf8) }
         let ok = DM.shared
-        let head = ok ? (DM.channel == "group" ? "Widgets connected through the App Group." : "Widgets connected through the shared Keychain (this install has no App Group).")
-            : "The widgets and Controls can't see the app's data on this install: the signing gave it no App Group and no shared Keychain. The app, the Lock Screen timers and the reminders still work."
-        let fix = ok ? "" : "\n\nFix: install DoctorMe.ipa with AltStore or SideStore (free, same Apple ID). They register the App Group for a free Apple ID; Sideloadly doesn't offer that. Delete this copy first: your data is on the server and in each app's own storage, so sign in again after."
-        let a = UIAlertController(title: ok ? "Setup check: OK" : "Setup check: widgets not connected", message: "\(head)\(fix)\n\n\(DM.diagnosis)", preferredStyle: .alert)
-        a.addAction(UIAlertAction(title: "Copy details", style: .default) { _ in UIPasteboard.general.string = DM.diagnosis })
+        if !force && (checked || ok || report == nil) { return }
+        checked = true
+        let head: String
+        if DM.groupWorks { head = "Widgets connected through the App Group." }
+        else if ok { head = "Widgets connected through the shared Keychain (this install has no App Group)." }
+        else if report != nil { head = "The widgets can't read the app's data on this install. The signing gave them no App Group and no Keychain group they share with the app." }
+        else { head = "No report from the widgets yet, or they can't leave one here. Add a DoctorMe widget, wait a minute, then open this check again. If it still says this, the widgets can't share data with the app on this install." }
+        let fix = ok ? "" : "\n\nIf the widgets show \"Not connected\": Sideloadly with a free Apple ID can't give them a shared space on this install. AltStore or SideStore can: they register an App Group for a free Apple ID."
+        let text = "\(head)\(fix)\n\nTHE APP\n\(DM.diagnosis)\n\nTHE WIDGETS\n\(report ?? "no report")"
+        let a = UIAlertController(title: ok ? "Setup check: OK" : "Setup check: widgets not connected", message: text, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Copy details", style: .default) { _ in UIPasteboard.general.string = text })
         a.addAction(UIAlertAction(title: "OK", style: .cancel))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, self.presentedViewController == nil else { return }

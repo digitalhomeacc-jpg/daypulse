@@ -32,6 +32,9 @@ jobs:
       - name: Generate the project
         run: |
           brew install xcodegen
+          # The build time, shown in the app's Setup check and on a widget that can't connect.
+          echo "enum Build { static let time = \"$(date -u '+%Y-%m-%d %H:%M UTC') ${GITHUB_SHA::7}\" }" > ios/Shared/Build.swift
+          cat ios/Shared/Build.swift
           cd ios && xcodegen generate
       - name: Build
         run: |

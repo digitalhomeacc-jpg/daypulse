@@ -6,6 +6,7 @@ struct SnapEntry: TimelineEntry {
     let date: Date
     let s: J
     let ok: Bool
+    var why: String = ""
 }
 
 struct SnapProvider: TimelineProvider {
@@ -16,7 +17,11 @@ struct SnapProvider: TimelineProvider {
         // The app reloads this whenever something changes; the clock ticks by itself in between.
         completion(Timeline(entries: [entry()], policy: .after(Date().addingTimeInterval(15 * 60))))
     }
-    private func entry() -> SnapEntry { SnapEntry(date: Date(), s: Store.snap(app), ok: DM.shared) }
+    private func entry() -> SnapEntry {
+        Box.hello()
+        let ok = DM.shared
+        return SnapEntry(date: Date(), s: Store.snap(app), ok: ok, why: ok ? "" : DM.diagnosis)
+    }
 }
 
 extension Color {
@@ -70,10 +75,13 @@ struct Pill: View {
 
 struct Need: View {
     let text: String
+    var why: String = ""
     var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "iphone.and.arrow.forward").font(.title3)
-            Text(text).font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        VStack(alignment: why.isEmpty ? .center : .leading, spacing: 4) {
+            if why.isEmpty { Image(systemName: "iphone.and.arrow.forward").font(.title3) }
+            Text(text).font(why.isEmpty ? .caption : .caption2.weight(.semibold)).multilineTextAlignment(why.isEmpty ? .center : .leading).foregroundStyle(.secondary)
+            // Why it can't connect: what this widget was signed with and what it tried.
+            if !why.isEmpty { Text(why).font(.system(size: 8)).minimumScaleFactor(0.5).foregroundStyle(.secondary).lineLimit(14) }
         }
     }
 }
