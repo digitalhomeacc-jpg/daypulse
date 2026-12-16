@@ -2,7 +2,7 @@
 // health data, timers that started themselves and syncs from your other device each get an entry:
 // what changed, before → after. Any entry you made can be undone, however long ago, as long as
 // nothing has changed the same thing since; undoing an undo puts the change back.
-import { S, h, today, addDays, fmtDay, dayOf, clock, dur, habit, moment, showName, changeLog, undoEntry, lastUndoable, clearLog, maskV } from '../core.js';
+import { S, h, today, addDays, fmtDay, dayOf, clock, dur, habit, moment, showName, changeLog, undoEntry, lastUndoable, clearLog, maskV, restoreSync, syncRestorable } from '../core.js';
 import { SCREENS, push } from '../nav.js';
 import { ACT, app } from '../act.js';
 import { openSheet, refreshSheet, closeSheet, toast, haptic } from '../ui.js';
@@ -134,7 +134,8 @@ function sheet() {
   return `<div class="shead"><h3>${ic} ${h(e.label)}</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
     <p class="lead">${dayL(dayOf(e.at))} · ${clock(e.at)} · ${by}${e.undone ? ` · undone ${when(e.undone)}` : ''}</p>
     <div class="card flush lst" data-key="chl">${ls.map((l, i) => `<div class="row lrow" data-key="chl-${i}"><span class="grow"><div class="t" style="font-weight:500">${h(l)}</div></span></div>`).join('')}${e.more ? `<div class="row lrow"><span class="grow muted">…and ${e.more} more</span></div>` : ''}</div>
-    ${e.big ? `<p class="hint">${e.src === 'sync' ? 'This came from your other device. Undo it there.' : 'Too big a change to undo from here.'}</p>`
+    ${syncRestorable(e) ? `<p class="hint">This came from your other device. If it replaced your caps, foods, Floor or goals with old ones, put back what this phone had before it: only settings and lists, and only what hasn't changed since.</p><button class="btn primary block" data-act="ch-restore" data-v="${e.id}" data-key="ch-rs" style="margin-top:8px">↶ Put back this phone's settings and lists</button>`
+      : e.big ? `<p class="hint">${e.src === 'sync' ? (e.restored ? 'Its settings and lists were put back.' : 'This came from your other device. Undo it there.') : 'Too big a change to undo from here.'}</p>`
       : e.undone ? (u ? `<button class="btn block" data-act="ch-undo" data-v="${u.id}" data-key="ch-redo" style="margin-top:12px">↷ Put it back</button>` : '')
       : `<button class="btn primary block" data-act="ch-undo" data-v="${e.id}" data-key="ch-un" style="margin-top:12px">↶ Undo this change</button>`}`;
 }
@@ -143,6 +144,11 @@ ACT['undo-last'] = () => import('../main.js').then(m => m.undoNow());
 ACT['ch-f'] = el => { filt = el.dataset.v; lim = 80; haptic(); app.render(); };
 ACT['ch-more'] = () => { lim += 100; app.render(); };
 ACT['ch-open'] = el => { openId = el.dataset.v; armed = false; openSheet(sheet, { cls: 'tall' }); };
+ACT['ch-restore'] = el => {
+  const e = changeLog().find(x => x.id === el.dataset.v), r = restoreSync(e); haptic(1, 'undo');
+  app.render(); refreshSheet();
+  toast(!r ? 'Nothing to put back.' : r.n ? `Put back ${r.n} ${r.n === 1 ? 'thing' : 'things'}${r.skip ? ` · ${r.skip} changed since, left alone` : ''}. It syncs to your other devices.` : 'Everything here has changed since: nothing put back.');
+};
 ACT['ch-undo'] = el => {
   const e = changeLog().find(x => x.id === el.dataset.v), r = undoEntry(e); haptic(1, 'undo');
   if (!r) return toast('That one can\'t be undone.');

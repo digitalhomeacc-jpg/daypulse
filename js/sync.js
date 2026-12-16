@@ -43,7 +43,7 @@ const keep = d => saveAuth({ token: d.access_token, refresh: d.refresh_token, ex
 export async function signIn(email, password) {
   keep(await call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }));
   try { localStorage.setItem('daypulse.lastEmail', email); } catch { /* ignore */ }
-  S.sync = { lastPulled: null, dirty: true }; save({ quiet: true }); return syncNow();
+  S.sync = { lastPulled: null, dirty: true, was: S.sync?.lastPulled || S.sync?.was || null }; save({ quiet: true }); return syncNow();
 }
 export const resetPassword = email => call('/auth/v1/recover', { method: 'POST', body: { email } });
 export function signOut() { saveAuth(null); S.sync = null; save({ quiet: true }); emit(); }
@@ -149,7 +149,10 @@ async function syncState(tk, uid) {
     const legacy = remote && remote.data?.app !== 'daypulse';
     if (legacy) { try { localStorage.setItem('daypulse.legacyCloud', JSON.stringify(remote.data)); } catch { /* ignore */ } }
     if (remote && !legacy && remote.updated_at !== sy.lastPulled) {
-      next = mergeState(merge(S, remote.data)); next.ui = S.ui;
+      // A copy that has never pulled (a new phone, the app's first sign-in) takes the cloud's settings
+      // and lists: its own are only defaults, however recent their date.
+      const mine = sy.lastPulled || sy.was ? S : { ...S, t: { ...S.t, settings: 0, lists: 0, actionMap: 0 } };
+      next = mergeState(merge(mine, remote.data)); next.ui = S.ui;
       if (!sy.dirty && edits === start) { // nothing new here: just take theirs
         next.sync = { lastPulled: remote.updated_at, dirty: false }; quiet = true; changeSrc('From your other device', 'sync'); replaceState(next); quiet = false;
         document.dispatchEvent(new Event('dp:render')); return;
