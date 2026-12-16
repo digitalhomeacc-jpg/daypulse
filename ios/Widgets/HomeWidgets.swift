@@ -60,6 +60,8 @@ struct PickEntry: TimelineEntry {
     var why = ""
     var pick = ""
     var app: WidgetApp = .dayPulse
+    /// The timers chosen in Edit Widget (Timers), in their order; empty means the first ones.
+    var picks: [String] = []
 }
 
 private func readEntry(_ app: String) -> (J, Bool, String) {
@@ -143,17 +145,20 @@ struct OneHabitWidget: Widget {
                 .widgetURL(URL(string: "doctorme://dp"))
         }
         .configurationDisplayName("One habit")
-        .description("Today's count against your cap, time since the last one, and + to log.")
-        .supportedFamilies([.systemSmall])
+        .description("Today's count against your cap, time since the last one, and + to log. Medium adds the last 7 days.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }
 
 private struct OneHabitEntryView: View {
+    @Environment(\.widgetFamily) private var family
     let e: PickEntry
     var body: some View {
-        gate(e) {
+        dmGate(e) {
             let counters = e.s["btn"].arr.filter { $0["ty"].str == "c" }
-            if let b = counters.first(where: { $0["k"].str == e.pick }) ?? counters.first, let k = b["k"].str {
+            if family != .systemSmall, let b = counters.first(where: { $0["k"].str == e.pick }) ?? counters.first, let k = b["k"].str {
+                HabitMoreView(b: b, k: k, date: e.date)
+            } else if let b = counters.first(where: { $0["k"].str == e.pick }) ?? counters.first, let k = b["k"].str {
                 let input = OneHabitInput(
                     id: k, name: b["n"].str ?? "Habit",
                     symbolName: WidgetUISymbols.symbol(forKey: k, emoji: b["i"].str, fallback: "plus.circle.fill"),
@@ -174,6 +179,23 @@ private struct OneHabitEntryView: View {
 struct FloorWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "dm.floor", provider: DPSnapProvider()) { e in
+            FloorEntryView(e: e)
+            .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
+            .widgetURL(URL(string: "doctorme://dp"))
+        }
+        .configurationDisplayName("Floor")
+        .description("Today's Floor: tick each one off from the Home Screen. Small shows the next one; large the whole list.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular])
+    }
+}
+
+private struct FloorEntryView: View {
+    @Environment(\.widgetFamily) private var family
+    let e: PickEntry
+    var body: some View {
+        if family != .systemMedium {
+            dmGate(e) { FloorMoreView(s: e.s) }
+        } else {
             gate(e) {
                 let items = e.s["floor"].arr.prefix(7).compactMap { f -> FloorChecklistItemInput? in
                     guard let k = f["k"].str else { return nil }
@@ -186,21 +208,19 @@ struct FloorWidget: Widget {
                     }
                 }
             }
-            .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-            .widgetURL(URL(string: "doctorme://dp"))
         }
-        .configurationDisplayName("Floor")
-        .description("Today's Floor: tick each one off from the Home Screen.")
-        .supportedFamilies([.systemMedium])
     }
 }
 
 // MARK: - Timers (switchboard)
 
 enum Switchboard {
-    static func tiles(_ s: J, app: WidgetApp) -> [TimerSwitchboardTileInput] {
+    static func tiles(_ s: J, app: WidgetApp, picks: [String] = [], limit: Int = 4) -> [TimerSwitchboardTileInput] {
         if app == .dayPulse {
-            return s["btn"].arr.filter { $0["ty"].str == "t" }.prefix(4).compactMap { b in
+            let all = s["btn"].arr.filter { $0["ty"].str == "t" }
+            // The ones chosen in Edit Widget, in that order; otherwise the first ones.
+            let chosen = picks.compactMap { p in all.first { $0["k"].str == p } }
+            return (chosen.isEmpty ? all : chosen).prefix(limit).compactMap { b in
                 guard let k = b["k"].str else { return nil }
                 let on = b["on"].bool
                 return TimerSwitchboardTileInput(id: k, name: b["n"].str ?? "Timer",
@@ -225,22 +245,31 @@ enum Switchboard {
 
 struct TimersWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "dm.timers", intent: AppPickConfig.self, provider: AppPickProvider()) { e in
+        AppIntentConfiguration(kind: "dm.timers", intent: TimersConfig.self, provider: TimersProvider()) { e in
+            TimersEntryView(e: e)
+            .containerBackground(for: .widget) { WidgetUIBackground(app: e.app.ui) }
+            .widgetURL(URL(string: "doctorme://\(e.app.key)"))
+        }
+        .configurationDisplayName("Timers")
+        .description("Your timers, each started or stopped with a tap. Edit Widget picks DayPulse or PG27, and which timers.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct TimersEntryView: View {
+    @Environment(\.widgetFamily) private var family
+    let e: PickEntry
+    var body: some View {
             gate(e) {
-                let tiles = Switchboard.tiles(e.s, app: e.app)
+                let tiles = Switchboard.tiles(e.s, app: e.app, picks: e.picks, limit: family == .systemLarge ? 8 : 4)
                 if tiles.isEmpty { Need(text: "No timers yet") }
+                else if family != .systemMedium { TimersMoreView(e: e, tiles: tiles) }
                 else {
                     TimerSwitchboardWidgetView(tiles: tiles, app: e.app.ui, referenceDate: e.date) { t, label in
                         Button(intent: Switchboard.intent(t, app: e.app, focus: e.s["focus"])) { label }.buttonStyle(.plain)
                     }
                 }
             }
-            .containerBackground(for: .widget) { WidgetUIBackground(app: e.app.ui) }
-            .widgetURL(URL(string: "doctorme://\(e.app.key)"))
-        }
-        .configurationDisplayName("Timers")
-        .description("Four timers, each started or stopped with a tap. DayPulse or PG27.")
-        .supportedFamilies([.systemMedium])
     }
 }
 
@@ -265,6 +294,23 @@ enum NextUp {
 struct NextUpWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "dm.next", intent: AppPickConfig.self, provider: AppPickProvider()) { e in
+            NextEntryView(e: e)
+            .containerBackground(for: .widget) { WidgetUIBackground(app: e.app.ui) }
+            .widgetURL(URL(string: "doctorme://\(e.app.key)"))
+        }
+        .configurationDisplayName("Next up")
+        .description("What's next, a countdown to it, and Start. Medium shows the next three with Start and Done.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    }
+}
+
+private struct NextEntryView: View {
+    @Environment(\.widgetFamily) private var family
+    let e: PickEntry
+    var body: some View {
+        if family != .systemSmall && e.app == .dayPulse {
+            dmGate(e) { NextMoreView(e: e) }
+        } else {
             gate(e) {
                 NextUpWidgetView(item: NextUp.item(e.s, app: e.app), app: e.app.ui,
                                  emptyTitle: "All caught up", emptySubtitle: e.app == .dayPulse ? "Nothing left on today's list" : "No study block next",
@@ -273,11 +319,6 @@ struct NextUpWidget: Widget {
                     else { Button(intent: TapIntent(app: "pg", kind: "focus:\(item.id)")) { label }.buttonStyle(.plain) }
                 }
             }
-            .containerBackground(for: .widget) { WidgetUIBackground(app: e.app.ui) }
-            .widgetURL(URL(string: "doctorme://\(e.app.key)"))
         }
-        .configurationDisplayName("Next up")
-        .description("What's next, a countdown to it, and Start.")
-        .supportedFamilies([.systemSmall])
     }
 }

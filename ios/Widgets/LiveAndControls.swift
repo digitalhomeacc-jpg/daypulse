@@ -144,6 +144,8 @@ struct DoctorMeWidgets: WidgetBundle {
         QuickLogControl()
         HomeWidgets().body
         ActionWidgets().body
+        MoreWidgets().body
+        MoreControls().body
     }
 }
 

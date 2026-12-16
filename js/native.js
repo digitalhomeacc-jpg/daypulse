@@ -2,8 +2,11 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn } from './core.js';
-import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight } from './coach.js';
+import { S, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal } from './core.js';
+import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek } from './coach.js';
+import { score } from './analysis.js';
+import { doctorWeek } from './tasks.js';
+import { dutyPlanned, dutyAttend } from './pg27.js';
 import { topMoves } from './views/now.js';
 import { applyQuick } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask } from './tasks.js';
@@ -11,7 +14,7 @@ import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay } from './pg27.js';
 import { playSnap, playing } from './player.js';
 import { shieldSnap } from './views/flows.js';
-import { gymOn, setsOn, addSet, exOf, nextSet, macro } from './body.js';
+import { gymOn, setsOn, addSet, exOf, nextSet, macro, kcalGoal } from './body.js';
 import { startRest, resting } from './rest.js';
 import { ACT } from './act.js';
 
@@ -27,14 +30,16 @@ export function nativeSnap() {
     const run = w.task ? { i: w.task.i, n: w.task.n, a: w.task.a, e: w.task.e, task: 1, k: w.task.k, c: rm?.color || '#4cc9c0' }
       : w.run ? { i: w.run.i, n: w.run.n, a: r?.a || w.run.since, e: null, task: 0, c: w.run.c } : null;
     const btn = [];
+    // The last 7 days of a counter, oldest first (One habit's medium widget draws them as bars).
+    const h7 = k => Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return k === 'water' ? water(d) : countOn(d, k); });
     // Timers you start and stop: the good ones first, never Screen (Screen Time maps it) or a private one.
     for (const m of active('moments').filter(m => !m.vault && m.id !== 'screen').sort((a, b) => (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1)))
       btn.push({ k: `toggle:${m.id}`, ty: 't', n: showName(m), i: m.icon || '⏱', c: m.color || '#64748b', on: r?.c === m.id ? 1 : 0, a: r?.c === m.id ? r.a : 0 });
     // Counters: each tap is one (or one glass of water).
     for (const hb of active('habits').filter(hb => !hb.vault && !hb.quiet))
-      btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0, pr: hb.unit === 'min' ? [] : pricesOf(hb) });
-    btn.push({ k: 'water', ty: 'c', n: 'Water', i: '💧', c: '#38bdf8', cnt: water(t), cap: 0, u: 'ml', step: +S.settings.glass || 250, goal: +S.settings.waterGoal || 0, la: lastLog('water')?.at || 0 });
-    btn.push({ k: 'urge_resisted', ty: 'c', n: 'Urge beaten', i: '🛡️', c: '#22c55e', cnt: countOn(t, 'urge_resisted'), cap: 0, u: '', step: 1, la: lastLog('urge_resisted')?.at || 0 });
+      btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0, pr: hb.unit === 'min' ? [] : pricesOf(hb), h7: h7(hb.id) });
+    btn.push({ k: 'water', ty: 'c', n: 'Water', i: '💧', c: '#38bdf8', cnt: water(t), cap: 0, u: 'ml', step: +S.settings.glass || 250, goal: +S.settings.waterGoal || 0, la: lastLog('water')?.at || 0, h7: h7('water') });
+    btn.push({ k: 'urge_resisted', ty: 'c', n: 'Urge beaten', i: '🛡️', c: '#22c55e', cnt: countOn(t, 'urge_resisted'), cap: 0, u: '', step: 1, la: lastLog('urge_resisted')?.at || 0, h7: h7('urge_resisted') });
     // Tonight's shutdown for the Lock Screen widget: the time (minutes after midnight), done, nights on time.
     const T = shutdownMin(), ss = T != null ? shutdownStats(7) : null;
     const fl = (w.floor || []).map(f => ({ k: `floor:${f.id}`, i: f.i, n: f.n, ok: (w.floorDone || []).includes(f.id) ? 1 : 0 }));
@@ -49,9 +54,23 @@ export function nativeSnap() {
         // Each reminder's button: start the to-do, or mark the food ordered.
         act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm)],
       live: liveList(t, r, rm, w),
+      ...glance(t),
       health: healthList(t),
     };
   } finally { S.settings.stealth = st; }
+}
+
+// For the Day score, Doctor mode, Study week, Food, Duty and Battery widgets. Only totals and the six
+// Doctor mode pillars (duty, gym, fuel, sleep, study, clean): nothing names a habit.
+function glance(t) {
+  const out = {}, safe = (k, f) => { try { out[k] = f(); } catch { /* left out: the widget shows a dash */ } };
+  safe('score', () => score(t)?.v ?? null);
+  safe('dw', () => { const W = doctorWeek(t); return W ? { s: W.score, p: W.p.map(x => ({ k: x.k, i: x.i, n: x.n, v: x.v, got: x.got, goal: x.goal })) } : null; });
+  safe('sw', () => { const W = studyWeek(t); return { g: W.goal, done: W.done, pace: Math.round(W.pace), m: W.days.map(x => x.m) }; });
+  safe('fuel', () => ({ p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0 }));
+  safe('mood', () => peekDay(t)?.mood ?? null);
+  safe('duty', () => ({ pl: dutyPlanned(t) ? 1 : 0, s: dutyAttend(t)?.s || '' }));
+  return out;
 }
 
 // Meals and water of today and yesterday, for Apple Health (the app saves the ones switched on in
