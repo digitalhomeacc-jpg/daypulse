@@ -134,7 +134,7 @@ function defaults() {
     app: 'daypulse', v: 5,
     settings: {
       stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
-      weightGoal: null, kcalGoal: null, body: {}, studyWeek: 14, privLocal: true, screenAsDrift: true, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
+      weightGoal: null, kcalGoal: null, body: {}, studyWeek: 14, privLocal: true, screenAsDrift: false, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
       backTap2: 'cigs:10', tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; } })(),
     },
     lists: defaultLists(),
@@ -190,6 +190,9 @@ export function mergeState(raw) {
     if ((lists.moments || []).some(m => D[m.id] && m.kind == null)) { lists.moments = lists.moments.map(m => D[m.id] && m.kind == null ? { ...m, kind: D[m.id].kind, ...(D[m.id].allow != null && m.allow == null ? { allow: D[m.id].allow } : {}) } : m); t.lists = Date.now(); }
     settings.kindSeeded = true; t.settings = Date.now();
   }
+  // 9.26.8: Screen Time out of Idle / Drift (the phone's open/close signals miss too much); the
+  // hourly check-in asks what the untimed time was instead. Once: you can turn it back on.
+  if (!raw.settings?.ckSeeded) { settings.screenAsDrift = false; settings.ckSeeded = true; t.settings = Date.now(); }
   // 9.17.2: "Later · in 30 min" briefly stored display text ("2:30p") as the new time, read as 2 am or
   // not at all. Drop any such value: the task goes back to its own time.
   for (const r of Object.values(raw.days || {})) for (const k of Object.keys(r?.c || {})) if (k.startsWith('l:') && !/^\d{1,2}:\d{2}$/.test(r.c[k])) { delete r.c[k]; r.t = Date.now(); }

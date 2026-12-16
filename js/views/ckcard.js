@@ -1,0 +1,26 @@
+// The hourly check-in on Today: one past hour at a time, oldest first, answered in one tap.
+import { S, h, hm, dur, showName } from '../core.js';
+import { haptic, toast } from '../ui.js';
+import { ACT, commit } from '../act.js';
+import { openHours, choices, matchAnswer, answer, skipHour } from '../checkin.js';
+
+export function ckCard() {
+  if (S.settings.checkin === false) return '';
+  const L = openHours(); if (!L.length) return '';
+  const o = L[0], { ms, dk } = choices(o), b = `data-h="${o.h}"`;
+  const chip = (k, id, lab) => `<button class="chip" data-act="ck-pick" ${b} data-k="${k}" data-id="${h(id)}">${lab}</button>`;
+  return `<div class="card ck" data-key="ck">
+    <div class="ck-h"><b>What were you doing, ${hm(o.h)}–${hm(o.h + 60)}?</b>${L.length > 1 ? `<span class="faint small num">1 of ${L.length}</span>` : ''}</div>
+    <p class="hint" style="margin:2px 0 8px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
+    <div class="chips flat">${ms.map(m => chip('m', m.id, `${h(m.icon || '⏱')} ${h(showName(m))}`)).join('')}${dk.map(x => chip('d', x.id, `⏳ ${h(x.name)}`)).join('')}${chip('idle', '', '⏳ Just idle')}</div>
+    <div class="ck-in"><input class="in sm" data-in="ck-txt" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button></div>
+  </div>`;
+}
+const done = msg => { if (!msg) return; haptic(); commit(); toast(msg); };
+ACT['ck-pick'] = el => done(answer(+el.dataset.h, { k: el.dataset.k, id: el.dataset.id || null }));
+ACT['ck-save'] = el => {
+  const v = document.querySelector('[data-in="ck-txt"]')?.value || '', a = matchAnswer(v);
+  if (!a) { toast('Type what you were doing, or tap one above'); return; }
+  done(answer(+el.dataset.h, a));
+};
+ACT['ck-skip'] = el => { skipHour(+el.dataset.h); haptic(); commit(); };

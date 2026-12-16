@@ -1476,3 +1476,8 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 /* DoctorMe iPhone app: switch to PG27 */
 .dm-sw { align-self: flex-end; margin-bottom: 2px; display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 16px; background: rgba(129, 140, 248, .2); color: #a5b4fc; font: 600 13px -apple-system, system-ui; text-decoration: none; white-space: nowrap; flex: none; }
 .dm-sw:active { opacity: .6; }
+/* The hourly check-in */
+.ck .ck-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ck .chips.flat { flex-wrap: wrap; gap: 6px; }
+.ck-in { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.ck-in .in { flex: 1; min-width: 0; }
