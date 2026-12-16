@@ -55,32 +55,32 @@ public struct OneHabitInput: Identifiable, Hashable, Sendable {
 // MARK: - Sample Data
 
 public extension OneHabitInput {
-    static func sampleAirBreak(referenceDate: Date = .now) -> OneHabitInput {
+    static func sampleCoffee(referenceDate: Date = .now) -> OneHabitInput {
         OneHabitInput(
-            id: "cigs",
-            name: "Air Break · C",
-            symbolName: WidgetUISymbols.symbol(forKey: "cigs"),
+            id: "coffee",
+            name: "Coffee",
+            symbolName: WidgetUISymbols.symbol(forKey: "coffee"),
             count: 2,
             cap: 3,
             unit: "",
             step: 1,
             lastLoggedAt: referenceDate.addingTimeInterval(-(2 * 3600 + 18 * 60)),
-            accentHex: "#f43f5e",
+            accentHex: "#f59e0b",
             app: .dayPulse
         )
     }
 
     static func sampleAtCap(referenceDate: Date = .now) -> OneHabitInput {
         OneHabitInput(
-            id: "cigs",
-            name: "Air Break · C",
-            symbolName: WidgetUISymbols.symbol(forKey: "cigs"),
+            id: "coffee",
+            name: "Coffee",
+            symbolName: WidgetUISymbols.symbol(forKey: "coffee"),
             count: 3,
             cap: 3,
             unit: "",
             step: 1,
             lastLoggedAt: referenceDate.addingTimeInterval(-34 * 60),
-            accentHex: "#f43f5e",
+            accentHex: "#f59e0b",
             app: .dayPulse
         )
     }
@@ -88,7 +88,7 @@ public extension OneHabitInput {
     static func sampleDrift(referenceDate: Date = .now) -> OneHabitInput {
         OneHabitInput(
             id: "drift",
-            name: "Idle / Drift",
+            name: "Idle time",
             symbolName: WidgetUISymbols.symbol(forKey: "drift"),
             count: 30,
             cap: 45,
@@ -100,17 +100,17 @@ public extension OneHabitInput {
         )
     }
 
-    static var sampleCleanEvening: OneHabitInput {
+    static var sampleEveningWalk: OneHabitInput {
         OneHabitInput(
-            id: "evening-j",
-            name: "Evening Break · J",
-            symbolName: WidgetUISymbols.symbol(forKey: nil, emoji: "🌫️"),
+            id: "walk",
+            name: "Evening walk",
+            symbolName: WidgetUISymbols.symbol(forKey: "walk"),
             count: 0,
             cap: 1,
             unit: "",
             step: 1,
             lastLoggedAt: nil,
-            accentHex: "#fb923c",
+            accentHex: "#4cc9c0",
             app: .dayPulse
         )
     }
@@ -360,7 +360,7 @@ public extension OneHabitWidgetView where AddButton == OneHabitAddLabel {
     VStack(spacing: 12) {
         HStack(spacing: 12) {
             WidgetUIPreviewCard(app: .dayPulse, size: .small, mode: .fullColor) {
-                OneHabitWidgetView(habit: .sampleAirBreak())
+                OneHabitWidgetView(habit: .sampleCoffee())
             }
             WidgetUIPreviewCard(app: .dayPulse, size: .small, mode: .fullColor) {
                 OneHabitWidgetView(habit: .sampleAtCap())
@@ -371,7 +371,7 @@ public extension OneHabitWidgetView where AddButton == OneHabitAddLabel {
                 OneHabitWidgetView(habit: .sampleDrift())
             }
             WidgetUIPreviewCard(app: .dayPulse, size: .small, mode: .fullColor) {
-                OneHabitWidgetView(habit: .sampleCleanEvening)
+                OneHabitWidgetView(habit: .sampleEveningWalk)
             }
         }
     }
@@ -382,7 +382,7 @@ public extension OneHabitWidgetView where AddButton == OneHabitAddLabel {
 #Preview("Small One-Habit · Tinted & Clear") {
     HStack(spacing: 12) {
         WidgetUIPreviewCard(app: .dayPulse, size: .small, mode: .tinted(WidgetUIPalette.dayPulse)) {
-            OneHabitWidgetView(habit: .sampleAirBreak())
+            OneHabitWidgetView(habit: .sampleCoffee())
         }
         WidgetUIPreviewCard(app: .dayPulse, size: .small, mode: .clear) {
             OneHabitWidgetView(habit: .sampleDrift())

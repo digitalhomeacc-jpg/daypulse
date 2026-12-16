@@ -242,7 +242,7 @@ public extension LiveTimerSlotInput {
             app: .dayPulse,
             title: "Social",
             subtitle: "60 min allowance",
-            symbolName: WidgetUISymbols.symbol(forKey: "gang"),
+            symbolName: WidgetUISymbols.symbol(forKey: "social"),
             accentHex: "#f59e0b",
             startedAt: referenceDate.addingTimeInterval(-52 * 60),
             targetMinutes: 60,

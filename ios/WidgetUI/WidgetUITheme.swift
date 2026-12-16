@@ -224,10 +224,11 @@ public enum WidgetUISymbols {
                 .replacingOccurrences(of: "toggle:", with: "")
                 .replacingOccurrences(of: "focus:", with: "")
             switch normalized {
-            // DayPulse habits (stealth)
-            case "cigs": return "wind"
-            case "joints": return "cloud.fog.fill"
+            // DayPulse tracked items (neutral keys)
+            case "coffee", "break": return "cup.and.saucer.fill"
+            case "walk": return "figure.walk"
             case "drift": return "hourglass"
+            case "habit": return "checkmark.circle.fill"
             case "water": return "drop.fill"
             case "urge_resisted", "urge": return "shield.checkmark.fill"
             case "shutdown": return "moon.stars.fill"
@@ -236,8 +237,8 @@ public enum WidgetUISymbols {
             case "study": return "book.fill"
             case "gym": return "dumbbell.fill"
             case "craft": return "guitars.fill"
-            case "gang": return "person.2.fill"
-            case "poker": return "suit.spade.fill"
+            case "social": return "person.2.fill"
+            case "games": return "gamecontroller.fill"
             case "sleep": return "bed.double.fill"
             case "routine": return "shower.fill"
             // DayPulse Floor items
@@ -255,7 +256,6 @@ public enum WidgetUISymbols {
             case "notes": return "book.closed.fill"
             case "other": return "books.vertical.fill"
             case "lecture": return "play.rectangle.fill"
-            case "break": return "cup.and.saucer.fill"
             case "order": return "bag.fill"
             default: break
             }
@@ -263,8 +263,7 @@ public enum WidgetUISymbols {
 
         if let e = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), !e.isEmpty {
             switch e {
-            case "💨": return "wind"
-            case "🌫️", "🌫": return "cloud.fog.fill"
+            case "🚶": return "figure.walk"
             case "⏳": return "hourglass"
             case "💧": return "drop.fill"
             case "🛡️", "🛡": return "shield.checkmark.fill"
@@ -274,7 +273,6 @@ public enum WidgetUISymbols {
             case "🏋️", "🏋": return "dumbbell.fill"
             case "🎸": return "guitars.fill"
             case "🫂": return "person.2.fill"
-            case "🃏": return "suit.spade.fill"
             case "🚿": return "shower.fill"
             case "✅": return "checklist"
             case "🗂️", "🗂": return "rectangle.stack.fill"
@@ -391,6 +389,7 @@ public struct WidgetUIPrivatePlaceholderView: View {
 enum WidgetUIPreviewSize {
     case small
     case medium
+    case large
     case accessoryCircular
     case accessoryRectangular
 
@@ -398,6 +397,7 @@ enum WidgetUIPreviewSize {
         switch self {
         case .small: return CGSize(width: 169, height: 169)
         case .medium: return CGSize(width: 360, height: 169)
+        case .large: return CGSize(width: 360, height: 376)
         case .accessoryCircular: return CGSize(width: 60, height: 60)
         case .accessoryRectangular: return CGSize(width: 164, height: 60)
         }
@@ -405,7 +405,7 @@ enum WidgetUIPreviewSize {
 
     var cornerRadius: CGFloat {
         switch self {
-        case .small, .medium: return 24
+        case .small, .medium, .large: return 24
         case .accessoryCircular: return 30
         case .accessoryRectangular: return 14
         }
@@ -413,7 +413,7 @@ enum WidgetUIPreviewSize {
 
     var padding: CGFloat {
         switch self {
-        case .small, .medium: return 14
+        case .small, .medium, .large: return 14
         case .accessoryCircular, .accessoryRectangular: return 0
         }
     }

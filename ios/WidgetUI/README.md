@@ -28,7 +28,7 @@ All views take plain value-type inputs, include Xcode `#Preview` blocks with sam
 - `WidgetUIPalette`: App and semantic colors + `WidgetUIPalette.color(hex:fallback:)` (namespaced so it does not collide with `Color.init(hex:)` in `Common.swift`).
 - `WidgetUIStyle`: Adaptive surface fills, strokes, tracks, and text inks for `.fullColor`, `.accented` (Home Screen Tinted / Clear), and `.vibrant` (Lock Screen).
 - `WidgetUIBackground(app:accentOverride:)`: Drop-in view for `.containerBackground(for: .widget) { ... }` (tinted charcoal in `.fullColor`, `.clear` in Tinted/Clear).
-- `WidgetUISymbols.symbol(forKey:emoji:fallback:)`: Maps DayPulse / PG27 snapshot keys (`cigs`, `drift`, `water`, `urge_resisted`, `shutdown`, `duty`, `study`, `gym`, `craft`, `gang`, `poker`, `qbank`, `anki`, `pyq`, `notes`, `floor:*`, etc.) or emoji strings to crisp SF Symbols.
+- `WidgetUISymbols.symbol(forKey:emoji:fallback:)`: Maps DayPulse / PG27 snapshot keys (`coffee`, `walk`, `drift`, `habit`, `water`, `urge_resisted`, `shutdown`, `duty`, `study`, `gym`, `craft`, `social`, `games`, `qbank`, `anki`, `pyq`, `notes`, `floor:*`, etc.) or emoji strings to crisp SF Symbols.
 - `WidgetUIFormat`: `shortDuration(minutes:)`, `count(_:unit:)`, `waterLiters(_:)`, `waterCompact(_:)`, `clock(seconds:)`, `shortTime(_:)`.
 - `WidgetUIPrivatePlaceholderView`: Neutral `"Hidden"` fallback if an `isPrivate == true` item is passed to a single-item widget.
 
@@ -37,8 +37,8 @@ All views take plain value-type inputs, include Xcode `#Preview` blocks with sam
 - **View**: `OneHabitWidgetView<AddButton: View>` (plus plain-value initializer when `AddButton == OneHabitAddLabel`).
 - **Button Label**: `OneHabitAddLabel(unit:step:accent:)` (`50×44pt` minimum tap area).
 - **Input (`OneHabitInput`)**:
-  - `id: String` — habit key (e.g. `"cigs"`, `"drift"`, or any custom habit id).
-  - `name: String` — stealth label (e.g. `"Air Break · C"`).
+  - `id: String` — tracked item key (e.g. `"coffee"`, `"walk"`, `"drift"`).
+  - `name: String` — neutral display label (e.g. `"Coffee"`, `"Idle time"`, `"Evening walk"`).
   - `symbolName: String` — SF Symbol name.
   - `count: Double` — today's total.
   - `cap: Double` — daily cap (`0` = no cap).
@@ -90,6 +90,17 @@ All views take plain value-type inputs, include Xcode `#Preview` blocks with sam
   - `LiveTimerProgressRing` (system-animated `ProgressView(timerInterval:).progressViewStyle(.circular)` when running with a finite target, crisp vector ring when paused or open-ended).
 - **Inputs**:
   - `LiveTimerSlotInput` (`id`, `app`, `title`, `subtitle`, `symbolName`, `accentHex`, `startedAt`, `isPaused`, `elapsedSeconds`, `targetMinutes`, `isAllowance`, `fixedEndDate`, `countdownEndDate`, `countdownLabel`, `countValue`, `countTemplate`, `rightCount`, `wrongCount`, `actions: [LiveTimerActionInput]`, `isPrivate`).
+
+### 8. Multi-Level Widget Menus — `WidgetMenuViews.swift`
+
+- **Views**:
+  - `WidgetMenuView<BackButton, DoneButton, OptionButton>` (plus plain-value initializer): displays up to **3 levels** in `.systemLarge`, **2 levels** side-by-side in `.systemMedium`, and **1 level** in `.systemSmall`, keeping only `levels.suffix(maxVisibleLevels)` so the user always sees the current drill-down depth and its immediate parent trail.
+  - `WidgetMenuLevelCard<BackButton, DoneButton, OptionButton>` (plus plain-value initializer): renders one level with a back arrow (`WidgetMenuBackLabel`), breadcrumb (`WidgetMenuLevelInput.breadcrumb`), optional instant-log confirmation badge (`loggedNotice`), `Done` button (`WidgetMenuDoneLabel`), and an adaptive grid of large tap-target option tiles (`WidgetMenuOptionLabel`).
+- **Inputs**:
+  - `WidgetMenuStateInput(app: WidgetUIApp, accentHex: String?, levels: [WidgetMenuLevelInput])`
+  - `WidgetMenuLevelInput(id: String, title: String, breadcrumb: [String], loggedNotice: String?, options: [WidgetMenuOptionInput], canGoBack: Bool, app: WidgetUIApp, accentHex: String?)`
+  - `WidgetMenuOptionInput(id: String, title: String, subtitle: String?, symbolName: String?, accentHex: String?, isSelected: Bool, hasChildren: Bool, isPrivate: Bool)`
+  - `WidgetMenuLayoutSize`: `.automatic`, `.small`, `.medium`, `.large`
 
 ---
 
@@ -389,5 +400,140 @@ ActivityConfiguration(for: TimerAttributes.self) { ctx in
     }
     .keylineTint(primary.map { WidgetUIPalette.accent(for: $0.app, hexOverride: $0.accentHex) } ?? WidgetUIPalette.dayPulse)
     .widgetURL(URL(string: "doctorme://\(ctx.state.dp?.app ?? "pg")"))
+}
+```
+
+---
+
+### Step C — Switching Widget Menu Levels with App Intents & 10-Second Auto-Reset
+
+WidgetKit widgets cannot run background timers, so multi-level menus use a tiny shared state in `Box` (`Store.swift`) paired with a **two-entry timeline** in `SnapProvider`:
+
+1. **Store the active menu path + expiry (`now + 10s`) in shared storage**:
+   - First tap on the widget's root action calls `recordTap(...)` **immediately** (so the tap is never lost even if the user locks their phone right away), then writes `MenuNavState(path: [rootKey], lastTapId: tapId, expiresAt: Date().addingTimeInterval(10))` into `Box.set("menu.\(app)", ...)` and reloads widget timelines.
+   - Tapping a deeper option records an optional detail patch (linked to `lastTapId` or amending the active timer/session), pushes the selection onto `path` (or closes the menu if it was the final leaf), refreshes `expiresAt = Date().addingTimeInterval(10)`, and reloads timelines.
+   - Tapping **Back** pops the last element from `path` (closing to home if `path` becomes empty) and refreshes `expiresAt` to `+10s`.
+   - Tapping **Done** clears `path` (`Box.set("menu.\(app)", Data())`) and reloads timelines back to the home view at once.
+2. **Automatic 10-second reset in `SnapProvider.getTimeline`**:
+   - Read the saved `MenuNavState` for `app`.
+   - If `menu.expiresAt > now` and `!menu.path.isEmpty`, return **two** `TimelineEntry` entries in `Timeline(entries:policy:)`:
+     - Entry 1 (`date: now`): includes the open `menu` (`WidgetMenuStateInput`) built from `menu.path`.
+     - Entry 2 (`date: menu.expiresAt`): has `menu: nil` (home view), with `.after(now.addingTimeInterval(15 * 60))` policy.
+   - WidgetKit automatically swaps Entry 1 -> Entry 2 at the 10-second mark with zero background execution needed.
+
+#### Example Shared Menu State & Intents
+
+```swift
+struct WidgetMenuNavState: Codable, Hashable {
+    var path: [String]          // e.g. ["study", "qbank", "Pathology"]
+    var lastTapId: String?      // tap id created on the initial tap, if detail amends it
+    var expiresAt: Date
+
+    static func load(app: String) -> WidgetMenuNavState? {
+        guard let data = Box.data("menu.\(app)"),
+              let state = try? JSONDecoder().decode(WidgetMenuNavState.self, from: data),
+              !state.path.isEmpty,
+              state.expiresAt > Date() else { return nil }
+        return state
+    }
+
+    static func save(_ state: WidgetMenuNavState?, app: String) {
+        if let state, !state.path.isEmpty, let data = try? JSONEncoder().encode(state) {
+            Box.set("menu.\(app)", data)
+        } else {
+            Box.set("menu.\(app)", Data())
+        }
+    }
+}
+
+struct MenuOptionIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Choose Widget Menu Option"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "App") var app: String
+    @Parameter(title: "Next Path") var nextPath: [String]
+    @Parameter(title: "Kind") var kind: String
+    @Parameter(title: "Value") var val: Double
+    @Parameter(title: "Note") var note: String
+    @Parameter(title: "Keep Open") var keepOpen: Bool
+
+    init() {}
+    init(app: String, nextPath: [String], kind: String = "", val: Double = 1, note: String = "", keepOpen: Bool = true) {
+        self.app = app; self.nextPath = nextPath; self.kind = kind; self.val = val; self.note = note; self.keepOpen = keepOpen
+    }
+
+    func perform() async throws -> some IntentResult {
+        var tapId = WidgetMenuNavState.load(app: app)?.lastTapId
+        if !kind.isEmpty {
+            let newId = Store.addTap(app: app, kind: kind, val: val, note: note)
+            tapId = tapId ?? newId
+            Optimistic.apply(app: app, kind: kind, val: val, note: note)
+            Live.followWidget(app: app, kind: kind)
+            await Live.sync()
+        }
+        let updated = keepOpen && !nextPath.isEmpty
+            ? WidgetMenuNavState(path: nextPath, lastTapId: tapId, expiresAt: Date().addingTimeInterval(10))
+            : nil
+        WidgetMenuNavState.save(updated, app: app)
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+struct MenuNavControlIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Widget Menu Navigation"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "App") var app: String
+    @Parameter(title: "Done") var closeAll: Bool
+
+    init() {}
+    init(app: String, closeAll: Bool) { self.app = app; self.closeAll = closeAll }
+
+    func perform() async throws -> some IntentResult {
+        if closeAll {
+            WidgetMenuNavState.save(nil, app: app)
+        } else if var current = WidgetMenuNavState.load(app: app) {
+            _ = current.path.popLast()
+            current.expiresAt = Date().addingTimeInterval(10)
+            WidgetMenuNavState.save(current.path.isEmpty ? nil : current, app: app)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+```
+
+#### Timeline Provider & View Wiring
+
+```swift
+// In SnapProvider.getTimeline(in:completion:)
+let now = Date()
+if let nav = WidgetMenuNavState.load(app: app), nav.expiresAt > now {
+    let openEntry = SnapEntry(date: now, s: Store.snap(app), ok: ok, menuPath: nav.path)
+    let resetEntry = SnapEntry(date: nav.expiresAt, s: Store.snap(app), ok: ok, menuPath: nil)
+    completion(Timeline(entries: [openEntry, resetEntry], policy: .after(now.addingTimeInterval(15 * 60))))
+} else {
+    completion(Timeline(entries: [SnapEntry(date: now, s: Store.snap(app), ok: ok, menuPath: nil)], policy: .after(now.addingTimeInterval(15 * 60))))
+}
+
+// In the widget view body when `menuState` is non-nil:
+WidgetMenuView(state: menuState) { _, label in
+    Button(intent: MenuNavControlIntent(app: "dp", closeAll: false)) { label }
+        .buttonStyle(.plain)
+} doneButton: { _, label in
+    Button(intent: MenuNavControlIntent(app: "dp", closeAll: true)) { label }
+        .buttonStyle(.plain)
+} optionButton: { level, option, label in
+    Button(intent: MenuOptionIntent(
+        app: "dp",
+        nextPath: menuPath + [option.id],
+        kind: option.id,
+        keepOpen: option.hasChildren
+    )) { label }
+        .buttonStyle(.plain)
+}
+.containerBackground(for: .widget) {
+    WidgetUIBackground(app: menuState.app)
 }
 ```
