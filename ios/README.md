@@ -2,18 +2,11 @@
 
 DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
 
-- **Home Screen widgets** for both apps. The DayPulse widget shows what's running (with ■ Stop and
-  ✓ Done), the next to-do (with ▶ Start), timers and counters you can tap, and the Floor. The PG27
-  widget shows study today against your goal and the focus timer (pause, resume, finish), and lets
-  you start a Q-bank, Anki, PYQs or Notes session.
-- **Sixteen Home Screen widgets** (see "Adding the widgets"), most in several sizes: One habit,
-  Water, Food, Floor, Timers, Next up, To-do list, Day score, Doctor mode, Study week, Duty,
-  Battery check-in, Beat an urge, Menu, DayPulse and PG27.
-  Big numbers that roll when they change, clocks that tick by themselves, buttons that log at
-  once, DayPulse in teal and PG27 in indigo. They look right in the Default, Tinted and Clear
-  Home Screen styles.
-- **Lock Screen widgets** for both apps: At a glance, One habit, Day score, Floor, Study week,
-  Next up, a running timer, and one-tap **+ Water**, **Urge beaten** and **Shutdown**.
+- **Six Home Screen widgets**, each a different job (see "Adding the widgets"): Today, Now, Log,
+  Timers, Day and PG27. Today and Now are built on what you planned against what it really took:
+  tap a to-do or Floor item and it asks "Starting now" (its timer runs) or "Already done" (ticks it).
+- **Lock Screen widgets**: Now, At a glance, Day, PG27, and one-tap **+ Water**, **Urge beaten** and
+  **Shutdown**.
 - **Lock Screen and Dynamic Island timers** (Live Activities) for every timer in both apps, each
   with its own icon, colour and name (stealth names; the private habit never shows). DayPulse is on
   the left of the Island and PG27 on the right when both run. Sleep is left out, and a DayPulse
@@ -104,41 +97,27 @@ The app keeps its own copy of each app's data, separate from Safari's.
 ## Adding the widgets
 
 - **Home Screen:** long press the Home Screen → Edit → Add Widget → DoctorMe. Pick:
-  - **One habit** (small, medium, Lock Screen): one counter with today's count against its cap,
-    time since the last one, and + to log. Medium adds the last 7 days as bars. Long press it →
-    Edit Widget to choose which counter.
-  - **Water** (small): litres against the goal, + a glass and + 500 ml.
-  - **Food** (small, medium): protein and calories against the goal; medium has your foods to
-    tap and log.
-  - **Floor** (small, medium, large, Lock Screen): today's Floor; tap an item to tick it. Small
-    shows a ring and the next item, large the whole list.
-  - **Timers** (small, medium, large): timers started or stopped with a tap. Edit Widget → App
-    picks DayPulse's timers or PG27's sessions, and Timers picks which ones (small shows the
-    first, large up to eight).
-  - **Next up** (small, medium, Lock Screen): the next to-do (or PG27's next study block), a
-    countdown to it, and Start. Medium shows the next three with Start and Done. Edit Widget →
-    App picks which.
-  - **To-do list** (medium, large): today's to-dos; tick them off.
-  - **Day score** (small, Lock Screen): today's score as a ring.
-  - **Doctor mode** (medium, large): this week's doctor goals.
-  - **Study week** (small, medium, Lock Screen): PG27 hours this week against the goal, your pace,
-    and Study to start or stop the timer.
-  - **Duty** (small): on or off duty, with a button, and this week's planned shifts.
-  - **Battery check-in** (small, medium): tap a face to log how you feel, 1 to 5.
-  - **Beat an urge** (small): one tap logs an urge beaten; tapping elsewhere opens SOS.
-  - **Menu** (small, medium or large): tap an option, then pick inside the widget. DayPulse:
-    Water (one, two or three glasses), Habits (each habit, then its price or minutes), Timers,
-    Floor, Food (one of your foods) and Urge (beaten, or gum instead). PG27: start a session
-    (Q-bank, Anki, PYQs, Notes), or Pause/Resume, Finish, Right and Wrong for the one going.
-    A pick logs at once and the menu closes with a ✓. Back steps up a level, Done closes it.
-    Medium shows two levels side by side, large three. Edit Widget → App picks DayPulse or PG27.
-  - The older **DayPulse** (small, medium or large) and **PG27** (small or medium) widgets are
-    still there.
+  - **Today** (medium, large): your to-dos and the Floor in one list. Each row shows what you
+    planned (or what it usually takes you, "~25m"), and once done what it took, with +7m or "on
+    plan". Tap a row: **Starting now** starts its timer and the Lock Screen timer, **Already done**
+    ticks it. The running one sits on top with its clock, a bar that fills to its plan, and Done.
+    Large adds how far over plan you usually run (last 4 weeks).
+  - **Now** (small): the one running, its clock against its plan, and Done. Nothing running: the
+    next one, with Start and Done.
+  - **Log** (small 4 buttons, medium 8): one tap each, with today's count. Long press → Edit Widget
+    → Buttons picks them: water, your counters, urge beaten, foods, Floor items, timers, Shutdown.
+  - **Timers** (small, medium, large): tap to start or stop. Edit Widget → App picks DayPulse or
+    PG27, and Timers picks which.
+  - **Day** (medium, large): your score, how much is done, planned against what it took today,
+    and how far over plan you usually run. Large adds the Doctor mode week.
+  - **PG27** (small, medium): study today and the focus timer.
+  - Logging, ticking and the "starting or done?" question run inside the widget, so it redraws at
+    once. Starting or stopping a timer wakes the app for a moment, because the Lock Screen timer
+    can only be started from the app.
 - **Lock Screen:** long press the Lock Screen → Customize → Lock Screen → tap the widget area →
-  DoctorMe. **At a glance** (a line above the clock, or a box), **One habit**, **Day score**,
-  **Floor** (a tap ticks the next item), **Study week**, **Next up**, **DayPulse**, **PG27**, and
-  **+ Water**, **Urge beaten** and **Shutdown**, round or wide; a tap logs it.
-- **StandBy** (iPhone on its side while charging) shows the small Home Screen widgets.
+  DoctorMe: **Now** (the running clock or what's next; round or wide), **At a glance** (a line
+  above the clock, or a box), **Day** (your score), **PG27**, and **+ Water**, **Urge beaten** and
+  **Shutdown**, round or wide; a tap logs it.
 - **Controls:** open Control Center → long press → Add a Control → DoctorMe: + Water,
   Urge beaten, Shutdown, Quick log (any button), Sleep, Duty, Floor: next, Study timer, PG27 focus. Or Lock Screen →
   Customize → the buttons at the bottom. Or Settings → Action Button → Controls.
@@ -249,15 +228,15 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
     App closed, Quick log).
 - `ios/Shared`: code used by both the app and the widgets.
   - `Store.swift`: the shared data and how a tap shows on the widget at once.
-  - `Intents.swift`: what each tap does.
+  - `Intents.swift`: what each tap does. `QuickTapIntent` runs inside the widget (logging,
+    ticking); `TapIntent` wakes the app for a moment (starting or stopping a timer).
   - `Live.swift`: the Lock Screen timer.
   - `QuickLog.swift`: the buttons the Quick log Control and action can choose from.
-- `ios/Widgets`: the widgets, the Live Activity and the Controls. `HomeWidgets.swift`: One habit,
-  Floor, Timers and Next up. `MoreWidgets.swift`: the other new widgets and the Sleep, Duty and
-  Floor: next Controls. `LockActions.swift`: + Water, Urge beaten and Shutdown. `MenuWidget.swift`:
-  the Menu widget (its tree and taps are in `ios/Shared/Menu.swift`; which branch is open is kept
-  in the shared store, so the app and the widget agree).
-- `ios/WidgetUI`: how the new widgets, the Lock Screen timer and the Dynamic Island look (plain
+- `ios/Widgets`: the widgets, the Live Activity and the Controls. `DayWidgets.swift`: Today, Now,
+  Log and Day. `HomeWidgets.swift`: Timers and the shared entry and gate. `MoreWidgets.swift`: shared
+  parts, At a glance, and the Sleep, Duty and Floor: next Controls. `LockActions.swift`: + Water,
+  Urge beaten and Shutdown.
+- `ios/WidgetUI`: how the Timers widget, the Lock Screen timer and the Dynamic Island look (plain
   SwiftUI views fed from the snapshot; widget extension only). `ios/App/HapticPatterns.swift`:
   the app's own haptics (app only).
 - `js/native.js` in DayPulse and in PG27: the pages' side. It does nothing in Safari.

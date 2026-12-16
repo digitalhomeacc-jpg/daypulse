@@ -132,42 +132,50 @@ struct QuickLogControl: ControlWidget {
     }
 }
 
-// A bundle's builder takes a limited number of entries, so the newer ones come in two groups.
+// A bundle's builder takes a limited number of entries, so they come in groups.
 @main
 struct DoctorMeWidgets: WidgetBundle {
     var body: some Widget {
-        DPWidget()
-        PGWidget()
         TimerLive()
-        StudyControl()
-        FocusControl()
-        QuickLogControl()
         HomeWidgets().body
         ActionWidgets().body
-        MoreWidgets().body
-        MoreControls().body
+        AllControls().body
     }
 }
 
-/// One habit, Floor, Timers, Next up, Menu.
+/// The widgets: Today, Now, Log, Timers, Day and PG27 (Home Screen), At a glance (Lock Screen).
 struct HomeWidgets: WidgetBundle {
     var body: some Widget {
-        OneHabitWidget()
-        FloorWidget()
+        TodayWidget()
+        NowWidget()
+        LogWidget()
         TimersWidget()
-        NextUpWidget()
-        MenuWidget()
+        DayWidget()
+        PGWidget()
+        DMGlanceWidget()
     }
 }
 
-/// + Water, Urge beaten and Shutdown: on the Lock Screen and as Controls.
+/// + Water, Urge beaten and Shutdown on the Lock Screen.
 struct ActionWidgets: WidgetBundle {
     var body: some Widget {
         WaterLockWidget()
         UrgeLockWidget()
         ShutdownLockWidget()
+    }
+}
+
+/// Control Center, the Lock Screen's buttons and the Action button.
+struct AllControls: WidgetBundle {
+    var body: some Widget {
+        QuickLogControl()
         WaterControl()
         UrgeControl()
         ShutdownControl()
+        SleepControl()
+        DutyControl()
+        FloorNextControl()
+        StudyControl()
+        FocusControl()
     }
 }

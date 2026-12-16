@@ -2,10 +2,11 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal } from './core.js';
+import { S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek } from './coach.js';
 import { score } from './analysis.js';
-import { doctorWeek } from './tasks.js';
+import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn } from './tasks.js';
+import { dayPlan, allTasks } from './pva.js';
 import { dutyPlanned, dutyAttend } from './pg27.js';
 import { topMoves } from './views/now.js';
 import { applyQuick } from './quick.js';
@@ -70,6 +71,28 @@ function glance(t) {
   safe('fuel', () => ({ p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0 }));
   safe('mood', () => peekDay(t)?.mood ?? null);
   safe('duty', () => ({ pl: dutyPlanned(t) ? 1 : 0, s: dutyAttend(t)?.s || '' }));
+  // The Today and Now widgets: to-dos and the Floor in one list, each with what you planned (e), what
+  // it usually takes you (u) and what it has taken today (tk); the one running (lt), and today's plan
+  // against what happened (pv) with your usual overrun over 4 weeks (r: took / planned).
+  safe('day', () => {
+    const lt = liveTask(), live = lt && lt.d === t && !lt.m?.vault ? lt : null;
+    const row = (k, i, n, at, e, ok, f) => { const tk = tookOf(t, k), u = usualOf(k, t); return { k, i, n, at: at ?? null, e: e || null, u: u && u !== e ? u : null, tk: tk || 0, ok: ok ? 1 : 0, f: f ? 1 : 0, run: live?.key === k ? 1 : 0 }; };
+    const todo = widgetTasks(t).map(x => row(x.k, x.i, x.n, x.at, x.e, x.ok, 0));
+    const fe = Object.fromEntries(tasksOn(t).filter(x => x.kind === 'floor').map(x => [x.key, x.est]));
+    const floor = floorOn(t).map(f => row(`f:${f.id}`, f.icon || '✅', f.name, null, fe[`f:${f.id}`] || null, floorDone(t, f), 1));
+    const all = [...todo, ...floor];
+    return [...all.filter(x => x.run), ...all.filter(x => !x.run && !x.ok), ...all.filter(x => !x.run && x.ok)].slice(0, 14);
+  });
+  safe('lt', () => {
+    const lt = liveTask(); if (!lt || lt.d !== t || lt.m?.vault) return null;
+    const x = (out.day || []).find(y => y.k === lt.key); if (!x) return null;
+    return { k: lt.key, i: x.i, n: x.n, a: lt.a, e: x.e || x.u || null, b: Math.max(0, x.tk - Math.round((Date.now() - lt.a) / 6e4)) };
+  });
+  safe('pv', () => {
+    const P = dayPlan(t), A = allTasks(28).filter(x => x.both), e = A.reduce((a, x) => a + x.est, 0), tk = A.reduce((a, x) => a + x.took, 0);
+    const D = (out.day || []), dn = D.filter(x => x.ok && x.e && x.tk);
+    return { n: D.length, ok: D.filter(x => x.ok).length, e: dn.reduce((a, x) => a + x.e, 0), tk: dn.reduce((a, x) => a + x.tk, 0), pe: P.est, ptk: P.took, r: e >= 30 ? Math.round(tk / e * 100) / 100 : null };
+  });
   return out;
 }
 

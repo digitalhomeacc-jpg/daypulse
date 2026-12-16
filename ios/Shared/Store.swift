@@ -155,6 +155,10 @@ enum Box {
     static func hello() {
         let d = Data("\(Build.time) \(Date().timeIntervalSince1970)".utf8)
         if DM.isWidget {
+            // Once every 15 minutes at most: a Keychain write on every redraw made taps slow.
+            let u = UserDefaults.standard, now = Date().timeIntervalSince1970
+            if now - u.double(forKey: "hello.at") < 900 { return }
+            u.set(now, forKey: "hello.at")
             KC.setAll("diag.widget", Data(DM.diagnosis.utf8))
             if DM.widgetSeesApp { KC.setAll("diag.widget.ok", d) }
         } else {
@@ -241,7 +245,16 @@ enum Optimistic {
         var btn = (s["btn"] as? [[String: Any]]) ?? []
         var todo = (s["todo"] as? [[String: Any]]) ?? []
         var floor = (s["floor"] as? [[String: Any]]) ?? []
+        var dayL = (s["day"] as? [[String: Any]]) ?? []
         let run = s["run"] as? [String: Any]
+        /// The running to-do or Floor item stops: its minutes so far go on its row.
+        func endLive(done: Bool, key k: String) {
+            if let lt = s["lt"] as? [String: Any], let lk = lt["k"] as? String, lk == k || k == "*" {
+                let mins = ((now - (J(lt)["a"].num ?? now)) / 60000).rounded()
+                if let i = dayL.firstIndex(where: { ($0["k"] as? String) == lk }) { dayL[i]["tk"] = (J(dayL[i])["b"].num ?? J(lt)["b"].num ?? 0) + mins; dayL[i]["run"] = 0; if done { dayL[i]["ok"] = 1 } }
+                s["lt"] = NSNull()
+            }
+        }
         func timersOff() { for i in btn.indices where (btn[i]["ty"] as? String) == "t" { btn[i]["on"] = 0 } }
         let key = note.split(separator: "@").first.map(String.init) ?? ""
         // Arriving at or leaving a place ("start:gym" / "stop:gym"): a toggle, but only one way.
@@ -255,7 +268,7 @@ enum Optimistic {
         if kind.hasPrefix("toggle:") {
             if let i = btn.firstIndex(where: { ($0["k"] as? String) == kind }) {
                 let wasOn = J(btn[i])["on"].bool
-                timersOff()
+                timersOff(); endLive(done: false, key: "*")
                 if wasOn { s["run"] = NSNull() }
                 else {
                     btn[i]["on"] = 1; btn[i]["a"] = now
@@ -263,18 +276,29 @@ enum Optimistic {
                 }
             }
         } else if kind == "stop" || kind == "task_stop" {
-            timersOff(); s["run"] = NSNull()
+            timersOff(); s["run"] = NSNull(); endLive(done: false, key: "*")
         } else if kind == "task_done" {
-            let k = key == "*" ? (run?["k"] as? String ?? "") : key
+            let k = key == "*" ? (run?["k"] as? String ?? (J(s["lt"])["k"].str ?? "")) : key
             if let i = todo.firstIndex(where: { ($0["k"] as? String) == k }) { todo[i]["ok"] = 1 }
+            if let i = dayL.firstIndex(where: { ($0["k"] as? String) == k }) { dayL[i]["ok"] = 1 }
+            let fk = "floor:" + String(k.dropFirst(2))
+            if k.hasPrefix("f:"), let i = floor.firstIndex(where: { ($0["k"] as? String) == fk }) { floor[i]["ok"] = 1 }
+            endLive(done: true, key: k)
             if key == "*" || (run?["k"] as? String) == k { timersOff(); s["run"] = NSNull() }
         } else if kind == "task" {
-            if let t = todo.first(where: { ($0["k"] as? String) == key }) {
-                timersOff()
-                s["run"] = ["i": t["i"] ?? "⏱", "n": t["n"] ?? "Task", "c": "#4cc9c0", "a": now, "task": 1, "k": key, "e": t["e"] ?? NSNull()]
+            if let t = todo.first(where: { ($0["k"] as? String) == key }) ?? dayL.first(where: { ($0["k"] as? String) == key }) {
+                timersOff(); endLive(done: false, key: "*")
+                let e = J(t)["e"].num ?? J(t)["u"].num
+                s["run"] = ["i": t["i"] ?? "⏱", "n": t["n"] ?? "Task", "c": "#4cc9c0", "a": now, "task": 1, "k": key, "e": e.map { $0 as Any } ?? NSNull()]
+                let before = dayL.first(where: { ($0["k"] as? String) == key }).flatMap { J($0)["tk"].num } ?? 0
+                s["lt"] = ["k": key, "i": t["i"] ?? "⏱", "n": t["n"] ?? "Task", "a": now, "e": e.map { $0 as Any } ?? NSNull(), "b": before]
+                for i in dayL.indices { dayL[i]["run"] = (dayL[i]["k"] as? String) == key ? 1 : 0 }
+                if let i = dayL.firstIndex(where: { ($0["k"] as? String) == key }) { dayL[i]["b"] = before }
             }
         } else if kind.hasPrefix("floor:") {
             if let i = floor.firstIndex(where: { ($0["k"] as? String) == kind }) { floor[i]["ok"] = 1 }
+            let dk = "f:" + String(kind.dropFirst(6))
+            if let i = dayL.firstIndex(where: { ($0["k"] as? String) == dk }) { dayL[i]["ok"] = 1 }
         } else if let i = btn.firstIndex(where: { ($0["k"] as? String) == kind && ($0["ty"] as? String) == "c" }) {
             let step = J(btn[i])["step"].num ?? 1
             // Water: a glass, or the amount sent (+500 on the Water widget).
@@ -294,7 +318,7 @@ enum Optimistic {
             sh["done"] = 1
             s["shut"] = sh
         }
-        s["btn"] = btn; s["todo"] = todo; s["floor"] = floor
+        s["btn"] = btn; s["todo"] = todo; s["floor"] = floor; s["day"] = dayL
         Store.setSnap("dp", s)
     }
 }
