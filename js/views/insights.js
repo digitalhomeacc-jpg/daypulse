@@ -1,6 +1,6 @@
 // Insights: 30-day consistency, where the hours go, and correlations from your own data.
 // Each one says how many days it's based on, and stays quiet until there's enough.
-import { S, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak } from '../core.js';
+import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak } from '../core.js';
 import { ICON } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { days, pct, go, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
@@ -52,7 +52,7 @@ export function insights() {
     short: c.need != null ? 'Map a few more gym sessions' : `${f1(c.a)} vs ${f1(c.b)} slips a day`,
     text: c.need != null ? 'Map a few more gym sessions to see this.' : `On lifting days: <b>${f1(c.a)}</b> slips vs <b>${f1(c.b)}</b> on rest days.` });
   c = compare(D, d => screenMins(d).total >= 120, d => paint(d).totals.study ?? 0);
-  out.push({ k: 'screen', em: '📱', title: 'Screen Time vs study', c, A: 'Days with 2h+ scrolling', B: 'Lighter days', unit: 'studied', fmt: dur, go: ['screen', null, '📱', 'Screen Time'],
+  if (screenOn()) out.push({ k: 'screen', em: '📱', title: 'Screen Time vs study', c, A: 'Days with 2h+ scrolling', B: 'Lighter days', unit: 'studied', fmt: dur, go: ['screen', null, '📱', 'Screen Time'],
     short: c.need != null ? wait(c) : `${dur(c.a)} vs ${dur(c.b)} study`,
     text: c.need != null ? 'Needs a few more days on both sides of 2 hours of Screen Time.' : `Days with 2h+ scrolling: <b>${dur(c.a)}</b> studied, vs <b>${dur(c.b)}</b> on lighter days.` });
   const wd = [0, 0, 0, 0, 0, 0, 0], wn = [0, 0, 0, 0, 0, 0, 0];

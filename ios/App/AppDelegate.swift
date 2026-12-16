@@ -27,6 +27,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         let app = (info["app"] as? String) ?? "dp"
         // Snooze: the same reminder again later. I'm up (wake alarm): ends Sleep, which logs the wake.
         if response.actionIdentifier == "dm.snooze" { Alarms.snooze(response.notification.request); return }
+        // The hourly check-in, answered on the notification: a button, or typed.
+        if response.actionIdentifier.hasPrefix("dm.ck."), let d = info["ckd"] as? String, let h = info["ckh"] as? Int {
+            var v = ""
+            if let t = response as? UNTextInputNotificationResponse {
+                let s = t.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !s.isEmpty { v = "t:" + s }
+            } else if let i = Int(response.actionIdentifier.dropFirst(6)), let vs = info["ckv"] as? [String], i < vs.count {
+                v = vs[i]
+            }
+            if !v.isEmpty { await recordTap(app: "dp", kind: "ck", val: 1, note: "\(d)|\(h)|\(v)") }
+            return
+        }
         // I'm up: Sleep ends (the wake time) and the 30-minute morning starts.
         if response.actionIdentifier == "dm.up" { await recordTap(app: "dp", kind: "im_up", val: 1, note: ""); return }
         if (info["wake"] as? Bool) == true, response.actionIdentifier == UNNotificationDefaultActionIdentifier {

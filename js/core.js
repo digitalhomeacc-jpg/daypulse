@@ -589,6 +589,9 @@ export function screenSessions(d) {
   }
   return res;
 }
+// Screen Time is being tracked (the App Opened automation, or a typed total) in the last 3 days.
+// Off once you delete the automations: its tiles, rows and questions step out of the way.
+export const screenOn = () => { const t = Date.now() - 3 * 864e5; for (let i = S.events.length - 1; i >= 0; i--) { const e = S.events[i]; if (e.at < t) continue; if (e.k === 'app_open' || e.k === 'screen_total') return true; } return false; };
 export function screenMins(d) {
   const ss = screenSessions(d), by = { 1: 0, 2: 0 }, apps = {}, typed = {};
   for (const x of ss) { const m = (x.b - x.a) / 6e4; by[x.dev] += m; apps[x.app] = (apps[x.app] || 0) + m; }

@@ -5,7 +5,7 @@ import Foundation
 import UserNotifications
 
 enum Alarms {
-    struct A { let ms: Double; let title: String; let body: String; let app: String; let act: J }
+    struct A { let ms: Double; let title: String; let body: String; let app: String; let act: J; var ck: J = J(nil) }
 
     /// After a setting changes: drops every reminder this app set, then sets them again.
     static func reset() {
@@ -24,16 +24,19 @@ enum Alarms {
                 guard let id = a["id"].str, let ms = a["ms"].num else { continue }
                 // DayPulse's own copy (with its button) wins over the one PG27 also lists.
                 if all[id] != nil && app == "pg" { continue }
-                all[id] = A(ms: ms, title: a["title"].str ?? "DoctorMe", body: a["body"].str ?? "", app: id.contains("|dp|") ? "dp" : app, act: a["act"])
+                all[id] = A(ms: ms, title: a["title"].str ?? "DoctorMe", body: a["body"].str ?? "", app: id.contains("|dp|") ? "dp" : app, act: a["act"], ck: a["ck"])
             }
         }
         let now = Date().timeIntervalSince1970 * 1000
         // Settings: each kind on or off, and quiet hours.
         all = all.filter { on(kind($0.key)) && !quiet($0.value.ms) }
+        // The hourly check-in: while a timer runs, the next one is held back (that hour is on a
+        // timer); it comes back with the next snapshot once the timer stops.
+        if !Store.snap("dp")["run"].isNil, let nx = all.filter({ $0.key.contains("|dp|ck|") && $0.value.ms > now }).min(by: { $0.value.ms < $1.value.ms }) { all.removeValue(forKey: nx.key) }
         let want = Array(all.filter { $0.value.ms > now + 30_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(60))
         // Settings → Ring as alarms: the same reminders also ring through silent mode (iOS 26).
         // The wake alarm rings too, at its next time (quiet hours never hold it).
-        var rings = want.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) }
+        var rings = want.filter { !$0.key.contains("|dp|ck|") }.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) }
         // Its id carries the time, so a changed wake time replaces the old alarm instead of keeping it.
         if let w = nextWake() { let ms = w.timeIntervalSince1970 * 1000; rings.insert(Ring.Want(id: "wake|\(Int(ms))", ms: ms, title: "Wake up"), at: 0) }
         Ring.sync(Prefs.ring ? rings : [])
@@ -44,6 +47,14 @@ enum Alarms {
             let l = a.act["l"].str ?? "Open", fg = a.act["fg"].bool
             let id = "dm.act.\(l).\(fg ? 1 : 0)"
             cats[id] = UNNotificationCategory(identifier: id, actions: [UNNotificationAction(identifier: "dm.go", title: l, options: fg ? [.foreground] : []), snoozeAct], intentIdentifiers: [], options: [])
+        }
+        // Check-ins: up to three answers as buttons, and Type it (answered without opening the app).
+        for (_, a) in want where !a.ck.isNil {
+            let ls = a.ck["c"].arr.prefix(3).compactMap { $0["l"].str }
+            let id = ckCat(ls)
+            var acts = ls.enumerated().map { UNNotificationAction(identifier: "dm.ck.\($0.offset)", title: $0.element, options: []) }
+            acts.append(UNTextInputNotificationAction(identifier: "dm.ck.t", title: "Type it…", options: [], textInputButtonTitle: "Save", textInputPlaceholder: "Scrolling, reading, lunch…"))
+            cats[id] = UNNotificationCategory(identifier: id, actions: acts, intentIdentifiers: [], options: [])
         }
         cats["dm.snooze"] = UNNotificationCategory(identifier: "dm.snooze", actions: [snoozeAct], intentIdentifiers: [], options: [])
         cats["dm.wake"] = UNNotificationCategory(identifier: "dm.wake", actions: [UNNotificationAction(identifier: "dm.up", title: "I'm up", options: []), snoozeAct], intentIdentifiers: [], options: [])
@@ -77,6 +88,13 @@ enum Alarms {
                         n.categoryIdentifier = "dm.act.\(l).\(fg ? 1 : 0)"
                         n.userInfo = ["app": a.app, "tapApp": a.app, "k": k, "n": a.act["n"].str ?? "", "fx": fx.isEmpty ? "" : "\(card)|\(fx)", "fg": fg]
                     }
+                    if !a.ck.isNil {
+                        let ls = a.ck["c"].arr.prefix(3)
+                        n.categoryIdentifier = ckCat(ls.compactMap { $0["l"].str })
+                        n.userInfo = ["app": "dp", "ckd": a.ck["d"].str ?? "", "ckh": a.ck["h"].int, "ckv": ls.compactMap { $0["v"].str }]
+                        n.interruptionLevel = .active
+                        n.sound = sound
+                    }
                     n.threadIdentifier = a.app
                     let trig = UNTimeIntervalNotificationTrigger(timeInterval: max(1, (a.ms - now) / 1000), repeats: false)
                     c.add(UNNotificationRequest(identifier: "dm|" + id, content: n, trigger: trig))
@@ -84,6 +102,9 @@ enum Alarms {
             }
         }
     }
+
+    /// One category per set of answers (stable across launches, so pending ones keep their buttons).
+    static func ckCat(_ labels: [String]) -> String { "dm.ck." + labels.joined(separator: "~") }
 
     static let snoozeAct = UNNotificationAction(identifier: "dm.snooze", title: "Snooze", options: [])
     static var sound: UNNotificationSound? { Prefs.bool("notif.sound") ? .default : nil }
