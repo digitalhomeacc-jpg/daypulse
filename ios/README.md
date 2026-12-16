@@ -1,3 +1,25 @@
+> **Part D status (branch part-d-old, saved 2026-12-16).**
+> Done: the DoctorMe settings screen, which takes the place of Widgets & Shortcuts in the app. It has:
+> - a Setup check, green or red;
+> - haptics: on/off, strength, a pattern per event with a Test button;
+> - a daily wake alarm ("I'm up" ends Sleep);
+> - Snooze on every reminder;
+> - each reminder kind on/off, sound, quiet hours;
+> - Apple Health: meals (kcal, protein, carbs, fat) and water, saved once each and removed on undo;
+> - places: hospital and gym start and stop Duty and Gym;
+> - the "Still needs a Shortcut" list with Add buttons.
+>
+> Built, published as DoctorMe.ipa (03:24 UTC f9ad29c) and live as DayPulse 9.24.3. Not tried on a phone yet.
+>
+> Left:
+> - AlarmKit (ringing through silent mode);
+> - the pages sending the Floor complete, Cap passed, Timer and Sprint end haptics (Log, Done and Undo are sent);
+> - reading sleep from Health;
+> - widget customisation (item 18);
+> - Siri phrases (item 19).
+>
+> Parts B and C: not started.
+
 # DoctorMe for iPhone
 
 DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
