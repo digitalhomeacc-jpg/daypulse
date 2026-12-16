@@ -1,0 +1,168 @@
+// Places: arriving at the hospital or the gym starts Duty or Strength in DayPulse, and leaving ends
+// it, at the moment it happened, with the app closed. iOS watches the place itself (region
+// monitoring, which needs "Always" location) and wakes the app in the background for a moment.
+// This replaces the DP At Hospital / DP Left Hospital / DP At Gym / DP Left Gym automations.
+import Foundation
+import CoreLocation
+import UIKit
+import UserNotifications
+
+/// The app's own settings (this phone only).
+enum Prefs {
+    private static let d = UserDefaults.standard
+    private static func flag(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
+    static var remindDP: Bool { get { flag("p.remind.dp", true) } set { d.set(newValue, forKey: "p.remind.dp") } }
+    static var remindPG: Bool { get { flag("p.remind.pg", true) } set { d.set(newValue, forKey: "p.remind.pg") } }
+    /// Reminders also ring as alarms (through silent mode and Focus), on iOS 26.
+    static var ring: Bool { get { flag("p.ring", false) } set { d.set(newValue, forKey: "p.ring") } }
+    /// A silent banner when a place starts or ends something.
+    static var placeBanner: Bool { get { flag("p.place.banner", true) } set { d.set(newValue, forKey: "p.place.banner") } }
+}
+
+struct Place: Codable, Identifiable, Equatable {
+    var id: String          // the DayPulse timer it starts: "duty", "gym"
+    var name: String        // "Hospital"
+    var does: String        // "Duty"
+    var on = false
+    var lat: Double?
+    var lon: Double?
+    var radius: Double = 150
+    var setAt: Double?
+    var isSet: Bool { lat != nil && lon != nil }
+}
+
+@MainActor
+final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = Places()
+    private static let key = "p.places"
+    private let lm = CLLocationManager()
+    private var pending: String?
+    @Published var places: [Place] { didSet { save(); apply() } }
+    @Published var auth: CLAuthorizationStatus
+    @Published var note = ""
+
+    override init() {
+        let def = [Place(id: "duty", name: "Hospital", does: "Duty"), Place(id: "gym", name: "Gym", does: "Strength")]
+        var have = (UserDefaults.standard.data(forKey: Places.key).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }) ?? []
+        for p in def where !have.contains(where: { $0.id == p.id }) { have.append(p) }
+        places = have
+        auth = .notDetermined
+        super.init()
+        auth = lm.authorizationStatus
+        lm.delegate = self
+        lm.desiredAccuracy = kCLLocationAccuracyBest
+    }
+
+    /// Called at every launch (also the background launches iOS makes for a place), so events reach us.
+    func start() { apply() }
+
+    private func save() {
+        if let d = try? JSONEncoder().encode(places) { UserDefaults.standard.set(d, forKey: Places.key) }
+    }
+
+    /// Watches exactly the places that are on and set. Only what changed is touched, so a launch
+    /// iOS made for a place doesn't drop the event it launched for.
+    private func apply() {
+        guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+        var want: [String: CLCircularRegion] = [:]
+        for p in places where p.on {
+            guard let la = p.lat, let lo = p.lon else { continue }
+            let r = CLCircularRegion(center: CLLocationCoordinate2D(latitude: la, longitude: lo),
+                                     radius: min(max(100, p.radius), lm.maximumRegionMonitoringDistance), identifier: "dm.place." + p.id)
+            r.notifyOnEntry = true
+            r.notifyOnExit = true
+            want[r.identifier] = r
+        }
+        func same(_ a: CLCircularRegion, _ b: CLCircularRegion) -> Bool {
+            abs(a.center.latitude - b.center.latitude) < 1e-6 && abs(a.center.longitude - b.center.longitude) < 1e-6 && abs(a.radius - b.radius) < 1
+        }
+        var kept = Set<String>()
+        for r in lm.monitoredRegions where r.identifier.hasPrefix("dm.place.") {
+            if let c = r as? CLCircularRegion, let w = want[r.identifier], same(c, w) { kept.insert(r.identifier) }
+            else { lm.stopMonitoring(for: r) }
+        }
+        for (id, r) in want where !kept.contains(id) { lm.startMonitoring(for: r) }
+        if !want.isEmpty { askAlways() }
+    }
+
+    func askAlways() {
+        switch lm.authorizationStatus {
+        case .notDetermined: lm.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse: lm.requestAlwaysAuthorization()
+        default: break
+        }
+    }
+
+    /// "Use where I am now": the next location fix becomes the place.
+    func setHere(_ id: String) {
+        pending = id
+        note = "Finding where you are…"
+        if lm.authorizationStatus == .notDetermined { lm.requestWhenInUseAuthorization(); return }
+        lm.requestLocation()
+    }
+
+    // The location manager calls in from outside the main actor; each hands its facts over.
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        let st = m.authorizationStatus
+        Task { @MainActor in self.authChanged(st) }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
+        guard let l = locs.last else { return }
+        let la = l.coordinate.latitude, lo = l.coordinate.longitude, acc = l.horizontalAccuracy
+        Task { @MainActor in self.located(la, lo, acc) }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in self.failed() }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didEnterRegion r: CLRegion) {
+        let id = r.identifier
+        Task { @MainActor in self.fire(id, enter: true) }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didExitRegion r: CLRegion) {
+        let id = r.identifier
+        Task { @MainActor in self.fire(id, enter: false) }
+    }
+
+    private func authChanged(_ st: CLAuthorizationStatus) {
+        auth = st
+        if pending != nil, st == .authorizedWhenInUse || st == .authorizedAlways { lm.requestLocation() }
+        if st == .authorizedWhenInUse, places.contains(where: { $0.on }) { lm.requestAlwaysAuthorization() }
+        if pending != nil, st == .denied || st == .restricted { pending = nil; note = "Location is off for DoctorMe. Turn it on in the iPhone's Settings." }
+    }
+
+    private func located(_ la: Double, _ lo: Double, _ acc: Double) {
+        guard let id = pending, let i = places.firstIndex(where: { $0.id == id }) else { return }
+        pending = nil
+        var p = places[i]
+        p.lat = la; p.lon = lo; p.setAt = Date().timeIntervalSince1970; p.on = true
+        places[i] = p
+        note = "\(p.name) set (within \(Int(acc.rounded())) m)."
+    }
+
+    private func failed() {
+        if pending != nil { pending = nil; note = "Couldn't find where you are. Try again outdoors or near a window." }
+    }
+
+    private func fire(_ rid: String, enter: Bool) {
+        guard rid.hasPrefix("dm.place."), let p = places.first(where: { "dm.place." + $0.id == rid }), p.on else { return }
+        let kind = (enter ? "start:" : "stop:") + p.id
+        // The edge of a place can flicker: one log per direction every 5 minutes.
+        let k = "p.last." + kind, now = Date().timeIntervalSince1970
+        if now - UserDefaults.standard.double(forKey: k) < 300 { return }
+        UserDefaults.standard.set(now, forKey: k)
+        let app = UIApplication.shared
+        let bg = app.beginBackgroundTask(withName: "dm.place", expirationHandler: nil)
+        Task {
+            await recordTap(app: "dp", kind: kind, val: 1, note: "")
+            if Prefs.placeBanner {
+                let n = UNMutableNotificationContent()
+                n.title = enter ? "At \(p.name.lowercased())" : "Left \(p.name.lowercased())"
+                n.body = enter ? "\(p.does) started in DayPulse" : "\(p.does) stopped in DayPulse, if it was running"
+                n.userInfo = ["app": "dp"]
+                n.threadIdentifier = "dp"
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "dm.place." + UUID().uuidString, content: n, trigger: nil))
+            }
+            app.endBackgroundTask(bg)
+        }
+    }
+}

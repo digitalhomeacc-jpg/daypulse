@@ -178,6 +178,39 @@ struct FocusControl: ControlWidget {
     }
 }
 
+/// Quick log: one DayPulse button of your choice (water, a counter, a timer, a Floor item, the shutdown).
+struct QuickLogConfig: ControlConfigurationIntent {
+    static var title: LocalizedStringResource = "Quick log"
+    @Parameter(title: "Button") var button: LogButton?
+    init() {}
+}
+
+struct QuickLogState { let kind: String; let name: String; let symbol: String }
+
+struct QuickLogValue: AppIntentControlValueProvider {
+    func previewValue(configuration: QuickLogConfig) -> QuickLogState { state(configuration) }
+    func currentValue(configuration: QuickLogConfig) async throws -> QuickLogState { state(configuration) }
+    private func state(_ c: QuickLogConfig) -> QuickLogState {
+        guard let b = c.button else { return QuickLogState(kind: "", name: "Choose a button", symbol: "plus.circle") }
+        // The name as DayPulse shows it now (it may have been renamed since the Control was set up).
+        let now = LogButton.all().first { $0.id == b.id }
+        return QuickLogState(kind: b.id, name: now?.name ?? b.name, symbol: b.symbol)
+    }
+}
+
+struct QuickLogControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        AppIntentControlConfiguration(kind: "dm.control.quick", provider: QuickLogValue()) { st in
+            ControlWidgetButton(action: TapIntent(app: "dp", kind: st.kind, val: 1, note: "")) {
+                Label(st.name, systemImage: st.symbol)
+            }
+        }
+        .displayName("Quick log")
+        .description("One DayPulse button: water, a counter, a timer, a Floor item or the shutdown.")
+        .promptsForUserConfiguration()
+    }
+}
+
 @main
 struct DoctorMeWidgets: WidgetBundle {
     var body: some Widget {
@@ -186,5 +219,6 @@ struct DoctorMeWidgets: WidgetBundle {
         TimerLive()
         StudyControl()
         FocusControl()
+        QuickLogControl()
     }
 }

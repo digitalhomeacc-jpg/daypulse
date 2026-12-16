@@ -16,6 +16,8 @@ import { tile } from '../install.js';
 import { calib, baselineOf } from '../coach.js';
 
 const back = fn => `<button class="navback" data-act="${fn}">${ICON.back}<span>Settings</span></button>`;
+// Inside the iPhone app (DoctorMe): its own Settings screen (Places, alarms, Controls). Not in Safari.
+const dmApp = () => window.webkit?.messageHandlers?.dm;
 const appUrl = () => location.href.split('#')[0].split('?')[0];
 const navRow = (act, ic, c, t, s = '') => `<button class="g-row g-nav" data-act="${act}">${tile(ic, c)}<span class="grow"><div class="g-t">${t}</div>${s ? `<div class="g-s">${s}</div>` : ''}</span><span class="g-chev">${ICON.chev}</span></button>`;
 
@@ -29,6 +31,7 @@ function mainView() {
     ${navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`)}
     ${a ? '' : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study')}
   </div>
+  ${dmApp() ? `<div class="grouped">${navRow('s-dm', ICON.sliders, '#30b0c7', 'iPhone app', 'Places, alarms, Controls: what the Shortcuts did')}</div>` : ''}
   <div class="grouped">
     ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
     ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
@@ -56,6 +59,7 @@ ACT['s-wn'] = () => import('./extra.js').then(m => m.whatsNew(true, { back: 'Set
 ACT['s-main'] = () => openSheet(mainView);
 ACT['s-cloud'] = () => openCloud();
 ACT['s-studio'] = () => openStudio();
+ACT['s-dm'] = () => { try { dmApp()?.postMessage({ t: 'settings', d: {} }); } catch { /* not in the app */ } };
 ACT['s-privacy'] = () => openSheet(privacyView);
 ACT['s-custom'] = () => openSheet(customView);
 ACT['s-goals'] = () => openSheet(goalsView);

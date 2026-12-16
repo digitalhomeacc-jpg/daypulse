@@ -244,6 +244,14 @@ enum Optimistic {
         let run = s["run"] as? [String: Any]
         func timersOff() { for i in btn.indices where (btn[i]["ty"] as? String) == "t" { btn[i]["on"] = 0 } }
         let key = note.split(separator: "@").first.map(String.init) ?? ""
+        // Arriving at or leaving a place ("start:gym" / "stop:gym"): a toggle, but only one way.
+        var kind = kind
+        if let c = kind.firstIndex(of: ":"), ["start", "stop"].contains(String(kind[..<c])) {
+            let tk = "toggle:" + kind[kind.index(after: c)...]
+            guard let b = btn.first(where: { ($0["k"] as? String) == tk }) else { return }
+            if J(b)["on"].bool == kind.hasPrefix("start:") { return }
+            kind = tk
+        }
         if kind.hasPrefix("toggle:") {
             if let i = btn.firstIndex(where: { ($0["k"] as? String) == kind }) {
                 let wasOn = J(btn[i])["on"].bool

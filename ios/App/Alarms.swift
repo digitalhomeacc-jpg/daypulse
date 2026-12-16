@@ -7,9 +7,19 @@ import UserNotifications
 enum Alarms {
     struct A { let ms: Double; let title: String; let body: String; let app: String; let act: J }
 
+    /// After a setting changes: drops every reminder this app set, then sets them again.
+    static func reset() {
+        let c = UNUserNotificationCenter.current()
+        c.getPendingNotificationRequests { reqs in
+            c.removePendingNotificationRequests(withIdentifiers: reqs.map(\.identifier).filter { $0.hasPrefix("dm|") })
+            sync()
+        }
+    }
+
     static func sync() {
         var all: [String: A] = [:]
-        for app in ["dp", "pg"] {
+        // Settings → Reminders: each app's can be turned off.
+        for app in ["dp", "pg"] where app == "dp" ? Prefs.remindDP : Prefs.remindPG {
             for a in Store.snap(app)["alarms"].arr {
                 guard let id = a["id"].str, let ms = a["ms"].num else { continue }
                 // DayPulse's own copy (with its button) wins over the one PG27 also lists.
@@ -19,6 +29,8 @@ enum Alarms {
         }
         let now = Date().timeIntervalSince1970 * 1000
         let want = Array(all.filter { $0.value.ms > now + 30_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(60))
+        // Settings → Ring as alarms: the same reminders also ring through silent mode (iOS 26).
+        Ring.sync(Prefs.ring ? want.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) } : [])
         let c = UNUserNotificationCenter.current()
         // One category per button label: the button runs the tap (in the background, or opening the app to start something).
         var cats: [String: UNNotificationCategory] = [:]
@@ -44,7 +56,8 @@ enum Alarms {
                     let n = UNMutableNotificationContent()
                     n.title = a.title
                     n.body = a.body
-                    n.sound = .default
+                    // When it also rings as an alarm, the banner stays quiet (no sound twice).
+                    n.sound = Prefs.ring && Ring.available ? nil : .default
                     n.userInfo = ["app": a.app]
                     if !a.act.isNil {
                         let k = a.act["k"].str ?? "", l = a.act["l"].str ?? "Open", fg = a.act["fg"].bool

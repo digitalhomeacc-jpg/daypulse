@@ -52,6 +52,9 @@ targets:
         NSPhotoLibraryUsageDescription: Pick progress photos and food photos.
         NSPhotoLibraryAddUsageDescription: Save images you export.
         NSMicrophoneUsageDescription: Only if a page asks to record audio.
+        NSLocationWhenInUseUsageDescription: To set your hospital and gym in Places.
+        NSLocationAlwaysAndWhenInUseUsageDescription: So arriving at or leaving your hospital or gym starts or ends Duty or Strength in DayPulse, with the app closed.
+        NSAlarmKitUsageDescription: So your reminders can ring through silent mode, like the Clock app.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: io.github.digitalhomeacc.doctorme
@@ -64,6 +67,9 @@ targets:
           - UIApplicationShortcutItemType: dm.pg
             UIApplicationShortcutItemTitle: PG27
             UIApplicationShortcutItemIconSymbolName: book
+          - UIApplicationShortcutItemType: dm.settings
+            UIApplicationShortcutItemTitle: Settings
+            UIApplicationShortcutItemIconSymbolName: gearshape
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.digitalhomeacc.doctorme

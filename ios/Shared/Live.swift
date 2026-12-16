@@ -161,7 +161,7 @@ enum Live {
         let now = Date().timeIntervalSince1970 * 1000
         if app == "dp" {
             let run = J(s["run"])
-            if !run.isNil, kind.hasPrefix("toggle:") || kind == "task" {
+            if !run.isNil, kind.hasPrefix("toggle:") || kind.hasPrefix("start:") || kind == "task" {
                 let task = run["task"].bool
                 let b: [[String: Any]] = task
                     ? [["l": "Done", "s": "checkmark", "k": "task_done", "n": "*", "fx": "end"], ["l": "Stop", "s": "stop.fill", "k": "task_stop", "n": "*", "fx": "end"]]

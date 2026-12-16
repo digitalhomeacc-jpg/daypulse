@@ -5,6 +5,7 @@
 import UIKit
 import WebKit
 import WidgetKit
+import SwiftUI
 
 private final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
@@ -90,13 +91,32 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     /// doctorme://dp, doctorme://pg?open=focus, doctorme://dp#quick?kind=water
     func open(deepLink u: URL) {
         if u.host == "check" { setupCheck(force: true); return }
+        if u.host == "settings" { openSettings(); return }
         let s: Side = u.host == "pg" ? .pg : .dp
         var c = URLComponents(url: s == .dp ? DM.dpURL : DM.pgURL, resolvingAgainstBaseURL: false)!
         c.query = URLComponents(url: u, resolvingAgainstBaseURL: false)?.query
         c.fragment = u.fragment
         show(s, url: c.url)
     }
-    func open(shortcut type: String) { show(type.hasSuffix(".pg") ? .pg : .dp, url: nil) }
+    func open(shortcut type: String) {
+        if type == "dm.settings" { if views.isEmpty { show(.dp, url: nil) }; openSettings(); return }
+        show(type.hasSuffix(".pg") ? .pg : .dp, url: nil)
+    }
+
+    /// DoctorMe's own Settings (Places, reminders, Controls, the Setup check), over the page.
+    func openSettings() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            var top: UIViewController = self
+            while let p = top.presentedViewController { top = p }
+            if top is UIHostingController<SettingsView> { return }
+            weak var shown: UIViewController?
+            let h = UIHostingController(rootView: SettingsView(m: SettingsModel(), places: Places.shared) { shown?.dismiss(animated: true) })
+            shown = h
+            h.overrideUserInterfaceStyle = .dark
+            top.present(h, animated: true)
+        }
+    }
 
     // Back from the background: each page takes in widget taps and sends a fresh snapshot.
     func foreground() {
@@ -111,19 +131,11 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     // only when a widget has reported that it can't connect; doctorme://check shows it any time.
     private var checked = false
     func setupCheck(force: Bool) {
-        Box.hello()
-        let report = KC.find("diag.widget").data.flatMap { String(data: $0, encoding: .utf8) }
-        let ok = DM.shared
-        if !force && (checked || ok || report == nil) { return }
+        let r = SetupCheck.report(), ok = r.ok, text = r.text
+        if !force && (checked || ok || !r.hasReport) { return }
         checked = true
-        let head: String
-        if DM.groupWorks { head = "Widgets connected through the App Group." }
-        else if ok { head = "Widgets connected through the shared Keychain (this install has no App Group)." }
-        else if report != nil { head = "The widgets can't read the app's data on this install. The signing gave them no App Group and no Keychain group they share with the app." }
-        else { head = "No report from the widgets yet, or they can't leave one here. Add a DoctorMe widget, wait a minute, then open this check again. If it still says this, the widgets can't share data with the app on this install." }
-        let fix = ok ? "" : "\n\nIf the widgets show \"Not connected\": Sideloadly with a free Apple ID can't give them a shared space on this install. AltStore or SideStore can: they register an App Group for a free Apple ID."
-        let text = "\(head)\(fix)\n\nTHE APP\n\(DM.diagnosis)\n\nTHE WIDGETS\n\(report ?? "no report")"
         let a = UIAlertController(title: ok ? "Setup check: OK" : "Setup check: widgets not connected", message: text, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "DoctorMe settings", style: .default) { [weak self] _ in self?.openSettings() })
         a.addAction(UIAlertAction(title: "Copy details", style: .default) { _ in UIPasteboard.general.string = text })
         a.addAction(UIAlertAction(title: "OK", style: .cancel))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
@@ -154,6 +166,8 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             w.evaluateJavaScript("window.__dmTaps && window.__dmTaps(\(js))", completionHandler: nil)
         case "ack":
             if let ids = d["ids"] as? [String] { Store.ack(ids) }
+        case "settings":
+            openSettings()
         case "haptic":
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         default:
@@ -257,5 +271,23 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     }
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         downloads.removeValue(forKey: ObjectIdentifier(download))
+    }
+}
+
+/// Can the widgets and Controls see the app's data on this install? Shown by the Setup check and in Settings.
+enum SetupCheck {
+    struct Report { let ok: Bool; let head: String; let text: String; let hasReport: Bool }
+    static func report() -> Report {
+        Box.hello()
+        let report = KC.find("diag.widget").data.flatMap { String(data: $0, encoding: .utf8) }
+        let ok = DM.shared
+        let head: String
+        if DM.groupWorks { head = "Widgets connected through the App Group." }
+        else if ok { head = "Widgets connected through the shared Keychain (this install has no App Group)." }
+        else if report != nil { head = "The widgets can't read the app's data on this install. The signing gave them no App Group and no Keychain group they share with the app." }
+        else { head = "No report from the widgets yet, or they can't leave one here. Add a DoctorMe widget, wait a minute, then open this check again. If it still says this, the widgets can't share data with the app on this install." }
+        let fix = ok ? "" : "\n\nIf the widgets show \"Not connected\": Sideloadly with a free Apple ID can't give them a shared space on this install. AltStore or SideStore can: they register an App Group for a free Apple ID."
+        let text = "\(head)\(fix)\n\nTHE APP\n\(DM.diagnosis)\n\nTHE WIDGETS\n\(report ?? "no report")"
+        return Report(ok: ok, head: head, text: text, hasReport: report != nil)
     }
 }

@@ -28,7 +28,8 @@ DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
 - **Controls** for Control Center, the Lock Screen's bottom buttons and the Action button: the
   DayPulse study timer, and PG27 focus.
 - **Reminders as notifications**: timed to-dos, the dinner order, study blocks and duty, from
-  both apps.
+  both apps. On iOS 26 they can also ring like a Clock alarm.
+- **Its own Settings screen**, which does what the Shortcuts did (see below).
 
 The widgets, timer and Controls log straight into the app's data. A tap counts at the moment you
 made it. The app takes it in the next time it opens, or at once if it's already open, and only
@@ -104,10 +105,44 @@ The app keeps its own copy of each app's data, separate from Safari's.
 - **The Lock Screen timer** appears by itself when a timer runs. Settings → DoctorMe → Live
   Activities must be on (it is by default).
 
+## DoctorMe's Settings (in place of Shortcuts)
+
+Open it from DayPulse → Settings → **iPhone app**, from a long press on the app icon →
+**Settings**, or by typing `doctorme://settings` in Safari.
+
+- **Places.** Stand at the hospital (or the gym) and tap **Use where I am now**. From then on,
+  arriving starts Duty (or Strength) in DayPulse and leaving ends it, at the moment it happened,
+  even with the app closed. Pick how big the place is (100 to 400 m). It needs Location set to
+  **Always**: iPhone Settings → DoctorMe → Location → Always. A silent banner says what it
+  logged; you can turn that off. Replaces DP At Hospital, DP Left Hospital, DP At Gym and
+  DP Left Gym.
+- **Reminders.** Turn DayPulse's or PG27's reminders on or off. **Ring as alarms** (iOS 26) makes
+  them ring through silent mode and Focus, full screen, like the Clock app. The notification still
+  comes, quietly, with its button. Replaces DP Alarms and PG27's alarm Shortcut.
+- **Quick log Control.** In Control Center: long press → Add a Control → DoctorMe → Quick log,
+  then choose the button: water, a counter, a timer, a Floor item or Shutdown. Add as many as
+  you like. The same Control goes on the Lock Screen's bottom buttons and the Action button.
+  Replaces the DP Log, DP Moments and DP Floor & Fuel buttons and DP Menu.
+- **Automations iOS still has to start.** Only iOS can notice the charger or another app opening,
+  so those stay as automations in the Shortcuts app. Each is now one step, the app's own action,
+  with no key and no DP Core:
+  - Charger → Is Connected → **DoctorMe · Night charger** (10:30 pm to 4 am: logs the shutdown
+    and starts Sleep). Add Set Focus → Sleep after it if you want Sleep Focus too.
+  - App → Is Opened / Is Closed → **DoctorMe · App opened** / **App closed**. These are kept in the
+    app until DayPulse next opens (up to 500 taps), so open it at least once a day.
+  - Back Tap: a Shortcut with only **DoctorMe · Quick log**.
+- **Shortcuts you can delete** once the above is set up: the four place automations, DP Alarms,
+  the DP buttons, DP Shutdown, DP Menu, DP Night Charger, DP App Opened, DP App Closed. Keep
+  DP Core while any DP Shortcut still runs. Keep DP Nudge, DP Wake Brief, DP Watch and DP Food to
+  Health: the app can't do those yet.
+- **Setup check**, at the bottom: the build time, whether the widgets are connected, and the
+  details with a Copy button.
+
 ## Things to know
 
-- **The old Shortcut alarms:** the app now sets these reminders as notifications. Once you're
-  happy with them, you can turn off the "DP Alarms" automation so you don't get both.
+- **The old Shortcut alarms:** the app now sets these reminders itself (and on iOS 26 can ring
+  them as alarms). Once you're happy with them, turn off the "DP Alarms" automation so you
+  don't get both.
 - **Shortcuts and Back Tap** still work as before: they go through the cloud inbox to whichever
   copy is open.
 - **If the widgets say "Not connected to the app on this install":** the widgets and the app share
@@ -135,11 +170,16 @@ The app keeps its own copy of each app's data, separate from Safari's.
 - `ios/project.yml`: the project description. XcodeGen makes the Xcode project from it.
 - `ios/App`: the app.
   - `WebHost.swift`: the two web views, links between them, downloads, and alerts.
-  - `Alarms.swift`: notifications.
+  - `Alarms.swift`: notifications. `Ring.swift`: the same reminders as AlarmKit alarms (iOS 26).
+  - `SettingsView.swift`: DoctorMe's own Settings. `Places.swift`: arrive / leave a place, and
+    the app's settings (`Prefs`).
+  - `AutomationIntents.swift`: the actions the Shortcuts app shows (Night charger, App opened,
+    App closed, Quick log).
 - `ios/Shared`: code used by both the app and the widgets.
   - `Store.swift`: the shared data and how a tap shows on the widget at once.
   - `Intents.swift`: what each tap does.
   - `Live.swift`: the Lock Screen timer.
+  - `QuickLog.swift`: the buttons the Quick log Control and action can choose from.
 - `ios/Widgets`: the widgets, the Live Activity and the Controls.
 - `js/native.js` in DayPulse and in PG27: the pages' side. It does nothing in Safari.
 - `.github/workflows/ios.yml`: builds the app on a Mac in GitHub Actions and publishes

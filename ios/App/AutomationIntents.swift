@@ -1,0 +1,56 @@
+// The app's own actions in the Shortcuts app, for what only an iOS automation can notice (the
+// charger, another app opening or closing) and for Back Tap. Each is one step with no key and no
+// "DP Core": the tap is kept with its time and DayPulse takes it in, like a widget tap.
+// They run in the background, without opening the app.
+import AppIntents
+import Foundation
+
+/// Charger connected → this. Replaces DP Night Charger.
+struct NightChargerIntent: AppIntent {
+    static var title: LocalizedStringResource = "Night charger"
+    static var description = IntentDescription("Between 10:30 pm and 4 am: logs your shutdown and starts Sleep in DayPulse. Any other time it does nothing.")
+    static var openAppWhenRun = false
+    func perform() async throws -> some IntentResult {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let t = (c.hour ?? 12) * 100 + (c.minute ?? 0)
+        if t >= 2230 || t < 400 { await recordTap(app: "dp", kind: "shutdown", val: 1, note: "") }
+        return .result()
+    }
+}
+
+/// App → Is Opened → this. Replaces DP App Opened.
+struct AppOpenedIntent: AppIntent {
+    static var title: LocalizedStringResource = "App opened"
+    static var description = IntentDescription("Counts an app being opened, for DayPulse's screen map. Shows nothing.")
+    static var openAppWhenRun = false
+    @Parameter(title: "App name", default: "") var name: String
+    func perform() async throws -> some IntentResult {
+        await recordTap(app: "dp", kind: "app_open", val: 1, note: String(name.prefix(40)))
+        return .result()
+    }
+}
+
+/// App → Is Closed → this. Replaces DP App Closed.
+struct AppClosedIntent: AppIntent {
+    static var title: LocalizedStringResource = "App closed"
+    static var description = IntentDescription("Counts an app being closed, for DayPulse's screen map. Shows nothing.")
+    static var openAppWhenRun = false
+    @Parameter(title: "App name", default: "") var name: String
+    func perform() async throws -> some IntentResult {
+        await recordTap(app: "dp", kind: "app_close", val: 1, note: String(name.prefix(40)))
+        return .result()
+    }
+}
+
+/// Any DayPulse button, for Back Tap or a Shortcut of your own. Replaces the "DP ..." buttons.
+struct QuickLogIntent: AppIntent {
+    static var title: LocalizedStringResource = "Quick log"
+    static var description = IntentDescription("Logs one DayPulse button (water, a counter, a timer, a Floor item or the shutdown) at this moment.")
+    static var openAppWhenRun = false
+    @Parameter(title: "Button") var button: LogButton
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$button)") }
+    func perform() async throws -> some IntentResult {
+        await recordTap(app: "dp", kind: button.id, val: 1, note: "")
+        return .result()
+    }
+}
