@@ -21,7 +21,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
 
     // Tapping a reminder opens the app it came from.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let app = (response.notification.request.content.userInfo["app"] as? String) ?? "dp"
+        let info = response.notification.request.content.userInfo
+        let app = (info["app"] as? String) ?? "dp"
+        // The reminder's own button (Start, Stop, Ordered, Start break…): logged at the tap's time.
+        if response.actionIdentifier == "dm.go" {
+            await recordTap(app: (info["tapApp"] as? String) ?? app, kind: (info["k"] as? String) ?? "", val: 1, note: (info["n"] as? String) ?? "", fx: (info["fx"] as? String) ?? "")
+            if (info["fg"] as? Bool) != true { return }
+        }
         await MainActor.run { WebHost.current?.show(app == "pg" ? .pg : .dp, url: nil) }
     }
 }

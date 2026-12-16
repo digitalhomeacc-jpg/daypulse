@@ -8,9 +8,12 @@ import Foundation
 
 extension Notification.Name { static let dmTaps = Notification.Name("dm.taps") }
 
-func recordTap(app: String, kind: String, val: Double, note: String) async {
-    Store.addTap(app: app, kind: kind, val: val, note: note)
-    Optimistic.apply(app: app, kind: kind, val: val, note: note)
+func recordTap(app: String, kind: String, val: Double, note: String, fx: String = "") async {
+    if !kind.isEmpty {
+        Store.addTap(app: app, kind: kind, val: val, note: note)
+        Optimistic.apply(app: app, kind: kind, val: val, note: note)
+    }
+    if fx.isEmpty { Live.followWidget(app: app, kind: kind) } else { Live.applyFx(app: app, fx: fx) }
     await Live.sync()
     WidgetCenter.shared.reloadAllTimelines()
     if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
@@ -25,14 +28,15 @@ struct TapIntent: LiveActivityIntent {
     @Parameter(title: "Kind") var kind: String
     @Parameter(title: "Value") var val: Double
     @Parameter(title: "Note") var note: String
+    @Parameter(title: "Change") var fx: String
 
     init() {}
-    init(app: String, kind: String, val: Double = 1, note: String = "") {
-        self.app = app; self.kind = kind; self.val = val; self.note = note
+    init(app: String, kind: String, val: Double = 1, note: String = "", fx: String = "") {
+        self.app = app; self.kind = kind; self.val = val; self.note = note; self.fx = fx
     }
 
     func perform() async throws -> some IntentResult {
-        await recordTap(app: app, kind: kind, val: val, note: note)
+        await recordTap(app: app, kind: kind, val: val, note: note, fx: fx)
         return .result()
     }
 }

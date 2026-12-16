@@ -7,8 +7,24 @@ DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
   widget shows study today against your goal and the focus timer (pause, resume, finish), and lets
   you start a Q-bank, Anki, PYQs or Notes session.
 - **Lock Screen widgets** for both apps: a running timer, the next to-do, and study progress.
-- **A Lock Screen timer** (a Live Activity, and the Dynamic Island on iPhones that have one). It
-  appears whenever a DayPulse timer or a PG27 focus session is running, with a Stop or Pause button.
+- **Lock Screen and Dynamic Island timers** (Live Activities) for every timer in both apps, each
+  with its own icon, colour and name (stealth names; the private habit never shows). DayPulse is on
+  the left of the Island and PG27 on the right when both run. Sleep is left out, and a DayPulse
+  Study timer that only mirrors a running PG27 session shows once.
+  - Progress where there's a target: a to-do's planned minutes, the focus goal, the 50-minute
+    sprint, the lecture's runtime, the duty shift's end, and the Gang (60 min) and Poker (30 min)
+    allowances, which turn amber near the end and red past it.
+  - Buttons: Stop or Done everywhere; Pause/Resume and Finish for PG27 focus; Right and Wrong with
+    live accuracy for Q-bank and PYQs (Finish then logs those numbers); Watched for a lecture;
+    Off duty now for Duty; + Set (repeats your last set) with a 90-second rest for Gym; +5 min for
+    a to-do.
+  - Short cards of their own: the Urge Shield's 90 seconds (I beat it logs an urge beaten), a
+    routine's current step (n of N, Next step), and "Order dinner now" (Ordered).
+  - What must switch at a set minute comes as a reminder with a button: Start break at the end of
+    a sprint, Start sprint when the break is over, Start for a study block or a timed to-do, Stop
+    when an allowance is used up, Ordered for the dinner order. (A free Apple ID can't receive
+    pushes, so a card can't change by itself while the app is closed.)
+  - PG27 has no test timer (tests are entered after you sit them), so there's no test card.
 - **Controls** for Control Center, the Lock Screen's bottom buttons and the Action button: the
   DayPulse study timer, and PG27 focus.
 - **Reminders as notifications**: timed to-dos, the dinner order, study blocks and duty, from

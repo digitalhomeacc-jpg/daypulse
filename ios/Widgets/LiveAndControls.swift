@@ -5,60 +5,139 @@ import WidgetKit
 import ActivityKit
 import AppIntents
 
-private func liveTime(_ s: TimerAttributes.ContentState) -> Text {
-    s.paused ? Text(clockText(s.elapsed)) : upTimer(s.start)
+// MARK: - Live Activity views
+
+private func mainTime(_ x: LiveSlot) -> Text {
+    if x.p { return Text(clockText(x.el)) }
+    // Short cards and a sprint break count down; the others count up.
+    if let cd = x.cd, x.id != "dp", cd > Date() { return Text(timerInterval: Date()...cd, countsDown: true) }
+    return upTimer(x.a)
 }
-private func liveStop(_ app: String, _ s: TimerAttributes.ContentState) -> TapIntent {
-    TapIntent(app: app, kind: s.stopKind, note: app == "dp" ? "*" : "")
+
+private func tint(_ x: LiveSlot, stale: Bool) -> Color {
+    guard x.al, x.g > 0 else { return Color(hex: x.c) }
+    let used = x.p ? x.el : Date().timeIntervalSince(x.a)
+    if stale || used >= x.g * 60 { return .red }
+    if used >= x.g * 60 * 0.8 { return .orange }
+    return Color(hex: x.c)
 }
-private func liveLabel(_ app: String, _ s: TimerAttributes.ContentState) -> (String, String) {
-    app == "pg" ? (s.paused ? ("Resume", "play.fill") : ("Pause", "pause.fill")) : ("Stop", "stop.fill")
+
+private struct LiveProgress: View {
+    let x: LiveSlot
+    let color: Color
+    var body: some View {
+        if let end = x.end, end > x.a, !x.p {
+            ProgressView(timerInterval: x.a...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color)
+        } else if x.g > 0 {
+            if x.p { ProgressView(value: min(1, x.el / (x.g * 60))).tint(color) }
+            else { ProgressView(timerInterval: x.a...x.a.addingTimeInterval(x.g * 60), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color) }
+        }
+    }
+}
+
+private struct LiveButtons: View {
+    let x: LiveSlot
+    let color: Color
+    var max = 4
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(x.b.prefix(max).enumerated()), id: \.offset) { _, b in
+                let lab = b.fx == "pause" ? (x.p ? ("Resume", "play.fill") : ("Pause", "pause.fill")) : (b.l, b.s)
+                Button(intent: TapIntent(app: x.app, kind: b.k, val: 1, note: b.n, fx: "\(x.id)|\(b.fx)")) {
+                    Label(lab.0, systemImage: lab.1).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity)
+                        .background(Capsule().fill(color.opacity(0.32)))
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// One timer on the Lock Screen: icon, name, time, target bar, count, buttons.
+private struct LiveRow: View {
+    let x: LiveSlot
+    let stale: Bool
+    var compact = false
+    var body: some View {
+        let col = tint(x, stale: stale)
+        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+            HStack(spacing: 10) {
+                Text(x.i).font(compact ? .title3 : .title)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(x.t).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    let line = [x.p ? "Paused" : x.sub, x.countText].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !line.isEmpty { Text(line).font(.caption2).foregroundStyle(x.al && col == .red ? Color.red : Color.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 0) {
+                    mainTime(x).font((compact ? Font.title3 : .title2).weight(.bold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 96, alignment: .trailing)
+                    if x.id == "dp", let cd = x.cd, cd > Date() {
+                        HStack(spacing: 3) { Text(x.cdl); Text(timerInterval: Date()...cd, countsDown: true).monospacedDigit() }
+                            .font(.caption2.weight(.semibold)).foregroundStyle(col).frame(maxWidth: 96, alignment: .trailing)
+                    } else if x.id != "dp", x.cd != nil, !x.cdl.isEmpty {
+                        Text(x.cdl).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            LiveProgress(x: x, color: col)
+            LiveButtons(x: x, color: col)
+        }
+    }
+}
+
+private func islandTime(_ x: LiveSlot) -> some View {
+    mainTime(x).monospacedDigit().font(.caption.weight(.semibold)).frame(maxWidth: 46)
 }
 
 struct TimerLive: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttributes.self) { ctx in
-            let s = ctx.state, app = ctx.attributes.app, lab = liveLabel(app, s)
-            HStack(spacing: 12) {
-                Text(s.icon).font(.largeTitle)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(s.title).font(.headline).lineLimit(1)
-                    Text(s.paused ? "\(s.sub) · paused" : s.sub).font(.caption).foregroundStyle(.secondary)
-                    if s.est > 0, !s.paused {
-                        ProgressView(timerInterval: s.start...s.start.addingTimeInterval(s.est * 60), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                            .tint(Color(hex: s.color))
+            let s = ctx.state, both = s.dp != nil && s.pg != nil
+            VStack(spacing: 8) {
+                if let d = s.dp { LiveRow(x: d, stale: ctx.isStale, compact: both) }
+                if both { Divider().overlay(Color.white.opacity(0.2)) }
+                if let p = s.pg { LiveRow(x: p, stale: ctx.isStale, compact: both) }
+            }
+            .padding(.horizontal, 14).padding(.vertical, both ? 10 : 12)
+            .activityBackgroundTint(Color.black.opacity(0.7))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(URL(string: "doctorme://\(s.dp?.app ?? "pg")"))
+        } dynamicIsland: { ctx in
+            let s = ctx.state
+            // DayPulse on the left, PG27 on the right.
+            let left = s.dp ?? s.pg, right = s.pg ?? s.dp
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    if let d = s.dp { VStack(spacing: 2) { Text(d.i).font(.title2); mainTime(d).font(.caption.monospacedDigit()).frame(maxWidth: 64) } }
+                    else if let p = s.pg { Text(p.i).font(.title2) }
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if let p = s.pg { VStack(spacing: 2) { Text(p.i).font(.title2); mainTime(p).font(.caption.monospacedDigit()).frame(maxWidth: 64) } }
+                    else if let d = s.dp { mainTime(d).font(.title3.monospacedDigit()).frame(maxWidth: 80) }
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(spacing: 1) {
+                        if let d = s.dp { Text(d.t).font(.caption.weight(.semibold)).lineLimit(1) }
+                        if let p = s.pg { Text(p.t).font(.caption.weight(.semibold)).lineLimit(1) }
+                        if let x = left, !x.countText.isEmpty { Text(x.countText).font(.caption2).foregroundStyle(.secondary) }
+                        if let x = s.pg, s.dp != nil, !x.countText.isEmpty { Text(x.countText).font(.caption2).foregroundStyle(.secondary) }
                     }
                 }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 6) {
-                    liveTime(s).font(.title2.weight(.bold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 110, alignment: .trailing)
-                    Button(intent: liveStop(app, s)) {
-                        Label(lab.0, systemImage: lab.1).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Capsule().fill(Color(hex: s.color).opacity(0.35)))
-                    }.buttonStyle(.plain)
-                }
-            }
-            .padding(14)
-            .activityBackgroundTint(Color.black.opacity(0.65))
-            .activitySystemActionForegroundColor(.white)
-            .widgetURL(URL(string: "doctorme://\(app)"))
-        } dynamicIsland: { ctx in
-            let s = ctx.state, app = ctx.attributes.app, lab = liveLabel(app, s)
-            return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Text(s.icon).font(.title2) }
-                DynamicIslandExpandedRegion(.center) { Text(s.title).font(.headline).lineLimit(1) }
-                DynamicIslandExpandedRegion(.trailing) { liveTime(s).font(.title3.monospacedDigit()).frame(maxWidth: 90) }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Button(intent: liveStop(app, s)) { Label(lab.0, systemImage: lab.1).font(.caption.weight(.semibold)) }.buttonStyle(.plain)
+                    VStack(spacing: 6) {
+                        if let d = s.dp { LiveProgress(x: d, color: tint(d, stale: ctx.isStale)); LiveButtons(x: d, color: tint(d, stale: ctx.isStale)) }
+                        if let p = s.pg { LiveProgress(x: p, color: Color(hex: p.c)); LiveButtons(x: p, color: Color(hex: p.c)) }
+                    }
                 }
             } compactLeading: {
-                Text(s.icon)
+                if let x = left { HStack(spacing: 3) { Text(x.i); if s.dp != nil && s.pg != nil { islandTime(x) } } }
             } compactTrailing: {
-                liveTime(s).monospacedDigit().frame(maxWidth: 56)
+                if let x = right { HStack(spacing: 3) { islandTime(x); if s.dp != nil && s.pg != nil { Text(x.i) } } }
             } minimal: {
-                Text(s.icon)
+                Text(left?.i ?? "⏱")
             }
-            .widgetURL(URL(string: "doctorme://\(app)"))
+            .keylineTint(Color(hex: left?.c ?? "#4cc9c0"))
+            .widgetURL(URL(string: "doctorme://\(s.dp?.app ?? "pg")"))
         }
     }
 }

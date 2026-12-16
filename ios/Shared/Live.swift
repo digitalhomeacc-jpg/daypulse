@@ -1,57 +1,193 @@
-// The Lock Screen timer (a Live Activity): one for DayPulse's running timer, one for a PG27 focus
-// session. It follows the snapshots: started when a timer runs, changed when it changes, ended when
-// it stops. Its clock is drawn by the system, so it never needs updating while it ticks.
+// The Lock Screen and Dynamic Island (Live Activities).
+// - "timers": one card for what's running in both apps: DayPulse on the left of the Island, PG27 on
+//   the right. A DayPulse Study timer that only mirrors a running PG27 session isn't shown twice.
+// - Short ones, each its own card: the Urge Shield's 90 seconds, a routine's current step, and the
+//   dinner order.
+// The pages describe each card (title, look, target, buttons) in their snapshots; this keeps the
+// activities in step with them. Clocks and countdowns are drawn by the system, so they tick alone.
 import Foundation
 import ActivityKit
 
+struct LiveBtn: Codable, Hashable {
+    var l: String   // label
+    var s: String   // SF Symbol
+    var k: String   // tap kind sent to the page
+    var n: String   // note
+    var fx: String  // how the card changes at once: end, pause, r, w, set, next, +5, brk, sprint
+}
+
+struct LiveSlot: Codable, Hashable {
+    var id: String          // dp, pg, urge, routine, order
+    var app: String         // dp or pg (who gets the taps)
+    var t: String
+    var i: String
+    var c: String
+    var sub: String
+    var a: Date             // when it started (with pauses taken out)
+    var p: Bool             // paused
+    var el: Double          // seconds so far, shown while paused
+    var g: Double           // target minutes (0 = none)
+    var al: Bool            // the target is an allowance: amber near it, red past it
+    var end: Date?          // a fixed end (the duty shift)
+    var cd: Date?           // a countdown (rest, break, the shield, a routine step, the meal)
+    var cdl: String
+    var n: Int              // a count (gym sets)
+    var nl: String          // how to show it ("#" is the count)
+    var r: Int              // right / wrong (Q-bank, PYQs)
+    var w: Int
+    var k: Int              // routine step k of `of`
+    var of: Int
+    var rs: Double          // rest seconds after + Set
+    var mir: Bool           // DayPulse Study, which a running PG27 session already shows
+    var kind: String
+    var b: [LiveBtn]
+
+    static func from(_ j: J, app: String) -> LiveSlot? {
+        guard let id = j["id"].str, let a = j["a"].num else { return nil }
+        let btns = j["b"].arr.compactMap { b -> LiveBtn? in
+            guard let l = b["l"].str, let k = b["k"].str else { return nil }
+            return LiveBtn(l: l, s: b["s"].str ?? "circle", k: k, n: b["n"].str ?? "", fx: b["fx"].str ?? "end")
+        }
+        return LiveSlot(id: id, app: app, t: j["t"].str ?? "Timer", i: j["i"].str ?? "⏱", c: j["c"].str ?? "#4cc9c0", sub: j["sub"].str ?? "",
+                        a: Date(ms: a), p: j["p"].bool, el: j["el"].num ?? 0, g: j["g"].num ?? 0, al: j["al"].bool,
+                        end: j["end"].num.map { Date(ms: $0) }, cd: j["cd"].num.map { Date(ms: $0) }, cdl: j["cdl"].str ?? "",
+                        n: j["n"].int, nl: j["nl"].str ?? "", r: j["r"].int, w: j["w"].int, k: j["k"].int, of: j["of"].int,
+                        rs: j["rs"].num ?? 90, mir: j["mir"].bool, kind: j["kind"].str ?? "", b: btns)
+    }
+
+    /// The count line: right/wrong with accuracy, or sets.
+    var countText: String {
+        if r + w > 0 { return "\(r) ✓  \(w) ✗  ·  \(Int((Double(r) / Double(r + w) * 100).rounded()))%" }
+        if !nl.isEmpty { return nl.replacingOccurrences(of: "#", with: "\(n)") }
+        return ""
+    }
+}
+
 struct TimerAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
-        var title: String
-        var icon: String
-        var color: String
-        var start: Date      // the time it would have started with no pauses
-        var paused: Bool
-        var elapsed: Double  // seconds so far, shown while paused
-        var sub: String
-        var stopKind: String // what the ■ button sends
-        var est: Double      // planned minutes (0 = none)
+        var dp: LiveSlot?
+        var pg: LiveSlot?
     }
-    var app: String
+    var app: String   // "timers", or the id of a short one
 }
 
 enum Live {
-    static func wanted(_ app: String) -> TimerAttributes.ContentState? {
-        let s = Store.snap(app)
-        if app == "dp" {
-            let r = s["run"]
-            guard !r.isNil, let a = r["a"].num else { return nil }
-            let task = r["task"].bool
-            return .init(title: r["n"].str ?? "Timer", icon: r["i"].str ?? "⏱", color: r["c"].str ?? "#4cc9c0", start: Date(ms: a), paused: false, elapsed: 0,
-                         sub: task ? "DayPulse · to-do" : "DayPulse", stopKind: task ? "task_stop" : "stop", est: r["e"].num ?? 0)
-        }
-        let f = s["focus"]
-        guard !f.isNil else { return nil }
-        let run = f["run"].bool
-        let goal = f["goal"].num ?? 0
-        return .init(title: f["n"].str ?? "Focus", icon: "📚", color: "#818cf8", start: run ? Date(ms: f["a"].num ?? 0) : Date(), paused: !run,
-                     elapsed: f["el"].num ?? 0, sub: f["subj"].str.flatMap { $0.isEmpty ? nil : "PG27 · \($0)" } ?? "PG27", stopKind: "focus-toggle", est: goal)
+    static func slots(_ app: String) -> [LiveSlot] {
+        let now = Date().timeIntervalSince1970 * 1000
+        return Store.snap(app)["live"].arr.filter { ($0["x"].num ?? .infinity) > now }.compactMap { LiveSlot.from($0, app: app) }
+    }
+
+    /// Every card that should be up, by its key.
+    static func wanted() -> [String: TimerAttributes.ContentState] {
+        let dpL = slots("dp"), pgL = slots("pg")
+        var dp = dpL.first { $0.id == "dp" }
+        let pg = pgL.first { $0.id == "pg" }
+        if let d = dp, d.mir, let p = pg, !p.p, p.cd == nil { dp = nil }
+        var out: [String: TimerAttributes.ContentState] = [:]
+        if dp != nil || pg != nil { out["timers"] = .init(dp: dp, pg: pg) }
+        for s in dpL where s.id != "dp" { out[s.id] = .init(dp: s, pg: nil) }
+        return out
     }
 
     static func sync() async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        for app in ["dp", "pg"] {
-            let want = wanted(app)
-            let mine = Activity<TimerAttributes>.activities.filter { $0.attributes.app == app }
-            if let w = want {
-                if let a = mine.first {
-                    if a.content.state != w { await a.update(ActivityContent(state: w, staleDate: nil)) }
-                    for extra in mine.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
-                } else {
-                    _ = try? Activity.request(attributes: TimerAttributes(app: app), content: ActivityContent(state: w, staleDate: nil), pushType: nil)
-                }
+        let want = wanted()
+        let all = Activity<TimerAttributes>.activities
+        for a in all where want[a.attributes.app] == nil { await a.end(nil, dismissalPolicy: .immediate) }
+        for (key, st) in want {
+            let mine = all.filter { $0.attributes.app == key }
+            // An allowance turns red once it's used up: the card is redrawn then (stale).
+            let stale = [st.dp, st.pg].compactMap { $0 }.filter { $0.al && !$0.p }.map { $0.a.addingTimeInterval($0.g * 60) }.filter { $0 > Date() }.min()
+            if let a = mine.first {
+                if a.content.state != st { await a.update(ActivityContent(state: st, staleDate: stale)) }
+                for extra in mine.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
             } else {
-                for a in mine { await a.end(nil, dismissalPolicy: .immediate) }
+                _ = try? Activity.request(attributes: TimerAttributes(app: key), content: ActivityContent(state: st, staleDate: stale), pushType: nil)
             }
         }
+    }
+
+    /// A Lock Screen button changes its card at once, the way the page will when it takes the tap in.
+    /// fx is "<card id>|<change>".
+    static func applyFx(app: String, fx: String) {
+        let parts = fx.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let id = parts[0], f = parts[1]
+        var s = Store.snapObject(app)
+        var list = (s["live"] as? [[String: Any]]) ?? []
+        guard let i = list.firstIndex(where: { ($0["id"] as? String) == id }) else { return }
+        let now = Date().timeIntervalSince1970 * 1000
+        var x = list[i]
+        let j = J(x)
+        switch f {
+        case "end":
+            list.remove(at: i); s["live"] = list; Store.setSnap(app, s); return
+        case "pause":
+            if j["p"].bool { x["a"] = now - (j["el"].num ?? 0) * 1000; x["p"] = 0 }
+            else { x["el"] = max(0, (now - (j["a"].num ?? now)) / 1000); x["p"] = 1 }
+        case "r": x["r"] = j["r"].int + 1
+        case "w": x["w"] = j["w"].int + 1
+        case "set":
+            x["n"] = j["n"].int + 1
+            x["cd"] = now + (j["rs"].num ?? 90) * 1000; x["cdl"] = "Rest"
+        case "next":
+            let k = j["k"].int + 1
+            if k > j["of"].int { list.remove(at: i); s["live"] = list; Store.setSnap(app, s); return }
+            x["k"] = k; x["t"] = "Next step"; x["cd"] = NSNull()
+            x["sub"] = "Step \(k) of \(j["of"].int)"
+        case "+5":
+            let el = ((now - (j["a"].num ?? now)) / 60000).rounded(.up)
+            let g = max(j["g"].num ?? 0, el) + 5
+            x["g"] = g; x["sub"] = "To-do · \(Int(g)) min planned"
+        case "brk":
+            x = ["id": id, "t": "Break · 10 min", "i": "☕", "c": "#94a3b8", "sub": "Stand up, water, look far away", "a": now, "g": 10, "cd": now + 600_000, "cdl": "Break",
+                 "b": [["l": "Next sprint", "s": "play.fill", "k": "focus-next", "n": "", "fx": "sprint"], ["l": "Done", "s": "checkmark", "k": "focus-stop", "n": "", "fx": "end"]]]
+        case "sprint":
+            let kind = J(s["focus"])["kind"].str ?? "qbank"
+            var b: [[String: Any]] = [["l": "Pause", "s": "pause.fill", "k": "focus-toggle", "n": "", "fx": "pause"], ["l": "Finish", "s": "checkmark", "k": "focus-finish", "n": "", "fx": "end"]]
+            if kind == "qbank" || kind == "pyq" {
+                b += [["l": "Right", "s": "checkmark.circle", "k": "focus-right", "n": "", "fx": "r"], ["l": "Wrong", "s": "xmark.circle", "k": "focus-wrong", "n": "", "fx": "w"]]
+            }
+            x = ["id": id, "kind": kind, "t": "\(PG.kindName(kind)) · next sprint", "i": "📚", "c": "#818cf8", "sub": "PG27", "a": now, "g": 50, "b": b]
+        default: return
+        }
+        list[i] = x; s["live"] = list; Store.setSnap(app, s)
+    }
+
+    /// A tap on a Home Screen widget or a Control (not on the card itself): the timers card follows it.
+    static func followWidget(app: String, kind: String) {
+        var s = Store.snapObject(app)
+        var list = ((s["live"] as? [[String: Any]]) ?? []).filter { ($0["id"] as? String) != app }
+        let now = Date().timeIntervalSince1970 * 1000
+        if app == "dp" {
+            let run = J(s["run"])
+            if !run.isNil, kind.hasPrefix("toggle:") || kind == "task" {
+                let task = run["task"].bool
+                let b: [[String: Any]] = task
+                    ? [["l": "Done", "s": "checkmark", "k": "task_done", "n": "*", "fx": "end"], ["l": "Stop", "s": "stop.fill", "k": "task_stop", "n": "*", "fx": "end"]]
+                    : [["l": "Stop", "s": "stop.fill", "k": "stop", "n": "", "fx": "end"]]
+                list.insert(["id": "dp", "t": run["n"].str ?? "Timer", "i": run["i"].str ?? "⏱", "c": run["c"].str ?? "#4cc9c0", "sub": task ? "To-do" : "DayPulse",
+                             "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" ? 1 : 0, "b": b], at: 0)
+            } else if !run.isNil, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) {
+                list.insert(old, at: 0)
+            }
+        } else {
+            let f = J(s["focus"])
+            if !f.isNil, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "pg" }), !kind.hasPrefix("focus:") {
+                var x = old
+                if kind == "focus-toggle" { x["p"] = f["run"].bool ? 0 : 1; x["a"] = f["run"].bool ? (f["a"].num ?? now) : now; x["el"] = f["el"].num ?? 0 }
+                list.insert(x, at: 0)
+            } else if !f.isNil {
+                let k = f["kind"].str ?? "qbank"
+                var b: [[String: Any]] = [["l": "Pause", "s": "pause.fill", "k": "focus-toggle", "n": "", "fx": "pause"], ["l": "Finish", "s": "checkmark", "k": "focus-finish", "n": "", "fx": "end"]]
+                if k == "qbank" || k == "pyq" {
+                    b += [["l": "Right", "s": "checkmark.circle", "k": "focus-right", "n": "", "fx": "r"], ["l": "Wrong", "s": "xmark.circle", "k": "focus-wrong", "n": "", "fx": "w"]]
+                }
+                list.insert(["id": "pg", "kind": k, "t": f["n"].str ?? PG.kindName(k), "i": "📚", "c": "#818cf8", "sub": "PG27", "a": f["a"].num ?? now,
+                             "p": f["run"].bool ? 0 : 1, "el": f["el"].num ?? 0, "g": f["goal"].num ?? 50, "b": b], at: 0)
+            }
+        }
+        s["live"] = list
+        Store.setSnap(app, s)
     }
 }
