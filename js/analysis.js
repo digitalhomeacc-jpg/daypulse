@@ -2,7 +2,7 @@
 // (kept until that day changes), context factors any metric can be split by, a day score, the
 // per-habit maths (gaps, chains, first of the day, weekly totals, effects, a taper), and the
 // questions a day raises. All of it from your own logs; each result says how many days it rests on.
-import { S, P, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, screenMins, water, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
+import { driftScreen, S, P, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, water, screenMins, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
 import { paint } from './ledger.js';
 import { sleepHours, dutyMins, dutyAttend, dutyPlanned, pgCache } from './pg27.js';
 import { setsOn, kcalGoal, weightOn, sessions7 } from './body.js';
@@ -44,8 +44,8 @@ function facts(d) {
     d, wd: parseD(d).getDay(), tr: tracked(d),
     sleep: sl ? sl.h : null, wake: w ? minOfDay(w) : null, late: w && uw != null ? minOfDay(w) - uw : null,
     duty: dutyMins(d), att: at?.s || null, planned: !!dutyPlanned(d),
-    study: T.study || 0, gymMin: T.gym || 0, gang: T.gang || 0, sets: setsOn(d), gym: setsOn(d) > 0 || (T.gym || 0) >= 20,
-    screen: screenMins(d).total || 0, protein: protein(d), kcal: Math.round(kcal(d)), meals: meals(d).length, water: water(d),
+    study: T.study || 0, gymMin: T.gym || 0, gang: T.gang || 0, sets: setsOn(d), gym: setsOn(d) > 0 || (T.gym || 0) >= 20 || +S.health?.[d]?.wcount > 0,
+    screen: driftScreen(d), scrOn: hasScreen(d), protein: protein(d), kcal: Math.round(kcal(d)), meals: meals(d).length, water: water(d),
     floor: fl.length ? floorPct(d) : null, mood: peekDay(d)?.mood ?? null,
     slips: Math.round(slips * 1000) / 1000, over, capped, hb, urges: sumOn(d, 'urge_resisted'), weight: weightOn(d),
     sink, sinkOver, sinkN: SK.length, sinkAllow: SK.reduce((a, m) => a + allowOf(m), 0), good, tm: { ...T },
@@ -62,7 +62,7 @@ export function pastDays(n = 60) {
 // Duty (counts double: a missed day can extend the internship), study and the caps (1.5 each),
 // sleep, gym, fuel and the Floor (1 each), screens (0.5). Only what applies to the day counts.
 // Today counts what's settled so far: sleep, duty, the caps, screens, and whatever's already done.
-export const PARTS = [['duty', '🩺', 'Duty', 2], ['study', '📚', 'Study', 1.5], ['habits', '🎯', 'Habits within cap', 1.5], ['sleep', '😴', 'Sleep', 1], ['gym', '🏋️', 'Gym', 1], ['fuel', '🍗', 'Fuel', 1], ['clean', '🧼', 'The Floor', 1], ['screen', '📱', 'Screens', 0.5], ['sink', '⏳', 'Time sinks', 1]];
+export const PARTS = [['duty', '🩺', 'Duty', 2], ['study', '📚', 'Study', 1.5], ['habits', '🎯', 'Habits within cap', 1.5], ['sleep', '😴', 'Sleep', 1], ['gym', '🏋️', 'Gym', 1], ['fuel', '🍗', 'Fuel', 1], ['clean', '🧼', 'The Floor', 1], ['screen', '📱', 'Leisure screen', 0.5], ['sink', '⏳', 'Time sinks', 1]];
 export function score(d) {
   const x = fx(d), t = today(); if (d > t || d < S.settings.start || (!x.tr && d !== t)) return null;
   // Today counts only what's settled until 9 pm; after that the day is as good as over.
@@ -78,7 +78,8 @@ export function score(d) {
   add('fuel', kv == null ? pv : (Math.min(1, pv) + Math.min(1, kv)) / 2, x.meals ? `${x.protein} g protein${kg ? ` · ${x.kcal.toLocaleString('en-IN')} kcal` : ''}` : 'No meals logged');
   if (x.floor != null) add('clean', x.floor, `${pctOf(x.floor)} of the Floor`);
   if (x.capped) add('habits', (x.capped - x.over) / x.capped, x.over ? `${x.over} over cap` : 'All within cap');
-  add('screen', x.screen <= SCAP() ? 1 : 1 - (x.screen - SCAP()) / SCAP(), `${dur(x.screen)} on screens`);
+  // No Screen Time data (Shortcut not set up, nothing typed) = no screen part, rather than a free full mark.
+  if (x.scrOn) add('screen', x.screen <= SCAP() ? 1 : 1 - (x.screen - SCAP()) / SCAP(), `${dur(x.screen)} of leisure screen time`);
   // Time on timers you marked as time sinks, past their allowances (the gang, poker…).
   if (x.sinkN && x.tr) add('sink', x.sinkOver <= 0 ? 1 : 1 - x.sinkOver / Math.max(60, x.sinkAllow), x.sink ? `${dur(x.sink)} on time sinks${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} over` : ''}` : 'No time sinks');
   const W = parts.reduce((a, p) => a + p.w, 0); if (!W) return null;
@@ -89,6 +90,7 @@ export const scoreTone = v => v == null ? '' : v >= 75 ? 'good-t' : v >= 50 ? 'w
 /* ---------- context: what was going on that day ---------- */
 // Each factor splits days in two (null = neither side, so the comparison stays clean). "Day before"
 // factors look at the evening before: a late night with the gang shows up the next morning.
+const hasScreen = d => { const m = screenMins(d); return m.sessions.length > 0 || Object.keys(m.typed).length > 0; };
 const appOnly = (fn, x) => x.tr ? fn(x) : null;
 export const FACTORS = [
   { id: 'sleep', i: '😴', n: 'A short night before', yes: 'After short nights', no: 'After full nights', f: x => x.sleep == null ? null : x.sleep < SG() - 1 ? true : x.sleep >= SG() - 0.5 ? false : null },
@@ -96,14 +98,14 @@ export const FACTORS = [
   { id: 'duty', i: '🩺', n: 'A duty day', yes: 'Duty days', no: 'Days off duty', f: x => x.att === 'in' ? true : !x.planned || x.att === 'leave' ? false : null },
   { id: 'gym', i: '🏋️', n: 'A gym day', yes: 'Gym days', no: 'Days without the gym', f: x => appOnly(y => y.gym, x) },
   { id: 'gang', i: '🫂', n: 'Time with the gang', yes: '1h+ with the gang', no: 'No time with the gang', f: x => appOnly(y => y.gang >= 60 ? true : y.gang === 0 ? false : null, x) },
-  { id: 'screen', i: '📱', n: '2h+ on screens', yes: '2h+ on screens', no: 'Under 1h on screens', f: x => appOnly(y => y.screen >= 120 ? true : y.screen < 60 ? false : null, x) },
+  { id: 'screen', i: '📱', n: '2h+ leisure screen', yes: '2h+ leisure screen', no: 'Under 1h leisure screen', f: x => appOnly(y => !y.scrOn ? null : y.screen >= 120 ? true : y.screen < 60 ? false : null, x) },
   { id: 'study', i: '📚', n: 'Studying 2h+', yes: '2h+ of study', no: 'Under 30m of study', f: x => appOnly(y => y.study >= 120 ? true : y.study < 30 ? false : null, x) },
   { id: 'fed', i: '🍗', n: 'Eating to target', yes: 'Protein on target', no: 'Under half the protein', f: x => appOnly(y => !y.meals ? null : y.protein >= PG() * 0.9 ? true : y.protein < PG() / 2 ? false : null, x) },
   { id: 'floor', i: '🧼', n: 'Winning the Floor', yes: 'Floor 85%+', no: 'Floor under 50%', f: x => appOnly(y => y.floor == null ? null : y.floor >= 0.85 ? true : y.floor < 0.5 ? false : null, x) },
   { id: 'mood', i: '🔋', n: 'A low battery', yes: 'Battery 1–2', no: 'Battery 4–5', f: x => x.mood == null ? null : x.mood <= 2 ? true : x.mood >= 4 ? false : null },
   { id: 'wkend', i: '📅', n: 'The weekend', yes: 'Saturdays and Sundays', no: 'Weekdays', f: x => appOnly(y => y.wd === 0 || y.wd === 6, x) },
   { id: 'pover', i: '🌙', n: 'Over a cap the day before', yes: 'After an over-cap day', no: 'After a day within caps', prev: true, f: x => appOnly(y => y.capped ? y.over > 0 : null, x) },
-  { id: 'pscreen', i: '🌃', n: '2h+ on screens the day before', yes: 'After 2h+ on screens', no: 'After under 1h', prev: true, f: x => appOnly(y => y.screen >= 120 ? true : y.screen < 60 ? false : null, x) },
+  { id: 'pscreen', i: '🌃', n: '2h+ leisure screen the day before', yes: 'After 2h+ leisure screen', no: 'After under 1h', prev: true, f: x => appOnly(y => !y.scrOn ? null : y.screen >= 120 ? true : y.screen < 60 ? false : null, x) },
   // What you did on purpose (9.17): the top 3, a call home, an if-then plan, the shutdown.
   { id: 'top3', i: '🥇', n: 'Picking a top 3', yes: 'Days with a top 3', no: 'Days without one', act: 1, f: (x, d) => appOnly(() => (peekDay(d)?.top || []).length > 0, x) },
   { id: 'ppl', i: '🤝', n: 'Talking to someone close', yes: 'Days you talked to someone', no: 'Days you didn\'t', act: 1, f: (x, d) => (S.lists.people || []).length && d >= (S.lists.people.map(p => p.start || '').sort()[0] || '') ? appOnly(() => Object.keys(peekDay(d)?.c || {}).some(k => k.startsWith('ppl:')), x) : null },
@@ -145,7 +147,7 @@ export const METRICS = {
   gym: { n: 'Gym', i: '🏋️', good: 1, rate: true, val: d => fx(d).gym ? 1 : 0, skip: ['gym'] },
   protein: { n: 'Protein', i: '🍗', good: 1, fmt: v => `${Math.round(v)} g`, val: d => fx(d).meals ? fx(d).protein : null, skip: ['fed'] },
   floor: { n: 'The Floor', i: '🧼', good: 1, fmt: pctOf, val: d => fx(d).floor, skip: ['floor'] },
-  screen: { n: 'Screen Time', i: '📱', good: -1, fmt: dur, val: d => fx(d).screen, skip: ['screen'] },
+  screen: { n: 'Leisure screen', i: '📱', good: -1, fmt: dur, val: d => fx(d).scrOn ? fx(d).screen : null, skip: ['screen'] },
   mood: { n: 'Battery', i: '🔋', good: 1, fmt: v => `${f1(v)}/5`, val: d => fx(d).mood, skip: ['mood'] },
   slips: { n: 'Slips', i: '🎯', good: -1, fmt: f1, val: d => fx(d).slips, skip: [] },
   sink: { n: 'Time sinks', i: '⏳', good: -1, fmt: dur, val: d => fx(d).sinkN ? fx(d).sink : null, skip: ['sink'] },
@@ -317,7 +319,7 @@ export function questions(d) {
   if (late && !x.gym && lifts && sessions7(d) < 3) out.push({ id: 'gym', i: '🏋️', q: 'No gym today. What stopped it?', c: ['Tired', 'Sore', 'No time', 'Duty', "Didn't feel like it", 'Planned rest'] });
   if ((d < t || H >= 21) && x.floor != null && x.floor < 0.5) out.push({ id: 'floor', i: '🧼', q: `The Floor stayed at ${pctOf(x.floor)}. What stopped the basics?`, c: ['Woke up late', 'Rushed to duty', 'Low mood', 'Forgot', 'Phone first thing', "Didn't care today"] });
   if (x.mood != null && x.mood <= 2) out.push({ id: 'mood', i: '🔋', q: 'Battery was low. What drained it?', c: ['Poor sleep', 'Duty', 'Missing someone', 'Lonely', "Didn't eat enough", 'Stress', 'Comparing myself'] });
-  if (x.screen >= Math.max(150, SCAP() * 1.5)) out.push({ id: 'screen', i: '📱', q: `${dur(x.screen)} on screens. What was it doing for you?`, c: ['Boredom', 'Avoiding study', 'Loneliness', 'Reels', 'Chatting', 'Winding down'] });
+  if (x.screen >= Math.max(150, SCAP() * 1.5)) out.push({ id: 'screen', i: '📱', q: `${dur(x.screen)} of leisure screen time. What was it doing for you?`, c: ['Boredom', 'Avoiding study', 'Loneliness', 'Reels', 'Chatting', 'Winding down'] });
   if (x.urges) out.push({ id: 'urges', i: '🛡️', q: `You beat ${plural(x.urges, 'urge')}. What worked?`, c: ['Urge Shield breathing', 'Nicotine gum', 'Left the place', 'Called someone', 'Waited it out', 'Went to the gym'] });
   if (s && s.v >= 75 && (d < t || H >= 20)) out.push({ id: 'good', i: '⭐', q: `A strong day: ${s.v}. What made it work?`, c: ['Slept well', 'Planned it the night before', 'Gym', 'Stayed busy', 'Good people', 'Phone away'] });
   return out;
@@ -362,7 +364,7 @@ export const ROWS = () => [
   ['kcal', '🔥', 'Calories', d => fx(d).meals ? fx(d).kcal : null, v => Math.round(v).toLocaleString('en-IN'), 1, ['fuel', null]],
   ['water', '💧', 'Water', d => fx(d).water || null, v => `${(v / 1000).toFixed(1)} L`, 1, ['water', null]],
   ['floor', '🧼', 'The Floor', d => fx(d).floor, pctOf, 1, ['floor', null]],
-  ['screen', '📱', 'Screen Time', d => fx(d).screen, dur, -1, ['screen', null]],
+  ['screen', '📱', 'Leisure screen', d => fx(d).scrOn ? fx(d).screen : null, dur, -1, ['screen', null]],
   ['mood', '🔋', 'Battery', d => fx(d).mood, v => `${f1(v)}/5`, 1, null],
   ['urges', '🛡️', 'Urges beaten', d => fx(d).urges, v => String(Math.round(v)), 1, null],
   ...active('habits').filter(visible).map(hb => [`h:${hb.id}`, hb.icon, showName(hb), d => fx(d).hb[hb.id] ?? 0, v => fmtH(hb, v), -1, ['hday', { id: hb.id }]]),

@@ -237,6 +237,11 @@ enum Optimistic {
                 else { x["a"] = now - (J(x)["el"].num ?? 0) * 1000; x["run"] = 1 }
                 f = x
             }
+            // ✓ on the PG27 list: ticked, and moved below the ones still to do.
+            if kind == "pg_done", var rv = s["rv"] as? [[String: Any]], let i = rv.firstIndex(where: { ($0["k"] as? String) == note && !J($0)["ok"].bool }) {
+                var x = rv.remove(at: i); x["ok"] = 1; rv.append(x)
+                s["rv"] = rv; s["rvDone"] = (J(s)["rvDone"].num ?? 0) + 1
+            }
             s["focus"] = f ?? NSNull()
             Store.setSnap("pg", s)
             return
@@ -354,13 +359,29 @@ enum Optimistic {
             let by = kind == "water" ? (val > 1 ? val : step) : J(btn[i])["u"].str == "min" ? step : 1
             btn[i]["cnt"] = (J(btn[i])["cnt"].num ?? 0) + by
             btn[i]["la"] = now
-        } else if kind == "mood" {
-            s["mood"] = max(1, min(5, Int(val)))
+            if kind == "water", var f = s["fuel"] as? [String: Any] { f["w"] = (J(f)["w"].num ?? 0) + by; s["fuel"] = f }
+        } else if kind == "mood" || kind.hasPrefix("mood:") {
+            let v = kind.hasPrefix("mood:") ? (Int(kind.dropFirst(5)) ?? Int(val)) : Int(val)
+            s["mood"] = max(1, min(5, v))
+            if var m7 = s["m7"] as? [Any], !m7.isEmpty { m7[m7.count - 1] = max(1, min(5, v)); s["m7"] = m7 }
+        } else if kind == "gym_set" {
+            // + Set on the Gym widget: one more set of that exercise, the rest countdown starts now.
+            var g = (s["gym"] as? [String: Any]) ?? [:]
+            var ex = (g["ex"] as? [[String: Any]]) ?? []
+            if let i = ex.firstIndex(where: { ($0["x"] as? String) == note }) {
+                ex[i]["s"] = J(ex[i])["s"].int + 1; ex[i]["la"] = now; ex[i]["up"] = 0
+                g["ex"] = ex; g["sets"] = J(g)["sets"].int + 1
+                g["vol"] = J(g)["vol"].int + Int((J(ex[i])["kg"].num ?? 0) * (J(ex[i])["r"].num ?? 0))
+                g["cur"] = ex.firstIndex(where: { J($0)["of"].int > 0 ? J($0)["s"].int < J($0)["of"].int : J($0)["s"].int == 0 }) ?? -1
+                s["gym"] = g
+            }
         } else if kind.hasPrefix("meal:") {
             // One of your foods: its protein goes on the Food widget straight away.
             let p = ((s["food"] as? [[String: Any]]) ?? []).first { ($0["k"] as? String) == kind }.flatMap { J($0)["p"].num } ?? 0
             var f = (s["fuel"] as? [String: Any]) ?? [:]
             f["p"] = (J(f)["p"].num ?? 0) + p
+            f["n"] = J(f)["n"].int + 1; f["la"] = now
+            if (J(f)["nx"]["k"].str ?? "") == kind { f["nx"] = NSNull() }
             s["fuel"] = f
         } else if kind == "shutdown" {
             var sh = (s["shut"] as? [String: Any]) ?? [:]
@@ -370,7 +391,7 @@ enum Optimistic {
         // The Timeline widget's rows follow: ticked, or the one now running.
         if var tl = s["tl"] as? [[String: Any]] {
             if kind == "task_done", let i = tl.firstIndex(where: { ($0["k"] as? String) == key }) { tl[i]["ok"] = 1; tl[i]["run"] = 0 }
-            if kind == "task" { for i in tl.indices { tl[i]["run"] = (tl[i]["k"] as? String) == key ? 1 : 0 } }
+            if kind == "task" { for i in tl.indices { let on = (tl[i]["k"] as? String) == key; tl[i]["run"] = on ? 1 : 0; tl[i]["ra"] = on ? now : 0 } }
             if kind.hasPrefix("floor:"), let i = tl.firstIndex(where: { ($0["k"] as? String) == "f:" + String(kind.dropFirst(6)) }) { tl[i]["ok"] = 1 }
             s["tl"] = tl
         }

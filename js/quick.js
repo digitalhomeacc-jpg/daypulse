@@ -104,7 +104,8 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     const dev = /ipad/i.test(note) ? 2 : 1;
     return addEvent('screen_total', Math.round(v), { ...opt, dev }) ? `${DEVICES[dev]} Screen Time ${Math.round(v)}m` : null;
   }
-  if (kind === 'mood') { if (!addEvent('mood', v, opt)) return null; day(d).mood = clamp(Math.round(v), 1, 5); stampDay(d); return 'Mood saved'; }
+  // "mood:4" (the Battery widget's buttons) = val 4.
+  if (verb === 'mood') { if (/^[1-5]$/.test(arg || '')) v = +arg; if (!addEvent('mood', v, opt)) return null; day(d).mood = clamp(Math.round(v), 1, 5); stampDay(d); return `Battery ${day(d).mood}/5`; }
   if (kind === 'weight') { if (v < 30 || v > 250) return 'Weight looks off'; if (!addEvent('weight', v, opt)) return null; day(d).weight = v; stampDay(d); return `Weight ${v} kg`; }
   if (!/^[a-z0-9_:\-]{1,40}$/.test(kind)) return null;
   return addEvent(kind, v, opt) ? `Logged ${kind.replace(/_/g, ' ')}` : null;

@@ -120,8 +120,16 @@ export function internBalance() {
 }
 // Were you on duty that day: your answer in PG27 (on duty, with the hours if it was part of the
 // shift; on leave; missed), or null while it's unanswered.
+// Minutes on DayPulse's Duty timer that day (arrivals at the hospital start it by themselves).
+export function dutyTimerMins(d) {
+  const a0 = dayStart(d), a1 = dayStart(addDays(d, 1)), now = Date.now();
+  return Math.round(S.blocks.filter(b => b.c === 'duty').reduce((m, b) => m + Math.max(0, Math.min(b.b ?? now, a1) - Math.max(b.a, a0)), 0) / 6e4);
+}
+// Your answer in PG27; with none, an hour or more on the Duty timer counts as on duty (src 'timer'),
+// so a day the phone saw you at the hospital isn't scored as missing an answer.
 export function dutyAttend(d) {
-  const p = pgDay(d); if (!p?.att) return null;
+  const p = pgDay(d);
+  if (!p?.att) { const m = dutyTimerMins(d); return m >= 60 ? { s: 'in', why: null, src: 'timer', part: { a: null, b: null, mins: m } } : null; }
   return { s: p.att, why: p.why || null, part: p.att === 'in' && p.duty?.from ? { a: p.duty.segs[0][0], b: p.duty.segs[0][1], mins: p.duty.mins } : null };
 }
 // PG27's list for day d (revisions due, lectures planned, study blocks, mistakes), as PG27 last
@@ -210,7 +218,15 @@ export function watchNight(d) {
 export function sleepHours(d) {
   const w = watchNight(d); if (w) return { h: w.m / 60, src: w.by, bed: w.bed, wake: w.wake, parts: w.parts };
   const p = pgDay(d); if (p?.sleep != null) return { h: +p.sleep, src: 'PG27 check-in', checkin: true };
+  const t = sleepTimer(d); if (t) return { h: t.m / 60, src: 'Sleep timer', bed: t.bed, wake: t.wake, timer: true };
   return null;
+}
+// The night on DayPulse's Sleep timer (the Sleep Control): blocks of 2h+ that ended on day d before
+// 4 pm, so a free Apple ID with no Watch Shortcut still gets its nights. Naps (under 2h) don't count.
+export function sleepTimer(d) {
+  const d0 = dayStart(d), bs = S.blocks.filter(b => b.c === 'sleep' && b.b && b.b >= d0 && b.b < d0 + 16 * 36e5 && b.b - b.a >= 2 * 36e5 && b.b - b.a <= 16 * 36e5);
+  if (!bs.length) return null;
+  return { m: Math.round(bs.reduce((m, b) => m + (b.b - b.a), 0) / 6e4), bed: Math.min(...bs.map(b => b.a)), wake: Math.max(...bs.map(b => b.b)) };
 }
 // When the night that ended on day d started and ended (ms), from its times or its segments.
 export function nightSpan(d) {
@@ -225,7 +241,7 @@ export function hrvRhr(d) {
   const p = pgDay(d), own = S.health[d] || {}, hk = C?.hk?.d === d ? C.hk : null;
   return { hrv: own.hrv ?? p?.hrv ?? hk?.hrv ?? null, rhr: own.rhr ?? p?.rhr ?? hk?.rhr ?? null };
 }
-export const dutyMins = d => pgDay(d)?.duty?.mins || 0;
+export const dutyMins = d => pgDay(d)?.duty?.mins || dutyTimerMins(d);
 export const studyMins = d => pgDay(d)?.study?.total || 0;
 export const pgLinked = () => !!C?.days;
 export const nowMin = () => minOfDay(Date.now());

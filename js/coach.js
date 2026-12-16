@@ -105,11 +105,15 @@ export function reclaimed(n = 30) {
   const base = Object.fromEntries(active('habits').map(hb => [hb.id, baselineOf(hb, c)]));
   // Money baseline: what you actually spent per day in week 1, at the prices you paid then.
   const baseSpend = Object.fromEntries(active('habits').map(hb => [hb.id, c.days.reduce((a, d) => a + spentOn(d, hb.id), 0) / c.days.length]));
+  // A habit you only started logging after the calibration week has no baseline of its own: left out,
+  // or every log of it would read as money lost against a made-up zero.
+  const t0 = dayStart(c.end), noBase = new Set(active('habits').filter(hb => !base[hb.id] && !S.events.some(e => e.k === hb.id && e.at < t0)).map(hb => hb.id));
   for (let i = 1; i <= n; i++) {
     const d = addDays(today(), -i);
     if (d < c.end || !tracked(d)) continue;
     days++;
     for (const hb of active('habits')) {
+      if (noBase.has(hb.id)) continue;
       const b = base[hb.id] || 0, got = countOn(d, hb.id);
       if (hb.unit === 'min') mins += b - got;
       else { money += baseSpend[hb.id] - spentOn(d, hb.id); mins += (b - got) * (+hb.mins || 0); }
