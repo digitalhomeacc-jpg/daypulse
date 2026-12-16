@@ -144,7 +144,7 @@ function dutyRow(d, x, M, cur) {
   const st = x.st, a = x.at, b = x.at + x.len, span = `${hm(a)}–${hm(b % 1440)}`, B = internBalance(), isT = d === today();
   const [cls, vc, lab] = DUTY_LAB[st.s];
   const pgA = `<a class="btn sm" href="${pgUrl('att')}">`;
-  let sub = `${span}${st.part ? ` · there ${hm(st.part.a)}–${hm(st.part.b)}` : ''}${lab ? ` · <span class="${vc}">${lab}</span>` : ' · from PG27'}`, box = '';
+  let sub = `${span}${st.part?.a != null ? ` · there ${hm(st.part.a)}–${hm(st.part.b)}` : ''}${lab ? ` · <span class="${vc}">${lab}</span>` : ' · from PG27'}`, box = '';
   const C = callOf(d), R = rotOn(d), K = kitOf(d);
   if (C.on) sub += ' · 📟 on call';
   if (R && st.s !== 'miss') sub += ` · ${h(R.i)} ${h(R.n)}`;

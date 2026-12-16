@@ -3,7 +3,7 @@
 DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
 
 - **Ten Home Screen widgets**, each a different job (see "Adding the widgets"): Today, Now, Log,
-  Timers, Day, PG27, Habit, Next move, Routine and Timeline. Today and Now are built on what you planned against what it really took:
+  Timers, Day, PG27, Habit, Next move, Routine, Timeline, Gym, Fuel, Battery and PG27 list. Today and Now are built on what you planned against what it really took:
   tap a to-do or Floor item and it asks "Starting now" (its timer runs) or "Already done" (ticks it).
 - **Lock Screen widgets**: Now, At a glance, Day, PG27, Habit, Next move, and one-tap **+ Water**,
   **Urge beaten** (for a habit you pick, named on the widget) and **Shutdown**.
@@ -128,6 +128,14 @@ The app keeps its own copy of each app's data, separate from Safari's.
     routines, PG27 lectures and blocks, duty) on one rail, with free time between and a line at
     now. The row now fills as it goes; done rows are crossed off; the one now or next has Start
     and Done (a routine: Start).
+  - **Gym** (small, medium, large; Lock Screen round or wide): today's session set by set. The next
+    set's weight and reps (your progression), a rest countdown after each set, **+ Set** in one
+    tap. No session yet: the next plan in your rotation, with **Start** (it starts the Gym timer).
+  - **Fuel** (small, medium, large; Lock Screen round or wide): protein and calories against your
+    goals, water, and one tap for the food that closes the gap, or a glass.
+  - **Battery** (small, medium; Lock Screen round or wide): 1 to 5 in one tap, and your last 7 days.
+  - **PG27 list** (small, medium, large; Lock Screen wide): today's revisions and new lectures. ✓
+    marks one done on the widget; tapping it opens it in PG27.
   - Logging, ticking and the "starting or done?" question run inside the widget, so it redraws at
     once. Starting or stopping a timer wakes the app for a moment, because the Lock Screen timer
     can only be started from the app.
@@ -254,7 +262,9 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
   Log and Day. `HomeWidgets.swift`: Timers and the shared entry and gate. `MoreWidgets.swift`: shared
   parts, At a glance, and the Sleep, Duty and Floor: next Controls. `LockActions.swift`: + Water,
   Urge beaten and Shutdown. `SmartWidgets.swift`: Habit, Next move, and the habit picker the
-  Urge beaten widget and Control use. `PlanWidgets.swift`: Routine, Timeline and the Next step Control.
+  Urge beaten widget and Control use. `PlanWidgets.swift`: Routine, Timeline and the Next step Control. `BodyWidgets.swift`: Gym (set by
+  set, + Set, rest countdown), Fuel (protein, calories, water, the food that closes the gap), Battery
+  (1–5 in one tap) and PG27 list (today's revisions and lectures, ✓ on the widget).
 - `ios/WidgetUI`: how the Timers widget, the Lock Screen timer and the Dynamic Island look (plain
   SwiftUI views fed from the snapshot; widget extension only). `ios/App/HapticPatterns.swift`:
   the app's own haptics (app only).

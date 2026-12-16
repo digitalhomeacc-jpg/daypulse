@@ -122,7 +122,7 @@ function dutyRow(d) {
   const pl = dutyPlanned(d), at = dutyAttend(d), a = at && ATT[at.s], B = internBalance();
   const shift = pl ? pl.segs.map(([x, y]) => `${hm(x)}–${hm(y)}`).join(', ') || `${dur(pl.mins)}, untimed` : '';
   if (!pl && !at) return pgLinked() ? row({ key: 'dduty', icon: '🩺', title: 'Duty', sub: 'No shift planned in PG27', value: 'Off', chev: false }) : '';
-  const how = at?.part ? `there ${hm(at.part.a)}–${hm(at.part.b)}, ${dur(at.part.mins)}${pl ? ` of ${dur(pl.mins)}` : ''}` : at ? (at.s === 'in' ? 'full shift, your answer in PG27' : 'your answer in PG27') : d < today() ? 'No answer in PG27 yet' : 'PG27 asks once it starts';
+  const how = at?.src === 'timer' ? `${dur(at.part.mins)} on the Duty timer (no answer in PG27 yet)` : at?.part ? `there ${hm(at.part.a)}–${hm(at.part.b)}, ${dur(at.part.mins)}${pl ? ` of ${dur(pl.mins)}` : ''}` : at ? (at.s === 'in' ? 'full shift, your answer in PG27' : 'your answer in PG27') : d < today() ? 'No answer in PG27 yet' : 'PG27 asks once it starts';
   const balTxt = !B || !at || at.s === 'in' ? '' : at.s === 'leave' ? `${B.leaves} of ${B.limit} allowed leaves` : `${plural(B.missed, 'missed day')}${B.over ? ` (+${B.over}d)` : ''}`;
   const sub = [pl ? shift : 'Not planned in PG27', how, balTxt].filter(Boolean).join(' · ');
   return row({ key: 'dduty', icon: '🩺', title: 'Duty', sub, value: a ? `<span class="${a[1]}">${a[0]}</span>` : pl ? `<span class="${d < today() ? 'warn-t' : ''}">${d < today() ? 'No answer' : dur(pl.mins)}</span>` : '', chev: false });

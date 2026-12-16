@@ -609,7 +609,11 @@ export function screenSeen() {
 const STUDY_APP = /marrow|prepladder|dams|cerebellum|anki|pg ?27|neet|doctorme|daypulse|kindle|books|pdf|notes|goodnotes|notability|uptodate|medscape|epocrates|pubmed/i;
 export function driftScreen(d) {
   const sc = screenMins(d), now = Date.now();
-  const good = S.blocks.filter(b => moment(b.c)?.kind === 'good').map(b => [b.a, b.b ?? now]);
+  // Good timers merged first: Duty and Study running together must not take the same minutes off twice.
+  const good = [];
+  for (const [a, b] of S.blocks.filter(b => moment(b.c)?.kind === 'good').map(b => [b.a, b.b ?? now]).sort((x, y) => x[0] - y[0])) {
+    const l = good[good.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else good.push([a, b]);
+  }
   let off = 0;
   for (const x of sc.sessions) {
     if (STUDY_APP.test(String(x.app || ''))) { off += (x.b - x.a) / 6e4; continue; }
@@ -639,8 +643,10 @@ export function typicalCost(hb) {
   const v = typicalCost0(hb); tcMemo.set(key, v); return v;
 }
 function typicalCost0(hb) {
-  const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from && e.cost != null && !(+e.w > 1));
-  return ev.length ? ev.reduce((a, e) => a + +e.cost, 0) / ev.length : +hb.cost || 0;
+  // Every log counts at the price it was logged at (a plain + is the default price), not only the
+  // priced ones: else ten ₹10 taps and twenty plain ₹25 ones would average ₹10.
+  const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from && !(+e.w > 1) && costOf(e) > 0);
+  return ev.length ? ev.reduce((a, e) => a + costOf(e), 0) / ev.length : +hb.cost || 0;
 }
 export function lastSlip(id) { let t = 0; for (const e of S.events) if (e.k === id && e.at > t) t = e.at; return t || null; }
 // Days in a row (ending yesterday, plus today if still under) at or under the cap.

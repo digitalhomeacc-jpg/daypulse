@@ -17,6 +17,7 @@ import './views/duty.js';
 import './views/life.js';
 import './views/polish.js';
 import { ACT, INPUT, CHANGE, app, later } from './act.js';
+import { SCREENS, goTo } from './nav.js';
 import * as sync from './sync.js';
 import { ingestLocal, pgLive } from './pg27.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
@@ -176,6 +177,8 @@ function route() {
   if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { const hm = applyHealthPayload(Object.fromEntries(q)); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); app.go('health'); return; }
   if (name === 'play') { closeSheet(); app.go('today'); setTimeout(() => playFrom(q.get('r') || ''), 350); return; }
   if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
+  // Any in-app screen, from a widget: doctorme://dp#s/gym, #s/fuel, #s/habit?id=cigs.
+  if (name.startsWith('s/')) { const id = name.slice(2); if (SCREENS[id]) { closeSheet(); goTo(S.ui.tab || 'today', id, Object.fromEntries(q)); } return; }
   const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
   if (open[name]) open[name]();
 }

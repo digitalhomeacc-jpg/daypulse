@@ -140,6 +140,7 @@ struct DoctorMeWidgets: WidgetBundle {
         HomeWidgets().body
         ActionWidgets().body
         PlanWidgets().body
+        BodyWidgets().body
         AllControls().body
     }
 }
@@ -164,6 +165,16 @@ struct PlanWidgets: WidgetBundle {
     var body: some Widget {
         RoutineWidget()
         TimelineWidget()
+    }
+}
+
+/// Gym, Fuel, Battery and the PG27 list.
+struct BodyWidgets: WidgetBundle {
+    var body: some Widget {
+        GymWidget()
+        FuelWidget()
+        BatteryWidget()
+        PGListWidget()
     }
 }
 

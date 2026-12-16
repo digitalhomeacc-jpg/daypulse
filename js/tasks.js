@@ -521,8 +521,8 @@ export function autoProg(it, d) {
     case 'protein': { const v = protein(d); return P(v, a.v, `${v} of ${a.v} g`, 'your meals'); }
     case 'water': { const v = water(d); return P(v, a.v, `${(v / 1000).toFixed(1)} of ${(a.v / 1000).toFixed(1)} L`, 'your water'); }
     case 'sleep': { const s = sleepHours(d), v = s ? Math.round(s.h * 60) : 0; return P(v, a.v, s ? `${dur(v)} of ${dur(a.v)}` : 'No night yet', s?.src || 'Apple Watch'); }
-    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.workouts || 0, g = setsOn(d); return { ...P(m >= 30 || w > 0 || g > 0 ? 1 : 0, 0, g ? `${g} sets logged` : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
-    case 'duty': { const x = dutyAttend(d); return { ...P(x?.s === 'in' ? 1 : 0, 0, x ? (x.s === 'in' ? (x.part ? `On duty ${dur(x.part.mins)}` : 'On duty') : x.s === 'leave' ? 'On leave' : 'Missed') : 'No answer in PG27 yet', 'PG27') }; }
+    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.wcount || 0, g = setsOn(d); return { ...P(m >= 20 || w > 0 || g > 0 ? 1 : 0, 0, g ? `${g} sets logged` : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
+    case 'duty': { const x = dutyAttend(d); return { ...P(x?.s === 'in' ? 1 : 0, 0, x ? (x.s === 'in' ? (x.part ? `On duty ${dur(x.part.mins)}` : 'On duty') : x.s === 'leave' ? 'On leave' : 'Missed') : 'No answer in PG27 yet', x?.src === 'timer' ? 'Duty timer' : 'PG27') }; }
   }
   return null;
 }
@@ -569,7 +569,7 @@ function week(mon, d) {
 }
 // Where each one stands today, in a few words.
 function nowOf(k, t, { pg, sd, gymAt }) {
-  if (k === 'duty') { const a = dutyAttend(t), pl = dutyPlanned(t); return a ? (a.s === 'in' ? 'on duty ✓' : a.s === 'leave' ? 'on leave' : 'missed') : pl ? 'answer in PG27 after duty' : 'no duty today'; }
+  if (k === 'duty') { const a = dutyAttend(t), pl = dutyPlanned(t); return a ? (a.s === 'in' ? (a.src === 'timer' ? `on duty ${dur(a.part.mins)} (timer) ✓` : 'on duty ✓') : a.s === 'leave' ? 'on leave' : 'missed') : pl ? 'answer in PG27 after duty' : 'no duty today'; }
   if (k === 'gym') { const a = autoProg({ auto: 'gym' }, t); return a?.done ? a.text.toLowerCase() : gymAt ? `at ${hm(hhmm(gymAt))}` : 'not yet'; }
   if (k === 'fuel') { const kg = kcalGoal(); return kg ? `${Math.round(kcal(t)).toLocaleString('en-IN')} of ${kg.toLocaleString('en-IN')} kcal · ${protein(t)} g protein` : `${protein(t)} of ${pg} g protein`; }
   if (k === 'sleep') { const s = sleepHours(t); return s ? `${dur(Math.round(s.h * 60))} last night` : 'no night yet'; }

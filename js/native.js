@@ -21,8 +21,8 @@ import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun } from './player.js';
 import { shieldSnap } from './views/flows.js';
-import { gymOn, setsOn, addSet, exOf, nextSet, macro, kcalGoal } from './body.js';
-import { startRest, resting } from './rest.js';
+import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
+import { startRest, resting, restFor } from './rest.js';
 import { ACT } from './act.js';
 
 const H = window.webkit?.messageHandlers?.dm;
@@ -80,8 +80,26 @@ function glance(t) {
   safe('score', () => score(t)?.v ?? null);
   safe('dw', () => { const W = doctorWeek(t); return W ? { s: W.score, p: W.p.map(x => ({ k: x.k, i: x.i, n: x.n, v: x.v, got: x.got, goal: x.goal })) } : null; });
   safe('sw', () => { const W = studyWeek(t); return { g: W.goal, done: W.done, pace: Math.round(W.pace), m: W.days.map(x => x.m) }; });
-  safe('fuel', () => ({ p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0 }));
+  // The Fuel widget: protein and calories against goal, water, meals so far and what would close the gap.
+  safe('fuel', () => { const pp = proteinPlan(t), ml = meals(t);
+    return { p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0, w: water(t), wg: +S.settings.waterGoal || 0, gl: +S.settings.glass || 250,
+      n: ml.length, la: ml.length ? Math.max(...ml.map(e => e.at)) : 0, nx: pp?.items?.[0] ? { k: `meal:${pp.items[0].f.id}`, n: pp.items[0].f.name, p: +pp.items[0].f.p || 0, w: pp.items[0].when || '' } : null }; });
   safe('mood', () => peekDay(t)?.mood ?? null);
+  // The Battery widget: today's 1–5 and the last 7 days, oldest first (0 = not said).
+  safe('m7', () => Array.from({ length: 7 }, (_, i) => +peekDay(addDays(t, i - 6))?.mood || 0));
+  // The Gym widget: today's session exercise by exercise (what the next set is, sets done of the
+  // plan, when the last set was for the rest countdown), or the next plan in the rotation.
+  // No plan of your own: 3 working sets an exercise.
+  safe('gym', () => {
+    const G = gymOn(t), r = running(), NP = nextPlan(t), gp = planOf(peekDay(t)?.gymT || '');
+    const ex = G.map(e => {
+      const E = exOf(e.x) || { n: e.x, lo: 8, hi: 12 }, N = e.t ? targetSet(e.x, e.t, t) : nextSet(e.x, t), st = e.s || [], z = st[st.length - 1], kg = z ? +z[0] : N.kg;
+      return { x: e.x, n: E.n, s: st.length, of: +e.t?.sets || 3, kg: kg ?? null, r: z ? +z[1] : N.reps, la: z?.[2] || 0, rest: restFor(e.x), bw: E.bw && !kg ? 1 : 0, up: !z && N.up ? 1 : 0 };
+    });
+    const cur = ex.findIndex(x => x.s < x.of);
+    return { on: r?.c === 'gym' ? r.a : 0, has: moment('gym') ? 1 : 0, n: gp ? gp[1] : G.length ? 'Today' : null, ex: ex.slice(0, 8), cur,
+      np: G.length ? null : { k: NP[0], n: NP[1], x: NP[2].map(x => exOf(x)?.n).filter(Boolean).slice(0, 4) }, sets: setsOn(t), vol: volOn(t), n7: sessions7(t) };
+  });
   safe('duty', () => ({ pl: dutyPlanned(t) ? 1 : 0, s: dutyAttend(t)?.s || '' }));
   // The Today and Now widgets: to-dos and the Floor in one list, each with what you planned (e), what
   // it usually takes you (u) and what it has taken today (tk); the one running (lt), and today's plan
@@ -123,7 +141,7 @@ function glance(t) {
     for (const x of tasksOn(t)) {
       const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
       const rt = (out.rt || []).find(y => y.k === x.key), m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
-      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: mm(at), m: Math.round(m), ok: isDone(t, x.key) ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ...(rt ? { st: rt.s.length } : {}) });
+      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: mm(at), m: Math.round(m), ok: isDone(t, x.key) ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}) });
     }
     for (const [a, b] of pgDay(t)?.duty?.segs || []) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: b - a, ok: 0, ty: 'd', run: 0 });
     return rows.sort((x, y) => x.a - y.a).slice(0, 24);
@@ -202,10 +220,16 @@ const atTime = (at, fn) => { const real = Date.now; Date.now = () => at; try { r
 function custom(x, at) {
   const k = String(x.kind || ''), d = today(), note = String(x.note || '');
   if (k === 'gym_set') return atTime(at, () => {
-    const E = gymOn(d).find(e => e.x === note), z = E?.s?.[E.s.length - 1], ns = z ? null : nextSet(note, d);
+    const E = gymOn(d).find(e => e.x === note), z = E?.s?.[E.s.length - 1], ns = z ? null : E?.t ? targetSet(note, E.t, d) : nextSet(note, d);
     const kg = z ? z[0] : ns?.kg, reps = z ? z[1] : ns?.reps; if (!exOf(note) || kg == null || !reps) return null;
     addSet(note, kg, reps, d); startRest(note);
     return `Set: ${exName(note)} ${kg ? `${kg}×` : ''}${reps}`;
+  });
+  // Gym widget: start the next plan in the rotation (and the Gym timer: you're there).
+  if (k === 'gym_plan') return atTime(at, () => {
+    const P = startPlan(note || nextPlan(d)[0], d); if (!P) return null;
+    if (moment('gym') && running()?.c !== 'gym') { const rr = startMoment('gym', at); if (rr) rr.u = Date.now(); }
+    return `${P[1]} started`;
   });
   // Routine widget: start one (without opening the player over the screen), skip a step, or start
   // the run of what's next.

@@ -312,9 +312,11 @@ struct RoutineWidget: Widget {
 
 struct TLRow {
     let k: String, i: String, n: String, a: Double, m: Double, ok: Bool, ty: String, run: Bool, steps: Int
+    let ra: Date?         // when the one running really started (its clock counts up from there)
     init(_ x: J) {
         k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(5, x["m"].num ?? 30)
         ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int
+        ra = (x["ra"].num ?? 0) > 0 ? Date(ms: x["ra"].num ?? 0) : nil
     }
     var color: Color {
         switch ty {
@@ -344,7 +346,10 @@ private struct TLRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.n).font(.system(size: 13, weight: isNow ? .bold : .semibold)).lineLimit(1)
                     .strikethrough(r.ok).foregroundStyle(r.ok ? .secondary : .primary)
-                if isNow && !r.ok && at < r.end(at) {
+                if r.run && !r.ok, let ra = r.ra {
+                    // Running: its own clock from when you really started, against what you planned.
+                    (Text("⏱ ") + upTimer(ra) + Text(" of \(dur(r.m))")).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(r.color).lineLimit(1)
+                } else if isNow && !r.ok && at < r.end(at) {
                     ProgressView(timerInterval: r.start(at)...r.end(at), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(r.color)
                 } else {
                     Text("\(hm(r.a))–\(hm(r.a + r.m)) · \(dur(r.m))\(r.steps > 0 ? " · \(r.steps) steps" : "")").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
