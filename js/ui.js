@@ -49,6 +49,9 @@ let tick = null;
 export function haptic(n = 1) {
   try {
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // no buzz before the first tap
+    // In the iPhone app: its own patterns (a tick, a done double-tap, a flourish).
+    const dm = window.webkit?.messageHandlers?.dm;
+    if (dm) { dm.postMessage({ t: 'haptic', d: { p: n >= 3 ? 'floorComplete' : n === 2 ? 'done' : 'log' } }); return; }
     if (navigator.vibrate) { navigator.vibrate(n > 1 ? [12, 60, 12] : 12); return; }
     if (!tick) {
       tick = document.createElement('label'); tick.ariaHidden = 'true';

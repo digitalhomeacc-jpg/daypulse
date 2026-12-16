@@ -169,7 +169,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         case "settings":
             openSettings()
         case "haptic":
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if !HapticPatterns.play(named: d["p"] as? String ?? "log") { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
         default:
             break
         }

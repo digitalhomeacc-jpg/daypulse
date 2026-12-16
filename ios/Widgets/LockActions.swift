@@ -1,0 +1,122 @@
+// Three one-tap actions on the Lock Screen (circular and rectangular widgets) and in Control Center
+// (and the Lock Screen's bottom buttons and the Action button): + water, Urge beaten, Shutdown.
+// A tap logs at once; the count on the widget moves straight away.
+import SwiftUI
+import WidgetKit
+import AppIntents
+
+enum LockAction: String {
+    case water, urge, shutdown
+
+    var kind: String {
+        switch self {
+        case .water: return "water"
+        case .urge: return "urge_resisted"
+        case .shutdown: return "shutdown"
+        }
+    }
+
+    static func water(_ s: J) -> WaterActionInput {
+        let b = s["btn"].arr.first { $0["k"].str == "water" }
+        let goal = b?["goal"].int ?? 0
+        return WaterActionInput(consumedMl: b?["cnt"].int ?? 0, goalMl: goal > 0 ? goal : 3000, stepMl: max(1, b?["step"].int ?? 250))
+    }
+
+    static func urge(_ s: J) -> UrgeBeatenActionInput {
+        let b = s["btn"].arr.first { $0["k"].str == "urge_resisted" }
+        let la = b?["la"].num ?? 0
+        return UrgeBeatenActionInput(beatenToday: b?["cnt"].int ?? 0, lastBeatenAt: la > 0 ? Date(ms: la) : nil)
+    }
+
+    /// Tonight's shutdown time: a time after midnight belongs to the coming night.
+    static func shutdown(_ s: J) -> ShutdownActionInput {
+        let sh = s["shut"], done = sh["done"].bool
+        guard let t = sh["t"].num else {
+            return ShutdownActionInput(targetTime: nil, targetLabel: "Night", isDoneTonight: done)
+        }
+        var at = Calendar.current.startOfDay(for: Date()).addingTimeInterval(t * 60)
+        let hour = Calendar.current.component(.hour, from: Date())
+        if t < 12 * 60 && hour >= 12 { at = at.addingTimeInterval(24 * 3600) }
+        return ShutdownActionInput(targetTime: at, targetLabel: hm(t), isDoneTonight: done,
+                                   onTimeNights: sh["n"].int > 0 ? sh["ok"].int : nil, trackedNights: sh["n"].int > 0 ? sh["n"].int : nil)
+    }
+}
+
+private struct LockActionView: View {
+    @Environment(\.widgetFamily) private var family
+    let action: LockAction
+    let e: PickEntry
+
+    var body: some View {
+        if !e.ok || e.s.isNil {
+            Image(systemName: "iphone.slash").widgetAccentable()
+        } else {
+            Button(intent: TapIntent(app: "dp", kind: action.kind)) { face }.buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private var face: some View {
+        let round = family == .accessoryCircular
+        switch action {
+        case .water:
+            if round { WaterAccessoryCircularView(input: LockAction.water(e.s)) } else { WaterAccessoryRectangularView(input: LockAction.water(e.s)) }
+        case .urge:
+            if round { UrgeBeatenAccessoryCircularView(input: LockAction.urge(e.s)) } else { UrgeBeatenAccessoryRectangularView(input: LockAction.urge(e.s), referenceDate: e.date) }
+        case .shutdown:
+            if round { ShutdownAccessoryCircularView(input: LockAction.shutdown(e.s)) } else { ShutdownAccessoryRectangularView(input: LockAction.shutdown(e.s), referenceDate: e.date) }
+        }
+    }
+}
+
+private func lockWidget(_ a: LockAction, name: String, about: String) -> some WidgetConfiguration {
+    StaticConfiguration(kind: "dm.lock.\(a.rawValue)", provider: DPSnapProvider()) { e in
+        LockActionView(action: a, e: e)
+            .containerBackground(for: .widget) { Color.clear }
+            .widgetURL(URL(string: "doctorme://dp"))
+    }
+    .configurationDisplayName(name)
+    .description(about)
+    .supportedFamilies([.accessoryCircular, .accessoryRectangular])
+}
+
+struct WaterLockWidget: Widget {
+    var body: some WidgetConfiguration { lockWidget(.water, name: "+ Water", about: "Water today against your goal. Tap to add a glass.") }
+}
+struct UrgeLockWidget: Widget {
+    var body: some WidgetConfiguration { lockWidget(.urge, name: "Urge beaten", about: "Urges beaten today. Tap when you've ridden one out.") }
+}
+struct ShutdownLockWidget: Widget {
+    var body: some WidgetConfiguration { lockWidget(.shutdown, name: "Shutdown", about: "Tonight's shutdown. Tap to log it and start Sleep.") }
+}
+
+// MARK: - Controls
+
+struct WaterControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dm.control.water") {
+            ControlWidgetButton(action: TapIntent(app: "dp", kind: "water")) { Label("+ Water", systemImage: "drop.fill") }
+        }
+        .displayName("+ Water")
+        .description("Adds a glass of water in DayPulse.")
+    }
+}
+
+struct UrgeControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dm.control.urge") {
+            ControlWidgetButton(action: TapIntent(app: "dp", kind: "urge_resisted")) { Label("Urge beaten", systemImage: "checkmark.shield.fill") }
+        }
+        .displayName("Urge beaten")
+        .description("Logs an urge you rode out.")
+    }
+}
+
+struct ShutdownControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dm.control.shutdown") {
+            ControlWidgetButton(action: TapIntent(app: "dp", kind: "shutdown")) { Label("Shutdown", systemImage: "moon.zzz.fill") }
+        }
+        .displayName("Shutdown")
+        .description("Logs your shutdown and starts Sleep.")
+    }
+}

@@ -279,6 +279,11 @@ enum Optimistic {
             let step = J(btn[i])["step"].num ?? 1
             let by = kind == "water" || J(btn[i])["u"].str == "min" ? step : 1
             btn[i]["cnt"] = (J(btn[i])["cnt"].num ?? 0) + by
+            btn[i]["la"] = now
+        } else if kind == "shutdown" {
+            var sh = (s["shut"] as? [String: Any]) ?? [:]
+            sh["done"] = 1
+            s["shut"] = sh
         }
         s["btn"] = btn; s["todo"] = todo; s["floor"] = floor
         Store.setSnap("dp", s)

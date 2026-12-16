@@ -5,138 +5,59 @@ import WidgetKit
 import ActivityKit
 import AppIntents
 
-// MARK: - Live Activity views
+// MARK: - Live Activity views (drawn by ios/WidgetUI/LiveActivityTimerViews.swift)
 
-private func mainTime(_ x: LiveSlot) -> Text {
-    if x.p { return Text(clockText(x.el)) }
-    // Short cards and a sprint break count down; the others count up.
-    if let cd = x.cd, x.id != "dp", cd > Date() { return Text(timerInterval: Date()...cd, countsDown: true) }
-    return upTimer(x.a)
+/// A card's data in the shape the WidgetUI views take. DayPulse teal, PG27 indigo, unless the timer
+/// has its own colour; each timer keeps its own icon (an SF Symbol where one fits, else its emoji).
+private func ui(_ x: LiveSlot?) -> LiveTimerSlotInput? {
+    guard let x else { return nil }
+    let sym = WidgetUISymbols.symbol(forKey: x.kind.isEmpty ? (x.id == "dp" || x.id == "pg" ? nil : x.id) : x.kind, emoji: x.i, fallback: "")
+    return LiveTimerSlotInput(
+        id: x.id, app: x.app == "pg" ? .pg27 : .dayPulse, title: x.t, subtitle: x.sub, symbolName: sym, emoji: x.i, accentHex: x.c,
+        startedAt: x.a, isPaused: x.p, elapsedSeconds: x.el, targetMinutes: x.g, isAllowance: x.al, fixedEndDate: x.end,
+        countdownEndDate: x.cd, countdownLabel: x.cdl, countValue: x.n, countTemplate: x.nl, rightCount: x.r, wrongCount: x.w,
+        actions: x.b.enumerated().map { i, b in
+            LiveTimerActionInput(id: "\(x.id)-\(i)-\(b.k)", label: b.l, symbolName: b.s, kind: b.k, note: b.n, effect: b.fx, isProminent: i == 0)
+        })
 }
 
-private func slotTint(_ x: LiveSlot, stale: Bool) -> Color {
-    guard x.al, x.g > 0 else { return Color(hex: x.c) }
-    let used = x.p ? x.el : Date().timeIntervalSince(x.a)
-    if stale || used >= x.g * 60 { return .red }
-    if used >= x.g * 60 * 0.8 { return .orange }
-    return Color(hex: x.c)
-}
-
-private struct LiveProgress: View {
-    let x: LiveSlot
-    let color: Color
-    var body: some View {
-        if let end = x.end, end > x.a, !x.p {
-            ProgressView(timerInterval: x.a...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color)
-        } else if x.g > 0 {
-            if x.p { ProgressView(value: min(1, x.el / (x.g * 60))).tint(color) }
-            else { ProgressView(timerInterval: x.a...x.a.addingTimeInterval(x.g * 60), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color) }
-        }
-    }
-}
-
-private struct LiveButtons: View {
-    let x: LiveSlot
-    let color: Color
-    var max = 4
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(x.b.prefix(max).enumerated()), id: \.offset) { _, b in
-                let lab = b.fx == "pause" ? (x.p ? ("Resume", "play.fill") : ("Pause", "pause.fill")) : (b.l, b.s)
-                Button(intent: TapIntent(app: x.app, kind: b.k, val: 1, note: b.n, fx: "\(x.id)|\(b.fx)")) {
-                    Label(lab.0, systemImage: lab.1).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity)
-                        .background(Capsule().fill(color.opacity(0.32)))
-                }.buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-/// One timer on the Lock Screen: icon, name, time, target bar, count, buttons.
-private struct LiveRow: View {
-    let x: LiveSlot
-    let stale: Bool
-    var compact = false
-    var body: some View {
-        let col = slotTint(x, stale: stale)
-        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
-            HStack(spacing: 10) {
-                Text(x.i).font(compact ? .title3 : .title)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(x.t).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    let line = [x.p ? "Paused" : x.sub, x.countText].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !line.isEmpty { Text(line).font(.caption2).foregroundStyle(x.al && col == .red ? Color.red : Color.secondary).lineLimit(1) }
-                }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 0) {
-                    mainTime(x).font((compact ? Font.title3 : .title2).weight(.bold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 96, alignment: .trailing)
-                    if x.id == "dp", let cd = x.cd, cd > Date() {
-                        HStack(spacing: 3) { Text(x.cdl); Text(timerInterval: Date()...cd, countsDown: true).monospacedDigit() }
-                            .font(.caption2.weight(.semibold)).foregroundStyle(col).frame(maxWidth: 96, alignment: .trailing)
-                    } else if x.id != "dp", x.cd != nil, !x.cdl.isEmpty {
-                        Text(x.cdl).font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            LiveProgress(x: x, color: col)
-            LiveButtons(x: x, color: col)
-        }
-    }
-}
-
-private func islandTime(_ x: LiveSlot) -> some View {
-    mainTime(x).monospacedDigit().font(.caption.weight(.semibold)).frame(maxWidth: 46)
+/// A card's button: the tap goes to the app it belongs to, and the card changes at once (fx).
+@ViewBuilder
+private func liveButton(_ slot: LiveTimerSlotInput, _ a: LiveTimerActionInput, _ label: LiveTimerActionButtonLabel, app: String) -> some View {
+    Button(intent: TapIntent(app: app, kind: a.kind, val: 1, note: a.note, fx: "\(slot.id)|\(a.effect)")) { label }.buttonStyle(.plain)
 }
 
 struct TimerLive: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttributes.self) { ctx in
-            let s = ctx.state, both = s.dp != nil && s.pg != nil
-            VStack(spacing: 8) {
-                if let d = s.dp { LiveRow(x: d, stale: ctx.isStale, compact: both) }
-                if both { Divider().overlay(Color.white.opacity(0.2)) }
-                if let p = s.pg { LiveRow(x: p, stale: ctx.isStale, compact: both) }
+            let s = ctx.state
+            LiveTimerLockScreenView(dp: ui(s.dp), pg: ui(s.pg), isStale: ctx.isStale) { slot, a, label in
+                liveButton(slot, a, label, app: slot.app == .pg27 ? "pg" : "dp")
             }
-            .padding(.horizontal, 14).padding(.vertical, both ? 10 : 12)
-            .activityBackgroundTint(Color.black.opacity(0.7))
+            .activityBackgroundTint(Color.black.opacity(0.72))
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "doctorme://\(s.dp?.app ?? "pg")"))
         } dynamicIsland: { ctx in
-            let s = ctx.state
+            let s = ctx.state, dp = ui(s.dp), pg = ui(s.pg), stale = ctx.isStale
             // DayPulse on the left, PG27 on the right.
-            let left = s.dp ?? s.pg, right = s.pg ?? s.dp
+            let lead = dp ?? pg
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    if let d = s.dp { VStack(spacing: 2) { Text(d.i).font(.title2); mainTime(d).font(.caption.monospacedDigit()).frame(maxWidth: 64) } }
-                    else if let p = s.pg { Text(p.i).font(.title2) }
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    if let p = s.pg { VStack(spacing: 2) { Text(p.i).font(.title2); mainTime(p).font(.caption.monospacedDigit()).frame(maxWidth: 64) } }
-                    else if let d = s.dp { mainTime(d).font(.title3.monospacedDigit()).frame(maxWidth: 80) }
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    VStack(spacing: 1) {
-                        if let d = s.dp { Text(d.t).font(.caption.weight(.semibold)).lineLimit(1) }
-                        if let p = s.pg { Text(p.t).font(.caption.weight(.semibold)).lineLimit(1) }
-                        if let x = left, !x.countText.isEmpty { Text(x.countText).font(.caption2).foregroundStyle(.secondary) }
-                        if let x = s.pg, s.dp != nil, !x.countText.isEmpty { Text(x.countText).font(.caption2).foregroundStyle(.secondary) }
-                    }
-                }
+                DynamicIslandExpandedRegion(.leading) { LiveTimerExpandedLeadingView(dp: dp, pg: pg, isStale: stale) }
+                DynamicIslandExpandedRegion(.trailing) { LiveTimerExpandedTrailingView(dp: dp, pg: pg, isStale: stale) }
+                DynamicIslandExpandedRegion(.center) { LiveTimerExpandedCenterView(dp: dp, pg: pg, isStale: stale) }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 6) {
-                        if let d = s.dp { LiveProgress(x: d, color: slotTint(d, stale: ctx.isStale)); LiveButtons(x: d, color: slotTint(d, stale: ctx.isStale)) }
-                        if let p = s.pg { LiveProgress(x: p, color: Color(hex: p.c)); LiveButtons(x: p, color: Color(hex: p.c)) }
+                    LiveTimerExpandedBottomView(dp: dp, pg: pg, isStale: stale) { slot, a, label in
+                        liveButton(slot, a, label, app: slot.app == .pg27 ? "pg" : "dp")
                     }
                 }
             } compactLeading: {
-                if let x = left { HStack(spacing: 3) { Text(x.i); if s.dp != nil && s.pg != nil { islandTime(x) } } }
+                LiveTimerCompactLeadingView(dp: dp, pg: pg, isStale: stale)
             } compactTrailing: {
-                if let x = right { HStack(spacing: 3) { islandTime(x); if s.dp != nil && s.pg != nil { Text(x.i) } } }
+                LiveTimerCompactTrailingView(dp: dp, pg: pg, isStale: stale)
             } minimal: {
-                Text(left?.i ?? "⏱")
+                LiveTimerMinimalView(dp: dp, pg: pg, isStale: stale)
             }
-            .keylineTint(Color(hex: left?.c ?? "#4cc9c0"))
+            .keylineTint(lead?.effectiveTint(isStale: stale) ?? WidgetUIPalette.dayPulse)
             .widgetURL(URL(string: "doctorme://\(s.dp?.app ?? "pg")"))
         }
     }
@@ -211,6 +132,7 @@ struct QuickLogControl: ControlWidget {
     }
 }
 
+// A bundle's builder takes a limited number of entries, so the newer ones come in two groups.
 @main
 struct DoctorMeWidgets: WidgetBundle {
     var body: some Widget {
@@ -220,5 +142,29 @@ struct DoctorMeWidgets: WidgetBundle {
         StudyControl()
         FocusControl()
         QuickLogControl()
+        HomeWidgets().body
+        ActionWidgets().body
+    }
+}
+
+/// One habit, Floor, Timers, Next up.
+struct HomeWidgets: WidgetBundle {
+    var body: some Widget {
+        OneHabitWidget()
+        FloorWidget()
+        TimersWidget()
+        NextUpWidget()
+    }
+}
+
+/// + Water, Urge beaten and Shutdown: on the Lock Screen and as Controls.
+struct ActionWidgets: WidgetBundle {
+    var body: some Widget {
+        WaterLockWidget()
+        UrgeLockWidget()
+        ShutdownLockWidget()
+        WaterControl()
+        UrgeControl()
+        ShutdownControl()
     }
 }

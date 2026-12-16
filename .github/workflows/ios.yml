@@ -62,6 +62,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Both Macs build the same commit: only the first to finish publishes, so the build time in
+          # the app matches the one in the release notes.
+          if gh release view ios-latest --json body -q .body 2>/dev/null | grep -q "Built from ${GITHUB_SHA::7} "; then echo "Already published"; exit 0; fi
           gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --title "DoctorMe for iPhone" --latest=false --notes "DoctorMe.ipa for Sideloadly (see ios/README.md)." || true
           gh release upload ios-latest DoctorMe.ipa --clobber
           gh release edit ios-latest --notes "Built from ${GITHUB_SHA::7} on ${{ matrix.os }}, $(date -u '+%d %b %Y %H:%M') UTC. Install with Sideloadly (see ios/README.md). Reinstalling over the old one keeps your data."

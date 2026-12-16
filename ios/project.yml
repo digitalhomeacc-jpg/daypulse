@@ -81,6 +81,7 @@ targets:
     sources:
       - Widgets
       - Shared
+      - WidgetUI
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:

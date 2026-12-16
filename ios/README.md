@@ -6,7 +6,12 @@ DayPulse and PG27 in one real iPhone app, for your own phone. It gives you:
   ✓ Done), the next to-do (with ▶ Start), timers and counters you can tap, and the Floor. The PG27
   widget shows study today against your goal and the focus timer (pause, resume, finish), and lets
   you start a Q-bank, Anki, PYQs or Notes session.
-- **Lock Screen widgets** for both apps: a running timer, the next to-do, and study progress.
+- **Four Home Screen widgets** (see "Adding the widgets"): One habit, Floor, Timers and Next up.
+  Big numbers that roll when they change, clocks that tick by themselves, buttons that log at
+  once, DayPulse in teal and PG27 in indigo. They look right in the Default, Tinted and Clear
+  Home Screen styles.
+- **Lock Screen widgets** for both apps: a running timer, the next to-do, and study progress; and
+  one-tap **+ Water**, **Urge beaten** and **Shutdown**.
 - **Lock Screen and Dynamic Island timers** (Live Activities) for every timer in both apps, each
   with its own icon, colour and name (stealth names; the private habit never shows). DayPulse is on
   the left of the Island and PG27 on the right when both run. Sleep is left out, and a DayPulse
@@ -96,11 +101,20 @@ The app keeps its own copy of each app's data, separate from Safari's.
 
 ## Adding the widgets
 
-- **Home Screen:** long press the Home Screen → Edit → Add Widget → DoctorMe. Pick DayPulse
-  (small, medium or large) or PG27 (small or medium).
+- **Home Screen:** long press the Home Screen → Edit → Add Widget → DoctorMe. Pick:
+  - **One habit** (small): one counter with today's count against its cap, time since the last
+    one, and + to log. Long press it → Edit Widget to choose which counter.
+  - **Floor** (medium): today's Floor; tap an item to tick it.
+  - **Timers** (medium): four timers, each started or stopped with a tap. Edit Widget → App
+    picks DayPulse's timers or PG27's sessions (tap the running one to pause or resume it).
+  - **Next up** (small): the next to-do (or PG27's next study block), a countdown to it, and
+    Start. Edit Widget → App picks which.
+  - The older **DayPulse** (small, medium or large) and **PG27** (small or medium) widgets are
+    still there.
 - **Lock Screen:** long press the Lock Screen → Customize → Lock Screen → tap the widget area →
-  DoctorMe.
-- **Controls:** open Control Center → long press → Add a Control → DoctorMe. Or Lock Screen →
+  DoctorMe. **+ Water**, **Urge beaten** and **Shutdown** come round or wide; a tap logs it.
+- **Controls:** open Control Center → long press → Add a Control → DoctorMe: + Water,
+  Urge beaten, Shutdown, Quick log (any button), Study timer, PG27 focus. Or Lock Screen →
   Customize → the buttons at the bottom. Or Settings → Action Button → Controls.
 - **The Lock Screen timer** appears by itself when a timer runs. Settings → DoctorMe → Live
   Activities must be on (it is by default).
@@ -180,7 +194,11 @@ Open it from DayPulse → Settings → **iPhone app**, from a long press on the 
   - `Intents.swift`: what each tap does.
   - `Live.swift`: the Lock Screen timer.
   - `QuickLog.swift`: the buttons the Quick log Control and action can choose from.
-- `ios/Widgets`: the widgets, the Live Activity and the Controls.
+- `ios/Widgets`: the widgets, the Live Activity and the Controls. `HomeWidgets.swift`: the four
+  Home Screen widgets. `LockActions.swift`: + Water, Urge beaten and Shutdown.
+- `ios/WidgetUI`: how the new widgets, the Lock Screen timer and the Dynamic Island look (plain
+  SwiftUI views fed from the snapshot; widget extension only). `ios/App/HapticPatterns.swift`:
+  the app's own haptics (app only).
 - `js/native.js` in DayPulse and in PG27: the pages' side. It does nothing in Safari.
 - `.github/workflows/ios.yml`: builds the app on a Mac in GitHub Actions and publishes
   `DoctorMe.ipa`. No Mac needed.
