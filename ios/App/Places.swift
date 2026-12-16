@@ -69,7 +69,12 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     /// Called at every launch (also the background launches iOS makes for a place), so events reach us.
-    func start() { apply() }
+    /// It also asks iOS where you are now for each place: arriving while the app wasn't watching yet
+    /// (or an entry iOS missed) still starts the timer.
+    func start() {
+        apply()
+        for r in lm.monitoredRegions where r.identifier.hasPrefix("dm.place.") { lm.requestState(for: r) }
+    }
 
     private func save() {
         if let d = try? JSONEncoder().encode(places) { UserDefaults.standard.set(d, forKey: Places.key) }
@@ -133,6 +138,10 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
         let id = r.identifier
         Task { @MainActor in self.fire(id, enter: true) }
     }
+    nonisolated func locationManager(_ m: CLLocationManager, didDetermineState st: CLRegionState, for r: CLRegion) {
+        let id = r.identifier, inside = st == .inside, known = st != .unknown
+        Task { @MainActor in if known { self.settle(id, inside: inside) } }
+    }
     nonisolated func locationManager(_ m: CLLocationManager, didExitRegion r: CLRegion) {
         let id = r.identifier
         Task { @MainActor in self.fire(id, enter: false) }
@@ -158,9 +167,20 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
         if pending != nil { pending = nil; note = "Couldn't find where you are. Try again outdoors or near a window." }
     }
 
+    /// Where you are for a place, as last seen: "in" / "out". A change found at launch counts as
+    /// arriving or leaving (only a change: never twice for the same visit).
+    private func settle(_ rid: String, inside: Bool) {
+        let k = "p.state." + rid, was = UserDefaults.standard.string(forKey: k)
+        if was == nil { UserDefaults.standard.set(inside ? "in" : "out", forKey: k); return }
+        if (was == "in") != inside { fire(rid, enter: inside) }
+    }
+
     private func fire(_ rid: String, enter: Bool) {
         guard rid.hasPrefix("dm.place."), let p = places.first(where: { "dm.place." + $0.id == rid }), p.on else { return }
-        let kind = (enter ? "start:" : "stop:") + p.id
+        UserDefaults.standard.set(enter ? "in" : "out", forKey: "p.state." + rid)
+        // Leaving the hospital pauses Duty (a lunch break, a walk to another block): coming back
+        // carries on, and DayPulse shows the pause. Leaving the gym ends Strength.
+        let kind = (enter ? "start:" : p.id == "duty" ? "away:" : "stop:") + p.id
         // The edge of a place can flicker: one log per direction every 5 minutes.
         let k = "p.last." + kind, now = Date().timeIntervalSince1970
         if now - UserDefaults.standard.double(forKey: k) < 300 { return }
@@ -168,11 +188,11 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
         let app = UIApplication.shared
         let bg = app.beginBackgroundTask(withName: "dm.place", expirationHandler: nil)
         Task {
-            await recordTap(app: "dp", kind: kind, val: 1, note: "")
+            await recordTap(app: "dp", kind: kind, val: 1, note: "place")
             if Prefs.placeBanner {
                 let n = UNMutableNotificationContent()
                 n.title = enter ? "At \(p.name.lowercased())" : "Left \(p.name.lowercased())"
-                n.body = enter ? "\(p.does) started in DayPulse" : "\(p.does) stopped in DayPulse, if it was running"
+                n.body = enter ? "\(p.does) started in DayPulse" : p.id == "duty" ? "\(p.does) paused in DayPulse. It carries on when you're back." : "\(p.does) stopped in DayPulse, if it was running"
                 n.userInfo = ["app": "dp"]
                 n.threadIdentifier = "dp"
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "dm.place." + UUID().uuidString, content: n, trigger: nil))

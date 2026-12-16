@@ -259,12 +259,15 @@ enum Optimistic {
         let key = note.split(separator: "@").first.map(String.init) ?? ""
         // Arriving at or leaving a place ("start:gym" / "stop:gym"): a toggle, but only one way.
         var kind = kind
-        if let c = kind.firstIndex(of: ":"), ["start", "stop"].contains(String(kind[..<c])) {
+        if let c = kind.firstIndex(of: ":"), ["start", "stop", "away"].contains(String(kind[..<c])) {
             let tk = "toggle:" + kind[kind.index(after: c)...]
             guard let b = btn.first(where: { ($0["k"] as? String) == tk }) else { return }
             if J(b)["on"].bool == kind.hasPrefix("start:") { return }
             kind = tk
         }
+        // A habit logged at a price ("cigs:10", "cigs:25"): the count moves like a plain +1.
+        if let c = kind.firstIndex(of: ":"), Double(kind[kind.index(after: c)...]) != nil,
+           btn.contains(where: { ($0["k"] as? String) == String(kind[..<c]) && ($0["ty"] as? String) == "c" }) { kind = String(kind[..<c]) }
         // A bare "Urge beaten" (an old button or Shortcut) goes to the habit the app guessed for now.
         if kind == "urge_resisted", let g = s["ug"] as? String, !g.isEmpty { kind = "urge_resisted:" + g }
         // The Habit widget's numbers and the Next move list move with the tap too.

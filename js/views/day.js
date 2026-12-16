@@ -108,8 +108,12 @@ function workRows(d) {
   const L = paint(d), du = dutyOf(d), st = L.totals.study || 0, P = pgDay(d);
   const stRuns = L.runs.filter(x => x.cat?.id === 'study' && !x.future);
   const others = active('moments').filter(m => !['sleep', 'screen', 'duty', 'study'].includes(m.id) && L.totals[m.id]);
+  // Every automatic change from a place, with its time: arrived, left (Duty paused), back.
+  const PL = { 'start:duty': 'arrived, Duty on', 'away:duty': 'left, Duty paused', 'stop:duty': 'left, Duty off', 'start:gym': 'gym, Strength on', 'stop:gym': 'left gym' };
+  const pe = eventsOn(d).filter(e => e.src === 'place' && PL[e.k]).sort((a, b) => a.at - b.at);
   return group('Work & time', [
     dutyRow(d),
+    pe.length ? row({ key: 'dplaces', icon: '📍', title: 'Places (automatic)', sub: pe.map(e => `${clock(e.at)} ${PL[e.k]}`).join(' · ') }) : '',
     row({ id: 'study', key: 'dstudy', icon: '📚', title: 'NEET PG study', sub: stRuns.length ? stRuns.slice(0, 4).map(x => `${hm(x.a)}–${hm(x.b)}`).join(', ') + (P?.study?.blocks?.length ? ' · PG27' : '') : 'None', value: `<span class="${st >= goalDay() ? 'good-t' : ''}">${st ? dur(st) : '–'}</span>` }),
     ...others.map(m => row({ id: 'moment', p: { id: m.id }, key: `dm-${m.id}`, icon: h(m.icon), title: h(showName(m)), value: dur(L.totals[m.id]) }))], 'dwork');
 }
