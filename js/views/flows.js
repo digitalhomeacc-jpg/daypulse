@@ -125,11 +125,14 @@ ACT['db-save'] = () => {
 /* ---------- 90-second Urge Shield: physiological sigh x10 ---------- */
 // Two inhales through the nose (the second a short top-up), one long slow exhale. ~9 s a cycle.
 let U = null;
+// For the iPhone app's Lock Screen: the shield's 90 seconds (no habit name).
+export const shieldSnap = () => U ? { start: U.start, stage: U.stage } : null;
 const PHASES = [['in', 'Inhale', 2000], ['hold', 'Top-up inhale', 1000], ['out', 'Long exhale', 6000]];
 export function openShield(kind = null) {
   stopTimer();
   U = { kind, stage: 'breathe', left: 90, phase: 0, spin: null, start: Date.now() };
-  openSheet(shieldView, { onClose: () => { stopTimer(); U = null; } });
+  openSheet(shieldView, { onClose: () => { stopTimer(); U = null; document.dispatchEvent(new Event('dp:live')); } });
+  document.dispatchEvent(new Event('dp:live'));
   runBreath();
 }
 function runBreath() {

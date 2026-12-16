@@ -2,12 +2,18 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { S, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save } from './core.js';
+import { S, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { applyQuick } from './quick.js';
-import { alarmsAhead } from './tasks.js';
-import { toast, haptic } from './ui.js';
+import { alarmsAhead, orderDue, taskBy, liveTask } from './tasks.js';
+import { toast, haptic, closeSheet } from './ui.js';
+import { pgDay } from './pg27.js';
+import { playSnap, playing } from './player.js';
+import { shieldSnap } from './views/flows.js';
+import { gymOn, setsOn, addSet, exOf, nextSet } from './body.js';
+import { startRest, resting } from './rest.js';
+import { ACT } from './act.js';
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;
@@ -34,9 +40,87 @@ export function nativeSnap() {
       v: 1, at: Date.now(), d: t, run, todo: (w.todo || []).map(x => ({ k: x.k, i: x.i, n: x.n, at: x.at, e: x.e, ok: x.ok })),
       btn, floor: fl, study: w.study || 0, sleep: w.sleep, next: w.next || '', lvl: w.lvl || '',
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
-      alarms: alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label })),
+      alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,
+        // Each reminder's button: start the to-do, or mark the food ordered.
+        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm)],
+      live: liveList(t, r, rm, w),
     };
   } finally { S.settings.stealth = st; }
+}
+
+// The Lock Screen and Dynamic Island: what each running timer shows, and its buttons (kind + note,
+// sent back here as taps; fx is how the app changes the card at once, before this page sees the tap).
+const B = (l, s, k, n = '', fx = 'end') => ({ l, s, k, n, fx });
+const latestSet = d => { let best = null; for (const e of gymOn(d)) { const z = (e.s || [])[e.s.length - 1]; if (z && (!best || z[2] > best.z[2])) best = { x: e.x, z }; } return best; };
+const exName = x => exOf(x)?.n || x;
+function shiftEnd(t, now) {
+  const segs = pgDay(t)?.duty?.segs || [], M = minOfDay(now);
+  const g = segs.find(([a, b]) => a <= M + 15 && b > M) || segs.find(([, b]) => b > M);
+  return g ? dayStart(t) + g[1] * 6e4 : 0;
+}
+function liveList(t, r, rm, w) {
+  const now = Date.now(), out = [];
+  if (w.task && rm?.id !== 'sleep') {
+    const k = w.task.k, e = Math.max(+w.task.e || 0, +peekDay(t)?.xt?.[k] || 0);
+    out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: e ? `To-do · ${e} min planned` : 'To-do', a: w.task.a, g: e,
+      b: [B('Done', 'checkmark', 'task_done', '*'), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', '*')] });
+  } else if (r && rm && !rm.vault && rm.id !== 'sleep') {
+    const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: 'DayPulse', a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', 'stop')] };
+    if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
+    if (rm.id === 'duty') {
+      const end = shiftEnd(t, now);
+      if (end > r.a) Object.assign(x, { end, sub: `Shift ends ${hm(minOfDay(end))}` });
+      x.b = [B('Off duty now', 'figure.walk', 'stop')];
+    }
+    if (rm.id === 'gym') {
+      const L = latestSet(t), R = resting();
+      x.n = setsOn(t); x.nl = L ? `# sets · ${exName(L.x)} ${L.z[0] ? `${L.z[0]}×` : ''}${L.z[1]}` : '# sets';
+      x.rs = 90;
+      if (R && R.a + R.s * 1000 > now) Object.assign(x, { cd: R.a + R.s * 1000, cdl: 'Rest' });
+      x.b = L ? [B('+ Set', 'plus', 'gym_set', L.x, 'set'), B('Stop', 'stop.fill', 'stop')] : x.b;
+    }
+    out.push(x);
+  }
+  const P = playSnap();
+  if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}`, a: now, k: P.k, of: P.of,
+    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next')] });
+  const U = shieldSnap();
+  if (U) out.push({ id: 'urge', t: 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
+    b: [B('I beat it', 'checkmark.shield.fill', 'urge_resisted')] });
+  const o = orderDue(now)[0];
+  if (o) out.push({ id: 'order', t: `Order ${o.t.name} now`, i: '🛵', c: '#f97316', sub: `For ${hm(o.a)}`, a: dayStart(t) + o.from * 6e4, cd: dayStart(t) + o.a * 6e4, cdl: 'Meal', x: dayStart(t) + (o.a + 30) * 6e4,
+    b: [B('Ordered', 'checkmark', 'ordered', o.t.key)] });
+  return out;
+}
+// A time sink running: a reminder when its allowance is used up, with Stop.
+function allowAlarm(r, rm) {
+  const al = r && rm && !rm.vault ? allowOf(rm) : 0, ms = al ? r.a + al * 6e4 : 0;
+  return ms > Date.now() ? [{ id: `${today()}|dp|allow|${r.a}`, ms, title: showName(rm), body: `${al} min allowance used. Stop now?`, act: { l: 'Stop', k: 'stop' } }] : [];
+}
+
+// Taps that only the Lock Screen sends. Each runs as if at its own time (Date.now reads the tap time).
+const atTime = (at, fn) => { const real = Date.now; Date.now = () => at; try { return fn(); } finally { Date.now = real; } };
+function custom(x, at) {
+  const k = String(x.kind || ''), d = today(), note = String(x.note || '');
+  if (k === 'gym_set') return atTime(at, () => {
+    const E = gymOn(d).find(e => e.x === note), z = E?.s?.[E.s.length - 1], ns = z ? null : nextSet(note, d);
+    const kg = z ? z[0] : ns?.kg, reps = z ? z[1] : ns?.reps; if (!exOf(note) || kg == null || !reps) return null;
+    addSet(note, kg, reps, d); startRest(note);
+    return `Set: ${exName(note)} ${kg ? `${kg}×` : ''}${reps}`;
+  });
+  if (k === 'routine_next') { if (!playing()) return null; changeSrc('Lock Screen: next step', 'shortcut'); atTime(at, () => ACT['pl-next']()); return 'Next step'; }
+  if (k === 'ordered') {
+    const t = taskBy(d, note); if (!t) return null;
+    const r = day(d); if (!r.c[`o:${note}`]) { r.c[`o:${note}`] = at; stampDay(d); }
+    return `Ordered · ${t.name}`;
+  }
+  if (k === 'task_plus5') {
+    const lt = liveTask(), key = note === '*' ? lt?.key : note, t = key && taskBy(d, key); if (!t) return null;
+    const r = day(d), cur = Math.max(+t.est || 0, +r.xt?.[key] || 0), el = lt?.key === key ? Math.ceil((at - lt.a) / 6e4) : 0;
+    r.xt = { ...(r.xt || {}), [key]: Math.max(cur, el) + 5 }; stampDay(d);
+    return `${t.name}: ${r.xt[key]} min planned`;
+  }
+  return undefined;
 }
 
 let tm = null;
@@ -50,8 +134,11 @@ window.__dmTaps = list => {
   for (const x of Array.isArray(list) ? list : []) {
     if (!x || x.app !== 'dp' || !x.id) continue; ids.push(x.id);
     if (seen.has(x.id)) continue; seen.add(x.id);
-    const m = applyQuick({ kind: x.kind, val: x.val, note: x.note || '', at: +x.at || Date.now(), id: `w${x.id}`, src: 'widget' });
+    const at = Math.min(+x.at || Date.now(), Date.now()), c = custom(x, at);
+    const m = c !== undefined ? c : applyQuick({ kind: x.kind, val: x.val, note: x.note || '', at, id: `w${x.id}`, src: 'widget' });
     if (m) msgs.push(m);
+    // "I beat it" on the Lock Screen closes the shield if it's still open here.
+    if (m && x.kind === 'urge_resisted' && shieldSnap()) closeSheet();
   }
   if (msgs.length) {
     changeSrc(`Widget: ${msgs.slice(0, 3).join(' · ')}${msgs.length > 3 ? ` +${msgs.length - 3}` : ''}`, 'shortcut');
@@ -66,10 +153,11 @@ window.__dmTaps = list => {
 if (inApp) {
   document.documentElement.classList.add('in-app');
   onSave(push);
+  document.addEventListener('dp:live', () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 50); });
   const wake = () => { post('drain', { app: 'dp' }); push(); };
   window.addEventListener('dm-foreground', wake);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   // The next to-do and the reminders move with the clock, not only with taps.
-  setInterval(() => { if (!document.hidden) push(); }, 5 * 60e3);
+  setInterval(() => { if (!document.hidden) push(); }, 60e3);
   setTimeout(wake, 1200);
 }
