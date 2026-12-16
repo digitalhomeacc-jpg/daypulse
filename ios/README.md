@@ -113,8 +113,9 @@ The app keeps its own copy of each app's data, separate from Safari's.
 - **If the widgets say "Not connected to the app on this install":** the widgets and the app share
   their data through an App Group, or, when the install has none, through a shared Keychain. The
   app tries every App Group name the install was given, then the Keychain, and picks the first
-  that works. If none works, the app shows a **Setup check** when it opens (also at any time from
-  Safari with the link `doctorme://check`). It lists what this install allows, with a Copy button.
+  that works. If none works, the app shows a **Setup check** when it opens. To see it at any
+  time (it also says when everything is fine), type `doctorme://check` in Safari's address bar
+  and allow it to open DoctorMe. It lists what this install allows, with a Copy button.
   Sideloadly has no App Group option, so with a free Apple ID it may give the app none. If the
   Setup check says "not connected":
   1. If you keep private notes only on the phone, first save a backup in the app: DayPulse →

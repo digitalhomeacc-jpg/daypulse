@@ -70,7 +70,7 @@ struct PGView: View {
         let s = e.s, f = e.s["focus"]
         let goal = s["goal"].num ?? 0, done = s["done"].num ?? 0
         if !e.ok { Need(text: "Not connected to the app on this install. Open DoctorMe for the Setup check.") }
-        else if s.isNil { Need(text: "Open PG27 in DoctorMe once") }
+        else if s.isNil { Need(text: "Open DoctorMe once") }
         else {
             switch family {
             case .systemSmall:

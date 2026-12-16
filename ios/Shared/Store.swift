@@ -54,7 +54,14 @@ enum DM {
         out += kg.filter { !$0.contains("*") && $0.hasPrefix(t) }.sorted()
         return out.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }()
-    static let keychainGroup: String? = keychainCandidates.first { KC.probe($0) }
+    // Worked out once it works; a failed try (another process writing at that moment) is tried again next time.
+    private static var kcFound: String?
+    static var keychainGroup: String? {
+        if let g = kcFound { return g }
+        let g = keychainCandidates.first { KC.probe($0) }
+        kcFound = g
+        return g
+    }
 
     /// Where the app and the widgets meet: "group", "keychain" or "none".
     static var channel: String { groupWorks ? "group" : keychainGroup != nil ? "keychain" : "none" }
@@ -90,12 +97,18 @@ enum KC {
         guard st == errSecItemNotFound else { return false }
         var add = q(group, key); add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        let st2 = SecItemAdd(add as CFDictionary, nil)
+        // The app and the widgets can write the same item at once: then update the one just added.
+        if st2 == errSecDuplicateItem { return SecItemUpdate(q(group, key) as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess }
+        return st2 == errSecSuccess
     }
-    /// Can this process write to (and read back from) the group?
+    static func delete(_ group: String, _ key: String) { SecItemDelete(q(group, key) as CFDictionary) }
+    /// Can this process write to (and read back from) the group? Each try uses its own item, so the
+    /// app and the widgets checking at the same moment can't spoil each other's answer.
     static func probe(_ group: String) -> Bool {
-        let d = Data("\(Date().timeIntervalSince1970)".utf8)
-        return set(group, "probe", d) && get(group, "probe") == d
+        let key = "probe.\(UUID().uuidString)", d = Data(key.utf8)
+        defer { delete(group, key) }
+        return set(group, key, d) && get(group, key) == d
     }
 }
 

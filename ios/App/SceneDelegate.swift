@@ -14,6 +14,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let u = connectionOptions.urlContexts.first?.url { host.open(deepLink: u) }
         else if let s = connectionOptions.shortcutItem { host.open(shortcut: s.type) }
         else { host.show(.dp, url: nil) }
+        // PG27 loads too, out of sight, so its widget and Lock Screen card work before it's opened.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.host.preload(.pg); self?.host.preload(.dp) }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

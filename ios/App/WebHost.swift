@@ -70,6 +70,15 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         if let w = views[s] { view.bringSubviewToFront(w) }
     }
 
+    /// Loads the other app out of sight, so its widgets and timers have data without opening it first.
+    func preload(_ s: Side) {
+        guard views[s] == nil else { return }
+        let w = make(s, url: nil)
+        views[s] = w
+        w.isHidden = s != side
+        if let cur = views[side] { view.bringSubviewToFront(cur) }
+    }
+
     private func sideOf(_ w: WKWebView) -> Side? { views.first { $0.value === w }?.key }
     private func sideFor(_ u: URL) -> Side? {
         guard u.host == DM.host else { return nil }
