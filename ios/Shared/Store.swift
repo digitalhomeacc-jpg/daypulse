@@ -301,7 +301,10 @@ enum Optimistic {
                 if wasOn { s["run"] = NSNull() }
                 else {
                     btn[i]["on"] = 1; btn[i]["a"] = now
-                    s["run"] = ["i": btn[i]["i"] ?? "⏱", "n": btn[i]["n"] ?? "Timer", "c": btn[i]["c"] ?? "#4cc9c0", "a": now, "task": 0]
+                    var run: [String: Any] = ["i": btn[i]["i"] ?? "⏱", "n": btn[i]["n"] ?? "Timer", "c": btn[i]["c"] ?? "#4cc9c0", "a": now, "task": 0]
+                    // Duty: the shift's end, so the Lock Screen counts down to it at once.
+                    if let end = J(btn[i])["end"].num, end > now { run["end"] = end }
+                    s["run"] = run
                 }
             }
         } else if kind == "stop" || kind == "task_stop" {

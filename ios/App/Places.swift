@@ -6,6 +6,7 @@ import Foundation
 import CoreLocation
 import UIKit
 import UserNotifications
+import WidgetKit
 
 /// The app's own settings (this phone only).
 enum Prefs {
@@ -197,6 +198,15 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
                 n.threadIdentifier = "dp"
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "dm.place." + UUID().uuidString, content: n, trigger: nil))
             }
+            // Stay awake until DayPulse has taken it in (it starts the Duty timer, and Drift stops
+            // counting the phone on duty), and a moment more for its new picture to reach the widgets.
+            for i in 0..<24 {
+                let waiting = Store.taps().contains { ($0["kind"] as? String) == kind && ($0["note"] as? String) == "place" }
+                if !waiting { try? await Task.sleep(for: .milliseconds(1500)); break }
+                if i % 4 == 3 { await MainActor.run { NotificationCenter.default.post(name: .dmTaps, object: nil) } }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            WidgetCenter.shared.reloadAllTimelines()
             app.endBackgroundTask(bg)
         }
     }

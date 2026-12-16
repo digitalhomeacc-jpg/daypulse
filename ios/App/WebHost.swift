@@ -166,6 +166,12 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         case "snap":
             guard let app = d["app"] as? String, app == "dp" || app == "pg", let snap = d["snap"] as? [String: Any] else { return }
             Store.setSnap(app, snap)
+            // The page can send its picture before it has taken in a tap from the background (a
+            // geofence arrival while the app is asleep): put those taps back on top, so the widgets
+            // never go back to "Start". The page acks a tap before its next picture, so none counts twice.
+            for x in Store.taps() where (x["app"] as? String) == app {
+                Optimistic.apply(app: app, kind: x["kind"] as? String ?? "", val: (x["val"] as? Double) ?? 1, note: x["note"] as? String ?? "")
+            }
             Alarms.sync()
             if app == "dp" {
                 Health.onSaved = { [weak self] ids in

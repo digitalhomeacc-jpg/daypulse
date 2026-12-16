@@ -181,7 +181,12 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
   even with the app closed. Pick how big the place is (100 to 500 m); a small map shows it. It
   needs Location set to **Always**: iPhone Settings → DoctorMe → Location → Always. A silent
   banner says what it logged; you can turn that off. Replaces DP At Hospital, DP Left Hospital,
-  DP At Gym and DP Left Gym.
+  DP At Gym and DP Left Gym. Leaving the hospital pauses Duty; coming back carries it on. The
+  widgets show Duty running the moment you arrive, with the time left in the shift (PG27's duty
+  hours, else the Ideal day's 9 to 5, Saturday 9 to 1) on the Timers tile and the Lock Screen.
+  The app stays awake a few seconds after each arrival or departure so DayPulse takes it in
+  (Duty's minutes then come off Idle / Drift); a picture the page sends before it has taken a
+  tap in never undoes that tap on the widgets.
 - **Reminders.** Turn DayPulse's or PG27's reminders on or off, and under **Which ones** each
   kind (timed to-dos, order ahead, allowance used up, study blocks, sprint and break ends, duty),
   the sound, the **Snooze** length and **quiet hours** (they hold every reminder except the wake

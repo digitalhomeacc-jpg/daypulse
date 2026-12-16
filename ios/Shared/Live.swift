@@ -166,8 +166,17 @@ enum Live {
                 let b: [[String: Any]] = task
                     ? [["l": "Done", "s": "checkmark", "k": "task_done", "n": "*", "fx": "end"], ["l": "Stop", "s": "stop.fill", "k": "task_stop", "n": "*", "fx": "end"]]
                     : [["l": "Stop", "s": "stop.fill", "k": "stop", "n": "", "fx": "end"]]
-                list.insert(["id": "dp", "t": run["n"].str ?? "Timer", "i": run["i"].str ?? "⏱", "c": run["c"].str ?? "#4cc9c0", "sub": task ? "To-do" : "DayPulse",
-                             "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" ? 1 : 0, "b": b], at: 0)
+                var x: [String: Any] = ["id": "dp", "t": run["n"].str ?? "Timer", "i": run["i"].str ?? "⏱", "c": run["c"].str ?? "#4cc9c0", "sub": task ? "To-do" : "DayPulse",
+                             "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" ? 1 : 0, "b": b]
+                // Duty: counts down to the end of the shift, as the app's own card does.
+                if !task, let end = run["end"].num, end > now {
+                    let d = Date(ms: end), c = Calendar.current
+                    let m = Double(c.component(.hour, from: d) * 60 + c.component(.minute, from: d)), h = Int(m) / 60
+                    x["end"] = end
+                    x["sub"] = "Shift ends \(h % 12 == 0 ? 12 : h % 12)\(Int(m) % 60 == 0 ? "" : ":" + String(format: "%02d", Int(m) % 60))\(h < 12 ? "a" : "p")"
+                    x["b"] = [["l": "Off duty now", "s": "figure.walk", "k": "stop", "n": "", "fx": "end"]]
+                }
+                list.insert(x, at: 0)
             } else if !run.isNil, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) {
                 list.insert(old, at: 0)
             }

@@ -25,7 +25,7 @@ import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, next
 import { startRest, resting, restFor } from './rest.js';
 import { ACT } from './act.js';
 import { paint } from './ledger.js';
-import { wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
+import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
 
 const H = window.webkit?.messageHandlers?.dm;
@@ -44,7 +44,9 @@ export function nativeSnap() {
     const h7 = k => Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return k === 'water' ? water(d) : countOn(d, k); });
     // Timers you start and stop: the good ones first, never Screen (Screen Time maps it) or a private one.
     for (const m of active('moments').filter(m => !m.vault && m.id !== 'screen').sort((a, b) => (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1)))
-      btn.push({ k: `toggle:${m.id}`, ty: 't', n: showName(m), i: m.icon || '⏱', c: m.color || '#64748b', on: r?.c === m.id ? 1 : 0, a: r?.c === m.id ? r.a : 0 });
+      btn.push({ k: `toggle:${m.id}`, ty: 't', n: showName(m), i: m.icon || '⏱', c: m.color || '#64748b', on: r?.c === m.id ? 1 : 0, a: r?.c === m.id ? r.a : 0,
+        // Duty: when the shift ends, so the tile and the Lock Screen count down to it from the first tap.
+        ...(m.id === 'duty' ? { end: shiftEnd(t, Date.now()) || 0 } : {}) });
     // Counters: each tap is one (or one glass of water).
     for (const hb of active('habits').filter(hb => !hb.vault && !hb.quiet))
       btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0, pr: hb.unit === 'min' ? [] : pricesOf(hb), h7: h7(hb.id) });
@@ -225,7 +227,10 @@ const exName = x => exOf(x)?.n || x;
 function shiftEnd(t, now) {
   const segs = pgDay(t)?.duty?.segs || [], M = minOfDay(now);
   const g = segs.find(([a, b]) => a <= M + 15 && b > M) || segs.find(([, b]) => b > M);
-  return g ? dayStart(t) + g[1] * 6e4 : 0;
+  if (g) return dayStart(t) + g[1] * 6e4;
+  // No shift from PG27 today: the Ideal day's duty hours (9 to 5, Saturday 9 to 1).
+  const D = !segs.length && ideal() ? dutyOf(t, dutyPlanned(t), pgLinked()) : null;
+  return D && D[1] > M ? dayStart(t) + D[1] * 6e4 : 0;
 }
 function liveList(t, r, rm, w) {
   const now = Date.now(), out = [];

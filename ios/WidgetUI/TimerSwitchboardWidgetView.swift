@@ -17,6 +17,8 @@ public struct TimerSwitchboardTileInput: Identifiable, Hashable, Sendable {
     public let startedAt: Date?
     public let elapsedSeconds: TimeInterval
     public let isPrivate: Bool
+    /// A fixed end (the duty shift): the running tile counts down to it.
+    public let endsAt: Date?
 
     public init(
         id: String,
@@ -28,7 +30,8 @@ public struct TimerSwitchboardTileInput: Identifiable, Hashable, Sendable {
         isPaused: Bool = false,
         startedAt: Date? = nil,
         elapsedSeconds: TimeInterval = 0,
-        isPrivate: Bool = false
+        isPrivate: Bool = false,
+        endsAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -40,6 +43,7 @@ public struct TimerSwitchboardTileInput: Identifiable, Hashable, Sendable {
         self.startedAt = startedAt
         self.elapsedSeconds = elapsedSeconds
         self.isPrivate = isPrivate
+        self.endsAt = endsAt
     }
 }
 
@@ -143,14 +147,31 @@ public struct TimerSwitchboardTileLabel: View {
 
                 Spacer(minLength: 2)
 
-                Text("LIVE")
-                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                    .tracking(0.4)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .foregroundStyle(style.accentInk)
-                    .background(Capsule().fill(style.badgeFill(tint: tileAccent)))
+                if let end = tile.endsAt, end > referenceDate {
+                    // A shift with an end: what's left of it, counting down.
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(timerInterval: referenceDate...end, countsDown: true)
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .multilineTextAlignment(.trailing)
+                            .foregroundStyle(style.accentInk)
+                            .frame(maxWidth: 52, alignment: .trailing)
+                        Text("LEFT")
+                            .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                            .tracking(0.3)
+                            .foregroundStyle(style.secondaryInk)
+                    }
                     .widgetAccentable()
+                } else {
+                    Text("LIVE")
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .tracking(0.4)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .foregroundStyle(style.accentInk)
+                        .background(Capsule().fill(style.badgeFill(tint: tileAccent)))
+                        .widgetAccentable()
+                }
             }
         } else if tile.isPaused {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
