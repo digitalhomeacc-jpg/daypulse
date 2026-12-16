@@ -39,7 +39,7 @@ function nameOf(id, d) {
   for (const L of Object.values(S.lists)) if (Array.isArray(L)) { const it = L.find(x => x && String(x.id) === id); if (it) return showName(it) || it.name; }
   return null;
 }
-const evName = e => { const hb = habit(e?.k); return hb ? showName(hb) : EVN[e?.k] || (e?.k ? humanize(e.k) : 'a log'); };
+const evName = e => { const hb = habit(e?.k), on = e?.k === 'urge_resisted' && habit(e.on); return hb ? showName(hb) : on ? `${e.sw === 'nrt' ? 'Gum instead' : 'Beat an urge'} · ${showName(on)}` : EVN[e?.k] || (e?.k ? humanize(e.k) : 'a log'); };
 function evAmt(e) {
   const hb = habit(e.k); if (hb) return hb.unit === 'min' ? dur(+e.v || 0) : +e.v && +e.v !== 1 ? `×${e.v}` : '';
   if (e.k === 'water') return `${e.v} ml`; if (e.k === 'meal') return `${e.name ? `${e.name} · ` : ''}${e.p || 0} g protein`;

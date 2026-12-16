@@ -1,6 +1,7 @@
 // Three one-tap actions on the Lock Screen (circular and rectangular widgets) and in Control Center
 // (and the Lock Screen's bottom buttons and the Action button): + water, Urge beaten, Shutdown.
-// A tap logs at once; the count on the widget moves straight away.
+// A tap logs at once; the count on the widget moves straight away. Urge beaten always names its habit:
+// the one picked in Edit Widget, else the one DayPulse thinks it is now (its risky hour, your last slip).
 import SwiftUI
 import WidgetKit
 import AppIntents
@@ -22,10 +23,20 @@ enum LockAction: String {
         return WaterActionInput(consumedMl: b?["cnt"].int ?? 0, goalMl: goal > 0 ? goal : 3000, stepMl: max(1, b?["step"].int ?? 250))
     }
 
-    static func urge(_ s: J) -> UrgeBeatenActionInput {
-        let b = s["btn"].arr.first { $0["k"].str == "urge_resisted" }
+    /// The habit an urge button is for: the one picked, else DayPulse's guess for now, else the first.
+    static func urgeHabit(_ s: J, _ pick: String) -> J? {
+        let hab = s["hab"].arr
+        return hab.first { $0["id"].str == pick && !pick.isEmpty } ?? hab.first { $0["id"].str == s["ug"].str } ?? hab.first
+    }
+    static func urgeKind(_ s: J, _ pick: String) -> String {
+        urgeHabit(s, pick)?["id"].str.map { "urge_resisted:\($0)" } ?? "urge_resisted"
+    }
+    static func urge(_ s: J, _ pick: String) -> UrgeBeatenActionInput {
+        let h = urgeHabit(s, pick), k = urgeKind(s, pick)
+        let b = s["btn"].arr.first { $0["k"].str == k }
         let la = b?["la"].num ?? 0
-        return UrgeBeatenActionInput(beatenToday: b?["cnt"].int ?? 0, lastBeatenAt: la > 0 ? Date(ms: la) : nil)
+        return UrgeBeatenActionInput(beatenToday: b?["cnt"].int ?? 0, lastBeatenAt: la > 0 ? Date(ms: la) : nil,
+                                     label: h.map { "Urge · \($0["n"].str ?? "")" } ?? "Urge beaten", badge: h?["i"].str)
     }
 
     /// Tonight's shutdown time: a time after midnight belongs to the coming night.
@@ -51,7 +62,7 @@ private struct LockActionView: View {
         if !e.ok || e.s.isNil {
             Image(systemName: "iphone.slash").widgetAccentable()
         } else {
-            Button(intent: QuickTapIntent(kind: action.kind)) { face }.buttonStyle(.plain)
+            Button(intent: QuickTapIntent(kind: action == .urge ? LockAction.urgeKind(e.s, e.pick) : action.kind)) { face }.buttonStyle(.plain)
         }
     }
 
@@ -61,7 +72,7 @@ private struct LockActionView: View {
         case .water:
             if round { WaterAccessoryCircularView(input: LockAction.water(e.s)) } else { WaterAccessoryRectangularView(input: LockAction.water(e.s)) }
         case .urge:
-            if round { UrgeBeatenAccessoryCircularView(input: LockAction.urge(e.s)) } else { UrgeBeatenAccessoryRectangularView(input: LockAction.urge(e.s), referenceDate: e.date) }
+            if round { UrgeBeatenAccessoryCircularView(input: LockAction.urge(e.s, e.pick)) } else { UrgeBeatenAccessoryRectangularView(input: LockAction.urge(e.s, e.pick), referenceDate: e.date) }
         case .shutdown:
             if round { ShutdownAccessoryCircularView(input: LockAction.shutdown(e.s)) } else { ShutdownAccessoryRectangularView(input: LockAction.shutdown(e.s), referenceDate: e.date) }
         }
@@ -83,7 +94,16 @@ struct WaterLockWidget: Widget {
     var body: some WidgetConfiguration { lockWidget(.water, name: "+ Water", about: "Water today against your goal. Tap to add a glass.") }
 }
 struct UrgeLockWidget: Widget {
-    var body: some WidgetConfiguration { lockWidget(.urge, name: "Urge beaten", about: "Urges beaten today. Tap when you've ridden one out.") }
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "dm.lock.urge", intent: UrgeConfig.self, provider: UrgeProvider()) { e in
+            LockActionView(action: .urge, e: e)
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(URL(string: "doctorme://dp"))
+        }
+        .configurationDisplayName("Urge beaten")
+        .description("Urges beaten today for one habit, named on the widget. Tap when you've ridden one out. Edit Widget picks the habit.")
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular])
+    }
 }
 struct ShutdownLockWidget: Widget {
     var body: some WidgetConfiguration { lockWidget(.shutdown, name: "Shutdown", about: "Tonight's shutdown. Tap to log it and start Sleep.") }
@@ -103,11 +123,12 @@ struct WaterControl: ControlWidget {
 
 struct UrgeControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "dm.control.urge") {
-            ControlWidgetButton(action: QuickTapIntent(kind: "urge_resisted")) { Label("Urge beaten", systemImage: "checkmark.shield.fill") }
+        AppIntentControlConfiguration(kind: "dm.control.urge", provider: UrgeValue()) { st in
+            ControlWidgetButton(action: QuickTapIntent(kind: st.kind)) { Label(st.name, systemImage: "checkmark.shield.fill") }
         }
         .displayName("Urge beaten")
-        .description("Logs an urge you rode out.")
+        .description("Logs an urge you rode out, for the habit you pick.")
+        .promptsForUserConfiguration()
     }
 }
 

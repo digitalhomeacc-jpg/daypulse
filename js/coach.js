@@ -29,6 +29,14 @@ export function riskWindow(ids = null, days = 21) {
   if (best < 3 || best / total < 0.3) return { flat: true, total, hours };
   return { from: at, to: (at + 2) % 24, n: best, total, hours, share: best / total };
 }
+// Which habit an urge is for when the tap didn't say: the one whose risky hours are now, else your
+// last slip in the past day, else your first counted habit. Never the private one.
+export function urgeGuess(now = new Date()) {
+  const hs = slipHabits().filter(hb => !hb.vault && !hb.quiet); if (!hs.length) return null;
+  const w = windows().find(x => hs.includes(x.hb) && minsToWindow(x, now) === 0); if (w) return w.hb;
+  const last = slipEvents(1).filter(e => hs.some(hb => hb.id === e.k)).sort((a, b) => b.at - a.at)[0];
+  return (last && habit(last.k)) || hs[0];
+}
 export const winLabel = w => `${hm(w.from * 60)}–${hm(w.to * 60)}`;
 // Minutes from now until the window opens (0 while inside it).
 export function minsToWindow(w, now = new Date()) {

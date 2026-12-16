@@ -2,7 +2,7 @@
 // - Today: your to-dos and the Floor in one list. Tap one: "Starting now" runs its timer (with the
 //   Lock Screen timer), "Already done" ticks it. The running one shows its clock against its plan.
 // - Now: the one running (clock, plan, Done), or the next one with Start and Done.
-// - Log: one-tap counters you choose (water, habits, urge beaten, foods, the shutdown).
+// - Log: one-tap counters you choose (water, habits, urge beaten for each habit, gum, foods, the shutdown).
 // - Day: today's score, plan against what it took, and how far over plan you usually run.
 // Taps that don't start or stop a timer run inside the widget (QuickTapIntent), so they redraw at
 // once; asking "starting or done?" never leaves the widget. Stealth names only, no private habit.
@@ -351,6 +351,8 @@ struct LogView: View {
     private func tiles() -> [T] {
         let s = e.s, btn = s["btn"].arr
         func tile(_ k: String) -> T? {
+            // A button picked before urges named their habit: it's now the habit DayPulse guesses.
+            if k == "urge_resisted" { let g = LockAction.urgeKind(s, ""); return g == k ? nil : tile(g) }
             if let b = btn.first(where: { $0["k"].str == k }) {
                 let t = b["ty"].str == "t"
                 return T(k: k, icon: b["i"].str ?? "•", name: b["n"].str ?? k, count: t ? nil : DMSnap.count(b), color: Color(hex: b["c"].str), on: b["on"].bool)

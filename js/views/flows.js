@@ -9,7 +9,7 @@ import { askTrigger } from './tag.js';
 import { tagGuess, debriefDrafts } from '../guess.js';
 import { pageOf, setPage, streak as jStreak } from '../journal.js';
 import { confetti } from '../motion.js';
-import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight } from '../coach.js';
+import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight, urgeGuess } from '../coach.js';
 import { shieldReasons } from './quit.js';
 import { openQs } from '../analysis.js';
 import { windDown } from './life.js';
@@ -125,12 +125,13 @@ ACT['db-save'] = () => {
 /* ---------- 90-second Urge Shield: physiological sigh x10 ---------- */
 // Two inhales through the nose (the second a short top-up), one long slow exhale. ~9 s a cycle.
 let U = null;
-// For the iPhone app's Lock Screen: the shield's 90 seconds (no habit name).
-export const shieldSnap = () => U ? { start: U.start, stage: U.stage } : null;
+// For the iPhone app's Lock Screen: the shield's 90 seconds, and which habit (never the private one).
+export const shieldSnap = () => { if (!U) return null; const hb = habit(U.kind); return { start: U.start, stage: U.stage, ...(hb && !hb.vault ? { on: hb.id, n: showName(hb) } : {}) }; };
 const PHASES = [['in', 'Inhale', 2000], ['hold', 'Top-up inhale', 1000], ['out', 'Long exhale', 6000]];
 export function openShield(kind = null) {
   stopTimer();
-  U = { kind, stage: 'breathe', left: 90, phase: 0, spin: null, start: Date.now() };
+  // Never blank: no habit given → the likeliest one (its risky hour, or your last slip). Change it on the tape.
+  U = { kind: kind || urgeGuess()?.id || null, stage: 'breathe', left: 90, phase: 0, spin: null, start: Date.now() };
   openSheet(shieldView, { onClose: () => { stopTimer(); U = null; document.dispatchEvent(new Event('dp:live')); } });
   document.dispatchEvent(new Event('dp:live'));
   runBreath();
@@ -167,20 +168,20 @@ function shieldView() {
     <div class="card"><b>If you give in:</b><p class="hint">The relief lasts minutes. Then the flat, heavy feeling, the smell or the shame, the evening a little more lost. Tomorrow's you inherits it.</p></div>
     <div class="card glow"><b>If you ride it out:</b><p class="hint">The wave is already falling. You get to log a win, keep the streak, and go to bed as the person you're building.</p></div>
     ${U.kind ? shieldReasons(U.kind) : ''}
-    <div class="sec" style="margin-top:6px">Which urge was it? (optional)</div><div class="chips" style="padding:0 0 14px">${habitChips(U.kind)}</div>
+    <div class="sec" style="margin-top:6px">Which urge is it?</div><div class="chips" style="padding:0 0 14px">${habitChips(U.kind)}</div>
     <button class="btn primary block" data-act="sh-roulette">Give me a replacement</button>`;
   const top = U.kind ? triggerCounts([U.kind], 30).list[0] : null;
   return `<h3>Replacement</h3>${top?.t?.plan ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">YOUR PLAN · ${h(top.t.name.toUpperCase())} (${top.n} of your logs)</div><div style="font-weight:600;margin-top:4px">${h(top.t.plan)}</div></div>` : ''}<p class="lead">Or do this instead, right now. Tap to spin again.</p>
     <button class="card glow tap" style="width:100%;text-align:left;font:650 18px/1.4 var(--round);padding:20px" data-act="sh-roulette">🎲 ${h(swaps.length ? (swaps[U.spin ?? 0] || swaps[0]).name : 'Add swaps in Customize')}</button>
     ${g ? `<button class="card tap" style="width:100%;text-align:left;padding:16px 18px" data-act="sh-nrt"><b>🟩 Gum instead: counts as a win</b><div class="small muted" style="margin-top:4px;line-height:1.45">${h(g.sub || g.name)}</div></button>` : ''}
-    <div class="vstack"><button class="btn primary block" data-act="sh-won">I beat it (+10 XP)</button>
+    <div class="vstack"><button class="btn primary block" data-act="sh-won">${habit(U.kind) ? `I beat the ${h(showName(habit(U.kind)))} urge` : 'I beat it'} (+10 XP)</button>
     <button class="btn block" data-act="sh-slip">I slipped. Log it, no drama.</button>
     <button class="link" style="margin-top:6px" data-act="edit-swaps">Edit replacements</button></div>`;
 }
 ACT['sh-skip'] = () => { stopTimer(); U.stage = 'tape'; refreshSheet(); };
-ACT['sh-kind'] = el => { U.kind = U.kind === el.dataset.id ? null : el.dataset.id; haptic(); refreshSheet(); };
+ACT['sh-kind'] = el => { U.kind = el.dataset.id; haptic(); refreshSheet(); };
 ACT['sh-roulette'] = () => { const n = spinList().length || 1; let x; do { x = Math.floor(Math.random() * n); } while (n > 1 && x === U.spin); U.spin = x; U.stage = 'swap'; haptic(); refreshSheet(); };
-ACT['sh-won'] = () => { const e = addEvent('urge_resisted', 1, U.kind ? { on: U.kind } : {}); tagGuess(e); commit(); closeSheet(); haptic(2); toast('Urge beaten. That one counts.'); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
+ACT['sh-won'] = () => { const hb = habit(U.kind) || urgeGuess(), e = addEvent('urge_resisted', 1, hb ? { on: hb.id } : {}); tagGuess(e); commit(); closeSheet(); haptic(2); toast(`Urge beaten${hb ? `: ${showName(hb)}` : ''}. That one counts.`); setTimeout(() => askTrigger(e, 'Beaten. What set the urge off?'), 400); };
 ACT['sh-nrt'] = () => {
   const g = active('swaps').find(x => x.id === 'nrt'), on = g?.on || 'cigs', hb = habit(on), price = hb ? typicalCost(hb) : 0;
   const e = addEvent('urge_resisted', 1, { on, sw: 'nrt' }); tagGuess(e); commit(); closeSheet(); haptic(2);

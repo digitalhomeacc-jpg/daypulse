@@ -143,7 +143,7 @@ struct DoctorMeWidgets: WidgetBundle {
     }
 }
 
-/// The widgets: Today, Now, Log, Timers, Day and PG27 (Home Screen), At a glance (Lock Screen).
+/// The widgets: Today, Now, Log, Timers, Day, PG27, Habit and Next move (Home Screen), At a glance (Lock Screen).
 struct HomeWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
@@ -153,6 +153,8 @@ struct HomeWidgets: WidgetBundle {
         DayWidget()
         PGWidget()
         DMGlanceWidget()
+        HabitWidget()
+        MoveWidget()
     }
 }
 
