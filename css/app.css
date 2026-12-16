@@ -1438,3 +1438,38 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .fl-zb b { font-size: 12px; font-weight: 600; min-width: 74px; text-align: center; color: var(--text); }
 .fl-list.z2 .fl-gap i, .fl-list.z3 .fl-gap i { width: 2px; border-radius: 1px; background: repeating-linear-gradient(var(--line) 0 3px, transparent 3px 6px); }
 .fl-list.z0 .fl-i { margin-bottom: 4px; }
+
+/* Where the time goes (9.25) */
+.tg-seg { margin: 0 0 14px; }
+.tg-strip { display: flex; height: 18px; border-radius: 6px; overflow: hidden; gap: 1px; margin-bottom: 12px; }
+.tg-strip i { display: block; height: 100%; min-width: 2px; }
+.tg-rows { display: flex; flex-direction: column; }
+.tg-r { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: 14px; border-top: .5px solid var(--sep, rgba(84, 84, 88, .35)); }
+.tg-r:first-child { border-top: 0; }
+.tg-r .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-r .num { font-variant-numeric: tabular-nums; }
+.tg-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.tg-pc { width: 34px; text-align: right; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tg-vs { width: 72px; text-align: right; font-size: 12px; white-space: nowrap; }
+.tg-up { color: var(--warn, #ff9f0a); }
+.tg-dn { color: var(--accent-2, #30d158); }
+.tg-aw-b { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: repeating-linear-gradient(45deg, var(--surface-2) 0 4px, transparent 4px 8px); }
+.tg-aw-b i { display: block; height: 100%; }
+.tg-aw i.g, .tg-aw-l i.g { background: #30d158; }
+.tg-aw i.b, .tg-aw-l i.b { background: #ff453a; }
+.tg-aw i.o, .tg-aw-l i.o { background: #8e8e93; }
+.tg-aw-l i.u { background: var(--surface-2); }
+.tg-aw-l { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.tg-aw-l span { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tg-aw-l b { color: var(--text); font-variant-numeric: tabular-nums; }
+.tg-aw-l i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex: none; }
+.tg-hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 120px; align-items: stretch; }
+.tg-hc { display: flex; flex-direction: column-reverse; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
+.tg-hc i { display: block; width: 100%; }
+.tg-ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.tg-ul li { margin: 4px 0; }
+.tg-ov { margin-top: 10px; }
+.tg-ov .tg-r span:not(.grow) { color: var(--muted); font-size: 12.5px; }
+/* DoctorMe iPhone app: switch to PG27 */
+.dm-sw { align-self: flex-end; margin-bottom: 2px; display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 16px; background: rgba(129, 140, 248, .2); color: #a5b4fc; font: 600 13px -apple-system, system-ui; text-decoration: none; white-space: nowrap; flex: none; }
+.dm-sw:active { opacity: .6; }

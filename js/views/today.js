@@ -55,7 +55,9 @@ export function syncWarn() {
   return '';
 }
 import('../nav.js').then(n => { n.frame.warn = syncWarn; });
-export const topBar = (title, sub, extra = '') => `<header class="top"><h1>${title}<span class="sub">${sub}</span></h1>${extra}
+// In the iPhone app (DoctorMe) both apps live in one: this switches to PG27 (the app catches the link).
+const appSwitch = () => window.DoctorMe ? '<a class="dm-sw" href="../neetpg-2027/" aria-label="Switch to PG27">PG27 ⇄</a>' : '';
+export const topBar = (title, sub, extra = '') => `<header class="top"><h1>${title}<span class="sub">${sub}</span></h1>${appSwitch()}${extra}
   <button class="iconbtn${S.settings.stealth ? ' on' : ''}" data-act="stealth" aria-label="Stealth mode ${S.settings.stealth ? 'on' : 'off'}">${S.settings.stealth ? ICON.lock : ICON.eye}</button>
   <button class="iconbtn" data-act="settings" aria-label="Settings">${ICON.gear}${syncDot()}</button></header>${syncWarn()}`;
 ACT.stealth = () => { S.settings.stealth = !S.settings.stealth; touch('settings'); haptic(); commit(); toast(S.settings.stealth ? 'Stealth on: private names hidden' : 'Stealth off'); };
