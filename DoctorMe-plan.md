@@ -104,8 +104,16 @@ starts Shutdown and Sleep.
 **Build order.**
 1. Wake system: an alarm that rings through silent (AlarmKit), its time from the schedule
    (tomorrow's from tomorrow); I'm up ends Sleep, logs the wake and starts the 30-min morning.
+   ✅ build 20 (web 9.26.1): Ideal day screen, wake times by date, Sunday, lights out, naps,
+   I'm up on the alarm and its notification, Morning start routine made on first use.
 2. Now widget (large) that changes through the day, duty and off-day versions, plus a Today strip
    (study against goal, the counted habit against its cap, the 4 basics, sleep).
+   ✅ build 21 (web 9.26.2): Now medium and large. Parts of the day from `dayPhases` (duty from
+   PG27's duty plan when linked, else Mon–Fri 9–5, Sat 9–1; gym Mon/Wed/Fri, else a walk; Sunday
+   study 9–11 and 12–1:30, review 8:30 pm), a timeline entry at every change, one or two taps per
+   part, the large one's inside view (morning checklist, duty clock, PG27 lecture or focus, protein,
+   gym exercise), the Today strip. Low-Battery (mood ≤2) marks optional parts. Gaps under 30 min
+   fold into the next part; "Head to duty" fills the walk in.
 3. Study: Study block widget (next PG27 lecture, Start, sprint 1 of 2, questions against 200,
    revisions due); Quick study (10 questions, Recall, Log revision, Open lecture); 50/10 sprints with
    a break alarm; one running timer whose time goes to its topic, with Undo.
