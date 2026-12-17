@@ -19,7 +19,7 @@ import './views/polish.js';
 import { ACT, INPUT, CHANGE, app, later } from './act.js';
 import { SCREENS, goTo } from './nav.js';
 import * as sync from './sync.js';
-import { ingestLocal, pgLive } from './pg27.js';
+import { ingestLocal, ingestNewer, pgCache, pgLive } from './pg27.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import * as todayV from './views/today.js';
 import * as mapV from './views/map.js';
@@ -27,7 +27,7 @@ import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
 import * as insightsV from './views/insights.js';
 import './views/day.js';
-import { autoStart, autoTicks } from './tasks.js';
+import { autoStart, autoTicks, applyPgTicks } from './tasks.js';
 import './views/plan.js';
 import './views/ideal.js';
 import './menu.js';
@@ -259,6 +259,15 @@ if (/[?&]r=\d/.test(location.search)) history.replaceState(null, '', location.pa
 { const sp = document.getElementById('splash'); if (sp) { view.classList.add('boot'); requestAnimationFrame(() => requestAnimationFrame(() => sp.classList.add('out'))); setTimeout(() => { sp.remove(); view.classList.remove('boot'); }, 700); } }
 sync.startSync();
 if (!sync.account()) ingestLocal().then(ok => ok && app.render());
+// PG27's plan, the moment it changes there: back in DayPulse (the app's switch, the page shown
+// again) or PG27 saving in another tab.
+{
+  let busy = false;
+  const pgFresh = () => { if (busy) return; busy = true; ingestNewer().then(ok => { if (ok) { try { applyPgTicks(pgCache()?.today?.dpTicks); } catch (e) { console.warn(e); } app.render(); } }).catch(e => console.warn(e)).finally(() => { busy = false; }); };
+  window.addEventListener('storage', e => { if (e.key === 'pg27.v1') pgFresh(); });
+  for (const ev of ['dm-shown', 'dm-foreground', 'focus', 'pageshow']) window.addEventListener(ev, pgFresh);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pgFresh(); });
+}
 window.__dp = { version: APP_VERSION.v };
 
 // Updates: a new version downloads in the background and waits (sw.js), so the app never runs half

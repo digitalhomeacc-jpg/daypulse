@@ -1,6 +1,6 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { lightsOutFor } from '../ideal.js';
-import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
+import { slot, S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { confetti } from '../motion.js';
 import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone } from '../tasks.js';
@@ -93,7 +93,9 @@ export function render() {
   const mood = rec?.mood, edge = edgeFor(d), hour = new Date().getHours();
   const floor = floorOn(d), built = builtOn(d), reps = active('reps'), fp = floorPct(d);
   const coach = mood ? COACH[mood] : null, nDone = floor.filter(f => floorDone(d, f)).length;
-  const routines = tasksOn(d).filter(t => tierOf(t) === 'routine'), inRt = new Set(routines.flatMap(t => t.it.items || [])), lt = liveTask();
+  const rtAt = t => { const a = rec?.c?.[`l:${t.key}`] || t.at; return /^\d{1,2}:\d{2}$/.test(a || '') ? slot(+a.split(':')[0] * 60 + +a.split(':')[1]) : t.wake ? -1 : 9999; };
+  // In the day's order: first thing, then by time, a 12:30a Night routine last (it's tonight's).
+  const routines = tasksOn(d).filter(t => tierOf(t) === 'routine').sort((a, b) => rtAt(a) - rtAt(b)), inRt = new Set(routines.flatMap(t => t.it.items || [])), lt = liveTask();
   const wins = Math.round(pct * 100) >= 100, rtLeft = routines.filter(t => !isDone(d, t.key)).length;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}

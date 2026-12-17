@@ -1,7 +1,7 @@
 // PG 2027, read only. The same day ledger PG27 draws (neetpg-2027/js/views/duty.js): Apple Watch
 // sleep segments, hospital duty shifts, and study (first watches + focus sessions), worked out
 // per day and cached here, so DayPulse never asks you to log those hours twice.
-import { S, iso, addDays, today, dayOf, dayStart, minOfDay, hooks, dayHooks } from './core.js';
+import { S, WRAP, iso, addDays, today, dayOf, dayStart, minOfDay, hooks, dayHooks } from './core.js';
 import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
@@ -98,6 +98,9 @@ function build(st, rt) {
   return days;
 }
 export async function ingestPg27State(st, stamp, src = 'cloud') {
+  // The cloud row is older than PG27's own copy taken in already (its save hasn't reached the cloud yet).
+  const ta = s => Date.parse(s?.digest?.at || s?.at || '') || 0;
+  if (src === 'cloud' && C?.v === PGV && ta(st) && ta(st) < ta({ digest: C?.today })) return false;
   const rt = await runtimes();
   C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st), away: awayOf(st), today: st.digest?.d ? st.digest : C?.today || null };
   store();
@@ -202,6 +205,17 @@ function keepNights(sl, at) {
 }
 // First run of this version: the last delivery is already cached, so its nights count at once.
 if (C?.raw && !C.nights) { keepNights(C.raw, C.hk?.at || Date.now()); store(); }
+// PG27 saves its own copy on this origin the moment you change something (pick today's topics, tick a
+// lecture). When that copy is newer than what DayPulse last took in, it's read straight away: back
+// from PG27 in the app, or from another tab, without waiting for PG27's save to reach the cloud.
+export async function ingestNewer() {
+  const raw = read('pg27.v1'), at = Date.parse(raw?.digest?.at || '') || 0;
+  if (!raw || !(at > (Date.parse(C?.today?.at || '') || 0))) return false;
+  const pa = read('pg27.auth'), da = read('daypulse.auth'); // only your own PG27
+  if (pa?.uid && da?.uid && pa.uid !== da.uid) return false;
+  await ingestPg27State(raw, C?.stamp ?? null, C?.src || 'local');
+  return true;
+}
 // Signed out: Safari shares storage with PG27 on this origin, so read its local copy.
 export async function ingestLocal() {
   const raw = read('pg27.v1');
@@ -297,12 +311,26 @@ function untilOf(y) {
   }
   return end > mid ? Math.min(end, cap) : 0;
 }
+// Your own day runs from waking after the main sleep to the next main sleep, so the hours after
+// midnight stay yesterday's until that sleep starts: a Sleep timer of 3 hours or more (or one still
+// running), or the Watch's bedtime. A nap doesn't end the day. With no sleep known, 4 am.
+function awakeUntil(y) {
+  const mid = dayStart(addDays(y, 1)), lo = mid - 6 * 36e5, hi = mid + 8 * 36e5;
+  let s = null;
+  for (const b of S.blocks || []) {
+    if (b.c !== 'sleep' || !(b.a >= lo && b.a < hi) || (b.b != null && b.b - b.a < 3 * 36e5)) continue;
+    if (s == null || b.a < s) s = b.a;
+  }
+  const bed = +watchNight(addDays(y, 1))?.bed;
+  if (bed > lo && bed < hi && (s == null || bed < s)) s = bed;
+  return s != null ? (s > mid ? s : 0) : mid + WRAP * 6e4;
+}
 dayHooks.until = y => {
   // Worked out again whenever a timer starts or stops, PG27 syncs, or you leave the hospital.
   const B = S.blocks || [], l = B[B.length - 1], c = C?.at || 0, a = l?.a || 0, b = l ? l.b ?? -2 : -3;
   if (c !== cC || B.length !== cN || a !== cA || b !== cB) { cC = c; cN = B.length; cA = a; cB = b; carry = new Map(); dayHooks.ver++; }
   const aw = S.days?.[y]?.away?.at || 0;
   let v = carry.get(y);
-  if (!v || v.aw !== aw || (v.u && v.live && v.u < Date.now() + 6e4)) { v = { u: untilOf(y), aw, live: B.some(x => x.c === 'duty' && x.b == null) }; carry.set(y, v); }
+  if (!v || v.aw !== aw || (v.u && v.live && v.u < Date.now() + 6e4)) { v = { u: Math.max(untilOf(y), awakeUntil(y)), aw, live: B.some(x => x.c === 'duty' && x.b == null) }; carry.set(y, v); }
   return v.u;
 };

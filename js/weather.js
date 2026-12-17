@@ -2,7 +2,7 @@
 // DoctorMe's Places, one location fix, or a city you type), rounded to about a kilometre.
 // It finds today's best window for a walk or outdoor sport (dry, comfortable, before sunset, nothing
 // on the clock), and flags a day with little daylight on you.
-import { S, today, dayStart, minOfDay, hm, dur, running, moment } from './core.js';
+import { slot, S, today, dayStart, minOfDay, hm, dur, running, moment } from './core.js';
 import { paint } from './ledger.js';
 import { tasksOn, isDone } from './tasks.js';
 import { calEvents } from './cal.js';
@@ -70,7 +70,7 @@ export function wxNow(d = today()) {
 // What's on the clock today (timers aside): to-dos with a time and length, calendar events, duty.
 function busyAt(d) {
   const L = [];
-  for (const t of tasksOn(d)) { if (!t.at || !(+t.est > 0) || isDone(d, t.key)) continue; const [a, b] = t.at.split(':').map(Number); L.push([a * 60 + b, a * 60 + b + +t.est]); }
+  for (const t of tasksOn(d)) { if (!t.at || !(+t.est > 0) || isDone(d, t.key)) continue; const [a, b] = t.at.split(':').map(Number), m = slot(a * 60 + b); L.push([m, m + +t.est]); }
   for (const e of calEvents(d)) if (!e.all) L.push([e.at, e.at + e.len]);
   for (const [a, b] of pgDay(d)?.planned?.segs || []) L.push([a, b]);
   return L;

@@ -7,7 +7,7 @@
 // • Focus score: the day's follow-through in one number, with what made it.
 // • Sunday plan: next week's three goals and gym days, after the Sunday review.
 // • Weekly image: the week on one picture, to keep or send (the private habit never on it).
-import { S, h, today, addDays, fmtDay, parseD, plural, dur, hm, uid, touch, day, peekDay, stampDay, dayStart, running, startMoment, active, showName, countOn, tracked, floorPct, screenMins, DOW } from '../core.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, plural, dur, hm, uid, touch, day, peekDay, stampDay, dayStart, running, startMoment, active, showName, countOn, tracked, floorPct, screenMins, DOW } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { ACT, INPUT, CHANGE, commit } from '../act.js';
@@ -135,7 +135,7 @@ export function rescueOf(d = today()) {
 function rescueMoves(add, d, M) {
   if (M < 7 * 60 || M >= 22 * 60) return;
   for (const { rp, key } of rescueOf(d).slice(0, 1)) {
-    if (rp.at && mins(rp.at) > M) continue; // its time hasn't come yet
+    if (rp.at && slot(mins(rp.at)) > M) continue; // its time hasn't come yet
     const k = `rescue-${rp.id}-${d}`; if (isSnz(k)) continue;
     add({ k, pri: 56, icon: '🛟', tag: 'Missed twice', title: `Just 2 minutes of ${rp.name}`, why: 'Two days in a row it didn\'t happen. Two minutes now keeps it alive: when the ring fills you can stop, and you usually won\'t.',
       go: ['Start · 2 min', () => openFocus(key, true)], alt: ['Later', () => { snooze(k, 2 * 36e5); commit(); }] });

@@ -19,6 +19,10 @@ export const dayOf = ms => {
   return ms < dayHooks.until(y) ? y : d;
 };
 export const today = () => dayOf(Date.now());
+// A task's clock time inside its day: one before 4 am is that day's night (a 12:30a Night routine is
+// tonight's, after midnight, at the end of the waking day), never the small hours that began it.
+export const WRAP = 240;
+export const slot = m => m == null || Number.isNaN(m) ? null : m < WRAP ? m + 1440 : m;
 /** Minutes since the start of today: past 1440 while a night shift carries yesterday on. */
 export const nowMin = () => { const n = Date.now(), m = minOfDay(n); return today() === iso(new Date(n)) ? m : m + 1440; };
 /** Minutes into day d of the moment ms (past 1440 for a night shift's hours after midnight). */
