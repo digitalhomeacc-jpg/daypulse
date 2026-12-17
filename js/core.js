@@ -499,10 +499,19 @@ export function removeEvent(id) {
   if (P[id]) { delete P[id]; savePriv(); }
   return e;
 }
-export const water = d => sumOn(d, 'water');
+// Food and water other apps put in Apple Health (Google Health…) that day, beyond DayPulse's own
+// logs: Health's day total, less the meals DayPulse sent there itself (marked hs), unless the total
+// already leaves DayPulse out (x). k: kc, p, cb, ft or w (ml).
+const OWN = { kc: 'kcal', p: 'p', cb: 'cb', ft: 'ft' };
+export const hkFood = (d, k) => {
+  const f = S.health?.[d]?.food, v = f ? +f[k] : 0; if (!(v > 0)) return 0;
+  const own = f.x || k === 'w' ? 0 : eventsOn(d, 'meal').filter(e => e.hs).reduce((a, e) => a + (+e[OWN[k]] || 0), 0);
+  return Math.max(0, Math.round((v - own) * 10) / 10);
+};
+export const water = d => sumOn(d, 'water') + hkFood(d, 'w');
 export const meals = d => eventsOn(d, 'meal');
-export const protein = d => meals(d).reduce((a, e) => a + (+e.p || 0), 0);
-export const kcal = d => meals(d).reduce((a, e) => a + (+e.kcal || 0), 0);
+export const protein = d => meals(d).reduce((a, e) => a + (+e.p || 0), 0) + hkFood(d, 'p');
+export const kcal = d => meals(d).reduce((a, e) => a + (+e.kcal || 0), 0) + hkFood(d, 'kc');
 
 /* ---------- The Floor & day score ---------- */
 export const chk = (d, key) => !!peekDay(d)?.c?.[key];

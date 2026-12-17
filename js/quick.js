@@ -131,6 +131,14 @@ export function applyHealthPayload(p, at = Date.now()) {
   // SpO2 as a fraction (0.97) or a percent (97): scaled before rounding, so 0.97 stays 97%.
   const spa = nums(p.spo2).map(x => x > 0 && x <= 1 ? x * 100 : x).filter(x => x >= 50 && x <= 100); set('spo2', spa.length ? Math.round(spa.reduce((a, x) => a + x, 0) / spa.length * 10) / 10 : null);
   set('weight', num(p.weight, 30, 250, 'last'));
+  // Food and water from Apple Health (what Google Health and other apps write there): the day's
+  // totals. Water in litres (under 20) is taken as litres. x: the totals already leave out what
+  // DayPulse itself saved to Health (read by DoctorMe straight from Health).
+  { const f = { ...(r.food || {}) }, put = (k, x) => { if (x != null) f[k] = x; };
+    put('kc', num(p.kcal ?? p.energy, 0, 20000, 'sum')); put('p', num(p.protein, 0, 1000, 'sum'));
+    put('cb', num(p.carbs, 0, 2000, 'sum')); put('ft', num(p.fat, 0, 1000, 'sum'));
+    const w = num(p.water, 0, 20000, 'sum'); put('w', w != null && w > 0 && w < 20 ? Math.round(w * 1000) : w);
+    if (['kcal', 'energy', 'protein', 'carbs', 'fat', 'water'].some(k => p[k] != null && p[k] !== '')) { f.x = p.x ? 1 : 0; f.at = Date.now(); r.food = f; } }
   if (p.workouts != null && p.workouts !== '') { const w = String(Array.isArray(p.workouts) ? p.workouts.join('\n') : p.workouts).trim(); r.workouts = w.slice(0, 300); r.wcount = w ? w.split(/\n+/).filter(Boolean).length : 0; }
   // Workouts with their times ("wk"): each lands on the day it started, on its sport's timer.
   if (p.wk != null && p.wk !== '') { const W = workoutsFrom(p.wk); if (W.length) { const by = {}; for (const x of W) (by[dayOf(x.a)] ||= []).push(x); for (const [dd, L] of Object.entries(by)) { const o = dd === d ? r : { ...(S.health[dd] || {}) }; o.wk = L; if (dd !== d) { o.at = Date.now(); S.health[dd] = o; } } } }
@@ -147,5 +155,5 @@ export function applyHealthPayload(p, at = Date.now()) {
   r.at = Date.now(); r.src = 'watch';
   S.health[d] = r;
   if (r.weight != null && !S.days[d]?.weight) { day(d).weight = r.weight; stampDay(d); }
-  return 'Apple Watch data in';
+  return r.food && !(p.steps || p.ss || p.sleep || p.wk) ? 'Apple Health food in' : 'Apple Health data in';
 }

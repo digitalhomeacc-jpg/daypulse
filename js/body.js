@@ -1,6 +1,6 @@
 // The body side of the goal: a lean bulk you can measure (targets from your own body, food with
 // macros, a weight pace that says when to eat more), and a gym log that says what to lift next.
-import { S, today, addDays, dayOf, peekDay, day, stampDay, meals, touch } from './core.js';
+import { S, today, addDays, dayOf, peekDay, day, stampDay, meals, touch, hkFood } from './core.js';
 
 /* ---------- body & targets ---------- */
 export const ACTS = [[1.375, 'Light', 'Desk days, little walking'], [1.55, 'Moderate', 'Ward work + gym 3–4 days'], [1.725, 'High', 'On your feet all duty + gym 5–6 days']];
@@ -23,8 +23,8 @@ export const bmiLabel = b => b == null ? '' : b < 16 ? 'Severely underweight' : 
 export const kcalGoal = () => +S.settings.kcalGoal || targets()?.kcal || null;
 // A meal's macro; meals logged before 9.5 had none, so they take the food's own.
 export const macro = (e, k) => +(e[k] ?? (S.lists.foods.find(f => f.id === e.f) || libFood(e.f) || {})[k] ?? 0) || 0;
-export const carbs = d => Math.round(meals(d).reduce((a, e) => a + macro(e, 'cb'), 0));
-export const fat = d => Math.round(meals(d).reduce((a, e) => a + macro(e, 'ft'), 0));
+export const carbs = d => Math.round(meals(d).reduce((a, e) => a + macro(e, 'cb'), 0) + hkFood(d, 'cb'));
+export const fat = d => Math.round(meals(d).reduce((a, e) => a + macro(e, 'ft'), 0) + hkFood(d, 'ft'));
 export const macroGoals = () => { const t = targets(), kg = kcalGoal(), pg = +S.settings.proteinGoal || 140; if (!kg) return null; const f = Math.round(kg * 0.25 / 9); return { kcal: kg, p: pg, f, c: Math.max(0, Math.round((kg - pg * 4 - f * 9) / 4)), t }; };
 
 /* ---------- weight pace ---------- */

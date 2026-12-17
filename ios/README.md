@@ -205,10 +205,14 @@ from a long press on the app icon → **Settings**, or by typing `doctorme://set
   (Core Haptics), in the app only.
 - **Apple Health.** Meals (calories, protein, carbs, fat) and water logged in DayPulse are saved
   to Health once each (today's and yesterday's). Undo one in DayPulse and it leaves Health too.
-  Meals the app saved are marked as sent, so the DP Food to Health Shortcut skips them. The app
-  never reads Health. **On a free Apple ID this doesn't work:** Sideloadly signs the app without
-  Apple Health (Apple doesn't give it to free Apple IDs), so the section says "Not on this install"
-  and DP Food to Health stays. A paid developer account would allow it.
+  Meals the app saved are marked as sent, so the DP Food to Health Shortcut skips them. **Read from
+  Health** brings back food and water other apps logged (Google Health…), steps, sleep and workouts,
+  every 15 minutes while DayPulse is open, leaving out what DayPulse itself saved. **On a free Apple
+  ID neither works:** Sideloadly signs the app without Apple Health (Apple doesn't give it to free
+  Apple IDs), so the section says "Not on this install" and DP Food to Health stays. Reading then
+  goes through a Shortcut: an automation "When DoctorMe is opened" → Find Health Samples (Dietary
+  Energy, Protein, Carbohydrates, Total Fat, Water, Steps; today; Calculate Statistics → Sum) →
+  DoctorMe's **Health data** action. A paid developer account would allow both directly.
 - **Quick log Control.** In Control Center: long press → Add a Control → DoctorMe → Quick log,
   then choose the button: water, a counter, a timer, a Floor item or Shutdown. Add as many as
   you like. The same Control goes on the Lock Screen's bottom buttons and the Action button.

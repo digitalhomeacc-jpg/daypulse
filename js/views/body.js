@@ -1,6 +1,6 @@
 // Fuel, weight and the gym: what to eat for a lean bulk (targets from your own body, an Indian food
 // library with macros, a send to Apple Health), whether the scale agrees, and what to lift next.
-import { S, h, today, addDays, fmtDay, dur, clock, plural, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, peekDay, touch, moment, showName, running, startMoment, stopMoment } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, clock, plural, meals, protein, kcal, hkFood, addEvent, removeEvent, day, stampDay, active, peekDay, touch, moment, showName, running, startMoment, stopMoment } from '../core.js';
 import { bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet, seg } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, go, row, group, related, note, stats, bars, line, xrange, card, sec } from './kit.js';
@@ -20,7 +20,7 @@ const macroBar = (label, v, g, cls) => `<div class="mc"><div class="mc-h"><span>
 /* ---------- fuel ---------- */
 SCREENS.fuel = { title: () => 'Fuel', action: () => `<button class="link" data-act="h-foods">Edit</button>`, render() {
   const d = today(), kc = kcal(d), pr = protein(d), G = macroGoals(), kg = kcalGoal(), pg = +S.settings.proteinGoal || 140, L = days(14), us = unsent(d);
-  const ms = meals(d).slice().reverse();
+  const ms = meals(d).slice().reverse(), hk = { kc: hkFood(d, 'kc'), p: hkFood(d, 'p'), cb: hkFood(d, 'cb'), ft: hkFood(d, 'ft') };
   return `${card(`<div class="hstack"><span class="big num">${K(kc)}<small class="muted" style="font-size:15px"> / ${kg ? K(kg) : '–'} kcal</small></span><span class="grow"></span><span class="num muted">${kg ? `${Math.round(kc / kg * 100)}%` : ''}</span></div>
       <div style="margin:12px 0 14px">${bar(kg ? kc / kg : 0, 'accent')}</div>
       <div class="mcs">${macroBar('Protein', pr, pg, 'warn')}${macroBar('Carbs', carbs(d), G?.c, 'sky')}${macroBar('Fat', fat(d), G?.f, 'violet')}</div>
@@ -32,7 +32,7 @@ SCREENS.fuel = { title: () => 'Fuel', action: () => `<button class="link" data-a
     <button class="btn block" style="margin-top:10px" data-key="bd-lib2" data-act="bd-lib">🍛 Indian food library · roti, dal, eggs, milk…</button>
     ${combosRow()}
     ${suppsCard()}
-    ${ms.length ? group('Today', ms.map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="ml-t num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div><div class="s num">${K(+m.kcal || 0)} kcal · ${f1(+m.p || 0)} g protein${m.hs ? ' · ❤️' : ''}</div></span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`), 'meals') : ''}
+    ${ms.length || hk.kc || hk.p ? group('Today', [...(hk.kc || hk.p ? [`<div class="row lrow" data-key="ml-hk"><span class="ml-t num small faint">❤️</span><span class="grow"><div class="t">From Apple Health</div><div class="s num">${K(hk.kc)} kcal · ${f1(hk.p)} g protein${hk.cb ? ` · ${Math.round(hk.cb)} g carbs` : ''}${hk.ft ? ` · ${Math.round(hk.ft)} g fat` : ''} · logged in other apps (Google Health…)</div></span></div>`] : []), ...ms.map(m => `<div class="row lrow" data-key="ml-${m.id}"><span class="ml-t num small faint">${clock(m.at)}</span><span class="grow"><div class="t">${h(m.name)}</div><div class="s num">${K(+m.kcal || 0)} kcal · ${f1(+m.p || 0)} g protein${m.hs ? ' · ❤️' : ''}</div></span><button class="minus" data-act="h-meal-del" data-id="${m.id}" aria-label="Remove">${ICON.x}</button></div>`)], 'meals') : ''}
     ${sec('14 days · calories', 'k14', kg ? `goal ${K(kg)}` : '')}${card(bars(L.map(x => kcal(x) || null), { goal: kg, dayList: L, color: 'var(--accent)', fmt: x => K(x) }), 'k-b')}
     ${sec('14 days · protein', 'p14', `goal ${pg} g`)}${card(bars(L.map(x => protein(x) || null), { goal: pg, dayList: L, color: 'var(--warn)', fmt: x => `${Math.round(x)}g` }), 'p-b')}
     ${related([['shop', null, '🛒', 'Protein shopping', (sp => sp.gap ? `${sp.gap} g short a week` : '')(shopPlan())], ['ctx', { m: 'protein' }, '🧩', 'What moves your eating'], ['weight', null, '⚖️', 'Weight', paceVerdict()?.k === 'slow' ? 'Not gaining yet' : ''], ['gym', null, '🏋️', 'Gym'], ['water', null, '💧', 'Water']])}`;
