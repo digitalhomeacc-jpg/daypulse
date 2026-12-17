@@ -75,11 +75,11 @@ const awakeLeft = () => { const now = new Date(), M = now.getHours() * 60 + now.
 // Small marks after a task's name: it has a note, and how far its checklist is.
 const tkBadges = it => `${it.note ? '<i class="tk-b" aria-label="Has a note">📝</i>' : ''}${it.sub?.length ? `<i class="tk-b num${it.sub.every(x => x.done) ? ' good-t' : ''}" aria-label="Checklist">☑︎${it.sub.filter(x => x.done).length}/${it.sub.length}</i>` : ''}`;
 export function taskRow(d, t, live = liveTask()) {
-  const done = isDone(d, t.key), on = live?.key === t.key && live.d === d, past = d < today();
+  const done = isDone(d, t.key), on = live?.key === t.key && live.d === d, past = d < today(), miss = passedOf(d, t, live) === 'miss';
   return `<div class="frow tk-r${on ? ' run' : ''}" data-key="tk-${t.key}" data-menu="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}><button class="row${done ? ' on done' : ''}" data-act="tk-tick" data-k="${h(t.key)}"${past ? ` data-d="${d}"` : ''}>
       <span class="chk">${CHECK}</span><span class="em">${h(taskIcon(t))}</span>
       <span class="grow"><div class="t">${t.it.star ? '<i class="tk-star" aria-label="Important">★</i>' : ''}${h(t.name)}${tkBadges(t.it)}</div><div class="s">${taskSub(d, t, live)}</div>${(ap => ap && !ap.done && ap.frac > 0 ? `<i class="tk-bar"><i style="width:${Math.round(ap.frac * 100)}%"></i></i>` : '')(autoOf(t.it) ? autoProg(t.it, d) : null)}</span></button>
-    ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
+    ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (miss && !on) || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
 }
 const totals = d => { const P = plans(d); return { n: P.length, done: P.filter(t => isDone(d, t.key)).length, est: P.reduce((a, t) => a + (t.est || 0), 0), took: tasksOn(d).reduce((a, t) => a + tookOf(d, t.key), 0), doneEst: P.filter(t => isDone(d, t.key)).reduce((a, t) => a + (t.est || 0), 0) }; };
 
@@ -195,7 +195,8 @@ function weekCard(d) {
 export function routineRow(d, t, live = liveTask()) {
   // Its steps, each ticked in this routine (a Brush shared with the Night routine has its own tick here).
   const items = stepsOf(t.it, d);
-  const P = playing(), mine = P?.src === t.key, go_ = d === today() && !isDone(d, t.key) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${(t.it.steps || t.it.items || []).length} steps`}</button>` : '';
+  const P = playing(), mine = P?.src === t.key, miss = passedOf(d, t, live) === 'miss';
+  const go_ = d === today() && !isDone(d, t.key) && (!miss || mine) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${(t.it.steps || t.it.items || []).length} steps`}</button>` : '';
   return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(s => `<button class="chip${routineStepDone(d, t, s) ? ' on' : ''}" data-act="rt-step" data-k="${h(t.key)}" ${s.f ? `data-f="${h(s.f)}"` : `data-n="${h(s.n)}"`}>${h(s.icon || '•')} ${h(s.n)}</button>`).join('')}</div>`;
 }
 // The task-only live card (tasks whose timer isn't a Map timer).

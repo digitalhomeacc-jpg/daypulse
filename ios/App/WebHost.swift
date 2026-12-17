@@ -22,6 +22,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     private(set) var side: Side = .dp
     private var downloads: [ObjectIdentifier: URL] = [:]
     private var reloadTimer: Timer?
+    private var lastReload = Date.distantPast
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -213,7 +214,8 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             if app == "dp", let w = m.webView { sendSteps(to: w) }
             if app == "dp" { Spotlight.refresh(); SoundFollow.cur = Store.snap("dp")["run"]["mid"].str }
             Task { await Live.sync() }
-            reloadSoon()
+            let immediate = (d["now"] as? Int == 1) || (d["now"] as? Bool == true)
+            reloadSoon(immediate: immediate)
         case "drain":
             guard let app = d["app"] as? String, let w = m.webView else { return }
             if app == "dp" { sendSteps(to: w, force: true) }
@@ -318,12 +320,28 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
-    private func reloadSoon() {
+    private func reloadWidgetsNow() {
         reloadTimer?.invalidate()
-        reloadTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { _ in
-            WidgetCenter.shared.reloadAllTimelines()
-            ControlCenter.shared.reloadAllControls()
+        reloadTimer = nil
+        lastReload = Date()
+        WidgetCenter.shared.reloadAllTimelines()
+        ControlCenter.shared.reloadAllControls()
+    }
+
+    private func reloadSoon(immediate: Bool = false) {
+        reloadTimer?.invalidate()
+        if immediate && Date().timeIntervalSince(lastReload) >= 0.35 {
+            reloadWidgetsNow()
+            return
         }
+        reloadTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
+            self?.reloadWidgetsNow()
+        }
+    }
+
+    func background() {
+        reloadWidgetsNow()
+        Task { await Live.sync() }
     }
 
     // MARK: - Navigation

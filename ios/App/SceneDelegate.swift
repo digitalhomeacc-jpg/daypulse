@@ -28,5 +28,5 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) { host.foreground() }
-    func sceneDidEnterBackground(_ scene: UIScene) { Task { await Live.sync() } }
+    func sceneDidEnterBackground(_ scene: UIScene) { host.background() }
 }

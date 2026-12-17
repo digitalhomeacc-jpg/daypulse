@@ -188,7 +188,8 @@ function glance(t) {
       else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) a = Math.max(0, slot(dm) - Math.round(m));
       m = len;
       const isPg = x.kind === 'pg' || (x.kind === 'plan' && x.it.pg);
-      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ty: rt ? 'r' : isPg ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(isPg ? { pk: pgFocusKind(x.pg) } : {}) });
+      const ms = r?.c?.[`v:${x.key}`] === 'miss' && nowMin() >= a ? 1 : 0;
+      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ...(ms ? { ms: 1 } : {}), ty: rt ? 'r' : isPg ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(isPg ? { pk: pgFocusKind(x.pg) } : {}) });
     }
     // PG27's scheduled study blocks from its day plan (never ideal-day placeholders).
     const PGFI = { lectures: '🎬', revision: '🔁', anki: '🃏', qbank: '❓', pyq: '📜', notes: '📝' };
@@ -522,7 +523,8 @@ function custom(x, at) {
 
 let tm = null;
 let draining = false;
-const push = () => { clearTimeout(tm); tm = setTimeout(() => { if (draining) return; try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 800); };
+const push = (immediate = true) => { clearTimeout(tm); tm = setTimeout(() => { if (draining) return; try { post('snap', { app: 'dp', snap: nativeSnap(), ...(immediate ? { now: 1 } : {}) }); } catch (e) { console.warn(e); } }, 80); };
+const flushNow = () => { clearTimeout(tm); if (draining) return; try { post('snap', { app: 'dp', snap: nativeSnap(), now: 1 }); } catch (e) { console.warn(e); } };
 
 // The app calls this with the widget taps it holds (oldest first); each is applied once, at its time.
 const SEEN = 'daypulse.native.seen';
@@ -574,7 +576,7 @@ window.__dmTaps = list => {
 if (inApp) {
   document.documentElement.classList.add('in-app');
   onSave(push);
-  document.addEventListener('dp:live', () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 50); });
+  document.addEventListener('dp:live', () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap', { app: 'dp', snap: nativeSnap(), now: 1 }); } catch (e) { console.warn(e); } }, 50); });
   // Coming back (both the app's foreground signal and the page's own visibility fire): one drain, and
   // the picture goes after the taps are in and acked.
   let lastWake = 0;
@@ -589,8 +591,9 @@ if (inApp) {
   document.addEventListener('dp:render', follow); // a timer started from the Watch or another device too
   calOnChange(ch => { if (ch) save(); document.dispatchEvent(new Event('dp:render')); });
   window.addEventListener('dm-foreground', wake);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); else flushNow(); });
+  window.addEventListener('pagehide', flushNow);
   // The next to-do and the reminders move with the clock, not only with taps.
-  setInterval(() => { if (!document.hidden) push(); }, 60e3);
+  setInterval(() => { if (!document.hidden) push(false); }, 60e3);
   setTimeout(wake, 1200);
 }

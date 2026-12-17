@@ -116,9 +116,11 @@ function begin(d, P) {
 }
 // For the widgets: today's routines (steps, minutes, what's ticked), never a private one.
 export function widgetRoutines(d = today()) {
+  const r = peekDay(d), M = nowMin();
   return tasksOn(d).filter(t => isRoutine(t) && !timerOf(t.it)?.vault).map(t => {
     const st = routineSteps(d, t), at = atOf(d, t);
-    return { k: t.key, n: t.name, i: t.it.icon || '🔁', at, ok: isDone(d, t.key) ? 1 : 0, s: st.map(x => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), ok: stepDone(d, x) ? 1 : 0 })) };
+    const ms = r?.c?.[`v:${t.key}`] === 'miss' && at != null && M >= at ? 1 : 0;
+    return { k: t.key, n: t.name, i: t.it.icon || '🔁', at, ok: isDone(d, t.key) ? 1 : 0, ...(ms ? { ms: 1 } : {}), s: st.map(x => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), ok: stepDone(d, x) ? 1 : 0 })) };
   });
 }
 // The one playing: each step with how it went, the current one, and when it started.

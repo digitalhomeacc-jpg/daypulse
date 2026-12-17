@@ -166,7 +166,7 @@ SCREENS.flow = {
     const L = [...B.timed, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
-    const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
+    const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.v?.s !== 'miss' && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
     const out = []; let end = null, nowPut = !isT || (!!cur && cur.at != null);
     const nowRow = gap => `<div class="fl-now" data-key="fl-now"><span class="fl-tm num">${hm(M)}</span><i></i><span class="fl-nt">Now${gap ? ` · ${gap}` : ''}</span></div>`;
     // Screen time, greyed in between: phone stretches (sessions under 3 min apart joined), 5 min+.
@@ -332,7 +332,7 @@ function item(d, x, M, cur, lt, P) {
     <div class="fl-tm num">${at != null ? `${hm(at)}<small>${hm(endM % 1440)}</small>` : '☀️'}</div>
     <div class="fl-p fl-pv" style="--c:${colorOf(t)};height:${pillH(len)}px">${done && !took ? '<i class="fl-fill" style="height:100%"></i>' : fillOf(took, len)}<span>${h(taskIcon(t))}</span>${live ? '<i class="fl-pulse"></i>' : ''}${overOf(took, len)}</div>
     <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${isRoutine(t) ? ` · ${stepsOf(t.it, d).length} steps` : ''}${ordTxt(d, t, at, done)}</small></button>
-      ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done ? curBox(d, x, M, lt, P, len) : ''}</div>
+      ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done && v !== 'miss' ? curBox(d, x, M, lt, P, len) : ''}</div>
     <button class="fl-ck${done ? ' on' : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="${done ? 'Not done' : 'Done'}: ${h(t.name)}">${CHECK}</button>
   </div>`;
 }

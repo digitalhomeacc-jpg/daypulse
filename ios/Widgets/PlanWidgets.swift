@@ -47,6 +47,7 @@ struct RoutineState {
     let steps: [RStep]
     let live: Bool        // started (running or paused)
     let paused: Bool
+    let missed: Bool
     let cur: Int          // the current step, or the first not done
     let curStart: Date    // when the current step started (running), or when it would
     let finished: Bool
@@ -56,20 +57,21 @@ struct RoutineState {
 
     /// The routine picked; else the one playing; else the next one today not done yet.
     static func make(_ s: J, pick: String, now: Date) -> RoutineState? {
+        let stale = Store.isStale(s, now: now)
         let pl = s["pl"], rts = s["rt"].arr
-        if !pl.isNil, pick.isEmpty || pl["src"].str == pick {
+        if !stale && !pl.isNil, pick.isEmpty || pl["src"].str == pick {
             let st = pl["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: $0["st"].str == "done", skip: $0["st"].str == "skip") }
             let a = Date(ms: pl["a"].num ?? now.timeIntervalSince1970 * 1000).addingTimeInterval(-(pl["e"].num ?? 0))
-            return RoutineState(k: pl["src"].str ?? "", n: pl["n"].str ?? "", i: pl["i"].str ?? "▶", steps: st, live: true, paused: pl["p"].bool,
+            return RoutineState(k: pl["src"].str ?? "", n: pl["n"].str ?? "", i: pl["i"].str ?? "▶", steps: st, live: true, paused: pl["p"].bool, missed: false,
                                 cur: min(pl["cur"].int, max(0, st.count - 1)), curStart: a, finished: false)
         }
-        let base = tlBase(s) ?? Calendar.current.startOfDay(for: now), nowM = (now.timeIntervalSince(base) / 60).rounded(.down)
+        let base = (!stale ? tlBase(s) : nil) ?? Calendar.current.startOfDay(for: now), nowM = (now.timeIntervalSince(base) / 60).rounded(.down)
         func total(_ r: J) -> Double { r["s"].arr.reduce(0) { $0 + ($1["m"].num ?? 0) } }
         let r = pick.isEmpty
-            ? (rts.first { !$0["ok"].bool && ($0["at"].num ?? 0) + total($0) >= nowM } ?? rts.first { !$0["ok"].bool } ?? rts.first)
+            ? (rts.first { (stale || (!$0["ok"].bool && !$0["ms"].bool)) && ($0["at"].num ?? 0) + total($0) >= nowM } ?? rts.first { stale || (!$0["ok"].bool && !$0["ms"].bool) } ?? rts.first)
             : (rts.first { $0["k"].str == pick } ?? rts.first)
         guard let r else { return nil }
-        let st = r["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: $0["ok"].bool, skip: false) }
+        let st = r["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: !stale && $0["ok"].bool, skip: false) }
         let cur = st.firstIndex { !$0.done } ?? st.count
         // Not started: from its time if that's still ahead, else from now.
         var start = now
@@ -78,8 +80,10 @@ struct RoutineState {
             let planned = minuteDate(at + before, base)
             if planned > now { start = planned }
         }
-        return RoutineState(k: r["k"].str ?? "", n: r["n"].str ?? "", i: r["i"].str ?? "🔁", steps: st, live: false, paused: false,
-                            cur: cur, curStart: start, finished: r["ok"].bool || cur >= st.count)
+        let missed = !stale && r["ms"].bool
+        let finished = !stale && (r["ok"].bool || (!st.isEmpty && cur >= st.count))
+        return RoutineState(k: r["k"].str ?? "", n: r["n"].str ?? "", i: r["i"].str ?? "🔁", steps: st, live: false, paused: false, missed: missed,
+                            cur: cur, curStart: start, finished: finished)
     }
 
     var doneCount: Int { steps.filter { $0.done || $0.skip }.count }
@@ -140,14 +144,16 @@ private struct PlanChip: View {
 
 /// The step's dot on the rail: a tick when done, a ring while it runs, its icon when it's ahead.
 private struct RailDot: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let icon: String, done: Bool, skip: Bool, now: Bool, color: Color
     var body: some View {
         ZStack {
-            Circle().fill(done ? color : now ? color.opacity(0.28) : Color.primary.opacity(0.1))
-            if now { Circle().stroke(color, lineWidth: 2) }
-            if done { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.black) }
+            Circle().fill(done ? (mode == .fullColor ? color : Color.primary.opacity(0.22)) : now ? (mode == .fullColor ? color.opacity(0.28) : Color.primary.opacity(0.16)) : Color.primary.opacity(0.1))
+            if now { Circle().stroke(mode == .fullColor ? color : Color.primary.opacity(0.75), lineWidth: 2) }
+            else if done && mode != .fullColor { Circle().stroke(Color.primary.opacity(0.45), lineWidth: 1) }
+            if done { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(mode == .fullColor ? Color.black : Color.primary) }
             else if skip { Image(systemName: "forward.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary) }
-            else { Text(icon == "•" ? "" : icon).font(.system(size: 11)) }
+            else if icon != "•" && !icon.isEmpty { Glyph(emoji: icon, size: 11) }
         }
         .frame(width: 22, height: 22)
     }
@@ -194,6 +200,8 @@ struct RoutineView: View {
         if r.live {
             Button(intent: TapIntent(app: "dp", kind: "routine_next")) { PlanChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
             Button(intent: TapIntent(app: "dp", kind: "routine_skip")) { PlanChip(text: "Skip", symbol: "forward.fill", color: .gray) }.buttonStyle(.plain)
+        } else if r.missed {
+            PlanChip(text: "Missed", symbol: "xmark.circle.fill", color: WidgetUIPalette.danger)
         } else if !r.finished {
             Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { PlanChip(text: r.doneCount > 0 ? "Carry on" : "Start", symbol: "play.fill", color: dmTeal, filled: true) }.buttonStyle(.plain)
         } else {
@@ -223,6 +231,7 @@ struct RoutineView: View {
 
     private func subtitle(_ r: RoutineState) -> String {
         if r.finished { return "Done · \(r.steps.count) steps" }
+        if r.missed { return "Missed · \(r.doneCount)/\(r.steps.count) steps" }
         if r.live { return "\(r.doneCount) of \(r.steps.count) · ends \(clockText(r.ends))" + (r.paused ? " · paused" : "") }
         let total: Double = r.steps.reduce(0) { $0 + $1.m }
         let when = r.curStart > e.date.addingTimeInterval(60) ? "starts \(clockText(r.curStart))" : "ends \(clockText(r.ends)) if you start now"
@@ -254,7 +263,10 @@ struct RoutineView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) { Glyph(emoji: r.i, size: 12); Text("\(r.n) · \(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .semibold)).lineLimit(1) }.widgetAccentable()
-                if r.steps.indices.contains(r.cur) && !r.finished {
+                if r.missed && !r.finished {
+                    Text(r.steps.indices.contains(r.cur) ? r.steps[r.cur].n : r.n).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    Text("Missed").font(.system(size: 12)).foregroundStyle(.secondary)
+                } else if r.steps.indices.contains(r.cur) && !r.finished {
                     Text(r.steps[r.cur].n).font(.system(size: 14, weight: .bold)).lineLimit(1)
                     if r.live && !r.paused && e.date < r.curEnd {
                         ProgressView(timerInterval: r.curStart...r.curEnd, countsDown: false) { EmptyView() } currentValueLabel: { Text(timerInterval: r.curStart...r.curEnd, countsDown: true) }
@@ -322,7 +334,7 @@ struct RoutineWidget: Widget {
 // MARK: - Timeline (today on one rail)
 
 struct TLRow {
-    let k: String, i: String, n: String, a: Double, m: Double, ok: Bool, ty: String, run: Bool, steps: Int
+    let k: String, i: String, n: String, a: Double, m: Double, ok: Bool, ty: String, run: Bool, steps: Int, missed: Bool
     let pk: String        // a PG27 row: the PG27 focus kind its play button starts
     let ra: Date?         // when the one running really started (its clock counts up from there)
     /// The day's midnight the minutes count from (DayPulse's day can run past midnight: a row at
@@ -331,7 +343,7 @@ struct TLRow {
     init(_ x: J, base: Date? = nil) {
         self.base = base
         k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(5, x["m"].num ?? 30)
-        ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int; pk = x["pk"].str ?? "other"
+        ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int; missed = x["ms"].bool; pk = x["pk"].str ?? "other"
         ra = (x["ra"].num ?? 0) > 0 ? Date(ms: x["ra"].num ?? 0) : nil
     }
     var color: Color {
@@ -354,12 +366,26 @@ private func tlBase(_ s: J) -> Date? { s["tle"]["b"].num.map { Date(ms: $0) } }
 private struct TLRowView: View {
     let r: TLRow, at: Date, isNow: Bool, action: Bool
     var maxH: CGFloat = 44
+    @Environment(\.widgetRenderingMode) private var mode
+    private var pillBG: some View {
+        Capsule()
+            .fill(mode == .fullColor ? r.color : Color.primary.opacity(0.18))
+            .overlay(Capsule().stroke(Color.primary.opacity(mode == .fullColor ? 0 : 0.45), lineWidth: 1))
+    }
+    private var pillFG: Color { mode == .fullColor ? .black : .primary }
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(hm(r.a)).font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(r.ok ? r.color : r.color.opacity(isNow ? 0.45 : 0.25))
-                if r.ok { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.black) } else { Glyph(emoji: r.i, size: 12) }
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(mode == .fullColor ? (r.ok ? r.color : r.color.opacity(isNow ? 0.45 : 0.25)) : Color.primary.opacity(r.ok ? 0.22 : 0.12))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.primary.opacity(mode == .fullColor ? 0 : 0.25), lineWidth: 1))
+                if r.ok {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(mode == .fullColor ? Color.black : Color.primary).widgetAccentable()
+                } else {
+                    Glyph(emoji: r.i, size: 12)
+                }
             }
             .frame(width: 26, height: max(24, min(maxH, r.m / 2)))
             VStack(alignment: .leading, spacing: 2) {
@@ -368,6 +394,8 @@ private struct TLRowView: View {
                 if r.run && !r.ok, let ra = r.ra {
                     // Running: its own clock from when you really started, against what you planned.
                     (Text("⏱ ") + upTimer(ra) + Text(" of \(dur(r.m))")).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(r.color).lineLimit(1)
+                } else if r.missed && !r.ok {
+                    Text("\(hm(r.a))–\(hm(r.a + r.m)) · Missed").font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetUIPalette.danger).lineLimit(1)
                 } else if isNow && !r.ok && at >= r.start(at) && at < r.end(at) {
                     ProgressView(timerInterval: r.start(at)...r.end(at), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(r.color)
                 } else {
@@ -375,17 +403,17 @@ private struct TLRowView: View {
                 }
             }
             Spacer(minLength: 2)
-            if action && !r.ok && r.ty != "d" {
+            if action && !r.ok && !r.missed && r.ty != "d" {
                 if r.ty == "r" {
-                    Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                    Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(pillBG).foregroundStyle(pillFG) }.buttonStyle(.plain)
                 } else if r.run {
                     // Done on the running row: through the app, so its Live Activity ends with it.
-                    Button(intent: TapIntent(app: "dp", kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                    Button(intent: TapIntent(app: "dp", kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(pillBG).foregroundStyle(pillFG) }.buttonStyle(.plain)
                 } else {
                     HStack(spacing: 4) {
                         // A PG27 row starts a PG27 focus of its kind (timed and counted in PG27).
-                        Button(intent: r.ty == "pg" ? TapIntent(app: "pg", kind: "focus:\(r.pk)") : TapIntent(app: "dp", kind: "task", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
-                        Button(intent: QuickTapIntent(kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(Color.primary.opacity(0.15))) }.buttonStyle(.plain)
+                        Button(intent: r.ty == "pg" ? TapIntent(app: "pg", kind: "focus:\(r.pk)") : TapIntent(app: "dp", kind: "task", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(pillBG).foregroundStyle(pillFG) }.buttonStyle(.plain)
+                        Button(intent: QuickTapIntent(kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(Color.primary.opacity(0.15))).foregroundStyle(.primary) }.buttonStyle(.plain)
                     }
                 }
             }
@@ -588,7 +616,7 @@ struct DayTimelineView: View {
 
     /// The row on now (started, not done), else the next one ahead.
     private func focus(_ all: [TLRow]) -> Int? {
-        all.firstIndex { !$0.ok && ($0.run || ($0.a <= nowM && $0.a + $0.m > nowM)) } ?? all.firstIndex { !$0.ok && $0.a >= nowM }
+        all.firstIndex { !$0.ok && !$0.missed && ($0.run || ($0.a <= nowM && $0.a + $0.m > nowM)) } ?? all.firstIndex { !$0.ok && !$0.missed && $0.a >= nowM }
     }
 
     @ViewBuilder private func content(_ all: [TLRow]) -> some View {

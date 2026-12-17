@@ -994,7 +994,7 @@ const laterOf = (d, key) => { const v = peekDay(d)?.c?.[`l:${key}`]; return /^\d
 export function dueNow(now = Date.now()) {
   const d = today(), M = minIn(d, now), lt = liveTask(), w = wakeAt(d), out = [];
   for (const t of tasksOn(d)) {
-    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`]) continue;
+    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`v:${t.key}`] === 'miss') continue;
     const at = laterOf(d, t.key) || t.at;
     if (at) {
       const a = slot(hhmm(at)), win = Math.max(+t.est || 30, 30) + 30;
