@@ -5,7 +5,8 @@ import { S, P, h, today, addDays, dayOf, fmtDay, clock, hm, dur, plural, active,
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
 import { ACT, app, commit } from '../act.js';
 import { push } from '../nav.js';
-import { habitEvents } from '../analysis.js';
+import { habitEvents, blueprint } from '../analysis.js';
+import { card, go, pct } from './kit.js';
 import { trig } from '../coach.js';
 
 /* ---------- small pieces ---------- */
@@ -133,4 +134,15 @@ export function spark(vals, { base = null, color = 'var(--accent)', h: H = 64 } 
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="30 days">
     <polygon points="0,${H} ${pts} ${W},${H}" fill="${color}" opacity=".14"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
     ${base != null ? `<line x1="0" x2="${W}" y1="${y(base)}" y2="${y(base)}" stroke="rgba(214,226,236,.45)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}</svg>`;
+}
+
+/* ---------- the Good-Day Blueprint: what your 80+ days had in common ---------- */
+export function blueprintCard(key = 'bp', cut = 80) {
+  const B = blueprint(60, cut), head = `<div class="bp-h">🏆 <b>Your Best Days</b> <span class="faint">${cut}+ score</span></div>`;
+  if (!B.items.length) return card(`${head}${B.n < 3 ? `<div style="margin-top:8px">${collecting(B.n, 3, `${cut}+ days`)}</div><p class="hint" style="margin:8px 0 0">${B.top != null ? `Your best so far: <b>${Math.round(B.top)}</b>. ` : ''}After three days at 80 or more, this shows what they had in common, as a checklist for today.</p>`
+    : `<p class="hint" style="margin:8px 0 0">${B.n} days at ${cut}+, and nothing you do stands out on them yet. It sharpens as the days add up.</p>`}`, key, 'bp');
+  const met = B.items.filter(x => x.now === true).length;
+  return card(`${head}<p class="small muted" style="margin:4px 0 8px">${B.n} of ${B.of} days scored ${cut}+. Nearly all of them had:</p>
+    ${B.items.map(x => { const s = x.now !== true && startFor(x.F); return `<div class="bp-r"><span class="bp-s ${x.now === true ? 'ok' : x.now === false ? 'no' : ''}">${x.now === true ? '✓' : x.now === false ? '✕' : '○'}</span><span class="grow"><div class="t">${h(x.F.i)} ${h(x.label)}</div><div class="s">${x.k} of ${x.of} best days${x.pb != null ? ` · ${pct(x.pb)} of the others` : ''}</div></span>${s ? `<button class="btn sm" data-act="ds-start" data-v="${s[1]}">${h(s[0])}</button>` : ''}</div>`; }).join('')}
+    <div class="bp-f">Today so far: <b>${met} of ${B.items.length}</b>${met === B.items.length ? ' · a best-day shape' : ''}</div>`, key, 'bp');
 }

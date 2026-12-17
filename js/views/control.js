@@ -20,6 +20,7 @@ import { effects, drivers, metricOf, strength, factorTone, gaps, habitEvents } f
 import { cpill, strip as cstrip, collecting, clock24, logLine, startFor, spark, swapChoices, topTrig, openHour } from './dossier.js';
 import { slipEvents } from '../coach.js';
 import { ring } from '../floorx.js';
+import { bounceCard } from './habit.js';
 import { fx, pastDays } from '../analysis.js';
 import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
 
@@ -65,11 +66,19 @@ function radar(ids = null) {
       : w.need ? `${w.total} ${w.total === 1 ? 'log' : 'logs'} in 30 days. A danger window needs at least 5 to be real.`
       : `${w.total} logs, spread across the day: no single danger window yet.` };
 }
+// Never miss twice: the Floor items missed yesterday, and the caps broken yesterday that today can
+// make a blip instead of a trend. Never the private habit.
+function bounceCtl(d) {
+  const y = addDays(d, -1), H = tracked(y) ? active('habits').filter(hb => !hb.vault && hb.unit !== 'min' && countOn(y, hb.id) > (+hb.cap || 0)) : [];
+  return `${bounceCard(d, 'c-bb')}${H.length ? card(`<div class="bb-h">↩️ <b>Bounce back</b></div><p class="small" style="margin:4px 0 10px">Over the cap yesterday. Within it today, and yesterday stays a blip, not a trend.</p>
+    <div class="chips flat">${H.map(hb => { const n = countOn(d, hb.id), cap = +hb.cap || 0; return `<button class="chip big${n > cap ? '' : ' on'}" ${go('watch', { id: hb.id })}>${h(hb.icon || '•')} ${h(showName(hb))} · <b class="num">${n}/${cap}</b> today</button>`; }).join('')}</div>`, 'c-bbh', 'bb') : ''}`;
+}
 export function render() {
   const d = today(), R = riskWindow(null, 30), urges = sumOn(d, 'urge_resisted'), sc = screenMins(d), np = audio.playing(), cap = +S.settings.screenCap || 90;
   const tc = triggerCounts(null, 30), sp = spent(30), money = sp.reduce((a, x) => a + x.money, 0), ws = windows();
   const L7 = days(7);
   return `${topBar('Control', S.settings.stealth ? 'Stealth on · private names hidden' : 'Stealth off')}
+  ${bounceCtl(d)}
   ${ladCards()}
   <div class="pair" data-key="pair"><button class="sosbtn" data-act="c-shield"><span class="em">🛡️</span><span class="grow"><b>Beat an urge</b><small>${urges ? `${urges} beaten today` : '90 seconds'}</small></span></button>
     <button class="sosbtn sos2" data-act="c-sos"><span class="em">🆘</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>

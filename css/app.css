@@ -1681,3 +1681,18 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .flowc .tf-c{margin-left:24px}
 .flowc .tf-a .grow,.flowc .tf-a b,.flowc .tf-a small{text-align:left}
 [data-key="snd-fc"]{margin-bottom:12px}
+/* Good vs Bad balance and the Blueprint (9.55) */
+.gbal{display:block;width:100%;height:120px}
+.gb-net{font-size:30px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+.gb-split{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:12px;gap:2px}.gb-split i.g{background:var(--good,#4ade80)}.gb-split i.b{background:var(--bad,#f07373)}
+.bl-r{align-items:center}.bl-r .btn.sm{min-height:36px;flex:0 0 auto}
+.bp-h{font-size:16px}.bp-h .faint{font-size:12px;margin-left:4px}
+.bp-r{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);min-height:44px}
+.bp-r .t{font-size:15px}.bp-r .s{font-size:12px;color:var(--muted);margin-top:2px}
+.bp-s{flex:0 0 26px;height:26px;border-radius:13px;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--surface-2);color:var(--muted)}
+.bp-s.ok{background:color-mix(in srgb,var(--good,#4ade80) 22%,transparent);color:var(--good,#4ade80)}.bp-s.no{background:color-mix(in srgb,var(--bad,#f07373) 18%,transparent);color:var(--bad,#f07373)}
+.bp-r .btn.sm{min-height:36px}
+.bp-f{border-top:1px solid var(--line);padding-top:10px;font-size:14px}
+/* 9.55: every small control gets a 44pt tap area without growing on screen. */
+.chip, .btn.sm, button.link { position: relative; }
+.chip::after, .btn.sm::after, button.link::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(44px, 100%); transform: translateY(-50%); }

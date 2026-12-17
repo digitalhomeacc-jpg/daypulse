@@ -459,3 +459,36 @@ export function timing(f, n = 60) {
   const tm = pastDays(30).concat(today()).map(d => +peekDay(d)?.tm?.[`f:${f.id}`] || 0).filter(Boolean);
   return { n: t.length, med: median(t), b, tm, avgTm: tm.length ? mean(tm) : null };
 }
+
+/* ---------- the Good-Day Blueprint (9.55) ---------- */
+// Your 80+ days against the rest: which things you did were there on nearly all of them and much
+// less often otherwise. Only what you can do something about; never the private habit.
+const BP = [['sleep', false], ['late', false], ['gym', true], ['study', true], ['fed', true], ['floor', true], ['screen', false], ['sink', false], ['top3', true], ['pshut', true], ['ifthen', true], ['pover', false], ['pscreen', false]];
+const ACCUM = new Set(['floor', 'study', 'gym', 'fed', 'top3', 'ifthen', 'screen', 'sink']);
+export function blueprint(n = 60, cut = 80) {
+  const D = pastDays(n), sc = D.map(d => [d, score(d)?.v]).filter(p => p[1] != null), best = sc.filter(p => p[1] >= cut).map(p => p[0]), rest = sc.filter(p => p[1] < cut).map(p => p[0]);
+  const top = sc.length ? Math.max(...sc.map(p => p[1])) : null;
+  if (best.length < 3) return { n: best.length, top, items: [] };
+  const items = [];
+  for (const [id, want] of BP) {
+    const F = factorOf(id); if (!F) continue;
+    const share = L => { const v = L.map(d => fval(F, d)).filter(x => x != null); return v.length ? { k: v.filter(x => x === want).length, of: v.length } : null; };
+    const a = share(best), b = share(rest); if (!a || a.of < 3) continue;
+    const pa = a.k / a.of, pb = b && b.of ? b.k / b.of : null;
+    if (pa >= 0.6 && (pb == null || pa - pb >= 0.15)) items.push({ F, want, label: want ? F.yes : F.no, k: a.k, of: a.of, pb, gap: pa - (pb ?? 0), now: (v => v == null ? null : v === want ? true : want && ACCUM.has(id) ? null : false)(fval(F, today())) });
+  }
+  return { n: best.length, of: sc.length, top, items: items.sort((x, y) => y.gap - x.gap).slice(0, 5) };
+}
+// What lifts the day score and what drains it, strongest first, leaving out what you can't change.
+export function balance(n = 60) {
+  const D = drivers(metricOf('score'), n); if (!D) return { lift: [], drain: [], days: 0 };
+  const can = x => !['duty', 'wkend', 'mood'].includes(x.F.id) && strength(x.eff) !== 'none';
+  return { days: D.days, lift: D.ok.filter(x => can(x) && x.eff > 0).slice(0, 3), drain: D.ok.filter(x => can(x) && x.eff < 0).slice(0, 3) };
+}
+// Good minutes against bad ones, day by day: good timers vs time sinks plus the time the counted
+// habits cost (their minutes each). The private habit stays out.
+export function goodBadMins(d) {
+  const x = fx(d); let bad = x.sink || 0;
+  for (const hb of active('habits')) if (!hb.vault) bad += hb.unit === 'min' ? (x.hb[hb.id] || 0) : (x.hb[hb.id] || 0) * (+hb.mins || 0);
+  return { good: x.good || 0, bad: Math.round(bad) };
+}
