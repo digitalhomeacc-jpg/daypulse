@@ -35,12 +35,18 @@ export function lightsOutFor(d, I = ideal()) {
 // Hours in bed that leaves (lights out to the next wake).
 export const sleepWindow = (d, I = ideal()) => { const o = lightsOutFor(d, I), w = wakeFor(addDays(d, 1), I); return o != null && w != null ? (w + 1440 - o) / 60 : null; };
 // The next wake alarms, for the phone: { ms, d, m }.
+// A day's alarm is skipped when you said so (S.settings.wakeSkip[d]) or after a night shift (wakeHooks.skip).
+export const wakeHooks = { skip: null, sleepAt: null };
+export const wakeSkipped = d => !!S.settings.wakeSkip?.[d] || !!wakeHooks.skip?.(d);
 export function wakeTimes(n = 3, now = Date.now()) {
   const I = ideal(); if (!I) return [];
   const out = [];
-  for (let i = 0; i <= n + 1 && out.length < n; i++) {
-    const d = addDays(today(), i), m = wakeFor(d, I); if (m == null) continue;
-    const ms = dayStart(d) + m * 6e4; if (ms > now) out.push({ ms, d, m });
+  for (let i = 0; i <= n + 2 && out.length < n; i++) {
+    const d = addDays(today(), i); let m = wakeFor(d, I); if (m == null || wakeSkipped(d)) continue;
+    let ms = dayStart(d) + m * 6e4;
+    // Asleep late (in bed after a night on call): never rings under 6 hours in; it waits till then.
+    const sa = wakeHooks.sleepAt?.(); if (sa && sa < ms && ms - sa < 6 * 36e5 && ms - sa > 0) { ms = sa + 6 * 36e5; m = Math.round((ms - dayStart(d)) / 6e4); }
+    if (ms > now) out.push({ ms, d, m });
   }
   return out;
 }

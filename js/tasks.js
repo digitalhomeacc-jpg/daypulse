@@ -208,7 +208,10 @@ export function addTask(d, name, est, m, x = {}) {
   if (d > today()) t.made = today(); // planned the day before: the morning brings it up
   r.tasks = [...(r.tasks || []), t]; stampDay(d); return t;
 }
-export function dropTask(d, id) { const r = day(d); r.tasks = (r.tasks || []).filter(t => t.id !== id); for (const k of ['c', 'tm']) if (r[k]) delete r[k][`t:${id}`]; if (r.run?.k === `t:${id}`) delete r.run; stampDay(d); }
+export function dropTask(d, id) { const r = day(d), t0 = (r.tasks || []).find(t => t.id === id);
+  // Linked to a reminder: remember it, so the next Reminders sync doesn't bring the to-do back.
+  if (t0?.rem && t0.rem !== 'x') { const g = S.settings.calGone || (S.settings.calGone = []); if (!g.includes(t0.rem)) g.push(t0.rem); if (g.length > 200) g.splice(0, g.length - 200); }
+  r.tasks = (r.tasks || []).filter(t => t.id !== id); for (const k of ['c', 'tm']) if (r[k]) delete r[k][`t:${id}`]; if (r.run?.k === `t:${id}`) delete r.run; stampDay(d); }
 // Not done yesterday (or the day before): carried to today, keeping where it started.
 export const leftFrom = (d = today()) => [addDays(d, -1), addDays(d, -2)].flatMap(x => (peekDay(x)?.tasks || []).filter(t => !t.moved && !chk(x, `t:${t.id}`)).map(t => ({ ...t, d: x })));
 export function carry(d = today()) {
@@ -446,7 +449,7 @@ export function moveTask(d0, id, d1) {
 }
 ACT['tk-new'] = el => openAdd(el?.dataset?.d || today());
 ACT['tk-carry'] = () => { const n = carry(); haptic(); commit(); toast(n ? `${n} moved to today` : 'Nothing left over'); };
-ACT['tk-drop'] = el => { const d = el.dataset.d || today(), id = el.dataset.id, t = (peekDay(d)?.tasks || []).find(x => x.id === id); if (!t) return; dropTask(d, id); haptic(); commit(); toast(`Removed · ${t.name}`, () => { const r = day(d); r.tasks = [...(r.tasks || []), t]; stampDay(d); commit(); }); };
+ACT['tk-drop'] = el => { const d = el.dataset.d || today(), id = el.dataset.id, t = (peekDay(d)?.tasks || []).find(x => x.id === id); if (!t) return; dropTask(d, id); haptic(); commit(); toast(`Removed · ${t.name}`, () => { const r = day(d); r.tasks = [...(r.tasks || []), t]; if (t.rem) S.settings.calGone = (S.settings.calGone || []).filter(x => x !== t.rem); stampDay(d); commit(); }); };
 ACT['tk-ask'] = () => { S.settings.askTime = S.settings.askTime === false; touch('settings'); haptic(); commit(); };
 
 // Pick the timer a task belongs to (from its page).
@@ -648,8 +651,13 @@ export function widgetTasks(d = today()) {
   // hours...), and not routines' own steps.
   const tl = tasksOn(d).filter(t => t.kind === 'repeat' || t.kind === 'plan' || t.kind === 'pg').filter(t => !timerOf(t.it)?.vault && !autoOf(t.it));
   const at = t => { const a = laterOf(d, t.key) || t.at; return a ? hhmm(a) : null; };
+  // In the day's order: after-midnight times (a 12:30a night routine) go at the end of the day, not
+  // the top; ones whose time is well past (missed) come after what's still ahead.
+  const M = d === today() ? minOfDay(Date.now()) : -1, ord = x => x.at == null ? 9999 : x.at < 240 ? x.at + 1440 : x.at;
+  const missed = x => !x.ok && x.at != null && M >= 240 && ord(x) + Math.max(30, x.e || 0) + 30 < M;
   return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
-    .sort((a, b) => a.ok - b.ok || b.w - a.w || (a.at ?? 9999) - (b.at ?? 9999)).slice(0, 8);
+    .map(x => missed(x) ? { ...x, ms: 1 } : x)
+    .sort((a, b) => a.ok - b.ok || (a.ms || 0) - (b.ms || 0) || ord(a) - ord(b) || b.w - a.w).slice(0, 14);
 }
 
 // The Apple Watch menu (DP Watch Shortcut): what to tap, and what each tap sends. Synced with the widget

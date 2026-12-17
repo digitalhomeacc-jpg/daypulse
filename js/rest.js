@@ -30,6 +30,8 @@ export function startRest(x) {
   // Moving to a new exercise: a little longer, to set it up.
   R = { x, a: Date.now(), s: U.moved ? Math.max(restFor(x), restFor(U.x)) + 30 : restFor(x) };
   native(R.a + R.s * 1000, U); paint();
+  // The Lock Screen's gym card shows the rest at once.
+  document.dispatchEvent(new Event('dp:live'));
 }
 const left = () => R ? R.s - (Date.now() - R.a) / 1000 : 0;
 const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -50,5 +52,5 @@ export function paint() {
 }
 setInterval(() => { if (R && document.visibilityState === 'visible') paint(); }, 500);
 document.addEventListener('visibilitychange', () => { if (R && document.visibilityState === 'visible') paint(); });
-ACT['rs-adj'] = el => { if (!R) return; const v = +el.dataset.v; R.s = Math.max(15, R.s + v); R.done = 0; native(R.a + R.s * 1000, upNext(R.x)); S.settings.rest = { ...(S.settings.rest || {}), [R.x]: Math.max(30, Math.min(600, Math.round(restFor(R.x) + v))) }; touch('settings'); commit(); haptic(); paint(); };
-ACT['rs-x'] = () => { R = null; native(0); haptic(); paint(); };
+ACT['rs-adj'] = el => { if (!R) return; const v = +el.dataset.v; R.s = Math.max(15, R.s + v); R.done = 0; native(R.a + R.s * 1000, upNext(R.x)); S.settings.rest = { ...(S.settings.rest || {}), [R.x]: Math.max(30, Math.min(600, Math.round(restFor(R.x) + v))) }; touch('settings'); commit(); haptic(); paint(); document.dispatchEvent(new Event('dp:live')); };
+ACT['rs-x'] = () => { R = null; native(0); haptic(); paint(); document.dispatchEvent(new Event('dp:live')); };

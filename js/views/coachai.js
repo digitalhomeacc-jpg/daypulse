@@ -1,34 +1,48 @@
-// The coach on Today: one card. Mornings it plans the rest of the day, evenings it reviews it, and
-// any time you can ask it about your days. Written by Apple's on-device model when DoctorMe has it
+// The coach on Today: one card. Any time: the rest of today planned from your real times; evenings
+// the review of the day; and questions about your days. Written by Apple's on-device model when DoctorMe has it
 // (offline, nothing leaves the iPhone); otherwise the review is written plainly from the same facts.
-import { h, today } from '../core.js';
+import { h, today, dur } from '../core.js';
 import { haptic, toast } from '../ui.js';
-import { ACT, INPUT, app } from '../act.js';
-import { aiState, review, planDay, weekReview, answer, saved, inApp } from '../ai.js';
+import { ACT, INPUT, app, commit } from '../act.js';
+import { restOfDay, applyPlan } from '../dayplan.js';
+import { aiState, review, weekReview, answer, saved, inApp } from '../ai.js';
 
-let busy = '', asked = '', reply = null, q = '';
+let busy = '', asked = '', reply = null, q = '', planFor = '';
 const para = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p class="small">${h(x.replace(/^\*+|\*+$/g, '').replace(/\*\*/g, ''))}</p>`).join('');
+const ap = m => { const H = Math.floor(m / 60) % 24, M = m % 60; return `${H % 12 || 12}${M ? `:${String(M).padStart(2, '0')}` : ''}${H < 12 ? 'a' : 'p'}`; };
 
+// The rest of today, from your real times (to-dos, duty, calendar): worked out here, instantly,
+// with or without the model. Fixed things show as set; moved ones say where they came from.
+function planBlock(d) {
+  const P = restOfDay(d); if (!P) return '';
+  if (!P.rows.length && !P.left.length) return `<div class="ai-t" data-key="ai-pl"><p class="small">Nothing open for the rest of today. ${P.free ? `${dur(P.free)} free until lights out (${ap(P.bed % 1440)}).` : ''}</p></div>`;
+  return `<div class="ai-t" data-key="ai-pl"><div class="ai-pl">${P.rows.map(x => `<div class="ai-r${x.fixed ? ' fx' : ''}"><span class="num">${ap(x.at)}</span><span class="grow">${h(x.icon || '')} ${h(x.name)}${x.move && x.was != null ? ` <i class="faint">was ${ap(x.was)}</i>` : ''}</span><span class="faint small">${dur(x.len)}</span></div>`).join('')}</div>
+    <p class="small faint">${dur(P.free)} free until lights out (${ap(P.bed % 1440)}); the open to-dos take ${dur(P.used)}.${P.left.length ? ` Won't fit today: ${h(P.left.slice(0, 4).join(', '))}${P.left.length > 4 ? ` +${P.left.length - 4}` : ''}.` : ''}</p>
+    ${P.rows.some(x => x.move) ? '<button class="btn sm" data-act="ai-use">Use these times</button> ' : ''}<button class="link small" data-act="ai-plan-x">Hide</button></div>`;
+}
 export function aiCard(d = today()) {
-  const H = new Date().getHours(), st = aiState(), rv = saved(d, 'review'), pl = saved(d, 'plan'), wk = saved(d, 'week');
-  const evening = H >= 18 || H < 3, morning = H >= 5 && H < 15;
-  const show = rv || pl || wk || reply || evening || (morning && st.ok);
-  if (!show) return '';
+  const H = new Date().getHours(), st = aiState(), rv = saved(d, 'review'), wk = saved(d, 'week');
+  const evening = H >= 19 || H < 3, plan = planFor === d;
   const main = evening ? (rv ? '' : `<button class="btn primary sm" data-act="ai-review"${busy ? ' disabled' : ''}>${busy === 'review' ? 'Writing…' : '✨ Review my day'}</button>`)
-    : morning && st.ok && !pl ? `<button class="btn primary sm" data-act="ai-plan"${busy ? ' disabled' : ''}>${busy === 'plan' ? 'Planning…' : '✨ Plan the rest of today'}</button>` : '';
+    : plan ? '' : '<button class="btn primary sm" data-act="ai-plan">Plan the rest of today</button>';
   return `<div class="card ai-c" data-key="ai-c"><div class="ai-h"><b>✨ Coach</b><span class="faint small">${st.ok ? 'on-device · private' : inApp() ? 'plain review' : 'from your numbers'}</span>${main}</div>
-    ${pl && !evening ? `<div class="ai-t" data-key="ai-pl">${para(pl.text)}</div>` : ''}
+    ${plan ? planBlock(d) : ''}
     ${rv ? `<div class="ai-t" data-key="ai-rv">${para(rv.text)}<button class="link small" data-act="ai-review">Again</button></div>` : ''}
     ${wk ? `<div class="ai-t" data-key="ai-wk"><p class="small faint">This week</p>${para(wk.text)}</div>` : ''}
     ${reply ? `<div class="ai-t ai-q" data-key="ai-a"><p class="small faint">${h(asked)}</p>${para(reply)}</div>` : ''}
-    ${st.ok ? `<div class="ai-ask" data-key="ai-ask"><input class="in" data-in="ai-q" value="${h(q)}" maxlength="300" placeholder="Ask about your days: why did study slip on Tuesday?" enterkeyhint="send" autocomplete="off"><button class="btn sm" data-act="ai-ask"${busy ? ' disabled' : ''}>${busy === 'ask' ? '…' : 'Ask'}</button></div>${wk ? '' : `<button class="link small" data-act="ai-week"${busy ? ' disabled' : ''}>${busy === 'week' ? 'Reviewing the week…' : 'Review my week'}</button>`}` : ''}</div>`;
+    ${st.ok ? `<div class="ai-ask" data-key="ai-ask"><input class="in" data-in="ai-q" value="${h(q)}" maxlength="300" placeholder="Ask about your days: why did study slip on Tuesday?" enterkeyhint="send" autocomplete="off"><button class="btn sm" data-act="ai-ask"${busy ? ' disabled' : ''}>${busy === 'ask' ? '…' : 'Ask'}</button></div>${wk ? '' : `<button class="link small" data-act="ai-week"${busy ? ' disabled' : ''}>${busy === 'week' ? 'Reviewing the week…' : 'Review my week'}</button>`}` : ''}
+    ${!evening && !rv ? `<button class="link small" data-act="ai-review"${busy ? ' disabled' : ''}>${busy === 'review' ? 'Writing…' : 'Review the day so far'}</button>` : ''}</div>`;
 }
 const run = async (k, fn) => { if (busy) return; busy = k; haptic(); app.render(); try { const r = await fn(); if (r && r.ok === false && r.err && k !== 'review') toast(r.err); return r; } finally { busy = ''; app.render(); } };
 ACT['ai-review'] = () => run('review', () => review());
-ACT['ai-plan'] = () => run('plan', () => planDay());
+ACT['ai-plan'] = () => { planFor = today(); haptic(); app.render(); };
+ACT['ai-plan-x'] = () => { planFor = ''; app.render(); };
+ACT['ai-use'] = () => { const n = applyPlan(restOfDay(today())); haptic(2); commit(); toast(n ? `${n} to-do${n > 1 ? 's' : ''} set for today` : 'Nothing to move'); };
 ACT['ai-week'] = () => run('week', () => weekReview());
 INPUT['ai-q'] = el => { q = el.value; };
 ACT['ai-ask'] = () => { const s = (q || document.querySelector('[data-in="ai-q"]')?.value || '').trim(); if (!s) return toast('Type a question first'); return run('ask', async () => { const r = await answer(s); if (r.ok) { asked = s; reply = r.text; q = ''; } return r; }); };
+// Return on the keyboard sends the question.
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target?.matches?.('[data-in="ai-q"]')) { e.preventDefault(); q = e.target.value; ACT['ai-ask'](); } });
 
 // Settings: whether the model is there, and if not, exactly why.
 export function aiStatusRow() {

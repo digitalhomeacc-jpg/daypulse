@@ -16,6 +16,7 @@ private struct BodyButton: View {
     var symbol = ""
     var color: Color = dmTeal
     var filled = false
+    @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         HStack(spacing: 4) {
             if !symbol.isEmpty { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
@@ -23,8 +24,9 @@ private struct BodyButton: View {
         }
         .frame(maxWidth: .infinity, minHeight: 30)
         .padding(.horizontal, 4)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled ? 0.9 : 0.22)))
-        .foregroundStyle(filled ? Color.black : Color.primary)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.9 : 0.22)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
+        .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
 }
 
@@ -390,17 +392,21 @@ private let moodWords = ["", "Empty", "Low", "OK", "Good", "Full"]
 private let moodColors = ["#64748b", "#ff453a", "#ff9f0a", "#ffd60a", "#a3e635", "#30d158"].map { Color(hex: $0) }
 
 private struct MoodButton: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let n: Int, on: Bool
     var tall = false
     var body: some View {
+        // Tinted and Clear modes turn a solid fill into a blank block: there the picked one is outlined.
+        let full = mode == .fullColor
         Button(intent: QuickTapIntent(kind: "mood:\(n)")) {
             VStack(spacing: 1) {
                 Text("\(n)").font(.system(size: tall ? 16 : 13, weight: .bold, design: .rounded))
                 if tall { Text(moodWords[n]).font(.system(size: 8, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6) }
             }
             .frame(maxWidth: .infinity, minHeight: tall ? 40 : 28)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(moodColors[n].opacity(on ? 0.95 : 0.22)))
-            .foregroundStyle(on ? Color.black : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(moodColors[n].opacity(full ? (on ? 0.95 : 0.22) : 0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.primary.opacity(!full && on ? 0.9 : 0), lineWidth: 2))
+            .foregroundStyle(full && on ? Color.black : Color.primary)
         }
         .buttonStyle(.plain)
     }

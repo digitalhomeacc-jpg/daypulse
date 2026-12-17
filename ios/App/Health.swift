@@ -74,21 +74,26 @@ enum Health {
         let h = Store.snap("dp")["health"]
         guard !h.isNil else { return }
         var want: [String: [HKQuantitySample]] = [:], dayOf: [String: String] = [:]
-        func q(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ v: Double, _ at: Date, _ key: String, _ name: String) -> HKQuantitySample? {
+        var ver: [String: Int] = [:]
+        func q(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ v: Double, _ at: Date, _ key: String, _ name: String, _ sv: Int = 1) -> HKQuantitySample? {
             guard v > 0, let t = HKObjectType.quantityType(forIdentifier: id), store.authorizationStatus(for: t) == .sharingAuthorized else { return nil }
-            var md: [String: Any] = [HKMetadataKeySyncIdentifier: key, HKMetadataKeySyncVersion: 1]
+            // A higher sync version replaces the sample Health already has with this id (a corrected meal).
+            var md: [String: Any] = [HKMetadataKeySyncIdentifier: key, HKMetadataKeySyncVersion: NSNumber(value: sv)]
             if !name.isEmpty { md[HKMetadataKeyFoodType] = name }
             return HKQuantitySample(type: t, quantity: HKQuantity(unit: unit, doubleValue: v), start: at, end: at, metadata: md)
         }
         if Prefs.bool("health.food", false) {
             for m in h["meals"].arr {
                 guard let id = m["id"].str, let ms = m["at"].num else { continue }
-                let at = Date(ms: ms), n = m["n"].str ?? ""
+                // v: the meal's numbers as one value; a change means it was corrected. The sync version is the
+                // time of saving, so the corrected one always replaces the one Health has.
+                let at = Date(ms: ms), n = m["n"].str ?? "", sv = Int(Date().timeIntervalSince1970)
                 dayOf["m.\(id)"] = m["d"].str
-                want["m.\(id)"] = [q(.dietaryEnergyConsumed, .kilocalorie(), m["kcal"].num ?? 0, at, "dm.m.\(id).k", n),
-                                   q(.dietaryProtein, .gram(), m["p"].num ?? 0, at, "dm.m.\(id).p", n),
-                                   q(.dietaryCarbohydrates, .gram(), m["cb"].num ?? 0, at, "dm.m.\(id).c", n),
-                                   q(.dietaryFatTotal, .gram(), m["ft"].num ?? 0, at, "dm.m.\(id).f", n)].compactMap { $0 }
+                ver["m.\(id)"] = max(1, m["v"].int)
+                want["m.\(id)"] = [q(.dietaryEnergyConsumed, .kilocalorie(), m["kcal"].num ?? 0, at, "dm.m.\(id).k", n, sv),
+                                   q(.dietaryProtein, .gram(), m["p"].num ?? 0, at, "dm.m.\(id).p", n, sv),
+                                   q(.dietaryCarbohydrates, .gram(), m["cb"].num ?? 0, at, "dm.m.\(id).c", n, sv),
+                                   q(.dietaryFatTotal, .gram(), m["ft"].num ?? 0, at, "dm.m.\(id).f", n, sv)].compactMap { $0 }
             }
         }
         if Prefs.bool("health.water", false) {
@@ -101,17 +106,31 @@ enum Health {
         // Logs from the days the snapshot covers that are gone (undone) come out of Health too.
         let days = Set(h["days"].arr.compactMap { $0.str })
         var written = (Prefs.d.dictionary(forKey: "health.written") as? [String: String]) ?? [:]
+        // Saved as "<day>" (older) or "<day>|<version>": the day decides what can come out, the version what's out of date.
+        func wDay(_ v: String) -> String { String(v.split(separator: "|").first ?? "") }
+        func wVer(_ v: String) -> Int { v.split(separator: "|").count > 1 ? Int(v.split(separator: "|")[1]) ?? 1 : 1 }
         // Only for the kinds still switched on: switching one off leaves what was saved in Health.
         let food = Prefs.bool("health.food", false), drink = Prefs.bool("health.water", false)
-        let gone = written.filter { days.contains($0.value) && want[$0.key] == nil && ($0.key.hasPrefix("m.") ? food : drink) }.map(\.key)
+        let gone = written.filter { days.contains(wDay($0.value)) && want[$0.key] == nil && ($0.key.hasPrefix("m.") ? food : drink) }.map(\.key)
         if !gone.isEmpty {
             let keys = gone.flatMap { k -> [String] in k.hasPrefix("m.") ? ["k", "p", "c", "f"].map { "dm.\(k).\($0)" } : ["dm.\(k)"] }
-            for id in types { if let t = HKObjectType.quantityType(forIdentifier: id) {
-                store.deleteObjects(of: t, predicate: HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: keys)) { _, _, _ in }
-            } }
-            for k in gone { written[k] = nil }
+            // Marked removed only once Health has really removed them (a failure is tried again next time).
+            let tl = types.compactMap { HKObjectType.quantityType(forIdentifier: $0) }
+            let g = DispatchGroup(); var ok = true; let okLock = NSLock()
+            for t in tl {
+                g.enter()
+                store.deleteObjects(of: t, predicate: HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: keys)) { done, _, _ in
+                    okLock.lock(); if !done { ok = false }; okLock.unlock(); g.leave()
+                }
+            }
+            g.notify(queue: .main) {
+                guard ok else { return }
+                var w = (Prefs.d.dictionary(forKey: "health.written") as? [String: String]) ?? [:]
+                for k in gone { w[k] = nil }
+                Prefs.d.set(w, forKey: "health.written")
+            }
         }
-        let new = want.filter { written[$0.key] == nil && !$0.value.isEmpty }
+        let new = want.filter { !$0.value.isEmpty && (written[$0.key] == nil || (ver[$0.key] ?? 1) != wVer(written[$0.key] ?? "")) }
         let samples = new.values.flatMap { $0 }
         guard !samples.isEmpty else { Prefs.d.set(written, forKey: "health.written"); return }
         // One save at a time (snapshots come quickly); the next snapshot picks up anything left.
@@ -124,7 +143,7 @@ enum Health {
                 guard ok else { return }
                 // Kept by DayPulse's own day (it can end after midnight), so only that day's list can take one out.
                 var w = (Prefs.d.dictionary(forKey: "health.written") as? [String: String]) ?? [:]
-                for k in new.keys { w[k] = dayOf[k] ?? DateFormatter.dmDay.string(from: new[k]?.first?.startDate ?? Date()) }
+                for k in new.keys { w[k] = (dayOf[k] ?? DateFormatter.dmDay.string(from: new[k]?.first?.startDate ?? Date())) + (ver[k].map { "|\($0)" } ?? "") }
                 Prefs.d.set(w, forKey: "health.written")
                 let ids = new.keys.filter { $0.hasPrefix("m.") }.map { String($0.dropFirst(2)) }
                 if !ids.isEmpty { onSaved?(ids) }

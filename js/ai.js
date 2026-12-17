@@ -3,7 +3,7 @@
 // the model and hands the text back. Without the model (an older iPhone, Apple Intelligence off, a
 // browser) the same facts still make the review, written plainly instead of by the model.
 // The private habit, private timers and anything named like them never go in.
-import { S, today, addDays, dayOf, minOfDay, hm, dur, active, showName, moment, running, peekDay, protein, kcal, water, screenMins, eventsOn, save } from './core.js';
+import { S, today, addDays, dayOf, minOfDay, hm, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt } from './tasks.js';
 import { paint } from './ledger.js';
 import { sleepHours, pgDay } from './pg27.js';
@@ -15,7 +15,7 @@ import { calEvents } from './cal.js';
 import { wxFacts } from './weather.js';
 
 /* ---------- what's private ---------- */
-const privWords = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
+const privWords = () => [...active('habits'), ...active('moments')].filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
 export const isPriv = n => { const s = String(n || '').toLowerCase(); return privWords().some(w => s.includes(w)); };
 const safeMoment = id => { const m = moment(id); return m && !m.vault && !isPriv(m.name) && !isPriv(m.alias) ? m : null; };
 const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -40,7 +40,6 @@ export function facts(d = today(), o = {}) {
   const p = Math.round(protein(d)), pgl = +S.settings.proteinGoal || 140; L.push(`Protein: ${p} g of ${pgl} g; calories ${Math.round(kcal(d))}.`);
   if (setsOn(d)) { const G = gymOn(d), pl = planOf(r?.gymT || ''); L.push(`Gym: ${pl ? `${pl[1]}, ` : ''}${setsOn(d)} sets (${G.map(e => exOf(e.x)?.n || e.x).slice(0, 6).join(', ')}).`); }
   const mood = r?.mood; if (mood) L.push(`Energy (battery) today: ${mood}/5.`);
-  const scr = screenMins(d); if (scr?.total) L.push(`Screen time: ${dur(scr.total)}.`);
   // To-dos: done (with how long they took and when), still open, missed times.
   const T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name));
   const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key) && !r?.c?.[`x:${x.key}`]);
@@ -49,7 +48,8 @@ export function facts(d = today(), o = {}) {
   const lt = liveTask(); if (d === t && lt && !isPriv(lt.m?.name)) { const x = T.find(y => y.key === lt.key); if (x) L.push(`Running now: ${x.name}, for ${dur(Math.round((Date.now() - lt.a) / 6e4))}.`); }
   else if (d === t && running() && safeMoment(running().c)) L.push(`Timer running now: ${showName(moment(running().c))}.`);
   // What the data says over the last weeks (the Brief's patterns), for advice.
-  if (o.patterns !== false) { try { const B = brief(new Date(), 4).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
+  // Only when asked (a question about your days): never habit counts (the brief's habit lines).
+  if (o.patterns) { try { const B = brief(new Date(), 6).filter(b => b.go !== 'watch' && !(b.go === 'pattern' && b.p?.k !== 'sleep')).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
   return L.filter(x => !isPriv(x)).join('\n').slice(0, 3200);
 }
 // A week as one line a day, for "what changed this week".
@@ -96,17 +96,12 @@ export async function review(d = today()) {
   const text = a.ok ? a.text : plainReview(d);
   keep(d, 'review', text); return { ...a, text, ai: a.ok };
 }
-// The morning plan: the order to do today's to-dos in, around duty and energy.
-export async function planDay(d = today()) {
-  const a = await ask(`Facts so far today:\n${facts(d)}\n\nSuggest the order for what's not done yet today, with start times from now, keeping study in the hours I study best (see the patterns) and leaving room for meals. At most 6 lines, each "time – what". Then one sentence on the biggest risk to this plan.`, { inst: COACH });
-  const text = a.ok ? a.text : null; if (text) keep(d, 'plan', text); return { ...a, text };
-}
 export async function weekReview(d = today()) {
   const a = await ask(`My last 7 days, one line each:\n${weekFacts(d)}\n\nIn 4–5 sentences: the trend in study, sleep and gym; the best and worst day and what made the difference; and the one habit to change next week.`, { inst: COACH });
   const text = a.ok ? a.text : null; if (text) keep(d, 'week', text); return { ...a, text };
 }
 export async function answer(q, d = today()) {
-  return ask(`Facts about my day:\n${facts(d)}\n\nMy last 7 days:\n${weekFacts(d)}\n\nQuestion: ${String(q).slice(0, 400)}\nAnswer in at most 4 sentences, from the facts only. If the facts don't say, say so.`, { inst: COACH });
+  return ask(`Facts about my day:\n${facts(d, { patterns: true })}\n\nMy last 7 days:\n${weekFacts(d)}\n\nQuestion: ${String(q).slice(0, 400)}\nAnswer in at most 4 sentences, from the facts only. If the facts don't say, say so.`, { inst: COACH });
 }
 // A check-in typed in your own words ("anatomy lecture 2 to 4, then slept till 5") → entries.
 export async function parseCheckin(text, from, to) {

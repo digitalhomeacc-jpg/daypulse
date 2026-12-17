@@ -1,5 +1,6 @@
 // Map: what you're doing Now, and the 24-hour timeline. PG27 pre-paints sleep, duty and study
 // (badged PG27), Screen Time fills in from the App automations, you map what's left.
+import { stopRoutine, routineOwns } from '../player.js';
 import { S, h, today, addDays, fmtDay, dur, hm, active, moment, showName, running, toggleMoment, stopMoment, removeBlock, uid, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf } from '../core.js';
 import { seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
@@ -97,7 +98,10 @@ export function render() {
 /* ---------- actions ---------- */
 ACT['m-seg'] = el => { S.ui.map = el.dataset.v; haptic(); app.render(); };
 ACT['m-day'] = el => { const cur = S.ui.mapDay || today(), n = addDays(cur, +el.dataset.v); if (n > today()) return; S.ui.mapDay = n; haptic(); app.render(); };
+// A thumb bounce (the same tile twice within 1.2 s) counts once: never start-then-stop.
+let lastTap = { id: '', at: 0 };
 ACT['m-tap'] = el => {
+  if (lastTap.id === el.dataset.id && Date.now() - lastTap.at < 1200) return; lastTap = { id: el.dataset.id, at: Date.now() };
   const c = moment(el.dataset.id), was = running();
   const ct = was?.c !== c.id ? chunkTask(c.id) : null;
   if (ct) {
@@ -106,7 +110,7 @@ ACT['m-tap'] = el => {
     toast(`${ct.t.name} started · ${showName(c)}`); return;
   }
   const r = toggleMoment(c.id); for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
-  haptic(); commit();
+  haptic(1, r ? 'start' : 'stop'); commit();
   if (r) toast(`${showName(c)} started`); else stoppedToast(was, showName(c));
 };
 // Stopped within a minute is usually a mis-tap: say so, and offer to drop it instead of keeping 1 minute.
@@ -114,7 +118,7 @@ function stoppedToast(b, name) {
   if (Date.now() - b.a < 60000) toast(`${name ? `${name} s` : 'S'}topped within a minute`, () => { removeBlock(b.id); commit(); }, 'Remove');
   else toast(`${name ? `${name} s` : 'S'}topped · ${dur((b.b - b.a) / 6e4)}`);
 }
-ACT['m-stop'] = () => { const r = stopMoment(); if (r) { r.u = Date.now(); haptic(); commit(); stoppedToast(r); } };
+ACT['m-stop'] = () => { const r0 = running(); if (r0?.task && routineOwns(r0.task) && stopRoutine()) { haptic(); return; } const r = stopMoment(Date.now(), { resume: true }); if (r) { r.u = Date.now(); haptic(); commit(); stoppedToast(r); } };
 ACT['m-edit'] = () => openEditor('moments');
 
 // Log a block: from the "Log a past block" button, a gap, or editing an existing block.

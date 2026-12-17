@@ -261,9 +261,10 @@ struct WaterIntent: AppIntent {
     @Parameter(title: "Millilitres") var ml: Int?
     static var parameterSummary: some ParameterSummary { Summary("Log \(\.$ml) ml of water") }
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let s = Snap.dp, glass = s["fuel"]["gl"].int > 0 ? s["fuel"]["gl"].int : 250, add = ml ?? glass
+        let s = Snap.dp, glass = s["fuel"]["gl"].int > 0 ? s["fuel"]["gl"].int : 250, add = min(3000, max(1, ml ?? glass))
         quickTap(kind: "water:\(add)")
-        let now = s["fuel"]["w"].int + add, goal = s["fuel"]["wg"].int
+        // Read back after the tap: the snapshot has it now (and a new day starts from zero).
+        let now = Snap.dp["fuel"]["w"].int, goal = Snap.dp["fuel"]["wg"].int
         return .result(dialog: "\(add) ml. \(goal > 0 ? (now >= goal ? "That's your \(goal) ml for today." : "\(now) of \(goal) ml today.") : "\(now) ml today.")")
     }
 }
@@ -509,8 +510,9 @@ struct DaySnippet: View {
             if si["steps"].int > 0 { Text("👣 \(si["steps"].int.formatted()) steps").font(.caption) }
         }.padding()
     }
-    func bar(_ t: String, _ v: Double, _ g: Double) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+    func bar(_ t: String, _ v: Double, _ g0: Double) -> some View {
+        let g = max(1, g0)
+        return VStack(alignment: .leading, spacing: 3) {
             HStack { Text(t).font(.caption); Spacer(); Text("\(Int(min(100, v / g * 100)))%").font(.caption.monospacedDigit()) }
             ProgressView(value: min(1, v / g)).tint(.teal)
         }
@@ -558,14 +560,20 @@ struct DoctorMeShortcuts: AppShortcutsProvider {
 // MARK: - Spotlight: your to-dos and timers, kept up to date as DayPulse changes
 
 enum Spotlight {
-    private static var last = ""
+    private static var last = "", lastTodos: Set<String> = [], lastTimers: Set<String> = []
     static func refresh() {
         let todos = TodoItem.all(), timers = TimerItem.all()
         let sig = (todos.map { "\($0.id)\($0.name)\($0.done)" } + timers.map { "\($0.id)\($0.name)" }).joined(separator: "|")
         guard sig != last else { return }
         last = sig
         DoctorMeShortcuts.updateAppShortcutParameters()
+        // Removed since the last look (deleted, or yesterday's): take them out of Spotlight too.
+        let nowT = Set(todos.map(\.id)), nowM = Set(timers.map(\.id))
+        let goneT = Array(lastTodos.subtracting(nowT)), goneM = Array(lastTimers.subtracting(nowM))
+        lastTodos = nowT; lastTimers = nowM
         Task {
+            if !goneT.isEmpty { try? await CSSearchableIndex.default().deleteAppEntities(identifiedBy: goneT, ofType: TodoItem.self) }
+            if !goneM.isEmpty { try? await CSSearchableIndex.default().deleteAppEntities(identifiedBy: goneM, ofType: TimerItem.self) }
             try? await CSSearchableIndex.default().indexAppEntities(todos)
             try? await CSSearchableIndex.default().indexAppEntities(timers)
         }

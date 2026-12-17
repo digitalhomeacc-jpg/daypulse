@@ -119,7 +119,7 @@ function studioView() {
   const c = sync.syncConf(), key = sync.status.key, a = sync.account();
   const U = fn => `${c.url}/rest/v1/rpc/${fn}?apikey=${c.key}`;
   const cp = (v, label = 'Copy') => `<button class="btn sm" data-act="s-copy" data-v="${h(v)}">${ICON.copy} ${label}</button>`;
-  const tabs = [['widgets', 'Widgets'], ['tap', 'Back Tap'], ['action', 'Action Button'], ['nudge', 'Nudges'], ['screen', 'Screen Time'], ['health', 'Health'], ['links', 'Links']];
+  const tabs = [['widgets', 'Widgets'], ['tap', 'Back Tap'], ['action', 'Action Button'], ['nudge', 'Nudges'], ['health', 'Health'], ['links', 'Links']];
   const getL = (code, label) => get(code, label);
   const bt2 = S.settings.backTap2 || 'cigs:10';
   let sec = '';
@@ -245,7 +245,8 @@ function goalsView() {
     <label class="field"><span>Tracking since</span><input class="in sm" type="date" data-in="s-start" value="${S.settings.start}"></label></div>`;
 }
 ACT['s-mode'] = el => { S.settings.mode = el.dataset.v; touch('settings'); haptic(); commit(); };
-INPUT['s-num'] = el => { S.settings[el.dataset.k] = el.value === '' ? null : +el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); };
+// A goal can't be blanked or zeroed (the app divides by it): an empty box keeps the last value.
+INPUT['s-num'] = el => { const v = +el.value; if (el.value === '' || !Number.isFinite(v) || (v <= 0 && el.dataset.k !== 'weightGoal')) return; S.settings[el.dataset.k] = v; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); };
 INPUT['s-start'] = el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) { S.settings.start = el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); } };
 
 /* ---------- Data ---------- */
@@ -264,7 +265,9 @@ ACT['s-export'] = () => backupNow();
 ACT['s-share-ai'] = () => {
   const vault = new Set((S.lists.habits || []).filter(x => x.vault).map(x => x.id));
   const habits = (S.lists.habits || []).map(x => ({ ...x, name: x.vault ? (x.alias || 'Rest · Z') : showName(x), note: undefined }));
-  const events = S.events.map(e => vault.has(e.k) ? { ...e, note: undefined, n: undefined } : e);
+  // No habit's notes go out, private or not (only the counts and times).
+  const hab = new Set((S.lists.habits || []).map(x => x.id));
+  const events = S.events.map(e => vault.has(e.k) || hab.has(e.k) || hab.has(e.on) ? { ...e, note: undefined, n: undefined } : e);
   const out = {
     app: 'daypulse', kind: 'analysis', version: APP_VERSION.v, at: new Date().toISOString(), today: today(),
     state: { ...S, ui: undefined, sync: undefined, settings: { ...S.settings, pinHash: undefined }, lists: { ...S.lists, habits }, events },
@@ -278,7 +281,11 @@ ACT['s-share-ai'] = () => {
   else download();
 };
 CHANGE['s-import'] = async el => {
-  try { const j = JSON.parse(await el.files[0].text()); if (j.app !== 'daypulse') throw new Error('Not a DayPulse backup'); const n = mergeState(j); n.ui = S.ui; n.sync = { lastPulled: null, dirty: true }; replaceState(n); save(); toast('Backup restored'); closeSheet(); app.render(); }
+  const f = el.files?.[0]; el.value = ''; if (!f) return; // cancelled; and the same file can be picked again
+  try { const j = JSON.parse(await f.text()); if (j.app !== 'daypulse') throw new Error('Not a DayPulse backup');
+    // "Share for analysis" isn't a backup: its names are the Stealth ones and notes are left out.
+    if (j.kind === 'analysis') throw new Error('That\'s a "Share for analysis" file, not a backup. Use Settings → Back up for one you can restore.');
+    const n = mergeState(j); n.ui = S.ui; n.sync = { lastPulled: null, dirty: true }; replaceState(n); save(); toast('Backup restored'); closeSheet(); app.render(); }
   catch (e) { toast(e.message); }
 };
 ACT['s-health-import'] = () => { closeSheet(); setTimeout(() => document.querySelector('[data-act="h-import"]') ? ACT['h-import']() : (app.go('health'), setTimeout(() => ACT['h-import']?.(), 50)), 380); };

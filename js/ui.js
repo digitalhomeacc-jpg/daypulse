@@ -78,7 +78,7 @@ export function toast(msg, undo, ms = 3200) {
   toastEl.innerHTML = `<span></span>${undo ? `<button type="button">${lab}</button>` : ''}`;
   toastEl.firstChild.textContent = msg;
   // The toast goes and the tap is felt at once; the work runs just after that frame is painted.
-  if (undo) { const b = toastEl.querySelector('button'); let done = false; const go = e => { if (e) e.preventDefault(); if (done) return; done = true; hide(); haptic(); const ent = toastLog.n === id ? toastLog.entry : null; requestAnimationFrame(() => setTimeout(() => toastHooks.run(undo, ent), 0)); }; b.addEventListener('pointerup', go); b.onclick = go; }
+  if (undo) { const b = toastEl.querySelector('button'); let done = false; const go = e => { if (e) e.preventDefault(); if (done) return; done = true; hide(); haptic(1, lab === 'Undo' ? 'undo' : undefined); const ent = toastLog.n === id ? toastLog.entry : null; requestAnimationFrame(() => setTimeout(() => toastHooks.run(undo, ent), 0)); }; b.addEventListener('pointerup', go); b.onclick = go; }
   toastEl.classList.add('on');
   const hide = () => toastEl.classList.remove('on');
   toastTimer = setTimeout(hide, undo ? Math.max(ms, 4500) : ms);

@@ -1,7 +1,7 @@
 // The weekly report: one A4 page (or two) of the last 7 days, as a PDF to keep or send. Built from the
 // same numbers as the rest of the app; the private habit and anything named like it stay out.
 // In DoctorMe the iPhone paginates it and opens the share sheet; in a browser it prints.
-import { S, today, addDays, fmtDay, dur, protein, water, h } from './core.js';
+import { S, today, addDays, fmtDay, dur, protein, water, h, peekDay } from './core.js';
 import { paint } from './ledger.js';
 import { sleepHours, pgDay } from './pg27.js';
 import { tasksOn, isDone, timerOf, stepsSrc } from './tasks.js';
@@ -11,16 +11,18 @@ import { studyWeek } from './coach.js';
 import { isPriv, saved } from './ai.js';
 
 function dayRow(d) {
-  const P = paint(d), sl = sleepHours(d), T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name));
+  // Skipped to-dos ("not today") are neither done nor open: left out of the count.
+  const P = paint(d), sl = sleepHours(d), sk = peekDay(d)?.c || {}, T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name) && !sk[`x:${x.key}`]);
   return { d, sc: score(d)?.v ?? null, st: P.totals.study || 0, sl: sl ? Math.round(sl.h * 60) : null, gym: setsOn(d), gm: P.totals.gym || 0,
     steps: stepsSrc(d).v || 0, p: Math.round(protein(d)), w: water(d), ok: T.filter(x => isDone(d, x.key)).length, n: T.length, un: P.unmapped || 0, duty: pgDay(d)?.duty?.mins || P.totals.duty || 0 };
 }
-const avg = (L, k) => { const v = L.map(x => x[k]).filter(x => x != null && x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+// zero: a real 0 counts (a day score of 0); otherwise 0 means not measured.
+const avg = (L, k, zero = false) => { const v = L.map(x => x[k]).filter(x => x != null && (zero || x > 0)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 export function weekReport(end = today()) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6)), R = days.map(dayRow), W = studyWeek(end);
   const st = R.reduce((a, x) => a + x.st, 0), maxSt = Math.max(60, ...R.map(x => x.st));
-  const sl = avg(R, 'sl'), steps = avg(R, 'steps'), p = avg(R, 'p'), sc = avg(R, 'sc'), ok = R.reduce((a, x) => a + x.ok, 0), n = R.reduce((a, x) => a + x.n, 0);
+  const sl = avg(R, 'sl'), steps = avg(R, 'steps'), p = avg(R, 'p'), sc = avg(R, 'sc', true), ok = R.reduce((a, x) => a + x.ok, 0), n = R.reduce((a, x) => a + x.n, 0);
   const gymDays = R.filter(x => x.gym || x.gm >= 20).length, sets = R.reduce((a, x) => a + x.gym, 0), duty = R.reduce((a, x) => a + x.duty, 0);
   const best = R.filter(x => x.sc != null).sort((a, b) => b.sc - a.sc)[0], worst = R.filter(x => x.sc != null).sort((a, b) => a.sc - b.sc)[0];
   const goalP = +S.settings.proteinGoal || 140, goalSl = (+S.settings.sleepGoal || 7.5) * 60;
@@ -42,7 +44,7 @@ export function weekReport(end = today()) {
     .num { text-align: right; } p { margin: 4pt 0; line-height: 1.45; } .foot { color: #888; font-size: 8.5pt; margin-top: 18pt; }
   </style></head><body>
   <h1>Your week</h1><p class="sub">${fmtDay(days[0])} – ${fmtDay(days[6])} · DayPulse</p>
-  <table class="tiles"><tr>${tile('Study', dur(st), `goal ${dur(W.goal)}`)}${tile('Sleep', sl ? dur(Math.round(sl)) : '–', 'a night, from your Watch')}${tile('Gym', `${gymDays} days`, `${sets} sets`)}${tile('Day score', sc ? Math.round(sc) : '–', 'average')}</tr>
+  <table class="tiles"><tr>${tile('Study', dur(st), `goal ${dur(W.goal)}`)}${tile('Sleep', sl ? dur(Math.round(sl)) : '–', 'a night, from your Watch')}${tile('Gym', `${gymDays} days`, `${sets} sets`)}${tile('Day score', sc != null ? Math.round(sc) : '–', 'average')}</tr>
   <tr>${tile('Steps', steps ? Math.round(steps).toLocaleString('en-IN') : '–', 'a day')}${tile('Protein', p ? `${Math.round(p)} g` : '–', `a day · goal ${goalP} g`)}${tile('To-dos', n ? `${ok}/${n}` : '–', n ? `${Math.round(ok / n * 100)}% done` : '')}${tile('Duty', duty ? dur(duty) : '–', 'in hospital')}</tr></table>
   <h2>Day by day</h2>
   <table class="days"><tr><th>Day</th><th>Study</th><th></th><th class="num">Sleep</th><th class="num">Gym</th><th class="num">Steps</th><th class="num">Protein</th><th class="num">To-dos</th><th class="num">Score</th></tr>

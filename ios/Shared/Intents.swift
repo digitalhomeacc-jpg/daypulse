@@ -11,7 +11,8 @@ extension Notification.Name { static let dmTaps = Notification.Name("dm.taps") }
 func recordTap(app: String, kind: String, val: Double, note: String, fx: String = "") async {
     if !kind.isEmpty {
         let before = Store.snap(app)["run"]["mid"].str
-        Store.addTap(app: app, kind: kind, val: val, note: note)
+        // A second tap within 0.6 s of the same Stop/Next/timer: already counted.
+        if Store.addTap(app: app, kind: kind, val: val, note: note).isEmpty { return }
         Optimistic.apply(app: app, kind: kind, val: val, note: note)
         TapHooks.after?(app, kind, before)
     }
@@ -64,7 +65,8 @@ struct QuickTapIntent: AppIntent {
 func quickTap(app: String = "dp", kind: String, val: Double = 1, note: String = "") {
     if !kind.isEmpty {
         let before = Store.snap(app)["run"]["mid"].str
-        Store.addTap(app: app, kind: kind, val: val, note: note)
+        // A second tap within 0.6 s of the same Stop/Next/timer: already counted.
+        if Store.addTap(app: app, kind: kind, val: val, note: note).isEmpty { return }
         Optimistic.apply(app: app, kind: kind, val: val, note: note)
         TapHooks.after?(app, kind, before)
     }

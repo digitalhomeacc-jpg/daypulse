@@ -174,7 +174,7 @@ private func liveTimerValueText(slot: LiveTimerSlotInput, referenceDate: Date = 
             .contentTransition(.numericText(countsDown: true))
     } else {
         let start = min(slot.startedAt, referenceDate)
-        let ceiling = start.addingTimeInterval(24 * 3600)
+        let ceiling = start.addingTimeInterval(72 * 3600)
         Text(timerInterval: start...ceiling, countsDown: false)
             .contentTransition(.numericText())
     }

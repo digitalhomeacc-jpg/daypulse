@@ -173,7 +173,7 @@ SCREENS.water = { title: () => 'Water', render() {
   const d = today(), wl = water(d), wg = +S.settings.waterGoal || 3000, L = days(14), v = L.map(x => water(x) / 1000), hit = L.slice(0, -1).filter(x => water(x) >= wg).length;
   return `${card(`<div class="hstack"><span class="big num">${(wl / 1000).toFixed(2)}<small class="muted" style="font-size:15px"> / ${(wg / 1000).toFixed(1)} L</small></span><span class="grow"></span><span class="num muted">${Math.round(wl / wg * 100)}%</span></div>
       <div style="margin:12px 0">${bar(wl / wg, 'sky')}</div>
-      <div class="btns"><button class="btn" data-act="h-water" data-v="250">+250</button><button class="btn" data-act="h-water" data-v="500">+500</button><button class="btn" data-act="h-water" data-v="1000">+1 L</button><button class="btn" data-act="h-water-undo" aria-label="Undo last">${ICON.minus}</button></div>`, 'w-now')}
+      <div class="btns"><button class="btn" data-act="h-water" data-v="250">+250</button><button class="btn" data-act="h-water" data-v="500">+500</button><button class="btn" data-act="h-water" data-v="1000">+1 L</button><button class="btn" data-act="h-water-undo" aria-label="Water −1 glass (undo last)">${ICON.minus}</button></div>`, 'w-now')}
     ${stats([[f1(avg(v.slice(0, -1))), 'L a day, 2 weeks'], [`${hit}/13`, 'days at goal']])}
     ${sec('14 days', 'w14', `goal ${(wg / 1000).toFixed(1)} L`)}${card(bars(v, { goal: wg / 1000, dayList: L, color: 'var(--sky)', fmt: x => `${f1(x)}L` }), 'w-b')}
     ${related([['fuel', null, '🍳', 'Protein & meals'], ['floor', null, '🧱', 'The Floor', 'Water + 1 real meal is a Floor item']])}`;

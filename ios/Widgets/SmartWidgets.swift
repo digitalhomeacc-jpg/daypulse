@@ -121,11 +121,13 @@ private func habitStatus(_ h: Hab, _ now: Date) -> (Text, Color) {
 private struct HabitButton: View {
     let text: String, symbol: String, color: Color
     var filled = false
+    @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
             .frame(maxWidth: .infinity, minHeight: 30)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled ? 0.9 : 0.22)))
-            .foregroundStyle(filled ? Color.black : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.9 : 0.22)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
+            .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
 }
 
@@ -220,7 +222,7 @@ struct HabitView: View {
     private func head(_ h: Hab) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
-                Text(h.i).font(.system(size: 14))
+                Glyph(emoji: h.i, size: 14)
                 Text(h.n).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -312,7 +314,7 @@ struct MoveView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     DMKicker(text: all[0].tag.isEmpty ? "Next move" : all[0].tag, color: dmTeal)
                     HStack(alignment: .top, spacing: 5) {
-                        Text(all[0].i).font(.system(size: 16))
+                        Glyph(emoji: all[0].i, size: 16)
                         Text(all[0].t).font(.system(size: 13, weight: .bold)).lineLimit(4).minimumScaleFactor(0.75)
                     }
                     Spacer(minLength: 0)
@@ -326,7 +328,7 @@ struct MoveView: View {
                         HStack(alignment: .center, spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .top, spacing: 5) {
-                                    Text(m.i).font(.system(size: 14))
+                                    Glyph(emoji: m.i, size: 14)
                                     Text(m.t).font(.system(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
                                 }
                                 if !m.tag.isEmpty { Text(m.tag).font(.system(size: 10, weight: .semibold)).foregroundStyle(dmTeal).lineLimit(1) }

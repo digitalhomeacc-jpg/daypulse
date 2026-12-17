@@ -25,13 +25,13 @@ function habitRow(hb, d) {
   const n = countOn(d, hb.id), cap = +hb.cap || 0, over = n > cap, streak = capStreak(hb);
   const isMin = hb.unit === 'min', shown = isMin ? dur(n) : qty(n), capShown = isMin ? dur(cap) : cap;
   const lock = hb.vault && !vault.open ? ` <span class="faint">${ICON.lock.replace('class="ic"', 'class="ic" style="width:13px;height:13px;vertical-align:-1px"')}</span>` : '';
-  const plus = pricesOf(hb).length > 1 ? pricesOf(hb).map(pr => `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" data-p="${pr}" aria-label="Log one at ₹${pr}">₹${pr}</button>`).join('')
-    : `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button>`;
+  const plus = pricesOf(hb).length > 1 ? pricesOf(hb).map(pr => `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" data-p="${pr}" aria-label="${h(showName(hb))} +1 at ₹${pr}">₹${pr}</button>`).join('')
+    : `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button>`;
   return `<div class="wrow" data-key="hb-${hb.id}" style="--c:${hb.color}">
     <button class="grow wmain" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}${lock}</b>
       <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${(ladOf(hb) ? ladTxt(hb) : swTxt(hb)) + lastTxt(hb) + paceTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
       <span class="wbar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</span></span></button>
-    <span class="wbtns"><button class="minus sm" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button>${plus}</span></div>`;
+    <span class="wbtns"><button class="minus sm" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button>${plus}</span></div>`;
 }
 // When slips happen: 24 wedges over the last 30 days.
 function radar() {
@@ -64,7 +64,7 @@ export function render() {
   ${weekVs()}
   ${tiles('c-tiles', [
     screenOn() && tile({ id: 'screen', icon: '📱', title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
-    tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.total ? '–' : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.total ? `${R.total} logs, no window yet` : 'No slips in 30 days', viz: hours24(R.hours) }),
+    tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.from != null ? winLabel(R) : R.total ? peakHr(R.hours) : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.from != null ? 'all habits' : R.total ? `peak · ${R.total} logs` : 'No slips in 30 days', viz: hours24(R.hours) }),
     tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
     tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
   ${group('Go deeper', [row({ id: 'quitinfo', key: 'c-qi', icon: '📖', title: 'What works for quitting', sub: 'Cutting down vs a quit day, gum, withdrawal, J\'s' }),
@@ -74,12 +74,17 @@ export function render() {
 function weekVs() {
   const d = today(), mon = mondayOf(d), k = Math.round((parseD(d) - parseD(mon)) / 864e5), lmon = addDays(mon, -7);
   const sum = (id, a, n) => { let t = 0; for (let i = 0; i <= n; i++) t += countOn(addDays(a, i), id); return t; };
-  const L = active('habits').filter(hb => !(hb.vault && !vault.open)).map(hb => ({ hb, a: sum(hb.id, mon, k), b: sum(hb.id, lmon, k) })).filter(x => x.a || x.b);
+  // Last week only counts if it was tracked; a habit with no logs before this Monday is new, not "0 last week".
+  const lastTracked = Array.from({ length: k + 1 }, (_, i) => addDays(lmon, i)).some(x => tracked(x));
+  const before = id => S.events.some(e => e.k === id && e.at < parseD(mon).getTime());
+  const L = active('habits').filter(hb => !(hb.vault && !vault.open)).map(hb => ({ hb, a: sum(hb.id, mon, k), b: sum(hb.id, lmon, k), fresh: !lastTracked || !before(hb.id) })).filter(x => x.a || x.b);
   if (!L.length) return '';
   const f = (hb, n) => hb.unit === 'min' ? dur(n) : qty(n);
-  return `${sec('This week vs last', 'wvs', `Mon–${DOWS[(parseD(d).getDay() + 6) % 7]}`)}<div class="card flush" data-key="wvs">${L.map(({ hb, a, b }) => { const ch = b ? (a - b) / b : null, up = a > b;
+  return `${sec('This week vs last', 'wvs', `Mon–${DOWS[(parseD(d).getDay() + 6) % 7]}`)}<div class="card flush" data-key="wvs">${L.map(({ hb, a, b, fresh }) => { if (fresh) return `<button class="row wv" data-key="wv-${hb.id}" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><div class="t">${h(showName(hb))}</div><div class="s num">${f(hb, a)} this week · ${lastTracked ? 'new this week' : 'last week wasn\'t tracked'}</div></span><span class="num muted">new</span></button>`; const ch = b ? (a - b) / b : null, up = a > b;
     return `<button class="row wv" data-key="wv-${hb.id}" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><div class="t">${h(showName(hb))}</div><div class="s num">${f(hb, a)} this week · ${f(hb, b)} last week by now</div></span><span class="num ${a === b ? 'muted' : up ? 'bad-t' : 'good-t'}">${a === b ? 'same' : `${up ? '▲' : '▼'} ${ch == null ? f(hb, a - b) : `${Math.abs(Math.round(ch * 100))}%`}`}</span></button>`; }).join('')}</div>`;
 }
+// The busiest hour when no two-hour window stands out: "10p".
+const peakHr = hs => { const i = hs.indexOf(Math.max(...hs)); return `${i % 12 || 12}${i < 12 ? 'a' : 'p'}`; };
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // 24 thin bars: when slips land.
 const hours24 = hs => { const m = Math.max(1, ...hs); return `<span class="mini h24">${hs.map(v => `<i style="height:${v ? Math.max(14, v / m * 100) : 5}%;${v ? 'background:var(--bad)' : ''}"></i>`).join('')}</span>`; };
@@ -95,7 +100,7 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
   const all = S.events.filter(e => e.k === hb.id), recent = all.slice(-5).reverse();
   const tmax = Math.max(1, ...tc.list.map(x => x.n));
   if (hb.vault && !vault.open) return `${card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'w-lock')}`;
-  return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="Undo last">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="Log one">${ICON.plus}</button></span></div>`, 'w-now')}
+  return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button></span></div>`, 'w-now')}
     ${stats([[capStreak(hb), 'days under cap'], [done.length ? `${under}/${done.length}` : '–', 'under cap, 30d'], [hb.unit === 'min' ? dur(a7 || 0) : f1(a7), 'a day, last 7'], [hb.unit === 'min' ? dur(a30 || 0) : f1(a30), 'a day, 30d']])}
     ${ladOf(hb) ? planCard(hb) : eligible(hb) && !hb.swFor ? `<button class="card tap lad-start" data-key="w-ladnew" data-act="lad-pick" data-id="${hb.id}"><b>📉 Start a quit plan</b><small>Not with people, taper alone, gum, quit: stages you can change.</small></button>` : ''}
     ${paceCard(hb)}
@@ -248,7 +253,9 @@ function logHabit(hb, price, w = null) {
   const pc = isMin ? null : pace(hb);
   const e = addEvent(hb.id, v, { ...(cost != null ? { cost } : {}), ...(w ? { w } : {}), ...(pc?.left ? { pe: pc.early } : {}), ...(hb.swFor ? { sw: hb.swFor } : {}) });
   if (e && !isMin) tagGuess(e);
-  haptic(); commit();
+  // Passing the cap gets its own buzz (Settings → Haptics → Cap passed).
+  const n0 = countOn(today(), hb.id) - v, cap = +hb.cap || 0;
+  haptic(1, cap && n0 <= cap && n0 + v > cap ? 'cap' : 'log'); commit();
   const n = countOn(today(), hb.id);
   toast(`${showName(hb)} · ${isMin ? dur(n) : qty(n)} today${w ? ` · ${w === 1 ? 'alone' : shareTxt(w)}` : ''}${n > (+hb.cap || 0) ? ' (over cap)' : ''}`, () => { if (e) removeEvent(e.id); commit(); });
   if (e && !isMin) askTrigger(e, `${showName(hb)}: what set it off?`);

@@ -61,7 +61,7 @@ const stepDone = (d, x) => x.f ? !!active('floor').find(f => f.id === x.f && flo
 // The step playing now, for the widget: routine, step, n of N, and when the step's minutes run out.
 export function playSnap() {
   const P = playing(), x = P?.steps?.[P.i]; if (!x) return null;
-  return { d: today(), n: P.name, i: P.icon || '▶', s: x.n || '', si: x.icon || '', k: P.i + 1, of: P.steps.length, end: P.p ? null : Math.round(P.a + ((+x.min || 0) * 60 - (P.e || 0)) * 1000) };
+  return { d: today(), n: P.name, i: P.icon || '▶', s: x.n || '', si: x.icon || '', k: P.i + 1, of: P.steps.length, p: P.p ? 1 : 0, e: Math.round(P.e || 0), a: Math.round((P.a || Date.now()) - (P.e || 0) * 1000), end: P.p ? null : Math.round(P.a + ((+x.min || 0) * 60 - (P.e || 0)) * 1000) };
 }
 const secsOf = P => (P.e || 0) + (P.p ? 0 : Math.max(0, (Date.now() - P.a) / 1000));
 // Starting a task that has a time marks its block: on time (within 10 min) or late by how much.
@@ -246,6 +246,10 @@ ACT['pl-skip'] = () => next('skip');
 ACT['pl-back'] = () => back();
 ACT['pl-pause'] = () => pause();
 ACT['pl-end'] = () => { const P = playing(); if (P) end(today(), P, false); };
+// Stop from the Lock Screen or a widget while a routine plays: the routine ends (its timer with it).
+export function stopRoutine() { const P = playing(); if (!P) return false; end(today(), P, false); return true; }
+// Whether the timer running now is the routine's (a routine step's to-do).
+export const routineOwns = key => { const P = playing(); return !!P && P.steps.some(x => keyOf(x) === key); };
 ACT['pl-go'] = el => {
   const d = today(), P = playing(); if (!P) return; const i = +el.dataset.i, x = P.steps[i]; if (!x || i === P.i) return;
   if (stepDone(d, x)) { toast(`${x.n} is done. ‹ goes back a step to redo it.`); return; }
