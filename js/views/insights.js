@@ -69,7 +69,7 @@ function calibCard(c) {
   if (c.done) return '';
   const slips = S.events.filter(e => habit(e.k) && habit(e.k).unit !== 'min').length, tagged = S.events.filter(e => e.tr).length;
   const row = (ok, t, s2) => `<div class="hstack small" style="padding:5px 0"><span style="width:22px">${ok ? '✅' : '⏳'}</span><span class="grow"><b>${t}</b> <span class="muted">${s2}</span></span></div>`;
-  return `<div class="card glow" data-key="calib"><h2>Week 1 · calibration <span class="end num">day ${c.days.length} of 7</span></h2>
+  return `<div class="card glow" data-key="calib"><h2>Week 1 · calibration <span class="end num">${c.days.length} of 7 days done</span></h2>
     ${bar(c.days.length / 7)}
     <p class="hint">Every number on this screen comes from your own logs. Nothing is estimated, so some cards wait for data:</p>
     ${row(c.done, 'Your baseline', '7 tracked days. Then "reclaimed" counts against your own average.')}
@@ -125,7 +125,7 @@ export function render() {
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
     row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
     row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}
-  ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `Day ${c.days.length} of 7 · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
+  ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `${c.days.length} of 7 days done · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
   ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
   ${x || sx ? group('', [row({ id: 'exp', icon: '🧪', title: x ? `Experiment · day ${Math.min(7, x.day)} of 7` : 'An experiment is ready', sub: x ? h(S.exp.plan) : `${sx.n} ${h(showName(sx.hb))} logs came "${h(sx.t.name.toLowerCase())}"` })], 'exp') : ''}
   ${tiles('i-tiles', [

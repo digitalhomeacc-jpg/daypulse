@@ -6,13 +6,13 @@ import { driftScreen, S, P, iso, today, addDays, parseD, dayOf, minOfDay, active
 import { paint } from './ledger.js';
 import { sleepHours, dutyMins, dutyAttend, dutyPlanned, pgCache } from './pg27.js';
 import { setsOn, kcalGoal, weightOn, sessions7 } from './body.js';
-import { wakeAt, usualWake } from './tasks.js';
+import { wakeAt, usualWake, studyGoalDay } from './tasks.js';
 import { mondayOf, trig, shutdownMin, shutdownEv, onTime } from './coach.js';
 
 export const f1 = x => x == null ? '–' : (Math.round(x * 10) / 10).toString();
 export const SG = () => +S.settings.sleepGoal || 7.5;
 export const PG = () => +S.settings.proteinGoal || 140;
-export const SD = () => Math.max(1, +S.settings.studyWeek || 14) * 60 / 7;
+export const SD = () => studyGoalDay();
 export const SCAP = () => +S.settings.screenCap || 90;
 export const pctOf = x => x == null ? '–' : `${Math.round(x * 100)}%`;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;

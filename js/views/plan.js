@@ -171,7 +171,7 @@ function pgDrop(d, pg, live) {
 ACT['pg-dd'] = () => { S.ui.pgOpen = !S.ui.pgOpen; haptic(); app.render(); };
 // After 5 pm: what tomorrow starts with, and a way to plan it now.
 function tomorrowRow(d) {
-  const t = addDays(d, 1), T = tasksOn(t).filter(x => x.kind === 'plan' || (x.kind === 'repeat' && (x.wake || x.at))), first = T.filter(x => x.wake);
+  const t = addDays(d, 1), T = tasksOn(t).filter(x => x.kind === 'plan' || (x.kind === 'repeat' && (x.wake || x.at))).sort((a, b) => (a.wake ? -1 : atOf(t, a) ? slot(mins(atOf(t, a))) : 1e4) - (b.wake ? -1 : atOf(t, b) ? slot(mins(atOf(t, b))) : 1e4)), first = T.filter(x => x.wake);
   return `<button class="row tk-tmr-row" data-act="tk-new" data-d="${t}"><span class="em">🌙</span><span class="grow"><div class="t">${T.length ? `Tomorrow: ${plural(T.length, 'thing')} planned` : 'Plan tomorrow'}</div><div class="s">${first.length ? `First thing: ${h(first.map(x => x.name).join(', '))}` : T.length ? h(T.slice(0, 3).map(x => x.name).join(' · ')) : 'Pick what you\'ll do first thing after waking. It\'ll be waiting.'}</div></span><span class="btn sm">Add</span></button>`;
 }
 // The next day a repeat is due after d.
@@ -258,7 +258,7 @@ SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="li
 const lastDone = (rp, d) => { for (let i = 0; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return i; } return null; };
 SCREENS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
   const d = today(), R = repeats(), have = new Set(R.map(r => r.name.toLowerCase()));
-  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', (isRoutine(rp) ? routineMin(rp) : rp.est) ? dur(isRoutine(rp) ? routineMin(rp) : rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : '', rp.at && orderOf(rp) ? `🛵 order ${orderOf(rp)} min before` : ''].filter(Boolean).join(' · ');
+  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', (isRoutine(rp) ? routineMin(rp) : rp.est) ? dur(isRoutine(rp) ? routineMin(rp) : rp.est) : '', rp.items?.length ? plural(rp.items.length, "Floor item") : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : '', rp.at && orderOf(rp) ? `🛵 order ${orderOf(rp)} min before` : ''].filter(Boolean).join(' · ');
   const rate = rp => { let due = 0, dn = 0; for (let i = 1; i <= 28; i++) { const x = addDays(d, -i); if (x < (rp.start || S.settings.start)) break; const u = dueOn(rp, x, true); if (u && u.since === x) { due++; if (isDone(x, `r:${rp.id}`)) dn++; } } return due >= 3 ? Math.round(dn / due * 100) : null; };
   const val = rp => { const r = rate(rp); if (r != null) return `<span class="num ${r >= 80 ? 'good-t' : r >= 50 ? 'warn-t' : 'bad-t'}">${r}%</span>`; const n = lastDone(rp, d); return n == null ? '' : n === 0 ? '<span class="good-t">✓ today</span>' : n === 1 ? 'yesterday' : `${n}d ago`; };
   const grp = (title, list, key) => group(title, list.map(rp => row({ act: 'rp-edit', data: `data-id="${rp.id}" data-menu="r:${rp.id}"`, key: `rp-${rp.id}`, icon: h(rp.icon || '🔁'), title: h(rp.name), sub: sub(rp), value: val(rp), chev: true })), key);

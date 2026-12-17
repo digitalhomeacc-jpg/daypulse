@@ -66,6 +66,7 @@ export function describe(c) {
     const L = [...add.map(x => describe({ p: [k, `@${x.id}`], a: x })), ...gone.map(x => describe({ p: [k, `@${x.id}`], b: x }))];
     return L.length ? L.slice(0, 3).join(' · ') + (L.length > 3 ? ` +${L.length - 3}` : '') : `${k === 'events' ? 'Logs' : 'Timers'}: reordered`;
   }
+  if (k === 'ai') return id ? `Coach text saved · ${fmtDay(id)}` : 'Coach text saved';
   if (k === 'events') {
     const e = (f ? null : a || b) || S.events.find(x => `@${x.id}` === id) || {};
     const amt = !f ? evAmt(a || b) : '', hb = habit(e.k);

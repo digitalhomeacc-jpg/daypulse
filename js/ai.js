@@ -77,6 +77,12 @@ function fixedFacts(x, label) {
   const w = wakeFor(x), o = lightsOutFor(x);
   if (w != null) out.push(`planned wake ${hm(w)}`);
   if (o != null) out.push(`lights out ${hm(o % 1440)}`);
+  // Worked out here, not by the model: the latest bedtime for a full night before tomorrow's first fixed time.
+  if (label === 'Tomorrow') {
+    const first = Math.min(...[w, segs.length ? segs[0][0] : null].filter(v => v != null));
+    const sg = +S.settings.sleepGoal || 7.5;
+    if (Number.isFinite(first)) out.push(`for ${sg} hours of sleep before ${hm(first)}, be asleep by ${hm(((first - sg * 60) % 1440 + 1440) % 1440)}`);
+  }
   return out.length ? `${label}'s fixed times: ${out.join('; ')}.` : '';
 }
 // A week as one line a day, for "what changed this week".
@@ -119,7 +125,7 @@ export const saved = (d, k) => ONE(d, k);
 // The evening review: what went well, what slipped and why (from the times), one change for tomorrow.
 export async function review(d = today()) {
   const f = facts(d);
-  const a = await ask(`Facts about my day:\n${f}\n\nWrite my review of this day in 4 short parts: 1) What went well (1–2 sentences). 2) What slipped and the likely reason, from the times (1–2 sentences). 3) The single most useful change for tomorrow, concrete with a time. 4) One line on sleep tonight: the bedtime that gives 7.5 hours before tomorrow's first fixed time (duty, or the planned wake), from the facts; if tomorrow has no fixed times, the planned lights out.`, { inst: COACH });
+  const a = await ask(`Facts about my day:\n${f}\n\nWrite my review of this day in 4 short parts: 1) What went well (1–2 sentences). 2) What slipped and the likely reason, from the times (1–2 sentences). 3) The single most useful change for tomorrow, concrete with a time. 4) One line on sleep tonight: use the "be asleep by" time from tomorrow's fixed times exactly as given (do not work out a new one); if there is none, the planned lights out.`, { inst: COACH });
   const text = a.ok ? a.text : plainReview(d);
   keep(d, 'review', text); return { ...a, text, ai: a.ok };
 }

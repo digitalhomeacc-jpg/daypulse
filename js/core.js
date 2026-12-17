@@ -736,6 +736,7 @@ export function stopMoment(at = Date.now(), o = {}) {
 export function toggleMoment(c, at = Date.now()) {
   const r = running();
   if (r && r.c === c) {
+    if (r.task) r.pause = 1; /* Stop isn't Done: a to-do's timer stopped from its tile leaves the to-do open */
     stopMoment(at, { resume: r.prev === 'duty' });
     if (r.prev === 'duty' && running()?.c === 'duty') return null;
     if (r.prev && !r.task && at - r.a <= 3 * 6e4 && moment(r.prev)) { const b = startMoment(r.prev, Math.max(at, r.a)); b.back = 1; b.u = Date.now(); }

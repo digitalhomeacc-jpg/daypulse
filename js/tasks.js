@@ -79,9 +79,8 @@ export const isDone = (d, key) => {
     // other routine has that item. A step with no Floor item needs its own tick.
     if (isRoutine(t.it)) {
       const st = stepsOf(t.it, d), c = peekDay(d)?.c || {};
-      const shared = id => sharedStep(d, key, id);
       const fd = id => { const f = active('floor').find(x => x.id === id); return f ? floorDone(d, f) : false; };
-      if (st.length && st.every(s => c[`rs:${key}:${s.f || s.n}`] || (s.f && !shared(s.f) && fd(s.f)))) return true;
+      if (st.length && st.every(s => c[`rs:${key}:${s.f || s.n}`] || (s.f && fd(s.f) && floorOwner(d, s.f) === key))) return true;
     }
     // "Brush" planned for the morning and "Brush teeth" on the Floor are the same thing.
     const tw = key.startsWith('t:') && !t.it.items ? floorTwin(t.name) : null; if (tw && floorDone(d, tw)) return true;
@@ -540,6 +539,17 @@ const ownSteps = R => { if (!R.steps?.length) R.steps = stepsOf(R).map(s => s.f 
 // A routine (a repeat with steps) is as long as its steps: its length is never set by hand.
 // Another routine has this Floor item as a step too (brushing in the morning and at night).
 export const sharedStep = (d, key, id) => repeats().some(rp => `r:${rp.id}` !== key && isRoutine(rp) && stepsOf(rp, d).some(s => s.f === id));
+// Which routine a ticked Floor item belongs to when two routines share it: the one whose time is
+// nearest to when it was ticked (brushing at 10:41a is the Morning routine's, not tonight's 12:30a).
+// With no tick time, the earliest. A Floor item only one routine has is simply that routine's.
+export function floorOwner(d, id) {
+  const wd = parseD(d).getDay(), L = repeats().filter(rp => isRoutine(rp) && (!rp.days || rp.days.includes(wd)) && stepsOf(rp, d).some(s => s.f === id));
+  if (L.length <= 1) return L[0] ? `r:${L[0].id}` : null;
+  const at = rp => { const l = peekDay(d)?.c?.[`l:r:${rp.id}`] || rp.at; return /^\d{1,2}:\d{2}$/.test(l || '') ? slot(+l.split(':')[0] * 60 + +l.split(':')[1]) : 0; };
+  const dt = +peekDay(d)?.c?.[`dt:f:${id}`] || 0, m = dt ? minIn(d, dt) : null;
+  const best = [...L].sort((x, y) => (m == null ? at(x) - at(y) : Math.abs(at(x) - m) - Math.abs(at(y) - m)))[0];
+  return `r:${best.id}`;
+}
 export const isRoutine = rp => !!(rp?.items?.length || rp?.steps?.length);
 export const routineMin = (rp, d = today()) => stepsOf(rp, d).reduce((a, x) => a + x.min, 0) || null;
 // Each step's clock time, from the routine's start (its time, or when you got up), one after another.
@@ -570,6 +580,8 @@ const goalFrom = (k, n) => {
   if (k === 'water') { const l = num(/(\d+(?:\.\d+)?)\s*l\b/i); return l ? Math.round(l * 1000) : num(/(\d{3,4})\s*ml\b/i); }
   return null;
 };
+// A day's study goal: your "Study 3h" to-do when you have one, else the week's goal spread over 7 days.
+export const studyGoalDay = () => { const rp = repeats().find(x => autoOf(x)?.k === 'study'); return (rp && autoOf(rp).v) || Math.max(1, +S.settings.studyWeek || 14) * 60 / 7; };
 export function autoOf(it) {
   if (!it || it.auto === 'none') return null;
   if (it.auto) { const [k, v] = String(it.auto).split(':'); return { k, v: +v || null }; }
@@ -628,7 +640,7 @@ export function doctorWeek(d = today()) {
 }
 function week(mon, d) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)), t = today();
-  const pg = +S.settings.proteinGoal || 140, sg = +S.settings.sleepGoal || 7.5, sd = Math.max(1, +S.settings.studyWeek || 14) * 60 / 7;
+  const pg = +S.settings.proteinGoal || 140, sg = +S.settings.sleepGoal || 7.5, sd = studyGoalDay();
   const gymRp = repeats().find(rp => autoOf(rp)?.k === 'gym');
   const gymDay = x => !!gymRp && (!gymRp.days?.length || gymRp.days.includes(parseD(x).getDay())) && (!gymRp.start || x >= gymRp.start);
   const on = x => x >= (S.settings.start || '0000');

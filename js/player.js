@@ -9,7 +9,7 @@
 import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
-import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, runner } from './tasks.js';
+import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, floorOwner, runner } from './tasks.js';
 import { confetti } from './motion.js';
 import { ding } from './audio.js';
 
@@ -74,9 +74,8 @@ const floorOk = (d, id) => !!active('floor').find(f => f.id === id && floorDone(
 // each, so last night's brush never fills this morning's routine; one only this routine holds also
 // counts when it was ticked straight on the Floor.
 export const stepKey = x => `rs:${x.g}:${x.f || x.n}`;
-const sharedF = (d, f, g) => sharedStep(d, g, f);
 const stepDone = (d, x) => {
-  if (x.g) { if (peekDay(d)?.c?.[stepKey(x)] || isDone(d, x.g)) return true; return x.f ? !sharedF(d, x.f, x.g) && floorOk(d, x.f) : !!x.ok; }
+  if (x.g) { if (peekDay(d)?.c?.[stepKey(x)] || isDone(d, x.g)) return true; return x.f ? floorOk(d, x.f) && floorOwner(d, x.f) === x.g : !!x.ok; }
   return x.f ? floorOk(d, x.f) : x.k ? isDone(d, x.k) : !!x.ok;
 };
 // For the Floor card's routine chips: the same answer the widgets and the player give.
@@ -84,7 +83,7 @@ export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || nu
 ACT['rt-step'] = el => {
   const d = today(), t = taskBy(d, el.dataset.k); if (!t) return;
   const x = { g: t.key, f: el.dataset.f || null, n: el.dataset.n || '' }, r = day(d), k = stepKey(x), was = stepDone(d, x);
-  if (was) { delete r.c[k]; if (x.f && !sharedF(d, x.f, x.g) && floorOk(d, x.f)) setDone(d, `f:${x.f}`, false); if (isDone(d, t.key)) setDone(d, t.key, false); }
+  if (was) { delete r.c[k]; if (x.f && floorOk(d, x.f) && floorOwner(d, x.f) === x.g) setDone(d, `f:${x.f}`, false); if (isDone(d, t.key)) setDone(d, t.key, false); }
   else { r.c[k] = Date.now(); if (x.f && !floorOk(d, x.f)) setDone(d, `f:${x.f}`, true); }
   stampDay(d); haptic(); commit();
 };
@@ -178,7 +177,7 @@ function back() {
   const d = playDay(), P = playing(); if (!P || P.i < 1) return;
   const i = P.i - 1, x = P.steps[i];
   if (x.g) { const c = day(d).c; delete c[stepKey(x)]; }
-  if (x.f && floorOk(d, x.f) && !(x.g && sharedF(d, x.f, x.g))) setDone(d, `f:${x.f}`, false);
+  if (x.f && floorOk(d, x.f) && (!x.g || floorOwner(d, x.f) === x.g)) setDone(d, `f:${x.f}`, false);
   delete x.ok;
   if (x.k && isDone(d, x.k)) setDone(d, x.k, false);
   if (P.log) delete P.log[i];
