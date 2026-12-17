@@ -175,7 +175,7 @@ ACT['edge-next'] = () => { const d = today(), r = day(d); r.edgeShift = (r.edgeS
 ACT['edge-done'] = el => { const d = el?.dataset?.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d); if (r.c.edge) delete r.c.edge; else r.c.edge = 1; stampDay(d); haptic(); commit(); };
 ACT.water = () => {
   const e = addEvent('water', +S.settings.glass || 250); haptic(); commit();
-  toast(`+${S.settings.glass} ml · ${water(today())} ml today`, () => { removeEvent(e.id); commit(); });
+  toast(`+${+S.settings.glass || 250} ml · ${water(today())} ml today`, () => { removeEvent(e.id); commit(); });
 };
 ACT.reset = () => openReset();
 ACT.debrief = () => openDebrief();

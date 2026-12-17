@@ -357,6 +357,16 @@ window.__dmHealthSent = ids => {
   for (const e of S.events) if (e.k === 'meal' && set.has(e.id) && !e.hs) { e.hs = now; e.hn = 1; e.u = now; n++; }
   if (n) { changeSrc(`Apple Health: ${n} food${n > 1 ? 's' : ''} saved`, 'shortcut'); save(); }
 };
+// The iPhone's own step counter (Core Motion: no Apple Health needed), the last 7 days by date.
+window.__dmSteps = map => {
+  let n = 0;
+  for (const [d, v] of Object.entries(map || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(+v >= 0) || +v > 150000) continue;
+    const o = S.health[d] || {}; if (+o.psteps === Math.round(+v)) continue;
+    S.health[d] = { ...o, psteps: Math.round(+v), pat: Date.now() }; n++;
+  }
+  if (n) { save(); document.dispatchEvent(new Event('dp:render')); }
+};
 window.__dmOpen = act => { try { ACT[act]?.(); } catch { /* not on this screen */ } };
 window.__dmTaps = list => {
   let seen; try { seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]')); } catch { seen = new Set(); }

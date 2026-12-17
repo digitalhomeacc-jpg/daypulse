@@ -180,10 +180,12 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
                 }
                 Health.sync()
             }
+            if app == "dp", let w = m.webView { sendSteps(to: w) }
             Task { await Live.sync() }
             reloadSoon()
         case "drain":
             guard let app = d["app"] as? String, let w = m.webView else { return }
+            if app == "dp" { sendSteps(to: w, force: true) }
             let list = Store.taps().filter { ($0["app"] as? String) == app }
             guard !list.isEmpty, let data = try? JSONSerialization.data(withJSONObject: list), let js = String(data: data, encoding: .utf8) else { return }
             w.evaluateJavaScript("window.__dmTaps && window.__dmTaps(\(js))", completionHandler: nil)
@@ -196,6 +198,14 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             Haptics.play((d["k"] as? String) ?? (d["p"] as? String) ?? "log")
         default:
             break
+        }
+    }
+
+    /// The iPhone's step counts (last 7 days) to DayPulse, for its steps goal.
+    private func sendSteps(to w: WKWebView, force: Bool = false) {
+        Steps.read(force: force) { [weak w] map in
+            guard let data = try? JSONSerialization.data(withJSONObject: map), let js = String(data: data, encoding: .utf8) else { return }
+            w?.evaluateJavaScript("window.__dmSteps && window.__dmSteps(\(js))", completionHandler: nil)
         }
     }
 
