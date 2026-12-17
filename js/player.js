@@ -257,6 +257,8 @@ function finView() {
   </div>`;
 }
 // Every second: the countdown and the ring (no re-render), and the bar.
+export const barHook = { paint: null };
+export function playBarState() { const st = state(); if (!st) return null; return { ...st, hasNext: nextOpen(playDay(), st.P, st.P.i) >= 0 }; }
 let iv = 0;
 function tick() {
   const st = state();
@@ -270,22 +272,11 @@ function tick() {
     if (ring) ring.classList.toggle('over', st.over);
     if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(2); ding(); }
   }
-  paintBar(st);
+  paintBar();
 }
-// The bar above the tabs: what's on, time left, Next. Hidden while the player is open.
-let bar = null;
-export function paintBar(st = state()) {
-  if (!bar) { bar = document.createElement('div'); bar.className = 'pl-bar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Routine playing'); document.body.append(bar); }
-  const show = !!st && !sheetOpen();
-  document.documentElement.classList.toggle('has-play', !!st);
-  bar.classList.toggle('on', show); if (!st) return;
-  const { P, x, s, goal } = st, html = `<button class="pl-bo" data-act="pl-open"><span class="em">${h(x.icon)}</span><span class="grow"><b>${h(x.n)}</b><small>${h(P.name)} · ${P.i + 1}/${P.steps.length} · <span data-pl-bt></span></small></span></button><button class="btn sm primary" data-act="pl-next">${nextOpen(playDay(), P, P.i) >= 0 ? 'Next' : 'Finish'}</button>`;
-  // Built once per step; each second only the time changes (a tap on the bar is never lost to a redraw).
-  if (bar._h !== html) { bar.innerHTML = html; bar._h = html; }
-  const bt = bar.querySelector('[data-pl-bt]'), tx = P.p ? 'paused' : s > goal ? `+${clock(s - goal)}` : `${clock(goal - s)} left`; if (bt && bt.textContent !== tx) bt.textContent = tx;
-  const fr = Math.min(1, s / goal); bar.style.setProperty('--f', fr.toFixed(3));
-}
-setInterval(() => { if (document.visibilityState === 'visible' && (playing() || bar?.classList.contains('on'))) tick(); }, 1000);
+// The unified persistent Live Pill renders whatever is active across all tabs.
+export function paintBar() { barHook.paint?.(); }
+setInterval(() => { if (document.visibilityState === 'visible' && playing()) tick(); }, 1000);
 
 ACT['pl-start'] = el => startRoutine(el.dataset.k);
 ACT['pl-run'] = el => startRun(el.dataset.k || null);

@@ -543,7 +543,7 @@ export function dueOn(rp, d, raw) {
   if (rp.n) {
     if (chk(d, `r:${rp.id}`)) return { since: d };
     const L = lastBefore(rp, d), byL = L ? addDays(L, +rp.n) : null;
-    const nx = rp.next ? (byL && byL > rp.next ? byL : rp.next) : byL || d;
+    const nx = rp.next ? (L && L >= rp.next ? byL : rp.next) : byL || d;
     return nx <= d ? { since: nx } : null;
   }
   if (!rp.days?.length) return { since: d };
@@ -886,14 +886,21 @@ INPUT['rp-ic'] = el => {
 };
 ACT['rp-icons'] = () => { if (!rdraft) return; keepRName(); rdraft.iconPick = !rdraft.iconPick; haptic(); refreshSheet(); };
 ACT['rp-icon'] = el => { if (!rdraft) return; rdraft.icon = el.dataset.v; rdraft.iconPick = false; haptic(); rr(); };
-ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, order: 0, ...p }))); if (!p.n) delete rdraft.n; haptic(); rr(); };
-ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; haptic(); rr(); };
-ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
-ACT['rp-wk'] = el => { if (!rdraft) return; delete rdraft.n; rdraft.days = el.dataset.v.split(',').map(Number); haptic(); rr(); };
+ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, order: 0, ...p }))); if (!p.n) { delete rdraft.n; delete rdraft.next; } else rdraft.next = addDays(today(), +p.n); haptic(); rr(); };
+ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; delete rdraft.next; haptic(); rr(); };
+ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; delete rdraft.next; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
+ACT['rp-wk'] = el => { if (!rdraft) return; delete rdraft.n; delete rdraft.next; rdraft.days = el.dataset.v.split(',').map(Number); haptic(); rr(); };
 ACT['rp-until0'] = () => { if (!rdraft) return; delete rdraft.until; haptic(); rr(); };
 CHANGE['rp-until'] = el => { if (!rdraft) return; if (el.value) rdraft.until = el.value; else delete rdraft.until; haptic(); rr(); };
-ACT['rp-n'] = el => { if (!rdraft) return; rdraft.n = +el.dataset.v; rdraft.days = []; haptic(); rr(); };
-CHANGE['rp-nn'] = el => { if (!rdraft) return; const v = Math.round(+el.value); if (v >= 2) { rdraft.n = Math.min(120, v); rdraft.days = []; } else if (!el.value) delete rdraft.n; haptic(); rr(); };
+const setEveryN = n => {
+  const prev = +rdraft.n || 0, d = today();
+  rdraft.n = n; rdraft.days = [];
+  if (!rdraft.next || (prev && rdraft.next === addDays(d, prev))) {
+    if (!isLive() || !lastBefore(rdraft, d)) rdraft.next = addDays(d, n);
+  }
+};
+ACT['rp-n'] = el => { if (!rdraft) return; setEveryN(+el.dataset.v); haptic(); rr(); };
+CHANGE['rp-nn'] = el => { if (!rdraft) return; const v = Math.round(+el.value); if (v >= 2) setEveryN(Math.min(120, v)); else if (!el.value) { delete rdraft.n; delete rdraft.next; } haptic(); rr(); };
 ACT['rp-anytime'] = () => { if (!rdraft) return; keepRName(); delete rdraft.when; rdraft.at = ''; haptic(); rr(); };
 ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === 'wake') delete rdraft.when; else { rdraft.when = 'wake'; rdraft.at = ''; } haptic(); rr(); };
 ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
@@ -910,11 +917,12 @@ CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value
 ACT['rp-save'] = () => {
   if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
   const at = document.querySelector('[data-ch="rp-at"]')?.value; if (at) { rdraft.at = at; delete rdraft.when; }
+  const nx = document.querySelector('[data-ch="rp-next"]')?.value; if (nx && rdraft.n) rdraft.next = nx;
   const x = cleanRepeat(rdraft, name);
   const L = S.lists.repeats = S.lists.repeats || [], i = L.findIndex(y => y.id === x.id); if (i >= 0) L[i] = x; else L.push(x);
   rdraft = null; touch('lists'); haptic(2); commit(); closeSheet(); toast(`${x.icon} ${x.name} · ${scheduleText(x)}`);
 };
-ACT['rp-done'] = () => { if (!rdraft) return; keepRName(); if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
+ACT['rp-done'] = () => { if (!rdraft) return; keepRName(); const nx = document.querySelector('[data-ch="rp-next"]')?.value; if (nx && rdraft.n) rdraft.next = nx; if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
 ACT['rp-del'] = () => { if (!rdraft) return; const id = rdraft.id, L = S.lists.repeats || [], i = L.findIndex(y => y.id === id); if (i < 0) return; const [gone] = L.splice(i, 1); rdraft = null; touch('lists'); haptic(); commit(); closeSheet(); toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); }); };
 ACT['rp-dup'] = () => {
   if (!rdraft || !isLive()) return; keepRName(); persist(true);

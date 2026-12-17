@@ -96,6 +96,11 @@ export function render() {
   <div data-key="mseg" style="margin-bottom:14px">${seg('m-seg', S.ui.map === 'day' ? 'day' : 'now', [['now', 'Now'], ['day', '24h Timeline']])}</div>
   ${S.ui.map === 'day' ? dayView() : nowView()}`;
 }
+SCREENS.map24 = {
+  title: () => '24h Map & Gaps',
+  action: () => '<button class="link" data-act="m-unplanned">Log</button>',
+  render(p = {}) { const d = p.d || S.ui.mapDay || clockDay(); return `${tlCard(d)}${runsBlock(d)}`; },
+};
 
 /* ---------- actions ---------- */
 ACT['m-seg'] = el => { S.ui.map = el.dataset.v; haptic(); app.render(); };

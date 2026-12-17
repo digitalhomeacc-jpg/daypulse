@@ -1,5 +1,5 @@
 // Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
-import { S, h, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf , screenModel } from '../core.js';
+import { S, h, DEFAULT_NORTH_STAR, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf , screenModel } from '../core.js';
 import { accentRow } from './extra.js';
 import { textRow, backupLine, backupNow } from './polish.js';
 import { testRuns, ghosts } from '../clean.js';
@@ -35,6 +35,7 @@ function mainView() {
   <div class="grouped">
     ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
     ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
+    ${navRow('s-ns', ICON.target, '#e5b84b', 'Personal North Star', (S.settings.northStar ?? DEFAULT_NORTH_STAR).trim() ? 'Set · private on this phone' : 'Optional · quiet anchor')}
   </div>
   <div class="grouped">
     ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, groups, foods')}
@@ -234,6 +235,21 @@ CHANGE['s-set'] = el => { S.settings[el.dataset.k] = el.checked; touch('settings
 ACT['s-pin-set'] = () => openPin('set', () => openSheet(privacyView));
 ACT['s-pin-off'] = () => openPin('remove');
 
+function northStarView() {
+  const val = S.settings.northStar ?? DEFAULT_NORTH_STAR;
+  return `<div class="shead">${back('s-main')}<h3>Personal North Star</h3></div>
+  <div class="card">
+    <p class="hint" style="margin-top:0">A quiet private reminder of who you're building toward. Shown subtly on Today, inside the 90s Urge Wave, and in Night Debrief.</p>
+    <textarea class="in" rows="3" maxlength="160" data-in="s-ns-in" placeholder="Optional private motto or focus...">${h(val)}</textarea>
+    <p class="hint">Stays strictly on this phone. Never sent to AI, Siri, widgets, or exports.</p>
+    <div class="btns" style="margin-top:10px"><button type="button" class="btn sm" data-act="s-ns-reset">Reset default</button><button type="button" class="btn sm" data-act="s-ns-clear">Clear</button></div>
+  </div>`;
+}
+ACT['s-ns'] = () => openSheet(northStarView);
+INPUT['s-ns-in'] = el => { S.settings.northStar = el.value.slice(0, 160); touch('settings'); clearTimeout(INPUT._ns); INPUT._ns = setTimeout(() => save(), 350); };
+ACT['s-ns-reset'] = () => { S.settings.northStar = DEFAULT_NORTH_STAR; touch('settings'); haptic(); commit(); refreshSheet(); toast('Default restored'); };
+ACT['s-ns-clear'] = () => { S.settings.northStar = ''; touch('settings'); haptic(); commit(); refreshSheet(); toast('North Star cleared'); };
+
 /* ---------- Customize ---------- */
 function customView() {
   return `<div class="shead">${back('s-main')}<h3>Customize</h3></div><div class="grouped">${Object.entries(LISTS).map(([k, [t]]) => `<button class="g-row g-nav" data-act="s-ed-${k}"><span class="grow g-t">${t}</span><span class="g-v">${(S.lists[k] || []).filter(x => !x.archived).length}</span><span class="g-chev">${ICON.chev}</span></button>`).join('')}</div>`;
@@ -255,6 +271,7 @@ INPUT['s-num'] = el => { const v = +el.value; if (el.value === '' || !Number.isF
 INPUT['s-start'] = el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value <= today()) { S.settings.start = el.value; touch('settings'); clearTimeout(INPUT._g); INPUT._g = setTimeout(commit, 500); } };
 
 /* ---------- Data ---------- */
+export function openData() { openSheet(dataView); }
 function dataView() {
   return `<div class="shead">${back('s-main')}<h3>Data & backup</h3></div>
   <div class="card"><h2>Share for analysis</h2><p class="hint">One file with your logs, days, Map, health numbers and the PG27 days DayPulse has. Habit names go out as their Stealth names, the private habit only as its alias, and its notes, your private notes, PIN and keys stay on this phone. Save it to Google Drive (or attach it in the chat) and Claude can read it.</p><button class="btn block primary" data-act="s-share-ai">Share for analysis…</button></div>
@@ -275,7 +292,7 @@ ACT['s-share-ai'] = () => {
   const events = S.events.map(e => vault.has(e.k) || hab.has(e.k) || hab.has(e.on) ? { ...e, note: undefined, n: undefined } : e);
   const out = {
     app: 'daypulse', kind: 'analysis', version: APP_VERSION.v, at: new Date().toISOString(), today: today(),
-    state: { ...S, ui: undefined, sync: undefined, settings: { ...S.settings, pinHash: undefined }, lists: { ...S.lists, habits }, events },
+    state: { ...S, ui: undefined, sync: undefined, settings: { ...S.settings, pinHash: undefined, northStar: undefined }, lists: { ...S.lists, habits }, events },
     pg27: pgCache() || null,
   };
   const name = `daypulse-analysis-${today()}.json`;

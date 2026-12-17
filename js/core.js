@@ -151,6 +151,7 @@ const defaultActions = () => [
   { id: 'm7', label: 'Start/Stop Gang', kind: 'toggle:gang', val: 1 },
   { id: 'm8', label: '5-Min Get-Up Reset', kind: 'reset', val: 1, open: true },
 ];
+export const DEFAULT_NORTH_STAR = 'Be the uncle she looks up to. Disciplined. Sharp. Built.';
 function defaults() {
   const now = Date.now();
   return {
@@ -158,6 +159,7 @@ function defaults() {
     settings: {
       stealth: true, pinHash: null, mode: 'low', waterGoal: 3000, glass: 250, proteinGoal: 140, sleepGoal: 7.5,
       weightGoal: null, kcalGoal: null, body: {}, studyWeek: 14, privLocal: true, screenAsDrift: false, screenCap: 90, backTap3: 'sos', noiseVol: 0.5, start: today(), shutdown: '00:30', nrtSeeded: true,
+      northStar: DEFAULT_NORTH_STAR,
       backTap2: 'cigs:10', tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; } catch { return 'Asia/Kolkata'; } })(),
     },
     lists: defaultLists(),
@@ -171,7 +173,7 @@ function defaults() {
     blocks: [],   // { id, c: moment id, a: start ms, b: end ms | null, note }
     health: {},   // date -> { move, exercise, stand, steps, sleep, hrv, rhr, vo2, spo2, weight, workouts, at, src }
     gone: {},     // deleted ids -> ms (so a deletion survives the merge with another device)
-    ui: { tab: 'today', map: 'now', mapDay: null },
+    ui: { tab: 'today', map: 'now', mapDay: null, flowDay: null, ctlSeg: 'break', dayDoneOpen: false },
     sync: null,
   };
 }

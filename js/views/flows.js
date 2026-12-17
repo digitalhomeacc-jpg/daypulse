@@ -67,6 +67,7 @@ const debriefDay = () => lastNight() ? addDays(today(), -1) : today();
 export function openDebrief() { openSheet(debriefView); }
 // Drafted from the day's numbers: tap a line instead of typing it. Tapping again takes it out.
 let DR = null;
+const nsQuote = key => { const s = String(S.settings.northStar || '').trim(); return s ? `<p class="ns-quote" data-key="${key}">${h(s)}</p>` : ''; };
 function debriefView() {
   const d = debriefDay(), x = peekDay(d)?.debrief || {};
   DR = debriefDrafts(d);
@@ -75,6 +76,7 @@ function debriefView() {
   const has = (f, t) => String(x[f] || '').split(/;\s*/).includes(t);
   const drafts = f => DR[f].length ? `<div class="chips draft" style="padding:0 0 12px">${DR[f].map((t, i) => `<button class="chip${has(f, t) ? ' on' : ''}" data-act="db-draft" data-f="${f}" data-i="${i}">${h(t)}</button>`).join('')}</div>` : '';
   return `<h3>Night Debrief</h3><p class="lead">${DR.win.length || DR.hard.length ? 'Drafted from your day. Tap the lines that are true, add anything else.' : '60 seconds. Honest, not perfect.'}</p>
+    ${nsQuote('ns-debrief')}
     <label class="field"><span>One win today (even small)</span><textarea class="in" data-in="db" data-f="win" rows="2" placeholder="Showered after duty. Didn't text.">${h(x.win || '')}</textarea></label>
     ${drafts('win')}
     <label class="field"><span>What was hard</span><textarea class="in" data-in="db" data-f="hard" rows="2" placeholder="Evening after duty felt heavy.">${h(x.hard || '')}</textarea></label>
@@ -127,7 +129,7 @@ ACT['db-save'] = () => {
 
 /* ---------- 90-second Urge Shield: physiological sigh x10 ---------- */
 // Two inhales through the nose (the second a short top-up), one long slow exhale. ~9 s a cycle.
-let U = null;
+let U = null, urgeMin = false, paintBreath = null;
 // For the iPhone app's Lock Screen: the shield's 90 seconds, and which habit (never the private one).
 export const shieldSnap = () => { if (!U) return null; const hb = habit(U.kind); return { start: U.start, stage: U.stage, ...(hb && !hb.vault ? { on: hb.id, n: showName(hb) } : {}) }; };
 // The Urge Wave: 4 s in, 4 s hold, 6 s out, a haptic at each turn, over the 90 seconds an urge takes
@@ -139,17 +141,32 @@ const wavePath = () => { let d = ''; for (let t = 0; t <= 90; t += 2) d += `${t 
 const WAVE = wavePath();
 // What set it off, in the closeout: your own triggers where they match, in this order.
 const CLOSE_TRIG = [['duty', '🏥', 'Post-duty'], ['bored', '🥱', 'Bored'], ['stress', '😤', 'Stress'], ['night', '🌙', 'Late night']];
+const shieldOnClose = () => {
+  if (urgeMin && U && (U.stage === 'breathe' || U.stage === 'close')) { document.dispatchEvent(new Event('dp:live')); return; }
+  stopTimer(); U = null; urgeMin = false; paintBreath = null; document.dispatchEvent(new Event('dp:live'));
+};
 export function openShield(kind = null) {
-  stopTimer();
+  stopTimer(); urgeMin = false;
   // Never blank: no habit given → the likeliest one (its risky hour, or your last slip). Change it on the tape.
   U = { kind: kind || urgeGuess()?.id || null, stage: 'breathe', left: 90, phase: 0, spin: null, start: Date.now() };
-  openSheet(shieldView, { cls: 'focus urge', onClose: () => { stopTimer(); U = null; document.dispatchEvent(new Event('dp:live')); } });
+  openSheet(shieldView, { cls: 'focus urge', onClose: shieldOnClose });
   document.dispatchEvent(new Event('dp:live'));
   runBreath();
+}
+export function reopenShield() {
+  if (!U) return; urgeMin = false;
+  openSheet(shieldView, { cls: 'focus urge', onClose: shieldOnClose });
+  if (U.stage === 'breathe' && paintBreath) requestAnimationFrame(paintBreath);
+  document.dispatchEvent(new Event('dp:live'));
+}
+export function stopShield() {
+  stopTimer(); U = null; urgeMin = false; paintBreath = null;
+  document.dispatchEvent(new Event('dp:live'));
 }
 function runBreath() {
   let ph = 0, phaseEnd = Date.now() + PHASES[0][2];
   const paint = () => {
+    if (!U) return;
     const orb = document.getElementById('orb'), lab = document.getElementById('orb-l'), sec = document.getElementById('orb-s');
     if (!orb) return;
     orb.className = `orb ph-${PHASES[ph][0]}`; lab.textContent = PHASES[ph][1];
@@ -160,11 +177,12 @@ function runBreath() {
     if (clip) clip.setAttribute('width', (t / 90 * WAVE_W).toFixed(1));
     const cap = document.getElementById('wv-cap'); if (cap) cap.textContent = t < 35 ? 'Rising. Stay with the breath.' : t < 55 ? 'This is the peak. It only goes down from here.' : 'Falling away.';
   };
+  paintBreath = paint;
   requestAnimationFrame(paint);
   timer = setInterval(() => {
     if (!U || U.stage !== 'breathe') return stopTimer();
     U.left = 90 - (Date.now() - U.start) / 1000;
-    if (U.left <= 0) { stopTimer(); U.stage = 'close'; haptic(2); refreshSheet(); document.dispatchEvent(new Event('dp:live')); return; }
+    if (U.left <= 0) { stopTimer(); U.stage = 'close'; urgeMin = false; haptic(2); refreshSheet(); document.dispatchEvent(new Event('dp:live')); return; }
     if (Date.now() >= phaseEnd) { ph = (ph + 1) % PHASES.length; phaseEnd = Date.now() + PHASES[ph][2]; haptic(ph === 0 ? 2 : 1); }
     paint();
   }, 250);
@@ -176,12 +194,13 @@ const habitChips = sel => active('habits').map(hb => `<button class="chip${sel =
 function shieldView() {
   if (!U) return '';
   const swaps = spinList(), g = gum();
-  if (U.stage === 'breathe') return `<div class="uw"><h3>Urge Wave</h3><p class="lead">Urges rise, peak and pass in about 90 seconds. Breathe with the orb and ride this one out.</p>
+  if (U.stage === 'breathe') return `<div class="uw"><button class="fo-x sh-min" data-act="sh-min" aria-label="Keep Urge Wave running in pill">⌄</button><h3>Urge Wave</h3><p class="lead">Urges rise, peak and pass in about 90 seconds. Breathe with the orb and ride this one out.</p>
     <div class="timer"><div class="orb ph-in" id="orb"><div><b class="num" id="orb-s">90</b><small id="orb-l">Breathe in</small></div></div></div>
     <svg class="uw-wave" viewBox="0 0 ${WAVE_W} ${WAVE_H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="wv-c"><rect id="wv-clip" x="0" y="0" width="0" height="${WAVE_H}"/></clipPath></defs>
       <path d="${WAVE}" class="uw-l"/><path d="${WAVE}L${WAVE_W},${WAVE_H}L0,${WAVE_H}Z" class="uw-f" clip-path="url(#wv-c)"/><circle id="wv-dot" cx="0" cy="${waveY(0)}" r="5" class="uw-d"/></svg>
     <div class="uw-ax"><span>0:00</span><span>peak 0:45</span><span>1:30</span></div>
     <p class="hint uw-cap" id="wv-cap">Rising. Stay with the breath.</p>
+    ${nsQuote('ns-urge')}
     <div class="btns" style="margin-top:12px"><button class="btn" data-act="sh-skip">Skip ahead</button><button class="btn" data-act="noise" data-v="brown">${audio.playing() ? 'Noise on' : 'Brown noise'}</button></div></div>`;
   // 0:00 · two taps: what set it off, then a 2-minute swap, and it's logged as a win.
   if (U.stage === 'close') {
@@ -200,6 +219,7 @@ function shieldView() {
     <button class="link small" data-act="sh-slip">I slipped. Log it, no drama.</button></div>`;
   }
   if (U.stage === 'tape') return `<h3>Play the tape forward</h3><p class="lead">It's 20 minutes from now. Run both films.</p>
+    ${nsQuote('ns-urge-tape')}
     <div class="card"><b>If you give in:</b><p class="hint">The relief lasts minutes. Then the flat, heavy feeling, the smell or the shame, the evening a little more lost. Tomorrow's you inherits it.</p></div>
     <div class="card glow"><b>If you ride it out:</b><p class="hint">The wave is already falling. You get to log a win, keep the streak, and go to bed as the person you're building.</p></div>
     ${U.kind ? shieldReasons(U.kind) : ''}
@@ -213,6 +233,7 @@ function shieldView() {
     <button class="btn block" data-act="sh-slip">I slipped. Log it, no drama.</button>
     <button class="link" style="margin-top:6px" data-act="edit-swaps">Edit replacements</button></div>`;
 }
+ACT['sh-min'] = () => { if (!U) return; urgeMin = true; closeSheet(); };
 ACT['sh-skip'] = () => { if (!U) return; stopTimer(); U.stage = 'close'; refreshSheet(); document.dispatchEvent(new Event('dp:live')); };
 ACT['sh-trig'] = el => { if (!U) return; U.trig = el.dataset.id; U.stage = 'swap2'; haptic(); refreshSheet(); };
 ACT['sh-tape'] = () => { if (!U) return; U.stage = 'tape'; refreshSheet(); };

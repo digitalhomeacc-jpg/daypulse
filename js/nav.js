@@ -7,17 +7,19 @@ import { ICON, haptic, sheetOpen, currentSheet, closeSheet, openSheet } from './
 import { swipe } from './motion.js';
 
 export const SCREENS = {}; // id → { title(p), render(p), action?(p) }
-export const TAB_TITLE = { today: 'Today', map: 'Map', health: 'Health', control: 'Control', insights: 'Insights' };
+export const TAB_TITLE = { today: 'Today', flow: 'Flow', control: 'Control', health: 'Body', map: 'Flow', insights: 'Body' };
+export const TAB_ALIAS = { map: 'flow', insights: 'health' };
+export const canonTab = t => TAB_ALIAS[t] || t;
 const KEY = 'dp.nav';
 let stacks = (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } })();
 const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify(stacks)); } catch { /* private mode */ } };
-export const stack = (tab = S.ui.tab) => stacks[tab] || (stacks[tab] = []);
-export const current = (tab = S.ui.tab) => { const s = stack(tab).filter(x => SCREENS[x.id]); return s[s.length - 1] || null; };
+export const stack = (tab = S.ui.tab) => { const k = canonTab(tab); return stacks[k] || (stacks[k] = []); };
+export const current = (tab = S.ui.tab) => { const s = stack(canonTab(tab)).filter(x => SCREENS[x.id]); return s[s.length - 1] || null; };
 
 // How the next render should arrive (push / pop), and where to scroll once it has.
 let motion = '', scrollTo = null;
 const saved = {};
-const where = () => `${S.ui.tab}:${stack().length}`;
+const where = () => `${canonTab(S.ui.tab)}:${stack().length}`;
 export const takeMotion = () => { const m = motion; motion = ''; return m; };
 export const peekMotion = () => motion;
 export const takeScroll = () => { const y = scrollTo; scrollTo = null; return y; };
@@ -52,14 +54,15 @@ export function pop(n = 1) {
   motion = 'pop'; scrollTo = saved[where()] ?? 0; app.render();
   reopen(gone[0]);
 }
-export function popToRoot(tab = S.ui.tab) { if (!stack(tab).length) return false; stack(tab).length = 0; persist(); motion = 'pop'; scrollTo = saved[`${tab}:0`] ?? 0; app.render(); return true; }
-// Open a screen on another tab (e.g. a Map day from a Health screen).
-export function goTo(tab, id, p) { app.go(tab); if (id) push(id, p); }
+export function popToRoot(tab = S.ui.tab) { const k = canonTab(tab); if (!stack(k).length) return false; stack(k).length = 0; persist(); motion = 'pop'; scrollTo = saved[`${k}:0`] ?? 0; app.render(); return true; }
+// Open a screen on another tab (e.g. a Flow day from a Body screen).
+export function goTo(tab, id, p) { app.go(canonTab(tab)); if (id) push(id, p); }
 
 const keyOf = (id, p) => `scr-${id}-${JSON.stringify(p || {}).replace(/[^A-Za-z0-9]+/g, '')}`;
 export function frame(cur) {
-  const sc = SCREENS[cur.id], s = stack().filter(x => SCREENS[x.id]), parent = s.length > 1 ? s[s.length - 2] : null;
-  const prev = parent ? SCREENS[parent.id].title(parent.p) : TAB_TITLE[S.ui.tab];
+  const tab = canonTab(S.ui.tab);
+  const sc = SCREENS[cur.id], s = stack(tab).filter(x => SCREENS[x.id]), parent = s.length > 1 ? s[s.length - 2] : null;
+  const prev = parent ? SCREENS[parent.id].title(parent.p) : TAB_TITLE[tab];
   const back = prev.replace(/<[^>]+>|&[a-z#0-9]+;/g, 'x').length > 11 ? 'Back' : prev; // long titles read as "Back", like iOS
   const title = sc.title(cur.p);
   return `<div class="screen" data-key="${keyOf(cur.id, cur.p)}">
@@ -73,14 +76,15 @@ export const rootFrame = (tab, html) => `<div class="screen" data-key="root-${ta
 let roots = {};
 export const setRoots = r => { roots = r; };
 function frameAt(s, i) {
+  const tab = canonTab(S.ui.tab);
   const cur = s[i], sc = SCREENS[cur.id], parent = i > 0 ? s[i - 1] : null;
-  const prev = parent ? SCREENS[parent.id].title(parent.p) : TAB_TITLE[S.ui.tab];
+  const prev = parent ? SCREENS[parent.id].title(parent.p) : TAB_TITLE[tab];
   const back = prev.replace(/<[^>]+>|&[a-z#0-9]+;/g, 'x').length > 11 ? 'Back' : prev, title = sc.title(cur.p);
   return `<div class="screen"><header class="navbar"><button class="nb-back">${ICON.back}<span>${back}</span></button><b class="nb-title">${title}</b><span class="nb-act">${sc.action ? sc.action(cur.p) : ''}</span></header><h1 class="lt">${title}</h1>${sc.render(cur.p)}</div>`;
 }
 function underHtml() {
-  const s = stack().filter(x => SCREENS[x.id]);
-  try { return s.length >= 2 ? frameAt(s, s.length - 2) : rootFrame(S.ui.tab, roots[S.ui.tab]?.() || ''); } catch { return ''; }
+  const tab = canonTab(S.ui.tab), s = stack(tab).filter(x => SCREENS[x.id]);
+  try { return s.length >= 2 ? frameAt(s, s.length - 2) : rootFrame(tab, roots[tab]?.() || ''); } catch { return ''; }
 }
 
 ACT.s = el => push(el.dataset.s, el.dataset.p ? JSON.parse(el.dataset.p) : {});
@@ -104,9 +108,9 @@ addEventListener('touchmove', e => {
   if (!sw.m) {
     if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { sw = null; return; }
     if (dx < 10) return;
-    const n = stack().filter(x => SCREENS[x.id]).length;
+    const tab = canonTab(S.ui.tab), n = stack(tab).filter(x => SCREENS[x.id]).length;
     // With Reduce Motion there's no moving page, but the swipe still goes back.
-    sw.m = swipe(underHtml(), saved[`${S.ui.tab}:${n - 1}`] ?? 0) || { move() {}, end(go, dx, after) { if (go) after(); } };
+    sw.m = swipe(underHtml(), saved[`${tab}:${n - 1}`] ?? 0) || { move() {}, end(go, dx, after) { if (go) after(); } };
   }
   sw.v = (dx - sw.dx) / Math.max(1, now - sw.at); sw.dx = dx; sw.at = now;
   sw.m.move(dx);

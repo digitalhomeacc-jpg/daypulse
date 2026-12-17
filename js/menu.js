@@ -5,7 +5,7 @@ import { slot, nowMin, S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress , nextOf } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress, nextOf } from './tasks.js';
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
@@ -45,7 +45,8 @@ function view() {
   const past = d < T, fut = d > T, it = t.it, skipped = chk(d, `x:${key}`), auto = autoOf(it), pg = t.kind === 'pg', m = timerOf(it);
   const at = peekDay(d)?.c?.[`l:${key}`] || t.at;
   const miss = peekDay(d)?.c?.[`v:${key}`] === 'miss' && (!at || d !== T || nowMin() >= slot(mins(at)));
-  const nx = t.kind === 'repeat' && it.n ? (done ? nextOf(it, addDays(d, 1)) : addDays(d, +it.n)) : null;
+  const nf = t.kind === 'repeat' && it.n ? nextOf(it, done ? addDays(d, 1) : d) : null;
+  const nx = nf ? (nf > d ? nf : addDays(d, +it.n)) : null;
   const meta = [t.kind === 'repeat' ? '' : KIND[t.kind], t.kind === 'repeat' ? scheduleText(it) : t.wake ? '☀️ First thing' : at ? `🕐 ${hm(mins(at))}` : '', pg ? PG_KIND[t.pg?.kind] : '', !pg && t.est ? dur(t.est) : '', pauseText(it), nx ? `Next ${fmtDay(nx)}` : '', d !== T ? (fut ? (d === addDays(T, 1) ? 'tomorrow' : fmtDay(d)) : fmtDay(d)) : ''].filter(Boolean).join(' · ');
   const Q = [];
   const measured = !['steps', 'protein', 'water', 'sleep', 'duty'].includes(auto?.k);

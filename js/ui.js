@@ -144,6 +144,7 @@ export function openSheet(render, opts = {}) {
   morph(body, render());
   if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => { if (current) root.classList.add('shown'); })); document.documentElement.classList.add('locked'); }
   else body.scrollTop = 0;
+  document.dispatchEvent(new Event('dp:sheet'));
 }
 export function refreshSheet() { if (current) morph(body, current()); }
 export function closeSheet() {
@@ -152,6 +153,7 @@ export function closeSheet() {
   const cb = onClose; current = null; onClose = null;
   // Closing (its 380 ms slide): a tap on it does nothing, so no button acts on a sheet that's gone.
   body.inert = true; root.classList.remove('shown'); document.documentElement.classList.remove('locked');
+  document.dispatchEvent(new Event('dp:sheet'));
   setTimeout(() => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
   if (cb) cb();
   for (const f of under) if (f !== cb) { try { f(); } catch (e) { console.warn(e); } }

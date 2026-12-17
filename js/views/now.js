@@ -324,9 +324,9 @@ export function moves(now = new Date()) {
   }
   // The unmapped hours, filled from your usual day in one tap. Yesterday's first, in the morning.
   const yd = addDays(d, -1), yg = H < 12 ? dayGuesses(yd) : [], ym = guessedMins(yg);
-  if (ym >= 60) add({ k: `fill-${yd}`, pri: 58, icon: '🪄', tag: 'Yesterday · one tap', title: `Fill ${dur(ym)} of yesterday`, why: `From your usual days: ${guessLine(yg)}.`, go: ['Fill it in', () => fillNow(yd)], alt: ['Check first', () => { S.ui.map = 'day'; S.ui.mapDay = yd; app.go('map'); }] });
+  if (ym >= 60) add({ k: `fill-${yd}`, pri: 58, icon: '🪄', tag: 'Yesterday · one tap', title: `Fill ${dur(ym)} of yesterday`, why: `From your usual days: ${guessLine(yg)}.`, go: ['Fill it in', () => fillNow(yd)], alt: ['Check first', () => push('map24', { d: yd })] });
   const tg = dayGuesses(d), tm = guessedMins(tg);
-  if (tm >= 60) add({ k: `fill-${d}-${Math.floor(M / 120)}`, pri: H >= 17 && tm >= 120 ? 64 : 48, icon: '🪄', tag: 'One tap', title: `Fill ${dur(tm)} from your usual day`, why: `${guessLine(tg)}. Fix any on the Map.`, go: ['Fill it in', () => fillNow(d)], alt: ['Check first', () => { S.ui.map = 'day'; S.ui.mapDay = null; app.go('map'); }] });
+  if (tm >= 60) add({ k: `fill-${d}-${Math.floor(M / 120)}`, pri: H >= 17 && tm >= 120 ? 64 : 48, icon: '🪄', tag: 'One tap', title: `Fill ${dur(tm)} from your usual day`, why: `${guessLine(tg)}. Fix any on the 24h Map.`, go: ['Fill it in', () => fillNow(d)], alt: ['Check first', () => push('map24', { d })] });
   // The moment you're usually in right now, if nothing is running.
   const un = usualNow(now);
   if (un) add({ k: `usual-${un.c}-${d}-${H}`, pri: 44, icon: un.m.icon || '•', tap: { k: `start:${un.c}`, l: `Start ${showName(un.m)}`, live: 1 }, tag: 'Usual now', title: `${showName(un.m)} now?`, why: `You're usually on ${showName(un.m)} at this time. One tap maps it from here.`, go: [`Start ${showName(un.m)}`, () => { startMoment(un.c); commit(); haptic(2); toast(`${showName(un.m)} started`); }] });
@@ -377,12 +377,9 @@ export function nowCard() {
     // A two-minute rescue for the thing already on top says the same twice: one is enough.
     rest = rest0.filter(m => !(m.k.startsWith('rescue-') && top && String(top.title || '').includes(String(m.title).replace('Just 2 minutes of ', '')))), x = expStatus(), mon = mondayOf(today()), wf = focusFor(mon), fm = measureFocus(wf, mon);
   const btn = (m, w, cls) => m[w] ? `<button class="btn ${cls}" data-act="mv" data-k="${h(m.k)}" data-w="${w}">${h(m[w][0])}</button>` : '';
-  const lv = pgLive(), sm = moment('study');
-  const live = r ? (() => { const mo = moment(r.c), tk = r.task ? taskBy(dayOf(r.a), r.task) : null;
-      if (tk && r.auto) return autoAsk(tk, r.a, mo);
-      return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(tk ? tk.name : showName(mo))}</b><small>${tk ? `${h(showName(mo))} · ` : ''}<span class="num" data-since="${r.a}"></span>${tk?.est ? ` of ${dur(tk.est)}` : ''}</small></span>${tk ? '<button class="btn sm" data-act="tk-pause">Pause</button><button class="btn sm primary" data-act="tk-done">Done</button>' : '<button class="btn sm" data-act="mv-stop">Stop</button>'}</div>`; })()
-    : liveTask() ? liveTaskCard()
-    : lv ? `<div class="card live" data-key="live" style="--c:${sm?.color || 'var(--accent)'}"><span class="em">${h(sm?.icon || '📚')}</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><small><span class="num" data-since="${lv.from}"></span> · counts here by itself</small></span></div>` : '';
+  const lt = liveTask(), tk = r?.task ? taskBy(dayOf(r.a), r.task) : lt?.auto ? taskBy(lt.d, lt.key) : null;
+  const live = r && tk && r.auto ? autoAsk(tk, r.a, moment(r.c))
+    : lt?.auto && tk ? autoAsk(tk, lt.a, null) : '';
   return `${live}${milestoneCard()}<div class="card now" data-key="now">
     <div class="kick"><span>NOW</span><span class="dotsep">·</span><span>${h(top.tag)}</span>${top.k !== 'clear' ? `<button class="link small end" data-act="mv-later" data-k="${h(top.k)}">Later</button>` : ''}</div>
     <div class="now-t"><span class="em">${h(top.icon)}</span><span>${h(top.title)}</span></div>
