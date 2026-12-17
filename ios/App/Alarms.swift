@@ -38,7 +38,18 @@ enum Alarms {
         // The wake alarm rings too, at its next time (quiet hours never hold it).
         var rings = want.filter { !$0.key.contains("|dp|ck|") }.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) }
         // Its id carries the time, so a changed wake time replaces the old alarm instead of keeping it.
-        if let w = nextWake() { let ms = w.timeIntervalSince1970 * 1000; rings.insert(Ring.Want(id: "wake|\(Int(ms))", ms: ms, title: "Wake up"), at: 0) }
+        // One alarm at a time: a reminder within 20 minutes of the wake alarm, or within 5 of another
+        // alarm, doesn't ring as a second alarm; its notification sounds instead (the Watch shows it).
+        let wakeMs = nextWake().map { $0.timeIntervalSince1970 * 1000 }
+        var kept: [Ring.Want] = []
+        for r in rings.sorted(by: { $0.ms < $1.ms }) {
+            if let w = wakeMs, abs(r.ms - w) < 20 * 60_000 { continue }
+            if let l = kept.last, r.ms - l.ms < 5 * 60_000 { continue }
+            kept.append(r)
+        }
+        rings = kept
+        if let ms = wakeMs { rings.insert(Ring.Want(id: "wake|\(Int(ms))", ms: ms, title: "Wake up"), at: 0) }
+        let ringIDs = Set(rings.map(\.id))
         Ring.sync(Prefs.ring ? rings : [])
         let c = UNUserNotificationCenter.current()
         // One category per button label: the button runs the tap (in the background, or opening the app to start something).
@@ -77,7 +88,7 @@ enum Alarms {
                     n.title = a.title
                     n.body = a.body
                     // When it also rings as an alarm, the banner stays quiet (no sound twice).
-                    n.sound = Prefs.ring && Ring.available ? nil : sound
+                    n.sound = Prefs.ring && Ring.available && ringIDs.contains(id) ? nil : sound
                     n.interruptionLevel = .timeSensitive
                     n.categoryIdentifier = "dm.snooze"
                     n.userInfo = ["app": a.app]
@@ -151,7 +162,9 @@ enum Alarms {
                 let n = UNMutableNotificationContent()
                 n.title = "Wake up"
                 n.body = body
-                n.sound = Prefs.ring && Ring.available ? nil : .defaultCritical
+                // Always with a sound, even when it also rings as an alarm: the alarm rings on the
+                // iPhone only, and this notification is what the Apple Watch plays on your wrist.
+                n.sound = .defaultCritical
                 n.interruptionLevel = .timeSensitive
                 n.categoryIdentifier = "dm.wake"
                 n.userInfo = ["app": "dp", "wake": true]
