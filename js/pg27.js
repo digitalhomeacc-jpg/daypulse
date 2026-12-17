@@ -158,12 +158,14 @@ hooks.good.push(d => {
 });
 // PG27's list for day d (revisions due, lectures planned, study blocks, mistakes), as PG27 last
 // saved it: { d, items: [{ k, t, s, m, kind, at?, done?, got? }] }.
-// Between midnight and waking, DayPulse's day is still yesterday while PG27 has rolled over to the
-// calendar date: for "today" that list is the one to show.
-const rolled = d => d === today() && iso(new Date()) !== d ? iso(new Date()) : null;
-export const pgToday = d => { const x = C?.today; return x?.d === d || (x?.d && x.d === rolled(d)) ? x : null; };
-// PG27's study blocks for d (today or tomorrow), as its Flow has them: kind, what's in it, minutes done.
-export const pgFlow = d => { const F = C?.today?.flow, r = rolled(d); let f = F?.[d]; if ((!Array.isArray(f) || !f.length) && r) f = F?.[r]; return Array.isArray(f) ? f.filter(b => /^\d\d:\d\d$/.test(b?.from || '') && +b.m > 0) : []; };
+// PG27 keeps a list per calendar day (byDay: today and yesterday), so after midnight the day you're
+// still living in keeps its own items while PG27 already plans tomorrow. byDay[d] over the shared
+// parts (tests, the week's questions, flow); an older PG27 sends only today's.
+export const pgToday = d => { const T = C?.today, b = T?.byDay?.[d]; return b ? { ...T, ...b } : T?.d === d ? T : null; };
+// The day PG27's list is already for, when that's after d (you planned tomorrow before sleeping).
+export const pgAhead = d => { const x = C?.today?.d; return x && x > d && !pgToday(d) ? x : null; };
+// PG27's study blocks for d (yesterday, today or tomorrow), as its Flow has them: kind, what's in it, minutes done.
+export const pgFlow = d => { const f = C?.today?.flow?.[d]; return Array.isArray(f) ? f.filter(b => /^\d\d:\d\d$/.test(b?.from || '') && +b.m > 0) : []; };
 // Open PG27 right at an item: "rev:<video>:r1", "new:<video>", "blk:<id>", "mis".
 export const pgUrl = k => `${PG27_PATH}${k ? `?open=${encodeURIComponent(k)}` : ''}`;
 export const dutyPlanned = d => pgDay(d)?.planned || pgDay(d)?.duty || null;

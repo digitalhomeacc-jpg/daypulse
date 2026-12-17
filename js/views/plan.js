@@ -6,7 +6,7 @@ import { CHECK, ICON, haptic, toast } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
-import { pgToday, pgLinked, internBalance } from '../pg27.js';
+import { pgToday, pgAhead, pgLinked, internBalance } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
 import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, isRoutine, routineMin, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt, gymProgress, gymPlanFor } from '../tasks.js';
 import { exOf, planOf } from '../body.js';
@@ -159,6 +159,9 @@ export function runRow(d) {
 }
 // PG27's list for today, folded into one row; tap it open.
 function pgDrop(d, pg, live) {
+  // Planned tomorrow in PG27 after midnight: today's list is empty only because PG27's is for tomorrow.
+  const ahead = !pgToday(d) && pgLinked() && d === today() ? pgAhead(d) : null;
+  if (ahead) return `<a class="row pg-dd" data-key="pg-dd" href="${PG27_PATH}"><span class="em">📚</span><span class="grow"><div class="t">PG27 · ${parseD(ahead).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} plan ready</div><div class="s">Starts when you wake</div></span><span class="faint">↗</span></a>`;
   if (!pgToday(d)) return pgLinked() && d === today() ? `<a class="row pg-dd" data-key="pg-dd" href="${PG27_PATH}"><span class="em">📚</span><span class="grow"><div class="t">PG27 today</div><div class="s">Open PG27 once today and its revisions, lectures and study blocks show up here.</div></span><span class="faint">↗</span></a>` : '';
   if (!pg.length) return '';
   const open = !!S.ui.pgOpen, left = pg.filter(t => !isDone(d, t.key)), m = left.reduce((a, t) => a + (t.est || 0), 0);
