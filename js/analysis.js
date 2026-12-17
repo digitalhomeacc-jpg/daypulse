@@ -2,7 +2,7 @@
 // (kept until that day changes), context factors any metric can be split by, a day score, the
 // per-habit maths (gaps, chains, first of the day, weekly totals, effects, a taper), and the
 // questions a day raises. All of it from your own logs; each result says how many days it rests on.
-import { driftScreen, S, P, iso, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, water, screenMins, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
+import { nowMin, driftScreen, S, P, iso, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, water, screenMins, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
 import { paint } from './ledger.js';
 import { sleepHours, dutyMins, dutyAttend, dutyPlanned, pgCache } from './pg27.js';
 import { setsOn, kcalGoal, weightOn, sessions7 } from './body.js';
@@ -70,7 +70,7 @@ export function score(d) {
   const x = fx(d), t = today(); if (d > t || d < S.settings.start || (!x.tr && d !== t)) return null;
   // Today: what's still open (study, gym, fuel, the Floor) counts more as the day goes, from nothing at
   // 8 am to in full by 9 pm, so a morning with nothing done reads as a start, not a perfect 100.
-  const parts = [], live = d === t, hr = new Date().getHours() + new Date().getMinutes() / 60, open = live && hr < 21, due = Math.max(0, Math.min(1, (hr - 8) / 13));
+  const parts = [], live = d === t, hr = nowMin() / 60, open = live && hr < 21, due = Math.max(0, Math.min(1, (hr - 8) / 13));
   const add = (k, v, txt) => { const P = PARTS.find(p => p[0] === k); v = Math.max(0, Math.min(1, v)); const soft = open && v < 1 && !['duty', 'sleep', 'habits', 'screen', 'sink'].includes(k); if (soft && !due) return; parts.push({ k, i: P[1], n: P[2], w: soft ? P[3] * due : P[3], v, txt }); };
   if (x.att === 'in') add('duty', 1, x.duty ? `On duty ${dur(x.duty)}` : 'On duty');
   else if (x.att && x.att !== 'leave') add('duty', 0, 'Missed duty');

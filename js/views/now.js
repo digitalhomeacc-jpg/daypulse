@@ -76,7 +76,8 @@ export function moves(now = new Date()) {
   if (!playing() && !liveTask()) {
     const L = chainFrom(d), f0 = L[0], rt = f0 && f0.kind === 'repeat' && (f0.it.steps?.length || f0.it.items?.length);
     const a0 = f0 ? (peekDay(d)?.c?.[`l:${f0.key}`] || f0.at) : null, am = a0 ? slot(+a0.slice(0, 2) * 60 + +a0.slice(3)) : null;
-    const due = f0 && (am != null ? am - M <= 15 && M - am <= 90 : f0.wake && H >= 4 && H < 13) && !dueNow(now.getTime()).some(x => x.t.key === f0.key && x.how !== 'missed');
+    const Mw = M + (iso(now) === d ? 0 : 1440); // past midnight the waking day goes on: a 12:30 am routine is due at 12:30 am
+    const due = f0 && (am != null ? am - Mw <= 15 && Mw - am <= 90 : f0.wake && H >= 4 && H < 13) && !dueNow(now.getTime()).some(x => x.t.key === f0.key && x.how !== 'missed');
     // In the morning, a planned start beats the generic Get-Up Reset (78).
     if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tap: rt ? { k: 'routine_start', n: f0.key, l: 'Start', live: 1 } : { k: 'task', n: f0.key, l: 'Start', live: 1 }, tag: rt ? `${(f0.it.steps || f0.it.items).length} steps` : `${L.length} in a row`,
       title: rt ? `Start ${f0.name}` : `Start: ${L.slice(0, 3).map(t => t.name).join(' → ')}${L.length > 3 ? ' …' : ''}`,
@@ -282,6 +283,8 @@ export function moves(now = new Date()) {
   // No real meal by the afternoon.
   if (H >= 13 && H < 23 && !meals(d).some(m => m.meal || (+m.kcal || 0) >= 350)) {
     const f = active('foods'), mess = f.find(x => x.meal) || f[0];
+    add({ k: `meal-${d}`, pri: 60, icon: '🍛', ...(mess ? { tap: { k: `meal:${mess.id}`, l: `Log ${mess.name}` } } : {}), tag: 'Fuel', title: 'No real meal logged yet', why: `Protein ${protein(d)} of ${S.settings.proteinGoal} g so far.`, go: mess ? [`Log ${mess.name}`, () => ACT['h-food']?.({ dataset: { id: mess.id } })] : null, alt: ['Other food', () => app.go('health')] });
+  }
   // Building: creatine keeps working only daily; the week's protein stock; the tape on Sundays.
   { const cr = supps().find(x => x.id === 'creatine'), r0 = peekDay(d);
     if (cr && H >= 18 && !r0?.c?.['sp:creatine'] && suppStreak('creatine', addDays(d, -1)) >= 2) add({ k: `cre-${d}`, pri: 47, icon: '⚡', tag: `${suppStreak('creatine', addDays(d, -1))} days in a row`, title: 'Creatine not in yet today', why: 'It works by staying topped up: every day, any time. Don\'t break the streak for a 5-second scoop.', go: ['Took it', () => ACT['sp-tick']({ dataset: { id: 'creatine' } })] });
@@ -289,8 +292,6 @@ export function moves(now = new Date()) {
     if ((dw === 6 || dw === 0) && H >= 9 && H < 21) { const sp = shopPlan(d); if (sp.gap >= 70 && sp.items.length) add({ k: `shop-${d}`, pri: 41, icon: '🛒', tag: 'Weekend', title: `Protein stock: ${sp.items.slice(0, 3).map(x => x.unit === 'egg' ? `${x.n} eggs` : x.name.toLowerCase()).join(', ')}`, why: `You're ${sp.gap} g short over a week. About ₹${sp.cost} covers it.`, go: ['See the list', () => push('shop')] }); }
     const mh = measHist(60), lastM = mh[mh.length - 1]?.d;
     if (dw === 0 && H >= 7 && H < 13 && (S.settings.weightGoal || mh.length) && (!lastM || lastM < addDays(d, -6))) add({ k: `meas-${d}`, pri: 39, icon: '📏', tag: 'Sunday', title: 'Tape and a photo', why: 'Arm, chest, waist, thigh: 2 minutes. The scale can\'t tell muscle from fat; the tape can.', go: ['Measure', () => push('weight')] });
-  }
-    add({ k: `meal-${d}`, pri: 60, icon: '🍛', ...(mess ? { tap: { k: `meal:${mess.id}`, l: `Log ${mess.name}` } } : {}), tag: 'Fuel', title: 'No real meal logged yet', why: `Protein ${protein(d)} of ${S.settings.proteinGoal} g so far.`, go: mess ? [`Log ${mess.name}`, () => ACT['h-food']?.({ dataset: { id: mess.id } })] : null, alt: ['Other food', () => app.go('health')] });
   }
   // Water behind pace (from when you woke).
   if (H >= 9 && H < 22) {
