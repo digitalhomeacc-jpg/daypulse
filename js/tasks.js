@@ -539,7 +539,13 @@ export function dueOn(rp, d, raw) {
   if (rp.pause && d < rp.pause) return null; // paused until that day
   if (rp.until && d > rp.until) return null; // ended
   if (!raw && peekDay(d)?.c?.[`x:r:${rp.id}`]) return null; // skipped today
-  if (rp.n) { if (chk(d, `r:${rp.id}`)) return { since: d }; const L = lastBefore(rp, d); if (!L) return { since: d }; const nx = addDays(L, +rp.n); return nx <= d ? { since: nx } : null; }
+  // Every n days: from the last time it was done (or skipped), never before its "next due" day.
+  if (rp.n) {
+    if (chk(d, `r:${rp.id}`)) return { since: d };
+    const L = lastBefore(rp, d), byL = L ? addDays(L, +rp.n) : null;
+    const nx = rp.next ? (L && L >= rp.next ? byL : rp.next) : byL || d;
+    return nx <= d ? { since: nx } : null;
+  }
   if (!rp.days?.length) return { since: d };
   let o = null; for (let i = 0; i < 7; i++) { const x = addDays(d, -i); if (rp.days.includes(dow(x))) { o = x; break; } }
   if (!o) return null; if (o === d) return { since: d };
@@ -780,7 +786,7 @@ function cleanRepeat(R, name = R.name) {
   if (!x.id) { x.id = uid(); x.start = today(); }
   delete x.iconPick; delete x.pausePick;
   if (!x.at) { delete x.at; delete x.alarm; delete x.order; } if (!(+x.order > 0)) delete x.order; if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm;
-  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.gp || x.gp === 'next' || timerOf(x)?.id !== 'gym') delete x.gp; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
+  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.gp || x.gp === 'next' || timerOf(x)?.id !== 'gym') delete x.gp; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) { delete x.n; delete x.next; } if (!x.next) delete x.next; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
   if (isRoutine(x)) { x.est = routineMin(x); x.autoEst = 1; }
   if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
   return x;
@@ -814,6 +820,7 @@ function repeatView() {
     <div class="lbl">Repeats</div>
     <div class="rp-week" data-key="rp-week" role="group" aria-label="Days of the week">${W.map((w, i) => chip(!R.n && R.days?.includes(i), 'rp-day', i, w, ' rp-d')).join('')}</div>
     <div class="chips flat" style="margin:0 0 12px">${chip(!R.n && !R.days?.length, 'rp-every', 'day', 'Every day')}${chip(!R.n && R.days?.join() === '1,2,3,4,5', 'rp-wk', '1,2,3,4,5', 'Weekdays')}${chip(!R.n && R.days?.join() === '0,6', 'rp-wk', '0,6', 'Weekends')}${EVERY.map(n => chip(+R.n === n, 'rp-n', n, `Every ${n} days`)).join('')}<label class="chip mins${nN ? ' on' : ''}">Every <input type="number" inputmode="numeric" min="2" max="120" data-ch="rp-nn" value="${nN ? R.n : ''}" placeholder="N"> days</label></div>
+    ${R.n ? nextBox(R) : ''}
     <div class="chips flat rp-until" data-key="rp-until" style="margin:-4px 0 12px">${chip(!R.until, 'rp-until0', null, 'No end date')}<label class="chip tpick${R.until ? ' on' : ''}">🏁 ${R.until ? `Until ${fmtDay(R.until)}` : 'Until a date…'}<input type="date" data-ch="rp-until" min="${today()}" value="${R.until || ''}" aria-label="Last day"></label></div>
     <div class="lbl">Time</div>
     <div class="chips flat" style="margin:8px 0 8px">${chip(!R.at && R.when !== 'wake', 'rp-anytime', null, 'Any time')}${chip(R.when === 'wake', 'rp-wake', null, '☀️ First thing after waking')}<label class="chip tpick${R.at ? ' on' : ''}">🕐 ${R.at ? hm(hhmm(R.at)) : 'At a time'}<input type="time" data-ch="rp-at" value="${h(R.at || '')}" aria-label="At a time"></label></div>
@@ -832,6 +839,13 @@ function repeatView() {
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
 }
+// Every n days: when the next one is due. Until then it stays off Today and Flow.
+function nextBox(R) {
+  const d = today(), nx = R.next || null, c = (on, v, l) => `<button class="chip${on ? ' on' : ''}" data-act="rp-next" data-v="${v}">${l}</button>`;
+  return `<div class="rp-next" data-key="rp-next"><span class="rp-nl">Next due</span><div class="chips scroll">${c(nx === d, d, 'Today')}${c(nx === addDays(d, 1), addDays(d, 1), 'Tomorrow')}${c(nx === addDays(d, +R.n), addDays(d, +R.n), `In ${R.n} days`)}<label class="chip tpick${nx && ![d, addDays(d, 1), addDays(d, +R.n)].includes(nx) ? ' on' : ''}">📅 ${nx ? fmtDay(nx) : 'Pick a date'}<input type="date" data-ch="rp-next" min="${d}" value="${nx || ''}" aria-label="Next due"></label></div></div>`;
+}
+ACT['rp-next'] = el => { if (!rdraft) return; keepRName(); rdraft.next = el.dataset.v; haptic(); rr(); };
+CHANGE['rp-next'] = el => { if (!rdraft) return; keepRName(); if (el.value) rdraft.next = el.value; else delete rdraft.next; haptic(); rr(); };
 // A gym to-do: which workout it runs. Starting it loads the exercises, then it's set → rest → set,
 // exercise by exercise, on the Gym screen; the Strength timer runs the whole session.
 export function gymBox(gp, act) {
@@ -872,14 +886,21 @@ INPUT['rp-ic'] = el => {
 };
 ACT['rp-icons'] = () => { if (!rdraft) return; keepRName(); rdraft.iconPick = !rdraft.iconPick; haptic(); refreshSheet(); };
 ACT['rp-icon'] = el => { if (!rdraft) return; rdraft.icon = el.dataset.v; rdraft.iconPick = false; haptic(); rr(); };
-ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, order: 0, ...p }))); if (!p.n) delete rdraft.n; haptic(); rr(); };
-ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; haptic(); rr(); };
-ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
-ACT['rp-wk'] = el => { if (!rdraft) return; delete rdraft.n; rdraft.days = el.dataset.v.split(',').map(Number); haptic(); rr(); };
+ACT['rp-pre'] = el => { const p = PRESETS[+el.dataset.i]; if (!p || !rdraft) return; Object.assign(rdraft, JSON.parse(JSON.stringify({ days: [], at: '', items: [], est: null, n: null, order: 0, ...p }))); if (!p.n) { delete rdraft.n; delete rdraft.next; } else rdraft.next = addDays(today(), +p.n); haptic(); rr(); };
+ACT['rp-every'] = () => { if (!rdraft) return; rdraft.days = []; delete rdraft.n; delete rdraft.next; haptic(); rr(); };
+ACT['rp-day'] = el => { if (!rdraft) return; const v = +el.dataset.v; delete rdraft.n; delete rdraft.next; rdraft.days = rdraft.days?.includes(v) ? rdraft.days.filter(x => x !== v) : [...(rdraft.days || []), v].sort(); haptic(); rr(); };
+ACT['rp-wk'] = el => { if (!rdraft) return; delete rdraft.n; delete rdraft.next; rdraft.days = el.dataset.v.split(',').map(Number); haptic(); rr(); };
 ACT['rp-until0'] = () => { if (!rdraft) return; delete rdraft.until; haptic(); rr(); };
 CHANGE['rp-until'] = el => { if (!rdraft) return; if (el.value) rdraft.until = el.value; else delete rdraft.until; haptic(); rr(); };
-ACT['rp-n'] = el => { if (!rdraft) return; rdraft.n = +el.dataset.v; rdraft.days = []; haptic(); rr(); };
-CHANGE['rp-nn'] = el => { if (!rdraft) return; const v = Math.round(+el.value); if (v >= 2) { rdraft.n = Math.min(120, v); rdraft.days = []; } else if (!el.value) delete rdraft.n; haptic(); rr(); };
+const setEveryN = n => {
+  const prev = +rdraft.n || 0, d = today();
+  rdraft.n = n; rdraft.days = [];
+  if (!rdraft.next || (prev && rdraft.next === addDays(d, prev))) {
+    if (!isLive() || !lastBefore(rdraft, d)) rdraft.next = addDays(d, n);
+  }
+};
+ACT['rp-n'] = el => { if (!rdraft) return; setEveryN(+el.dataset.v); haptic(); rr(); };
+CHANGE['rp-nn'] = el => { if (!rdraft) return; const v = Math.round(+el.value); if (v >= 2) setEveryN(Math.min(120, v)); else if (!el.value) { delete rdraft.n; delete rdraft.next; } haptic(); rr(); };
 ACT['rp-anytime'] = () => { if (!rdraft) return; keepRName(); delete rdraft.when; rdraft.at = ''; haptic(); rr(); };
 ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === 'wake') delete rdraft.when; else { rdraft.when = 'wake'; rdraft.at = ''; } haptic(); rr(); };
 ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
@@ -896,11 +917,12 @@ CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value
 ACT['rp-save'] = () => {
   if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
   const at = document.querySelector('[data-ch="rp-at"]')?.value; if (at) { rdraft.at = at; delete rdraft.when; }
+  const nx = document.querySelector('[data-ch="rp-next"]')?.value; if (nx && rdraft.n) rdraft.next = nx;
   const x = cleanRepeat(rdraft, name);
   const L = S.lists.repeats = S.lists.repeats || [], i = L.findIndex(y => y.id === x.id); if (i >= 0) L[i] = x; else L.push(x);
   rdraft = null; touch('lists'); haptic(2); commit(); closeSheet(); toast(`${x.icon} ${x.name} · ${scheduleText(x)}`);
 };
-ACT['rp-done'] = () => { if (!rdraft) return; keepRName(); if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
+ACT['rp-done'] = () => { if (!rdraft) return; keepRName(); const nx = document.querySelector('[data-ch="rp-next"]')?.value; if (nx && rdraft.n) rdraft.next = nx; if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
 ACT['rp-del'] = () => { if (!rdraft) return; const id = rdraft.id, L = S.lists.repeats || [], i = L.findIndex(y => y.id === id); if (i < 0) return; const [gone] = L.splice(i, 1); rdraft = null; touch('lists'); haptic(); commit(); closeSheet(); toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); }); };
 ACT['rp-dup'] = () => {
   if (!rdraft || !isLive()) return; keepRName(); persist(true);
