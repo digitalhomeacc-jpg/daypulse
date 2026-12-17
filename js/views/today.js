@@ -1,13 +1,13 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { lightsOutFor } from '../ideal.js';
 import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
-import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
+import { ring, bar, seg, CHECK, ICON, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
 import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
 import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
-import { pgDay } from '../pg27.js';
+import { pgDay, pgToday } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { topStrip, focusScore } from './drive.js';
 import { blueprintCard } from './dossier.js';
@@ -32,21 +32,63 @@ import { briefCard } from './briefcard.js';
 import { aiCard } from './coachai.js';
 import { calStrip } from './calview.js';
 import { wxStrip } from './wxview.js';
-import { todayPro } from '../replan.js';
+import { todayPro, energyBudget } from '../replan.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
+// The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
+// Counts only: no names, so nothing private shows here or in its breakdown.
+export function dayParts(d = today()) {
+  const r = peekDay(d), T = tasksOn(d).filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`]);
+  const F = floorOn(d), G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
+  const parts = [['To-dos', T.filter(t => isDone(d, t.key)).length, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
+  const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
+  return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
+}
+// Ambient glow at the top of the screen: duty (steel-crimson), focus (teal, something running),
+// low (slate: short battery), peak (gold: a full tank). Set lightly on each Today/Flow render.
+export function setVibe(d = today()) {
+  let v = 'focus';
+  try {
+    const E = energyBudget(d), mood = peekDay(d)?.mood;
+    v = running()?.c === 'duty' ? 'duty' : liveTask() ? 'focus' : E.pct <= 70 || (mood && mood <= 2) ? 'low' : E.pct >= 90 ? 'peak' : 'focus';
+  } catch { /* keep focus */ }
+  if (document.documentElement.dataset.vibe !== v) document.documentElement.dataset.vibe = v;
+}
+// An original, angular bat silhouette (68×42), filled from the bottom by the day's completion.
+const BAT = '2,11 12,6 22,5 29,10 31,3 33,8 35,8 37,3 39,10 46,5 56,6 66,11 61,21 56,19 52,29 46,25 40,37 34,41 28,37 22,25 16,29 12,19 7,21';
+function batEmblem(pct) {
+  const y = (42 * (1 - pct / 100)).toFixed(1);
+  return `<button type="button" class="bat${pct >= 100 ? ' bat-full' : ''}" data-act="bat-break" data-key="bat" aria-label="Today ${pct}% complete. Show the breakdown">
+    <svg viewBox="0 0 68 42" width="68" height="42" aria-hidden="true"><defs><clipPath id="bat-clip"><polygon points="${BAT}"/></clipPath>
+      <linearGradient id="bat-gold" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#E5B84B"/><stop offset="1" stop-color="#F6D365"/></linearGradient></defs>
+      <polygon points="${BAT}" fill="#141922"/>
+      <g clip-path="url(#bat-clip)"><rect class="bat-fill" x="0" y="${y}" width="68" height="${(42 - y).toFixed(1)}" fill="url(#bat-gold)"/>${pct > 0 && pct < 100 ? `<rect class="bat-crest" x="-24" y="${y}" width="24" height="1.6"/>` : ''}</g>
+      <polygon points="${BAT}" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1" stroke-linejoin="miter"/></svg>
+    <span class="bat-pct num">${pct}%</span></button>`;
+}
 function greet(d) {
   const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), H = now.getHours(), rec = peekDay(d);
   // The day runs 4 am to 4 am: a first open at 00:14 is still last night, not when you got up.
   const seen = rec?.seen ? new Date(rec.seen).getHours() * 60 + new Date(rec.seen).getMinutes() : null, up = seen != null && seen >= 240 ? seen : 7 * 60;
   const bed = bedMin(), end = bed < 240 ? bed + 1440 : bed < up ? bed + 1440 : bed;
   const m = M < 240 ? M + 1440 : M, frac = Math.max(0, Math.min(1, (m - up) / Math.max(60, end - up))), left = Math.max(0, end - m);
-  const P = tasksOn(d).filter(t => t.kind === 'plan' || t.kind === 'repeat'), dn = P.filter(t => isDone(d, t.key)).length;
   const duty = running()?.c === 'duty', hi = duty && (H < 5 || H >= 22) ? 'On the night shift' : H < 5 ? 'Still up' : H < 12 ? 'Good morning' : H < 17 ? 'Good afternoon' : 'Good evening';
   const ns = String(S.settings.northStar ?? DEFAULT_NORTH_STAR).trim();
-  return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${duty && !left ? 'today counts until the shift ends' : left ? `${dur(left)} of your day left` : 'Time to wind down'}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i>${ns ? `<div class="ns-line ns-today">${h(ns)}</div>` : ''}</div>`;
+  const big = left ? dur(left) : duty ? 'On shift' : 'Wind down', cap = duty && !left ? 'today counts until the shift ends' : left ? 'of your day left' : 'lights out is here';
+  return `<div class="card hero" data-key="greet"><div class="hero-l"><div class="hero-hi">${ICON.spark}<b>${hi}</b></div>
+    <div class="hero-big"><b class="num">${big}</b><span>${cap}</span></div>
+    <i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i>${ns ? `<div class="ns-line ns-today">${h(ns)}</div>` : ''}</div>
+    ${batEmblem(dayParts(d).pct)}</div>`;
 }
+ACT['bat-break'] = () => openSheet(() => {
+  const P = dayParts(today());
+  return `<h3 class="bb-h">${ICON.target} Today, all of it</h3><p class="lead num">${P.dn} of ${P.all} done · <b>${P.pct}% complete</b></p>
+    <div class="card flush bb-list">${P.parts.map(([n, a, b]) => `<div class="row"><span class="grow"><div class="t">${n}</div></span><span class="num bb-v">${a}/${b}</span><i class="bb-bar"><i style="width:${b ? Math.round(a / b * 100) : 0}%"></i></i></div>`).join('')}</div>
+    <p class="hint">${P.parts.map(([n, a, b]) => `${n} ${a}/${b}`).join(' · ')} · ${P.pct}% complete</p>
+    <button class="btn block" data-act="bat-close">Close</button>`;
+}, { cls: 'bb-sheet' });
+ACT['bat-close'] = () => closeSheet();
 export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 export const COACH = {
   1: ['Drained', 'You don\'t need to fix everything. Tap the 5-Min Get-Up Reset and go one minute at a time.'],
@@ -134,7 +176,7 @@ function dayCard(d) {
 
   const headRight = `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${counted.length && doneAll === counted.length ? '<b class="good-t">✓ All done</b>' : `${doneAll}/${counted.length}`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low' : '⚡ Full'}</button></span>`;
 
-  return `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${todayPro(d)}${d === today() ? topStrip(d) : ''}
+  return `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>${ICON.check}Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${todayPro(d).replace('>⚡ ', `>${ICON.bolt} `)}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="day">
     ${d === today() ? runRow(d) : ''}${dutyRow}${bundle}
     ${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(f => floorRow(d, f)).join('')}${empty}${quick}${openMain.map(t => taskRow(d, t, live)).join('')}
@@ -156,6 +198,7 @@ function dayCard(d) {
 }
 
 export function render() {
+  setVibe();
   const d = today(), rec = peekDay(d), T = tier(), mood = rec?.mood, hour = new Date().getHours(), coach = mood ? COACH[mood] : null;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}

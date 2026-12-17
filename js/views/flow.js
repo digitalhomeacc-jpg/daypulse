@@ -11,7 +11,7 @@ import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, took
 import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, sleepHours } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun } from '../player.js';
-import { bedMin, topBar } from './today.js';
+import { bedMin, topBar, setVibe } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
@@ -100,6 +100,7 @@ function timerStrip() {
 }
 export function renderRoot() {
   const d = S.ui.flowDay || today();
+  setVibe();
   return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<button class="link" data-act="bl-add" data-d="${d}">Add</button>`)}
     ${timerStrip()}
     ${renderFlowBody(d)}`;
@@ -199,7 +200,7 @@ function renderFlowBody(d) {
     // Nothing timed on now: the first open first-thing one, in the morning.
     const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.v?.s !== 'miss' && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
     const out = []; let end = null, nowPut = !isT || (!!cur && cur.at != null);
-    const nowRow = gap => `<div class="fl-now" data-key="fl-now"><span class="fl-tm num">${hm(M)}</span><i></i><span class="fl-nt">Now${gap ? ` · ${gap}` : ''}</span></div>`;
+    const nowRow = gap => `<div class="fl-now" data-key="fl-now"><span class="fl-tm num"><b>${hm(M)}</b></span><i></i><span class="fl-nt">Now${gap ? ` · ${gap}` : ''}</span></div>`;
     // Screen time, greyed in between: phone stretches (sessions under 3 min apart joined), 5 min+.
     const SR = d <= T ? screenRuns(d) : []; let si = 0;
     // Phone time while on duty goes on the duty line itself, not as rows inside it.
@@ -246,14 +247,16 @@ function renderFlowBody(d) {
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">📅 ${allDay.map(e => `${calKind(e) === 'exam' ? '📝 ' : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${isT ? ancLine(d) : ''}
-      ${d >= T ? proBar(d) + energyStrip(d) : ''}
+      ${d >= T ? proBar(d) + energyStrip(d).replace('<b class="num">⚡ ', `<b class="num">${ICON.bolt} `) : ''}
       ${inboxPill(d, tray)}
       ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
-      <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
+      <div class="fl-list z${zoomI()}" data-key="fl-list">${out.map(rail).join('') || ''}</div>
       ${!L.length && !wake.length && !slRow ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
       ${note('Tap a block to start it, move it, or say how it went. Start plays it step by step with what comes next, so the day keeps rolling.')}
       ${d > T ? related([['plan', null, '⏱', 'How long things really take']]) : dayMore(d)}`;
 }
+// A timed row carries its pill's colour on the whole row, for the tinted surface and its left rail.
+const rail = r => { if (!r.startsWith('<div class="fl-i')) return r; const c = /--c:([^;"]+)/.exec(r); return c ? r.replace('<div class="fl-i', `<div style="--c:${c[1]}" class="fl-i`) : r; };
 // One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
 SCREENS.day = SCREENS.flow;
 // The Inbox: what has no time yet (your to-dos and PG27's open items), one pill that opens to
