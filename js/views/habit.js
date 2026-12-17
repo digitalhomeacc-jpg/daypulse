@@ -13,7 +13,7 @@ import { pgLinked, pgLive } from '../pg27.js';
 import { neetCards } from './neet.js';
 import { ring, strip, easyDay, smallOf, anchorOf, anchorLine, ANCHORS } from '../floorx.js';
 import { payback, weakDay, timing, strength } from '../analysis.js';
-import { cpill, strip as cstrip, collecting } from './dossier.js';
+import { cpill, strip as cstrip, collecting, blueprintCard } from './dossier.js';
 import { hm } from '../core.js';
 
 const item = id => active('floor').find(f => f.id === id);
@@ -128,6 +128,7 @@ SCREENS.floor = { title: () => 'The Floor', action: () => '<button class="link" 
   return `${bounceCard(d)}${stats([[`${fl.filter(f => floorDone(d, f)).length}/${fl.length}`, 'done today'], [done.length ? `${won}/${done.length}` : '–', 'days won, 30d'], [pct(avg(done.map(floorPct))), 'average day']])}
     ${sec('30 days', 'f30', '% of the Floor')}${card(bars(v, { goal: 100, dayList: L, color: 'var(--accent)', max: 100, tip: x => `${x}% of the Floor` }), 'f-b')}
     ${group('On the Floor', fl.map(r), 'f-on')}
+    ${blueprintCard('f-bp')}
     ${bl.length ? group('Built habits', bl.map(r), 'f-bl') : ''}
     ${note('Do an item 21 days straight and it can leave the Floor as a built habit. Miss a built one 3 times in a week and it comes back.')}
     ${related([['ctx', { m: 'floor' }, '🧩', 'What moves the Floor'], ['consistency', null, '🗓️', 'Consistency'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
