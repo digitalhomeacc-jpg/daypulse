@@ -31,7 +31,7 @@ function mainView() {
     ${navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`)}
     ${a ? '' : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study')}
   </div>
-  ${dmApp() ? `<div class="grouped">${navRow('s-dm', ICON.sliders, '#30b0c7', 'DoctorMe settings', 'Places, alarms, haptics, Apple Health, setup check')}${navRow('s-siri', ICON.sparkle, '#bf5af2', 'Siri & AI', 'What you can say · on-device AI')}${navRow('s-cal', ICON.cal, '#ff453a', 'Calendar & Reminders', 'Your calendar in Flow · your plan on the calendar · to-dos both ways')}${navRow('s-music', ICON.wave, '#ff2d55', 'Music & sound', 'Study playlist with Study · noise at lights out')}</div>` : ''}
+  ${dmApp() ? `<div class="grouped">${navRow('s-dm', ICON.sliders, '#30b0c7', 'DoctorMe settings', 'Places, alarms, haptics, Apple Health, setup check')}${navRow('s-siri', ICON.sparkle, '#bf5af2', 'Siri & AI', 'What you can say · on-device AI')}${navRow('s-cal', ICON.cal, '#ff453a', 'Calendar & Reminders', 'Your calendar in Flow · your plan on the calendar · to-dos both ways')}${navRow('s-music', ICON.wave, '#ff2d55', 'Music & sound', 'Study playlist with Study · noise at lights out')}${navRow('s-wx', ICON.cloud, '#0a84ff', 'Weather & daylight', 'Walk window · sunset · low-daylight days')}</div>` : ''}
   <div class="grouped">
     ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
     ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
@@ -55,6 +55,7 @@ function mainView() {
 }
 ACT['s-setup'] = () => openSetup();
 ACT['s-music'] = () => import('./musicview.js').then(m => openSheet(m.musicView));
+ACT['s-wx'] = () => import('./wxview.js').then(m => openSheet(m.wxView));
 ACT['s-siri'] = () => import('./coachai.js').then(m => openSheet(m.siriView));
 ACT['s-cl'] = () => import('../clean.js').then(m => m.openClean({ back: 'Settings' }));
 ACT['s-wn'] = () => import('./extra.js').then(m => m.whatsNew(true, { back: 'Settings' }));

@@ -1532,3 +1532,5 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .cal-s .em { font-size: 18px; }
 .cal-s b { font-weight: 600; }
 .fl-cal .fl-p { opacity: .85; }
+.wx-s { padding: 10px 14px; }
+.wx-s .btn.sm { flex: none; }

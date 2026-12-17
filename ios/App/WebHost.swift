@@ -237,6 +237,12 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
                 guard let data = try? JSONSerialization.data(withJSONObject: o), let js = String(data: data, encoding: .utf8) else { return }
                 web?.evaluateJavaScript("window.__dmMusic && window.__dmMusic(\(js))", completionHandler: nil)
             }
+        case "wxloc":
+            // Roughly where you are (the hospital in Places, else one fix), for weather and daylight.
+            let web = m.webView
+            Where.shared.find { [weak web] la, lo, src in
+                web?.evaluateJavaScript("window.__dmLoc && window.__dmLoc({lat:\(la),lon:\(lo),src:'\(src)'})", completionHandler: nil)
+            }
         case "aiq":
             // Can this iPhone run Apple's on-device model? The page shows the reason when it can't.
             let st = AI.state()

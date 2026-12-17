@@ -12,6 +12,7 @@ import { setsOn, gymOn, planOf, exOf } from './body.js';
 import { score } from './analysis.js';
 import { brief } from './brief.js';
 import { calEvents } from './cal.js';
+import { wxFacts } from './weather.js';
 
 /* ---------- what's private ---------- */
 const privWords = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
@@ -32,6 +33,7 @@ export function facts(d = today(), o = {}) {
   if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
   const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} goal.`);
   const pg = pgDay(d); if (pg?.duty?.mins) L.push(`Hospital duty: ${dur(pg.duty.mins)}.`);
+  const wf = wxFacts(d); if (wf) L.push(wf);
   const CE = calEvents(d); if (CE.length) L.push(`Calendar: ${CE.slice(0, 8).map(e => `${e.t}${e.all ? ' (all day)' : ` ${hm(e.at)}–${hm((e.at + e.len) % 1440)}`}`).join('; ')}.`);
   const st = stepsSrc(d); if (st.v) L.push(`Steps: ${st.v.toLocaleString('en-IN')}.`);
   const w = water(d), wg = +S.settings.waterGoal || 0; if (w || wg) L.push(`Water: ${w} ml${wg ? ` of ${wg}` : ''}.`);
