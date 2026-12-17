@@ -13,7 +13,8 @@ import { exOf, planOf } from '../body.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
-import { chainFrom, playing } from '../player.js';
+import { chainFrom, playing, routineStepDone } from '../player.js';
+import { stepsOf } from '../tasks.js';
 import { internCount } from './duty.js';
 import { topStrip, focusScore } from './drive.js';
 
@@ -191,9 +192,10 @@ function weekCard(d) {
 }
 // A routine (brush + shower + skincare under one name, one time, one timer) on the Floor card.
 export function routineRow(d, t, live = liveTask()) {
-  const items = (t.it.items || []).map(id => S.lists.floor?.find(f => f.id === id && !f.archived)).filter(Boolean);
+  // Its steps, each ticked in this routine (a Brush shared with the Night routine has its own tick here).
+  const items = stepsOf(t.it, d);
   const P = playing(), mine = P?.src === t.key, go_ = d === today() && !isDone(d, t.key) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${(t.it.steps || t.it.items || []).length} steps`}</button>` : '';
-  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(f => `<button class="chip${chk(d, `f:${f.id}`) || isDone(d, `f:${f.id}`) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div>`;
+  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(s => `<button class="chip${routineStepDone(d, t, s) ? ' on' : ''}" data-act="rt-step" data-k="${h(t.key)}" ${s.f ? `data-f="${h(s.f)}"` : `data-n="${h(s.n)}"`}>${h(s.icon || '•')} ${h(s.n)}</button>`).join('')}</div>`;
 }
 // The task-only live card (tasks whose timer isn't a Map timer).
 export function liveTaskCard() {

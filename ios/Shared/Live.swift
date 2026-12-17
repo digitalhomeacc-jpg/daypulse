@@ -179,7 +179,21 @@ enum Live {
         var s = Store.snapObject(app)
         var list = ((s["live"] as? [[String: Any]]) ?? []).filter { ($0["id"] as? String) != app }
         let now = Date().timeIntervalSince1970 * 1000
-        if app == "dp" {
+        if app == "dp", kind.hasPrefix("routine_") {
+            // A routine started (or moved on) from a widget: its step-by-step card at once, with the
+            // step's countdown, before the app has even woken up to send its own.
+            list = list.filter { ($0["id"] as? String) != "routine" }
+            let pl = J(s["pl"]), st = pl["s"].arr, c = pl["cur"].int
+            if kind != "routine_end", !pl.isNil, c < st.count {
+                let a = pl["a"].num ?? now
+                var x: [String: Any] = ["id": "routine", "t": st[c]["n"].str ?? "Step", "i": st[c]["i"].str ?? (pl["i"].str ?? "▶"), "c": "#a78bfa",
+                                        "sub": "\(pl["n"].str.map { $0 + " · " } ?? "")step \(c + 1) of \(st.count)", "a": a, "k": c + 1, "of": st.count,
+                                        "b": [["l": "Next step", "s": "forward.end.fill", "k": "routine_next", "n": "", "fx": "next"], ["l": "Stop", "s": "stop.fill", "k": "routine_end", "n": "", "fx": "end"]]]
+                if let m = st[c]["m"].num, m > 0 { x["cd"] = a + m * 60_000; x["cdl"] = "Step" }
+                list.insert(x, at: 0)
+            }
+            if !J(s["run"]).isNil, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) { list.append(old) }
+        } else if app == "dp" {
             let run = J(s["run"])
             // Sleep never gets a Lock Screen card.
             if !run.isNil, kind.hasPrefix("toggle:") || kind.hasPrefix("start:") || kind == "task", !kind.hasSuffix(":sleep"), kind != "shutdown" {

@@ -75,9 +75,14 @@ export const isDone = (d, key) => {
     if (t.it.pg && pgDone(d, t.it.pg)) return true;
     // A routine is done when each Floor item in it is, unless another routine has one of them too:
     // brushing in the morning doesn't do the night routine's brushing. Those need their own tick.
-    const fl = (t.it.items || []).map(id => active('floor').find(f => f.id === id)).filter(Boolean);
-    const shared = key.startsWith('r:') && fl.some(f => repeats().some(rp => `r:${rp.id}` !== key && (rp.items || []).includes(f.id)));
-    if (fl.length && !shared && fl.every(f => floorDone(d, f))) return true;
+    // Each step counts on its own: its own tick in this routine (rs:), or its Floor item when no
+    // other routine has that item. A step with no Floor item needs its own tick.
+    if (isRoutine(t.it)) {
+      const st = stepsOf(t.it, d), c = peekDay(d)?.c || {};
+      const shared = id => sharedStep(d, key, id);
+      const fd = id => { const f = active('floor').find(x => x.id === id); return f ? floorDone(d, f) : false; };
+      if (st.length && st.every(s => c[`rs:${key}:${s.f || s.n}`] || (s.f && !shared(s.f) && fd(s.f)))) return true;
+    }
     // "Brush" planned for the morning and "Brush teeth" on the Floor are the same thing.
     const tw = key.startsWith('t:') && !t.it.items ? floorTwin(t.name) : null; if (tw && floorDone(d, tw)) return true;
     return !!autoProg(t.it, d)?.done;
@@ -529,6 +534,8 @@ export function stepsOf(rp, d = today()) {
 // Make the steps editable: the list written out, minutes included.
 const ownSteps = R => { if (!R.steps?.length) R.steps = stepsOf(R).map(s => s.f ? { f: s.f, min: s.min } : { n: s.n, min: s.min }); return R.steps; };
 // A routine (a repeat with steps) is as long as its steps: its length is never set by hand.
+// Another routine has this Floor item as a step too (brushing in the morning and at night).
+export const sharedStep = (d, key, id) => repeats().some(rp => `r:${rp.id}` !== key && isRoutine(rp) && stepsOf(rp, d).some(s => s.f === id));
 export const isRoutine = rp => !!(rp?.items?.length || rp?.steps?.length);
 export const routineMin = (rp, d = today()) => stepsOf(rp, d).reduce((a, x) => a + x.min, 0) || null;
 // Each step's clock time, from the routine's start (its time, or when you got up), one after another.

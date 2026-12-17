@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { hooks, dayHooks, iso, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn, nowMin } from './core.js';
+import { hooks, dayHooks, iso, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn, nowMin, slot, minIn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -18,7 +18,7 @@ import { pace } from './views/quit.js';
 import { applyQuick } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
-import { pgDay } from './pg27.js';
+import { pgDay, pgFlow } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun, stopRoutine, routineOwns } from './player.js';
 import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
@@ -177,9 +177,10 @@ function glance(t) {
       const rt = (out.rt || []).find(y => y.k === x.key); let m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
       // Done (or going) late: the row sits where it really happened, as in Flow.
       const ok = isDone(t, x.key), s0 = startOf(t, x.key), dt = ok && !s0 ? doneAt(t, x.key) : null;
-      let a = mm(at), len = m;
-      if (s0 && Math.abs(minOfDay(s0) - a) > 10) { a = minOfDay(s0); len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
-      else if (dt && dayOf(dt) === t && minOfDay(dt) - m - a > 10) a = Math.max(0, minOfDay(dt) - Math.round(m));
+      /* A time before 4 am is the end of the day (the 00:30 night routine is tonight's, not last night's). */
+      let a = slot(mm(at)), len = m;
+      if (s0 && Math.abs(minIn(t, s0) - a) > 10) { a = minIn(t, s0); len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
+      else if (dt && dayOf(dt) === t && minIn(t, dt) - m - a > 10) a = Math.max(0, minIn(t, dt) - Math.round(m));
       m = len;
       rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}) });
     }
@@ -196,7 +197,10 @@ function glance(t) {
     // Measured from tonight's date: after midnight today() has moved on but tonight hasn't.
     const n = tonight(), o = lightsOutFor(n), sm = shutdownMin();
     let e = o != null ? o : sm != null ? sm + 30 : 1410; if (e < 240) e += 1440;
-    return { b: parseD(t).getTime(), e: parseD(n).getTime() + e * 6e4, src: o != null ? 'lights out' : 'bed' };
+    /* Study planned comes from PG27's own day plan (its study blocks, with what's done of each), so it
+       reads as PG27 does; the ideal day's study blocks only stand in when PG27 has no plan today. */
+    const F = pgFlow(t), st = F.length ? F.map(b => ({ a: slot(+b.from.slice(0, 2) * 60 + +b.from.slice(3, 5)), m: Math.round(+b.m), got: Math.round(+b.got || 0) })) : null;
+    return { b: parseD(t).getTime(), e: parseD(n).getTime() + e * 6e4, src: o != null ? 'lights out' : 'bed', ...(st ? { st } : {}) };
   });
   // Siri and the Shortcuts app: what the questions are answered from ("How's my day", "How did I
   // sleep", "What's next", "My next set"), and the lists the voice commands pick from.

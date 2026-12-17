@@ -9,7 +9,7 @@
 import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
-import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf } from './tasks.js';
+import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep } from './tasks.js';
 import { confetti } from './motion.js';
 import { ding } from './audio.js';
 
@@ -59,7 +59,26 @@ export const playDay = () => { for (const d of [today(), addDays(today(), -1)]) 
 export const playing = () => { const P = peekDay(playDay())?.play; return P?.steps?.length ? P : null; };
 const keyOf = x => x?.g || x?.k || null; // the task whose timer runs during this step
 // A plain step ("Drink water") is done when Next was tapped on it (x.ok).
-const stepDone = (d, x) => x.f ? !!active('floor').find(f => f.id === x.f && floorDone(d, f)) : x.k ? isDone(d, x.k) : !!x.ok;
+const floorOk = (d, id) => !!active('floor').find(f => f.id === id && floorDone(d, f));
+// A routine's step is done when it was ticked in that routine (rs:<routine>:<step>) or the routine is
+// done. A Floor item two routines share (Brush in the morning and at night) needs its own tick in
+// each, so last night's brush never fills this morning's routine; one only this routine holds also
+// counts when it was ticked straight on the Floor.
+export const stepKey = x => `rs:${x.g}:${x.f || x.n}`;
+const sharedF = (d, f, g) => sharedStep(d, g, f);
+const stepDone = (d, x) => {
+  if (x.g) { if (peekDay(d)?.c?.[stepKey(x)] || isDone(d, x.g)) return true; return x.f ? !sharedF(d, x.f, x.g) && floorOk(d, x.f) : !!x.ok; }
+  return x.f ? floorOk(d, x.f) : x.k ? isDone(d, x.k) : !!x.ok;
+};
+// For the Floor card's routine chips: the same answer the widgets and the player give.
+export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || null, n: s.n });
+ACT['rt-step'] = el => {
+  const d = today(), t = taskBy(d, el.dataset.k); if (!t) return;
+  const x = { g: t.key, f: el.dataset.f || null, n: el.dataset.n || '' }, r = day(d), k = stepKey(x), was = stepDone(d, x);
+  if (was) { delete r.c[k]; if (x.f && !sharedF(d, x.f, x.g) && floorOk(d, x.f)) setDone(d, `f:${x.f}`, false); if (isDone(d, t.key)) setDone(d, t.key, false); }
+  else { r.c[k] = Date.now(); if (x.f && !floorOk(d, x.f)) setDone(d, `f:${x.f}`, true); }
+  stampDay(d); haptic(); commit();
+};
 // The step playing now, for the widget: routine, step, n of N, and when the step's minutes run out.
 export function playSnap() {
   const P = playing(), x = P?.steps?.[P.i]; if (!x) return null;
@@ -116,7 +135,8 @@ function finishStep(d, P, st) {
   P.log = { ...(P.log || {}), [P.i]: { s: Math.round(s), st } };
   if (st === 'done') {
     if (!x.f && !x.k) x.ok = 1;
-    if (x.f) { if (!stepDone(d, x)) setDone(d, `f:${x.f}`, true); (r.tm ||= {})[`f:${x.f}`] = Math.max(1, Math.round(s / 60)); }
+    if (x.g) r.c[stepKey(x)] = Date.now(); // this routine's own tick
+    if (x.f) { if (!floorOk(d, x.f)) setDone(d, `f:${x.f}`, true); (r.tm ||= {})[`f:${x.f}`] = Math.max(1, Math.round(s / 60)); }
     if (x.k) { const lt = liveTask(); if (lt?.key === x.k) stopTask(true); else if (!isDone(d, x.k)) setDone(d, x.k, true); }
   } else if (x.k) { const lt = liveTask(); if (lt?.key === x.k) stopTask(false); }
 }
@@ -138,7 +158,8 @@ function next(st = 'done') {
 function back() {
   const d = playDay(), P = playing(); if (!P || P.i < 1) return;
   const i = P.i - 1, x = P.steps[i];
-  if (x.f && stepDone(d, x)) setDone(d, `f:${x.f}`, false);
+  if (x.g) { const c = day(d).c; delete c[stepKey(x)]; }
+  if (x.f && floorOk(d, x.f) && !(x.g && sharedF(d, x.f, x.g))) setDone(d, `f:${x.f}`, false);
   delete x.ok;
   if (x.k && isDone(d, x.k)) setDone(d, x.k, false);
   if (P.log) delete P.log[i];

@@ -51,7 +51,8 @@ struct RoutineState {
     let curStart: Date    // when the current step started (running), or when it would
     let finished: Bool
 
-    private static func minuteDate(_ m: Double, _ now: Date) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(m * 60) }
+    /// Minutes count from DayPulse's day (after midnight, a 12:30a routine is still tonight's: 1470).
+    private static func minuteDate(_ m: Double, _ base: Date) -> Date { base.addingTimeInterval(m * 60) }
 
     /// The routine picked; else the one playing; else the next one today not done yet.
     static func make(_ s: J, pick: String, now: Date) -> RoutineState? {
@@ -62,7 +63,7 @@ struct RoutineState {
             return RoutineState(k: pl["src"].str ?? "", n: pl["n"].str ?? "", i: pl["i"].str ?? "▶", steps: st, live: true, paused: pl["p"].bool,
                                 cur: min(pl["cur"].int, max(0, st.count - 1)), curStart: a, finished: false)
         }
-        let nowM = Double(Calendar.current.component(.hour, from: now) * 60 + Calendar.current.component(.minute, from: now))
+        let base = tlBase(s) ?? Calendar.current.startOfDay(for: now), nowM = (now.timeIntervalSince(base) / 60).rounded(.down)
         func total(_ r: J) -> Double { r["s"].arr.reduce(0) { $0 + ($1["m"].num ?? 0) } }
         let r = pick.isEmpty
             ? (rts.first { !$0["ok"].bool && ($0["at"].num ?? 0) + total($0) >= nowM } ?? rts.first { !$0["ok"].bool } ?? rts.first)
@@ -74,7 +75,7 @@ struct RoutineState {
         var start = now
         if let at = r["at"].num {
             let before = st.prefix(cur).reduce(0) { $0 + $1.m }
-            let planned = minuteDate(at + before, now)
+            let planned = minuteDate(at + before, base)
             if planned > now { start = planned }
         }
         return RoutineState(k: r["k"].str ?? "", n: r["n"].str ?? "", i: r["i"].str ?? "🔁", steps: st, live: false, paused: false,
@@ -205,11 +206,19 @@ struct RoutineView: View {
             Glyph(emoji: r.i, size: 15)
             VStack(alignment: .leading, spacing: 0) {
                 Text(r.n).font(.system(size: 13, weight: .bold)).lineLimit(1)
-                Text(subtitle(r))
+                subtitleText(r)
                     .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// Running: the time left on the whole routine counts down live, beside the steps done.
+    private func subtitleText(_ r: RoutineState) -> Text {
+        if r.live && !r.paused && e.date < r.ends {
+            return Text("\(r.doneCount) of \(r.steps.count) · ") + Text(timerInterval: e.date...r.ends, countsDown: true) + Text(" left · ends \(clockText(r.ends))")
+        }
+        return Text(subtitle(r))
     }
 
     private func subtitle(_ r: RoutineState) -> String {
@@ -315,7 +324,11 @@ struct RoutineWidget: Widget {
 struct TLRow {
     let k: String, i: String, n: String, a: Double, m: Double, ok: Bool, ty: String, run: Bool, steps: Int
     let ra: Date?         // when the one running really started (its clock counts up from there)
-    init(_ x: J) {
+    /// The day's midnight the minutes count from (DayPulse's day can run past midnight: a row at
+    /// 1470 is 12:30a tonight). Without it, today's calendar midnight.
+    let base: Date?
+    init(_ x: J, base: Date? = nil) {
+        self.base = base
         k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(5, x["m"].num ?? 30)
         ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int
         ra = (x["ra"].num ?? 0) > 0 ? Date(ms: x["ra"].num ?? 0) : nil
@@ -329,11 +342,13 @@ struct TLRow {
         default: return Color(hex: "#f59e0b")
         }
     }
-    func start(_ now: Date) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(a * 60) }
+    func start(_ now: Date) -> Date { (base ?? Calendar.current.startOfDay(for: now)).addingTimeInterval(a * 60) }
     func end(_ now: Date) -> Date { start(now).addingTimeInterval(m * 60) }
 }
 
 private enum TLItem { case row(TLRow), free(Double), now }
+/// The midnight DayPulse's day counts from (the Timeline's rows are minutes after it).
+private func tlBase(_ s: J) -> Date? { s["tle"]["b"].num.map { Date(ms: $0) } }
 
 private struct TLRowView: View {
     let r: TLRow, at: Date, isNow: Bool, action: Bool
@@ -352,7 +367,7 @@ private struct TLRowView: View {
                 if r.run && !r.ok, let ra = r.ra {
                     // Running: its own clock from when you really started, against what you planned.
                     (Text("⏱ ") + upTimer(ra) + Text(" of \(dur(r.m))")).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(r.color).lineLimit(1)
-                } else if isNow && !r.ok && at < r.end(at) {
+                } else if isNow && !r.ok && at >= r.start(at) && at < r.end(at) {
                     ProgressView(timerInterval: r.start(at)...r.end(at), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(r.color)
                 } else {
                     Text("\(hm(r.a))–\(hm(r.a + r.m)) · \(dur(r.m))\(r.steps > 0 ? " · \(r.steps) steps" : "")").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
@@ -394,15 +409,29 @@ struct DayLeft {
         end = Date(ms: e); src = x["src"].str ?? "bed"
         let n = now.timeIntervalSince1970 * 1000
         var busy: [(Double, Double)] = [], st: [(Double, Double)] = []
+        let pgPlan = !x["st"].arr.isEmpty
         for r in s["tl"].arr where !r["ok"].bool {
             let m = max(5, r["m"].num ?? 30) * 6e4
             var a = b + (r["a"].num ?? 0) * 6e4, z = a + m
             if r["run"].bool, let ra = r["ra"].num, ra > 0 { a = ra; z = max(n, ra + m) }
-            busy.append((a, z)); if r["ty"].str == "pg" { st.append((a, z)) }
+            busy.append((a, z)); if r["ty"].str == "pg" && !pgPlan { st.append((a, z)) }
+        }
+        // PG27's own study blocks for today: what's still to do of each counts, wherever it sits,
+        // so it reads as PG27's plan does. The ideal day's study blocks only stand in without one.
+        var planned: Double? = nil
+        if pgPlan {
+            var left = 0.0
+            for p in x["st"].arr {
+                let m = p["m"].num ?? 0, got = p["got"].num ?? 0, rest = max(0, m - got)
+                left += rest
+                if rest > 0, let a0 = p["a"].num { let a = b + (a0 + got) * 6e4; busy.append((a, a + rest * 6e4)) }
+            }
+            planned = left
         }
         for p in s["idl"]["ph"].arr {
             let k = p["k"].str ?? ""
             guard Self.studyK.contains(k) || Self.dutyK.contains(k), let a = p["a"].num, let z = p["b"].num else { continue }
+            if pgPlan && Self.studyK.contains(k) { continue }
             busy.append((a, z)); if Self.studyK.contains(k) { st.append((a, z)) }
         }
         /// Clipped to now...lights out, overlaps merged (a lecture inside Block 1 counts once).
@@ -415,7 +444,7 @@ struct DayLeft {
         }
         let B = merged(busy), S = merged(st)
         left = max(0, (e - n) / 6e4)
-        study = S.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
+        study = planned ?? S.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
         free = max(0, left - B.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4)
         var w: [(Date, Date)] = [], from = n
         for (a, z) in B + [(e, e)] {
@@ -501,10 +530,13 @@ struct DayTimelineView: View {
     @Environment(\.widgetFamily) private var family
     let e: PickEntry
 
-    private var nowM: Double { let c = Calendar.current; return Double(c.component(.hour, from: e.date) * 60 + c.component(.minute, from: e.date)) }
+    private var nowM: Double {
+        if let b = tlBase(e.s) { return (e.date.timeIntervalSince(b) / 60).rounded(.down) }
+        let c = Calendar.current; return Double(c.component(.hour, from: e.date) * 60 + c.component(.minute, from: e.date))
+    }
 
     var body: some View {
-        let all = e.s["tl"].arr.map(TLRow.init).filter { !$0.k.isEmpty }
+        let all = e.s["tl"].arr.map { TLRow($0, base: tlBase(e.s)) }.filter { !$0.k.isEmpty }
         if e.s["tl"].isNil { Need(text: "Open DoctorMe once to fill this in") }
         else if all.isEmpty, family != .accessoryRectangular, let L = DayLeft(e.s, now: e.date) {
             VStack(alignment: .leading, spacing: 6) {
@@ -599,7 +631,7 @@ struct DayTimelineProvider: TimelineProvider {
         var list = [first]
         // Redraw as each row starts and ends, so "now" moves along the rail by itself.
         var marks = Set<Date>()
-        for r in first.s["tl"].arr.map(TLRow.init) { for d in [r.start(now), r.end(now)] where d > now && d < now.addingTimeInterval(8 * 3600) { marks.insert(d) } }
+        for r in first.s["tl"].arr.map({ TLRow($0, base: tlBase(first.s)) }) { for d in [r.start(now), r.end(now)] where d > now && d < now.addingTimeInterval(8 * 3600) { marks.insert(d) } }
         if let L = DayLeft(first.s, now: now) { for d in L.marks where d > now && d < now.addingTimeInterval(20 * 3600) { marks.insert(d) } }
         for q in 1...12 { marks.insert(now.addingTimeInterval(Double(q) * 900)) }
         for d in marks.sorted().prefix(36) { list.append(entry(d)) }
