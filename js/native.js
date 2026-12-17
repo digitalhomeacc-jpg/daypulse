@@ -314,7 +314,7 @@ function liveList(t, r, rm, w) {
     const k = w.task.k, e = Math.max(+w.task.e || 0, +peekDay(t)?.xt?.[k] || 0);
     out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: `${e ? `${e} min planned` : 'To-do'}${thenNext(t, k)}`, a: w.task.a, g: e,
       b: [B('Done', 'checkmark', 'task_done', k), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', k)] });
-  } else if (r && rm && !rm.vault && rm.id !== 'sleep') {
+  } else if (r && rm && !rm.vault && rm.id !== 'sleep' && !(PL && r.task && routineOwns(r.task))) {
     const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
     if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
     if (rm.id === 'duty') {
@@ -358,6 +358,8 @@ function custom(x, at) {
   // An Apple Watch workout started or ended (the Workout action in a Shortcuts automation).
   if (k === 'wk_start') return workoutStart(note, at);
   if (k === 'wk_end') return workoutEnd(note, at);
+  // Done on a to-do the player is on: the player moves to its next step (as Next does).
+  if (k === 'task_done') { const P = playing(), x = P?.steps?.[P.i]; if (x && (x.k || x.g) === (note.split('@')[0] || x.k || x.g)) { changeSrc(`Widget: ${x.n} done`, 'shortcut'); atTime(at, () => ACT['pl-next']()); return `${x.n} · done ✓`; } }
   // A Timers tile (or a Control) starts the to-do its timer runs now, so the time lands on that
   // to-do and its Map timer together; a routine plays step by step. Stopping is the plain toggle.
   // (A tile sends start:<timer> when it showed off and stop:<timer> when it showed on, so a late tap

@@ -367,7 +367,15 @@ enum Optimistic {
             if k.hasPrefix("f:"), let i = floor.firstIndex(where: { ($0["k"] as? String) == fk }) { floor[i]["ok"] = 1 }
             endLive(done: true, key: k)
             if key == "*" || (run?["k"] as? String) == k { timersOff(); s["run"] = NSNull() }
-        } else if kind == "task" {
+        } else if kind == "task", s["pl"] == nil || s["pl"] is NSNull,
+                  let t = todo.first(where: { ($0["k"] as? String) == key }) ?? dayL.first(where: { ($0["k"] as? String) == key }) {
+            // A to-do has no timer of its own any more: it runs in the player, step by step, as a
+            // routine does. Shown at once; the app fills in the rest of its mini plan when it wakes.
+            let e = J(t)["e"].num ?? J(t)["u"].num ?? 30
+            s["pl"] = ["src": "run", "n": t["n"] ?? "To-do", "i": t["i"] ?? "▶", "cur": 0, "a": now, "e": 0, "p": 0,
+                       "s": [["n": t["n"] ?? "To-do", "i": t["i"] ?? "•", "m": e, "st": ""] as [String: Any]]] as [String: Any]
+            for i in dayL.indices { dayL[i]["run"] = (dayL[i]["k"] as? String) == key ? 1 : 0 }
+        } else if kind == "task_legacy" {
             if let t = todo.first(where: { ($0["k"] as? String) == key }) ?? dayL.first(where: { ($0["k"] as? String) == key }) {
                 timersOff(); endLive(done: false, key: "*")
                 let e = J(t)["e"].num ?? J(t)["u"].num

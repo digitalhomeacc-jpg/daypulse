@@ -10,7 +10,7 @@ import { note, related } from './kit.js';
 import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
 import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow } from '../pg27.js';
-import { chainFrom, playing, markStart } from '../player.js';
+import { chainFrom, playing, markStart, startRun } from '../player.js';
 import { bedMin } from './today.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { calEvents, calKind } from '../cal.js';
@@ -294,7 +294,7 @@ ACT['fl-next'] = el => {
   if (lt?.key === k) stopTask(true); else if (!isDone(d, k)) setDone(d, k, true);
   const nx = chainFrom(d)[0], M = nowMin(), at = nx ? (peekDay(d)?.c?.[`l:${nx.key}`] || nx.at) : null, am = /^(\d{1,2}):(\d{2})/.exec(at || ''), atM = am ? +am[1] * 60 + +am[2] : null; // '9:30' as well as '09:30'
   haptic(2);
-  if (nx && (atM == null || atM - M <= 30)) { startTask(nx.key); markStart(d, nx.key); commit(); toast(`✓ ${t?.name || 'Done'} · next: ${nx.name}, timer on`); return; }
+  if (nx && (atM == null || atM - M <= 30)) { commit(); toast(`✓ ${t?.name || 'Done'} · next: ${nx.name}`, () => startRun(nx.key), { label: 'Start', ms: 6000 }); return; }
   commit(); toast(nx ? `✓ ${t?.name || 'Done'}. Next: ${nx.name} at ${hm(atM)}` : `✓ ${t?.name || 'Done'}. Nothing else on the clock.`);
 };
 ACT['fl-add'] = el => import('../tasks.js').then(m => m.openAdd(el.dataset.d || today(), { keep: 1, d: el.dataset.d || today(), when: 'at', at: el.dataset.at }));

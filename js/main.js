@@ -179,7 +179,7 @@ setInterval(() => {
 function autoGo() {
   // A goal that ticks itself (8k steps, 3 L water, Study 3h…) gets its tick time the moment it's reached.
   try { const L = autoTicks(); if (L.length) { changeSrc(`Ticked itself: ${L.map(t => t.name).join(' · ')}`, 'auto'); save(); haptic(2); toast(`✓ ${L.map(t => t.name).join(' · ')} · ticked itself`); } } catch (e) { console.warn(e); }
-  try { const x = autoStart(); if (x) { changeSrc(`Timer started by itself: ${x.t.name}`, 'auto'); save(); haptic(2); setTimeout(() => toast(`${x.t.name}: timer on. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
+  try { const x = autoStart(); if (x) { changeSrc(`Timer started by itself: ${x.t.name}`, 'auto'); save(); haptic(2); setTimeout(() => toast(`${x.t.name} is playing. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
 }
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
 const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];

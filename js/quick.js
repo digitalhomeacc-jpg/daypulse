@@ -4,7 +4,7 @@ import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startM
 import { num, nums, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
 import { urgeGuess } from './coach.js';
-import { startTask, finishTask, liveTask, runOf, pauseOwn } from './tasks.js';
+import { startTask, finishTask, liveTask, runOf, pauseOwn, runner, taskBy, startedAt } from './tasks.js';
 import { libFood, mealFields } from './body.js';
 import { workoutsFrom } from './sensed.js';
 
@@ -89,7 +89,9 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     const [key, back] = note.split('@'), t0 = at - Math.min(180, Math.max(0, +back || 0)) * 6e4;
     if (!key || dayOf(at) !== dayOf(Date.now())) return null;
     if (!addEvent(kind, 1, { ...opt, key })) return null;
-    const t = kind === 'task' ? startTask(key, t0) : finishTask(key, at);
+    // Started from a widget or Siri: it runs in the player, in its mini plan (no to-do timer of its own).
+    const t = kind === 'task' ? (runner.run ? (runner.run(key, { quiet: true, since: t0 < Date.now() - 6e4 ? t0 : 0 }), taskBy(dayOf(at), key)) : startTask(key, t0)) : finishTask(key, at);
+    if (kind === 'task' && runner.run && t0 < Date.now() - 6e4) startedAt(t0);
     for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();
     const r = running(); if (r) r.u = Date.now();
     return t ? `${t.name} · ${kind === 'task' ? `started ${clock(t0)}` : 'done ✓'}` : null;
