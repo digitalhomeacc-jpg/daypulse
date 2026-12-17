@@ -81,6 +81,10 @@ function defaultLists() {
       { id: 'sleep', name: 'Sleep & Nap', alias: 'Sleep', icon: '🌙', color: '#64748b', kind: 'neutral' },
       { id: 'routine', name: 'Hygiene / Room / Meals', alias: 'Routine', icon: '🚿', color: '#14b8a6', kind: 'good' },
       { id: 'screen', name: 'Screen Time · scrolling', alias: 'Screen', icon: '📱', color: '#f472b6', kind: 'bad', archived: 1 },
+      // The hourly check-in's answers that aren't one of your timers: "Just idle" goes to Idle (it
+      // counts in Idle / Drift's cap), anything you name (a movie, YouTube, chatting) to Leisure.
+      { id: 'idle', name: 'Idle', alias: 'Idle', icon: '⏳', color: '#a8a29e', kind: 'bad' },
+      { id: 'leisure', name: 'Leisure', alias: 'Leisure', icon: '🎬', color: '#e879f9', kind: 'bad', allow: 60 },
     ],
     habits: [
       { id: 'cigs', name: 'Cigarettes', alias: 'Air Break · C', icon: '💨', color: '#f43f5e', cap: 3, xp: 15, cost: 10, prices: [10, 25], mins: 7, unit: 'stick', step: 1, backTap: true, action: true },
@@ -220,6 +224,9 @@ export function mergeState(raw) {
     if ((lists.moments || []).some(m => m.id === 'screen' && !m.archived)) { lists.moments = lists.moments.map(m => m.id === 'screen' ? { ...m, archived: 1 } : m); t.lists = bump('lists'); }
     settings.scrGone = true; t.settings = bump('settings');
   }
+  // 9.49: the Idle and Leisure groups (check-in answers as blocks): stamped once so the cloud's older
+  // lists don't drop them again.
+  if (!raw.settings?.ckGroups) { if (!(raw.lists?.moments || []).some(m => m.id === 'idle')) t.lists = bump('lists'); settings.ckGroups = true; t.settings = bump('settings'); }
   if (!raw.settings?.ckSeeded) { settings.screenAsDrift = false; settings.ckSeeded = true; t.settings = bump('settings'); }
   // 9.17.2: "Later · in 30 min" briefly stored display text ("2:30p") as the new time, read as 2 am or
   // not at all. Drop any such value: the task goes back to its own time.
@@ -465,7 +472,9 @@ export const habit = id => S.lists.habits.find(x => x.id === id);
 export const kindOf = m => m?.kind === 'good' || m?.kind === 'bad' ? m.kind : 'neutral';
 export const allowOf = m => Math.max(0, +m?.allow || 0);
 // Time sinks the day score counts: Screen Time has a cap of its own, so it isn't counted twice.
-export const sinks = () => active('moments').filter(m => kindOf(m) === 'bad' && m.id !== 'screen');
+// Nor is Idle: its minutes count in Idle / Drift, which has a cap of its own.
+export const ownCap = id => id === 'screen' || id === 'idle';
+export const sinks = () => active('moments').filter(m => kindOf(m) === 'bad' && !ownCap(m.id));
 export const moment = id => S.lists.moments.find(x => x.id === id);
 
 /* ---------- events ---------- */
@@ -677,7 +686,13 @@ export function driftScreen(d) {
   return Math.max(0, Math.round(sc.total - off));
 }
 // Rounded so three ⅓ shares make exactly 1.
-export const countOn = (d, id) => Math.round((sumOn(d, id) + (id === 'drift' && S.settings.screenAsDrift ? driftScreen(d) : 0)) * 1000) / 1000;
+export const countOn = (d, id) => Math.round((sumOn(d, id) + (id === 'drift' ? idleMins(d) + (S.settings.screenAsDrift ? driftScreen(d) : 0) : 0)) * 1000) / 1000;
+// Minutes in the Idle group that day (the check-in's "Just idle", or its timer): Idle / Drift counts them.
+export function idleMins(d) {
+  let m = 0; const now = Date.now();
+  for (const b of S.blocks) if (b.c === 'idle' && dayOf(b.a) === d) m += Math.max(0, ((b.b ?? now) - b.a) / 6e4);
+  return Math.round(m);
+}
 // A count that can hold shares: 1½, ⅓, 2.
 const FR = [[1 / 2, '½'], [1 / 3, '⅓'], [2 / 3, '⅔'], [1 / 4, '¼'], [3 / 4, '¾'], [1 / 5, '⅕'], [2 / 5, '⅖'], [3 / 5, '⅗'], [4 / 5, '⅘'], [1 / 6, '⅙'], [5 / 6, '⅚']];
 export const qty = n => { n = +n || 0; const w = Math.floor(n + 1e-6), f = n - w; if (f < 0.006) return String(w); const g = FR.find(([x]) => Math.abs(x - f) < 0.006); return g ? `${w || ''}${g[1]}` : String(Math.round(n * 100) / 100); };

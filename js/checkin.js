@@ -1,10 +1,11 @@
 // The hourly check-in: "What were you doing?" for each past hour that had time on no timer.
 // Screen Time isn't counted as drift any more (the phone's open/close signals miss too much): what
 // you were doing comes from your timers, and the gaps from your own answer, once an hour.
-// An answer that's one of your timers fills the gap with that timer. Anything else is a kind of
-// Idle / Drift: one you've used before gets the minutes, a new one becomes a new kind to pick next
-// time. "Just idle" is plain Idle / Drift. Asleep, lights out and the night aren't asked about.
-import { S, today, day, peekDay, stampDay, dayStart, minOfDay, minIn, addDays, eventsOn, addEvent, active, showName, uid, hm, dur } from './core.js';
+// An answer that's one of your timers fills the gap with that timer. "Just idle" fills it with the
+// Idle group (its minutes count in Idle / Drift). Anything else you name (a movie, YouTube) fills it
+// with the Leisure group, under that name: one you've used before is offered as a chip next time.
+// Either way it's a block on Flow at the time it happened. Asleep, lights out and the night aren't asked.
+import { S, today, day, peekDay, stampDay, dayStart, dayOf, minOfDay, minIn, addDays, eventsOn, removeEvent, active, showName, uid, hm, dur } from './core.js';
 import { ideal, wakeFor, lightsOutFor } from './ideal.js';
 import { dutyPlanned } from './pg27.js';
 import { sensedOn } from './sensed.js';
@@ -59,7 +60,7 @@ const vaultWords = () => active('habits').filter(x => x.vault).flatMap(x => [x.n
 // used lately), then your drift kinds.
 export function choices(o) {
   const used = {}; for (const b of S.blocks.slice(-300)) used[b.c] = (used[b.c] || 0) + 1;
-  const ms = active('moments').filter(m => !m.vault && m.id !== 'screen' && m.id !== 'sleep')
+  const ms = active('moments').filter(m => !m.vault && !['screen', 'sleep', 'idle', 'leisure'].includes(m.id))
     .sort((a, b) => (o?.duty && b.id === 'duty') - (o?.duty && a.id === 'duty') || (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1) || (used[b.id] || 0) - (used[a.id] || 0)).slice(0, 6);
   return { ms, dk: driftKinds().slice(0, 8) };
 }
@@ -71,28 +72,47 @@ export function matchAnswer(text) {
   const tz = t.replace(/ /g, '');
   if (vaultWords().map(w => w.replace(/ /g, '')).some(w => tz.includes(w) || (tz.length >= 5 && w.includes(tz)))) return { k: 'idle' };
   const m = active('moments').find(x => !x.vault && x.id !== 'screen' && (like(x.name, t) || like(x.alias, t)));
+  if (m?.id === 'idle') return { k: 'idle' };
   if (m) return { k: 'm', id: m.id };
   const dk = driftKinds().find(x => like(x.name, t));
   if (dk) return { k: 'd', id: dk.id };
   return { k: 'new', name: String(text).trim().slice(0, 30) };
 }
+// The answer's blocks: a timer's own, Idle for "Just idle", Leisure (with the name) for the rest.
+function fill(d0, gaps, a, dk) {
+  const c = a.k === 'm' ? a.id : a.k === 'idle' ? 'idle' : 'leisure';
+  for (const [s, e] of gaps) S.blocks.push({ id: uid(), c, a: d0 + s * 6e4, b: d0 + e * 6e4, src: 'ck', u: Date.now(), ...(c === 'leisure' && dk ? { note: dk.name, dk: dk.id } : {}) });
+  S.blocks.sort((p, q) => p.a - q.a);
+}
+// Answers from before 9.49 were Idle / Drift minutes with no time of their own: each becomes a block
+// in the untimed part of its hour (Idle, or Leisure under its name), and the minutes count once, from
+// the block. The block's id comes from the old entry's, so two phones doing this agree. Returns how many.
+export function ckBlocks() {
+  const old = S.events.filter(e => e.k === 'drift' && e.src === 'ck' && +e.v > 0); if (!old.length) return 0;
+  for (const e of old) {
+    const d = dayOf(e.at), d0 = dayStart(d), endM = Math.round((e.at + 6e4 - d0) / 6e4), h = Math.floor((endM - 1) / H) * H;
+    // The hour's untimed stretches, latest first, until the entry's minutes are placed.
+    let left = Math.round(+e.v); const segs = [];
+    for (const [s, x] of gapsIn(d, h).filter(([s]) => s < endM).reverse()) { if (left <= 0) break; const y = Math.min(x, endM), a = Math.max(s, y - left); if (y > a) { segs.unshift([a, y]); left -= y - a; } }
+    if (left > 0) segs.unshift([Math.max(h, (segs[0]?.[0] ?? endM) - left), segs[0]?.[0] ?? endM]); // a timer took the rest since: kept anyway
+    segs.forEach(([a, b], i) => { if (b > a) S.blocks.push({ id: `ck-${e.id}${i ? `-${i}` : ''}`, c: e.dk || e.note ? 'leisure' : 'idle', a: d0 + a * 6e4, b: d0 + b * 6e4, src: 'ck', u: Date.now(), ...(e.note ? { note: e.note } : {}), ...(e.dk ? { dk: e.dk } : {}) }); });
+    removeEvent(e.id);
+  }
+  S.blocks.sort((p, q) => p.a - q.a);
+  return old.length;
+}
 // Fill one hour with an answer.
 export function answer(h, a, d = today()) {
   const o = openHours(d).find(x => x.h === h) || { h, gaps: gapsIn(d, h), m: mins(gapsIn(d, h)) }; if (!o.m) return null;
-  const r = day(d), d0 = dayStart(d), end = d0 + (h + H) * 6e4;
+  const r = day(d), d0 = dayStart(d);
   if (a.k === 'new') {
     const ex = driftKinds().find(x => norm(x.name) === norm(a.name));
     a = ex ? { k: 'd', id: ex.id } : (() => { const x = { id: uid(), name: a.name }; S.lists.driftKinds.push(x); return { k: 'd', id: x.id, made: 1 }; })();
   }
-  let msg;
-  if (a.k === 'm') {
-    for (const [s, e] of o.gaps) S.blocks.push({ id: uid(), c: a.id, a: d0 + s * 6e4, b: d0 + e * 6e4, src: 'ck', u: Date.now() });
-    msg = `${dur(o.m)} on ${showName(active('moments').find(x => x.id === a.id) || { name: a.id })}`;
-  } else {
-    const dk = a.k === 'd' ? driftKinds().find(x => x.id === a.id) : null;
-    addEvent('drift', o.m, { at: end - 6e4, src: 'ck', ...(dk ? { note: dk.name, dk: dk.id } : {}) });
-    msg = `${dur(o.m)} of Idle / Drift${dk ? ` · ${dk.name}${a.made ? ' (new)' : ''}` : ''}`;
-  }
+  const dk = a.k === 'd' ? driftKinds().find(x => x.id === a.id) : null;
+  fill(d0, o.gaps, a, dk);
+  const msg = a.k === 'm' ? `${dur(o.m)} on ${showName(active('moments').find(x => x.id === a.id) || { name: a.id })}`
+    : dk ? `${dur(o.m)} of Leisure · ${dk.name}${a.made ? ' (new)' : ''}` : `${dur(o.m)} Idle`;
   (r.ck || (r.ck = {}))[h] = { k: a.k, id: a.id || null, m: o.m };
   stampDay(d);
   return msg;
@@ -101,7 +121,7 @@ export function answer(h, a, d = today()) {
 // then nap"): each piece takes its own minutes of the hour's untimed gaps. [{ what, start, mins }]
 export function answerSplit(h, list, d = today()) {
   const o = openHours(d).find(x => x.h === h); if (!o?.m || !list?.length) return null;
-  const r = day(d), d0 = dayStart(d), end = d0 + (h + H) * 6e4, said = [];
+  const r = day(d), d0 = dayStart(d), said = [];
   let used = 0, free = o.gaps.map(g => [...g]); // what's still untimed: each piece takes its own part
   for (const it of list) {
     // The model may write 2:00 for 14:00, or 00:30 for past midnight: take the reading nearest the hour.
@@ -113,8 +133,9 @@ export function answerSplit(h, list, d = today()) {
     let a = matchAnswer(it.what); if (!a) continue;
     free = free.flatMap(([a, b]) => b <= s || a >= e ? [[a, b]] : [[a, Math.max(a, s)], [Math.min(b, e), b]].filter(([x, y]) => y > x));
     if (a.k === 'new') { const ex = driftKinds().find(x => norm(x.name) === norm(a.name)); a = ex ? { k: 'd', id: ex.id } : (() => { const x = { id: uid(), name: a.name }; S.lists.driftKinds.push(x); return { k: 'd', id: x.id }; })(); }
-    if (a.k === 'm') { for (const [x, y] of parts) S.blocks.push({ id: uid(), c: a.id, a: d0 + x * 6e4, b: d0 + y * 6e4, src: 'ck', u: Date.now() }); said.push(`${dur(m)} ${showName(active('moments').find(x => x.id === a.id) || { name: a.id })}`); }
-    else { const dk = a.k === 'd' ? driftKinds().find(x => x.id === a.id) : null; addEvent('drift', m, { at: Math.min(end, d0 + parts[parts.length - 1][1] * 6e4) - 6e4, src: 'ck', ...(dk ? { note: dk.name, dk: dk.id } : {}) }); said.push(`${dur(m)} ${dk ? dk.name : 'idle'}`); }
+    const dk = a.k === 'd' ? driftKinds().find(x => x.id === a.id) : null;
+    fill(d0, parts, a, dk);
+    said.push(`${dur(m)} ${a.k === 'm' ? showName(active('moments').find(x => x.id === a.id) || { name: a.id }) : dk ? dk.name : 'idle'}`);
     used += m;
   }
   if (!used) return null;

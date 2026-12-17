@@ -162,7 +162,13 @@ SCREENS.flow = {
     const blks = S.blocks.filter(b => dayOf(b.a) === d && b.c !== 'duty' && b.c !== 'sleep' && b.c !== 'screen' && !moment(b.c)?.vault && !(b.task && timedTasks.has(b.task))).map(b => {
       const a = minIn(d, b.a), e = b.b == null ? (isT ? M : a) : minIn(d, b.b);
       return { blk: b, at: a, len: Math.max(5, Math.round(e - a)), live: b.b == null };
-    });
+    }).reduce((o, x) => {
+      // Check-in answers hour by hour (Idle 8–9, 9–10…) read as one stretch: one row, one ×.
+      const p = o[o.length - 1];
+      if (p && p.blk.src === 'ck' && x.blk.src === 'ck' && p.blk.c === x.blk.c && (p.blk.note || '') === (x.blk.note || '') && x.at <= p.at + p.len + 1) { p.len = Math.max(p.len, x.at + x.len - p.at); (p.ids || (p.ids = [p.blk.id])).push(x.blk.id); }
+      else o.push(x);
+      return o;
+    }, []);
     const L = [...B.timed, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
@@ -378,12 +384,12 @@ function blkRow(d, x) {
   const b = x.blk, m = moment(b.c), a = x.at, e = a + x.len, span = `${hm(a)}–${x.live ? 'now' : hm(e % 1440)} · ${dur(x.len)}`;
   const name = m ? showName(m) : b.c, ic = m?.icon || '⏱', col = m?.color || 'var(--accent)';
   return `<div class="fl-i s-done${x.live ? ' fl-cur live' : ''}" data-key="fl-b-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${col};height:${pillH(x.len)}px"><i class="fl-fill" style="height:100%"></i><span>${h(ic)}</span>${x.live ? '<i class="fl-pulse"></i>' : ''}</div>
-    <div class="fl-b"><button class="fl-n" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}"><b>${h(name)}</b><small>${span}${b.note ? ` · ${h(b.note)}` : ''}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></button></div>
-    <button class="fl-ck" data-act="fl-blk-del" data-id="${h(b.id)}" aria-label="Delete ${h(name)}" title="Delete">×</button></div>`;
+    <div class="fl-b"><button class="fl-n" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}"><b>${h(b.src === 'ck' && b.note ? b.note : name)}</b><small>${b.src === 'ck' && b.note ? `${h(name)} · ${span}` : `${span}${b.note ? ` · ${h(b.note)}` : ''}`}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></button></div>
+    <button class="fl-ck" data-act="fl-blk-del" data-id="${h(b.id)}"${x.ids ? ` data-ids="${h(x.ids.join(','))}"` : ''} aria-label="Delete ${h(name)}" title="Delete">×</button></div>`;
 }
 ACT['fl-blk'] = el => openBlockEdit(el.dataset.id, el.dataset.d);
 ACT['fl-blk-del'] = el => {
-  const b = S.blocks.find(x => x.id === el.dataset.id); if (!b) return;
-  const copy = { ...b }; removeBlock(b.id); haptic(); commit();
-  toast('Entry deleted', () => { delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a); commit(); });
+  const ids = (el.dataset.ids || el.dataset.id).split(','), L = S.blocks.filter(x => ids.includes(x.id)); if (!L.length) return;
+  const copies = L.map(b => ({ ...b })); for (const b of L) removeBlock(b.id); haptic(); commit();
+  toast(copies.length > 1 ? `${copies.length} entries deleted` : 'Entry deleted', () => { for (const c of copies) { delete S.gone[c.id]; S.blocks.push(c); } S.blocks.sort((p, q) => p.a - q.a); commit(); });
 };

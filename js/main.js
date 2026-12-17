@@ -28,6 +28,7 @@ import * as controlV from './views/control.js';
 import * as insightsV from './views/insights.js';
 import './views/day.js';
 import { autoStart, autoTicks, applyPgTicks } from './tasks.js';
+import { ckBlocks } from './checkin.js';
 import './views/plan.js';
 import './views/ideal.js';
 import './menu.js';
@@ -177,6 +178,8 @@ setInterval(() => {
 
 // A task's time (or you getting up, for first-thing ones): its timer starts by itself and asks.
 function autoGo() {
+  // Check-in answers from before 9.49 (Idle / Drift minutes) become blocks on Flow, once.
+  try { const n = ckBlocks(); if (n) { changeSrc(`Check-in answers onto Flow (${n})`, 'auto'); save(); } } catch (e) { console.warn(e); }
   // A goal that ticks itself (8k steps, 3 L water, Study 3h…) gets its tick time the moment it's reached.
   try { const L = autoTicks(); if (L.length) { changeSrc(`Ticked itself: ${L.map(t => t.name).join(' · ')}`, 'auto'); save(); haptic(2); toast(`✓ ${L.map(t => t.name).join(' · ')} · ticked itself`); } } catch (e) { console.warn(e); }
   try { const x = autoStart(); if (x) { changeSrc(`Timer started by itself: ${x.t.name}`, 'auto'); save(); haptic(2); setTimeout(() => toast(`${x.t.name} is playing. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
