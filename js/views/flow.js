@@ -16,6 +16,8 @@ import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
+import { anchorOf, anchorMet, smallOf } from '../floorx.js';
+import { floorOn, floorDone } from '../core.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -218,6 +220,7 @@ SCREENS.flow = {
     return `<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">📅 ${allDay.map(e => `${calKind(e) === 'exam' ? '📝 ' : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
+      ${isT ? ancLine(d) : ''}
       ${tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : ''}
       ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
@@ -228,6 +231,14 @@ SCREENS.flow = {
 };
 // One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
 SCREENS.day = SCREENS.flow;
+// Floor habits hung off an anchor (after the morning routine, off duty, dinner): waiting, due now, done.
+function ancLine(d) {
+  const L = floorOn(d).filter(f => anchorOf(f)); if (!L.length) return '';
+  return `<div class="fl-tray fl-anc" data-key="fl-anc"><div class="lbl">Anchored habits</div><div class="chips flat">${L.map(f => {
+    const a = anchorOf(f), dn = floorDone(d, f), now = !dn && anchorMet(d, f.anchor), sm = smallOf(f, d);
+    return `<button class="chip${dn ? ' on' : now ? ' due' : ''}" data-act="floor" data-id="${h(f.id)}">${a[1]} ${h(a[2])} → ${h(f.icon || '')} ${h(sm || f.name)}${dn ? ' ✓' : now ? ' · now' : ''}</button>`;
+  }).join('')}</div></div>`;
+}
 function screenRuns(d) {
   const ss = screenSessions(d).slice().sort((p, q) => p.a - q.a), R = [];
   for (const x of ss) {

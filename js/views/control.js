@@ -19,7 +19,16 @@ import { ladOf, ladTxt, ladCards, askWho, planCard, eligible } from './ladder.js
 import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
-const lastTxt = hb => { if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); return e ? ` · last <span class="num${Date.now() - e.at < 10 * 6e4 ? ' warn-t' : ''}" data-ago="${e.at}"></span>` : ''; };
+// The Clean Clock: time since the last one, ticking ("14h 22m clean"). Under 10 minutes it says "last
+// 3 min ago" instead, so a second tap of the same one is never a guess. Not for a locked vault.
+export const cleanTxt = at => { const m = Math.floor((Date.now() - at) / 6e4); return m < 60 ? `${m}m clean` : m < 2880 ? `${Math.floor(m / 60)}h ${m % 60}m clean` : `${Math.floor(m / 1440)}d ${Math.floor(m / 60) % 24}h clean`; };
+const lastTxt = hb => {
+  if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); if (!e) return '';
+  if (hb.unit === 'min' || Date.now() - e.at < 10 * 6e4) return ` · last <span class="num${Date.now() - e.at < 10 * 6e4 ? ' warn-t' : ''}" data-ago="${e.at}"></span>`;
+  return ` · <span class="num good-t" data-clean="${e.at}">${cleanTxt(e.at)}</span>`;
+};
+// What it's costing you in study (only a clear gap), on the row. Never for the vault while locked or in Stealth.
+const costTxt = hb => { if (hb.vault && (!vault.open || S.settings.stealth)) return ''; const sc = studyCost(hb.id); return sc ? ` · <span class="warn-t">−${dur(Math.abs(Math.round(sc.diff)))} study${sc.next ? ' next day' : ''}</span>` : ''; };
 // One watchlist row: tap the name for its screen; + and − log without opening anything.
 function habitRow(hb, d) {
   const n = countOn(d, hb.id), cap = +hb.cap || 0, over = n > cap, streak = capStreak(hb);
@@ -29,7 +38,7 @@ function habitRow(hb, d) {
     : `<button class="plus sm" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button>`;
   return `<div class="wrow" data-key="hb-${hb.id}" style="--c:${hb.color}">
     <button class="grow wmain" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}${lock}</b>
-      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${(ladOf(hb) ? ladTxt(hb) : swTxt(hb)) + lastTxt(hb) + paceTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
+      <small><span class="num ${over ? 'bad-t' : ''}">${shown} / ${capShown}</span>${(ladOf(hb) ? ladTxt(hb) : swTxt(hb)) + lastTxt(hb) + paceTxt(hb) + costTxt(hb) || (streak ? ` · ${streak}d under cap` : '')}</small>
       <span class="wbar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</span></span></button>
     <span class="wbtns"><button class="minus sm" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button>${plus}</span></div>`;
 }
@@ -61,6 +70,7 @@ export function render() {
     <button class="sosbtn sos2" data-act="c-sos"><span class="em">🆘</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>
   ${sec('Watchlist · today', 'wl', '<button class="link" data-act="c-edit">Edit</button>')}
   <div class="card flush" data-key="wl">${active('habits').map(hb => habitRow(hb, d)).join('')}</div>
+  ${keptLine()}
   ${weekVs()}
   ${tiles('c-tiles', [
     screenOn() && tile({ id: 'screen', icon: '📱', title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
@@ -69,6 +79,14 @@ export function render() {
     tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
   ${group('Go deeper', [row({ id: 'quitinfo', key: 'c-qi', icon: '📖', title: 'What works for quitting', sub: 'Cutting down vs a quit day, gum, withdrawal, J\'s' }),
     row({ id: 'sound', icon: '🎧', title: 'Focus & sleep sound', value: np ? (np === 'brown' ? 'Brown' : 'Rain') : 'Off' })], 'snd')}`;
+}
+// Money and hours back against your own first week, 30 days, under the watchlist. The vault counts
+// only while it's open and Stealth is off.
+function keptLine() {
+  const rc = reclaimed(30, hb => !hb.vault || (vault.open && !S.settings.stealth));
+  if (rc.calibrating || !rc.days || (Math.abs(rc.money) < 1 && Math.abs(rc.mins) < 1)) return '';
+  const up = rc.money >= 0 && rc.mins >= 0;
+  return `<button class="kept${up ? '' : ' down'}" data-key="wl-kept" ${go('money')}><span>${up ? '🌱' : '↗'}</span><span class="grow">${up ? 'Reclaimed' : 'Against your first week'} · ${rc.days} days</span>${rc.money ? `<b class="num">${rc.money >= 0 ? '' : '−'}${rupee(Math.abs(Math.round(rc.money)))}</b>` : ''}${rc.mins ? `<b class="num">${rc.mins >= 0 ? '+' : '−'}${dur(Math.abs(Math.round(rc.mins)))}</b>` : ''}</button>`;
 }
 // This week so far against last week up to the same weekday: the honest "am I better?".
 function weekVs() {

@@ -99,7 +99,7 @@ export function baselineOf(hb, c = calib()) {
 }
 // Money and time vs. that baseline, complete tracked days only (today is still happening).
 // Can be negative: a week above your own average is shown as one.
-export function reclaimed(n = 30) {
+export function reclaimed(n = 30, keep = null) {
   const c = calib();
   if (!c.done) return { calibrating: true, left: c.left, have: c.days.length };
   let money = 0, mins = 0, days = 0;
@@ -114,7 +114,7 @@ export function reclaimed(n = 30) {
     if (d < c.end || !tracked(d)) continue;
     days++;
     for (const hb of active('habits')) {
-      if (noBase.has(hb.id)) continue;
+      if (noBase.has(hb.id) || (keep && !keep(hb))) continue;
       const b = base[hb.id] || 0, got = countOn(d, hb.id);
       if (hb.unit === 'min') mins += b - got;
       else { money += baseSpend[hb.id] - spentOn(d, hb.id); mins += (b - got) * (+hb.mins || 0); }

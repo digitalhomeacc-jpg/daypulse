@@ -56,7 +56,7 @@ export function paceStats(hb, n = 7) {
   return { of: ev.length, on: ev.length - early.length, early: early.length, avg: early.length ? Math.round(early.reduce((a, e) => a + e.pe, 0) / early.length) : 0 };
 }
 // The watchlist line: "next 11:40a" while you're waiting.
-export const paceTxt = hb => { const p = pace(hb); return p?.early ? ` · next <span class="num">${clock(p.next)}</span>` : ''; };
+export const paceTxt = hb => { const p = pace(hb); return p?.early ? ` · next allowed <span class="num" data-until="${p.next}" data-done="now">in ${dur(p.early)}</span>` : ''; };
 
 // A + tapped before the pace time asks once; a second tap within 8 s logs it. Returns true when it asked.
 let bump = null;

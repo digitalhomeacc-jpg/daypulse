@@ -29,6 +29,9 @@ import { driveMoves } from './drive.js';
 import { lifeMoves } from './life.js';
 import { polishMoves } from './polish.js';
 import { quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './quit.js';
+import { easyDay, smallOf, anchorOf, anchorMet } from '../floorx.js';
+import { confetti } from '../motion.js';
+import { vault, rupee, typicalCost, qty } from '../core.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
 
 const REG = new Map();
@@ -103,8 +106,9 @@ export function moves(now = new Date()) {
     go: ov.end ? [`End it at ${clock(ov.end)}`, () => endAt(ov, ov.end)] : ['Stop it now', () => endAt(ov, Date.now())],
     alt: ['Still going', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`over-${ov.r.id}`]: Date.now() + 3 * 36e5 }; commit(); toast('OK. Asking again in 3 hours.'); }] });
   // Your own danger window, from 45 minutes before it opens.
+  const sd = shieldDue(now);
   for (const w of windows()) {
-    const m = minsToWindow(w, now); if (m > 45) continue;
+    const m = minsToWindow(w, now); if (m > 45 || sd?.hb === w.hb) continue; // the If–Then card has it, quietly
     const wt = windowTrigger(w, [w.hb.id]);
     add({ k: `win-${w.hb.id}-${d}`, pri: 90, icon: '⚠️', vault: !!w.hb.vault, tap: { k: `urge_resisted:${w.hb.id}`, l: 'Rode it out' }, tag: m ? `Opens in ${m} min` : 'Danger window', title: `${showName(w.hb)} · ${winLabel(w)}`,
       why: `${w.n} of your ${w.total} logs in 3 weeks landed in this window.${wt?.t ? ` Most came "${wt.t.name.toLowerCase()}". Your plan: ${wt.t.plan}` : ' Tag your logs to see what sets it off here.'}${costLine(w.hb.id)}`,
@@ -301,10 +305,18 @@ export function moves(now = new Date()) {
   // Next Floor item that fits the time of day.
   const timeOk = f => f.id === 'pm' ? H >= 19 || H < 3 : f.id === 'am' ? H < 15 : true;
   // Don't miss twice: a Floor item missed yesterday comes before the rest of the Floor.
-  const tw = floor.find(f => !fd(f) && f.id !== 'up' && f.auto !== 'fuel' && timeOk(f) && missedYesterday(f, d));
-  if (tw) add({ k: `twice-${tw.id}-${d}`, pri: 53, icon: tw.icon || '•', tap: { k: `floor:${tw.id}`, l: 'Done' }, tag: "Don't miss twice", title: tw.name, why: 'Missed yesterday. One miss is nothing; two in a row is how habits fade. The smallest version counts.', go: ['Done', () => tickFloor(tw.id)] });
-  const nf = floor.filter(f => f !== tw && !fd(f) && f.id !== 'up' && f.auto !== 'fuel').find(timeOk);
-  if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tap: { k: `floor:${nf.id}`, l: 'Done' }, tag: `Floor ${nDone}/${floor.length}`, title: nf.name, why: nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`, go: ['Done', () => tickFloor(nf.id)] });
+  // On a hard day an item's Low-Battery version is what's asked for, and it counts in full.
+  const ez = easyDay(d), small = f => smallOf(f, d), fTitle = f => small(f) ? `${f.name}: just ${small(f)}` : f.name;
+  const fWhy = (f, w) => small(f) ? `${ez}: the small version counts today. ${w}` : w;
+  // An anchored item waits for its anchor (until 9 pm), then comes up while the cue is fresh.
+  const anc = floor.find(f => !fd(f) && anchorOf(f) && f.auto !== 'fuel' && anchorMet(d, f.anchor));
+  if (anc) add({ k: `anc-${anc.id}-${d}`, pri: 62, icon: anc.icon || '•', tap: { k: `floor:${anc.id}`, l: 'Done' }, tag: `After ${anchorOf(anc)[2].toLowerCase()}`, title: fTitle(anc),
+    why: fWhy(anc, `${anchorOf(anc)[2]} is done: that's your cue. Do it now, before the evening takes the slot.`), go: ['Done', () => tickFloor(anc.id)] });
+  const waits = f => anchorOf(f) && !anchorMet(d, f.anchor) && H < 21;
+  const tw = floor.find(f => f !== anc && !fd(f) && f.id !== 'up' && f.auto !== 'fuel' && timeOk(f) && !waits(f) && missedYesterday(f, d));
+  if (tw) add({ k: `twice-${tw.id}-${d}`, pri: 53, icon: tw.icon || '•', tap: { k: `floor:${tw.id}`, l: 'Done' }, tag: "Don't miss twice", title: fTitle(tw), why: fWhy(tw, 'Missed yesterday. One miss is nothing; two in a row is how habits fade. The smallest version counts.'), go: ['Done', () => tickFloor(tw.id)] });
+  const nf = floor.filter(f => f !== tw && f !== anc && !fd(f) && f.id !== 'up' && f.auto !== 'fuel' && !waits(f)).find(timeOk);
+  if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tap: { k: `floor:${nf.id}`, l: 'Done' }, tag: small(nf) ? `Floor ${nDone}/${floor.length} · small version` : `Floor ${nDone}/${floor.length}`, title: fTitle(nf), why: fWhy(nf, nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`), go: ['Done', () => tickFloor(nf.id)] });
   // Study (PG27 + DayPulse), evenings when duty is over.
   if (pgLinked() && H >= 17 && H < 23 && !(pgDay(d)?.duty?.segs || []).some(([, b]) => b > M) && running()?.c !== 'study' && !pgLive()) {
     const st = paint(d).totals.study || 0;
@@ -322,11 +334,6 @@ export function moves(now = new Date()) {
   if (P.sosDraft && P.sosAt && Date.now() - P.sosAt >= 24 * 36e5) add({ k: `held-${P.sosAt}`, pri: 66, icon: '✉️', tag: '24 hours later', title: S.settings.stealth ? 'A 24-hour check-in' : 'The message you wrote yesterday',
     why: S.settings.stealth ? 'One small thing to decide. It takes a minute.' : 'You held it a full day. Read it once more: does it still need sending? Most of the time, the answer has changed.',
     go: ['Let it go', () => letGo()], alt: ['Read it first', openSOS] });
-  // A Floor item done 21 days straight can leave the Floor: it's part of you now.
-  const gr = gradReady(d);
-  if (gr) add({ k: `grad-${gr.id}`, pri: 31, icon: '🎓', tag: '21 days straight', title: `${gr.name}: make it a built habit?`, why: 'It moves off the Floor into one line at the bottom, so the Floor shows only what is still hard. Miss it 3 times in a week and it comes back.',
-    go: ['Make it built', () => { graduate(gr); commit(); haptic(2); toast(`${gr.name} is a built habit now`, () => { delete gr.grad; touch('lists'); commit(); }); }],
-    alt: ['Keep it on the Floor', () => { gr.keep = Date.now() + 30 * 864e5; touch('lists'); commit(); }] });
   // The old DP Core pops a banner on every app switch: swap it once for the silent one.
   if (needsCoreUpdate()) add({ k: 'core-upd', pri: 57, icon: '🔕', tag: '1 minute', title: 'Update DP Core', why: 'The new one stays silent when you open or close an app. Copy your key, tap Update, paste the key, then tap Replace.',
     go: ['Update it', () => openSetup('core')], alt: ['Already did', () => { setup.coreOk = CORE_AT; persist(); app.render(); toast('OK. DayPulse won\'t ask again.'); }] });
@@ -376,7 +383,7 @@ export function nowCard() {
       return `<div class="card live" data-key="live" style="--c:${mo?.color || 'var(--accent)'}"><span class="em">${h(mo?.icon || '•')}</span><span class="grow"><b>${h(tk ? tk.name : showName(mo))}</b><small>${tk ? `${h(showName(mo))} · ` : ''}<span class="num" data-since="${r.a}"></span>${tk?.est ? ` of ${dur(tk.est)}` : ''}</small></span>${tk ? '<button class="btn sm" data-act="tk-pause">Pause</button><button class="btn sm primary" data-act="tk-done">Done</button>' : '<button class="btn sm" data-act="mv-stop">Stop</button>'}</div>`; })()
     : liveTask() ? liveTaskCard()
     : lv ? `<div class="card live" data-key="live" style="--c:${sm?.color || 'var(--accent)'}"><span class="em">${h(sm?.icon || '📚')}</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><small><span class="num" data-since="${lv.from}"></span> · counts here by itself</small></span></div>` : '';
-  return `${live}<div class="card now" data-key="now">
+  return `${live}${milestoneCard()}<div class="card now" data-key="now">
     <div class="kick"><span>NOW</span><span class="dotsep">·</span><span>${h(top.tag)}</span>${top.k !== 'clear' ? `<button class="link small end" data-act="mv-later" data-k="${h(top.k)}">Later</button>` : ''}</div>
     <div class="now-t"><span class="em">${h(top.icon)}</span><span>${h(top.title)}</span></div>
     ${top.why ? `<p class="now-why">${h(top.why)}</p>` : ''}
@@ -385,8 +392,70 @@ export function nowCard() {
     ${rest.length ? `<div class="then">${rest.slice(0, 2).map(m => `<button class="row" data-act="mv-pick" data-k="${h(m.k)}"><span class="em">${h(m.icon)}</span><span class="grow"><div class="t">${h(m.title)}</div><div class="s">${h(m.tag)}</div></span><span class="faint">${ICON.chev}</span></button>`).join('')}</div>` : ''}
     ${wf ? `<div class="expline" data-act="rv-open"><span>🎯</span><span class="grow">This week: ${h(wf.text)}${fm ? ` · <b>${fm.got}/${fm.need}</b> so far` : ''}</span></div>` : ''}
     ${x ? `<div class="expline"><span>🧪</span><span class="grow">Experiment day ${Math.min(7, x.day)}/7: ${h(x.t?.name?.toLowerCase() || '')} → ${h(S.exp.plan)}</span></div>` : ''}
-  </div>`;
+  </div>${shieldCard()}`;
 }
+
+/* ---------- If–Then Shield: quietly, 30 minutes before your peak danger hour ---------- */
+// The peak hour of the habit's 2-hour window (the busier of its two hours). Shown from 30 minutes
+// before it until the hour is over, once a day, with the preset swap. Never for the vault habit.
+const SWAP = '💧 a full glass of water + 📇 5 Anki cards';
+export function shieldDue(now = new Date()) {
+  const d = today(), M = now.getHours() * 60 + now.getMinutes(), sn = S.ui.snooze || {};
+  for (const w of windows()) {
+    if (w.hb.vault) continue;
+    const pk = (w.hours[w.from] || 0) >= (w.hours[(w.from + 1) % 24] || 0) ? w.from : (w.from + 1) % 24, a = pk * 60;
+    const until = (a - M + 1440) % 1440, inside = (M - a + 1440) % 1440 < 60;
+    if (!(inside || until <= 30)) continue;
+    const k = `ifthen-${w.hb.id}-${d}-${pk}`; if (sn[k] > Date.now()) continue;
+    return { w, hb: w.hb, pk, k, until: inside ? 0 : until, wt: windowTrigger(w, [w.hb.id]) };
+  }
+  return null;
+}
+function shieldCard() {
+  const x = shieldDue(); if (!x) return '';
+  const plan = x.hb.wplan ? planText(x.hb) : x.wt?.t?.plan || null;
+  return `<div class="card ifthen" data-key="ifthen"><div class="kick"><span>🛡️ IF–THEN SHIELD</span><span class="dotsep">·</span><span>${x.until ? `peak in ${x.until} min` : 'your peak hour'}</span><button class="link small end" data-act="if-hide" data-k="${h(x.k)}">Hide</button></div>
+    <p class="ift"><b>If</b> the ${h(showName(x.hb))} urge comes around ${hm(x.pk * 60)}, <b>then</b> ${plan ? h(plan.replace(/\.$/, '').replace(/^./, c => c.toLowerCase())) : SWAP}.</p>
+    <div class="btns"><button class="btn sm primary" data-act="if-swap" data-k="${h(x.k)}" data-id="${h(x.hb.id)}">Did the swap</button><button class="btn sm" data-act="if-wave" data-id="${h(x.hb.id)}">Ride the wave · 90 s</button></div></div>`;
+}
+ACT['if-hide'] = el => { S.ui.snooze = { ...(S.ui.snooze || {}), [el.dataset.k]: Date.now() + 3 * 36e5 }; haptic(); commit(); };
+ACT['if-wave'] = el => openShield(el.dataset.id);
+ACT['if-swap'] = el => {
+  const hb = habit(el.dataset.id), e = addEvent('urge_resisted', 1, { on: el.dataset.id, sw: 'pre' });
+  S.ui.snooze = { ...(S.ui.snooze || {}), [el.dataset.k]: Date.now() + 3 * 36e5 };
+  commit(); haptic(2); const pr = hb && !hb.vault ? typicalCost(hb) : 0;
+  tagGuess(e); toast(`Shield up before the peak${pr ? ` · ${rupee(pr)} kept` : ''}. That one counts.`);
+};
+
+/* ---------- Earned milestones: 21 days on the Floor, 7 / 14 / 30 days under cap ---------- */
+// One card at a time, on the day it's earned, with a celebration the first time it shows.
+function underStreak(hb) { // complete days, ending yesterday
+  let n = 0; for (let i = 1; i < 400; i++) { const x = addDays(today(), -i); if (x < S.settings.start || countOn(x, hb.id) > (+hb.cap || 0)) break; n++; }
+  return n;
+}
+export function milestone() {
+  const d = today(), seen = S.ui.ms || {}, gr = gradReady(d);
+  if (gr && !seen[`grad-${gr.id}`]) return { k: `grad-${gr.id}`, grad: gr, icon: '🎓', title: `${gr.name}: 21 days straight`, sub: 'It can leave the Floor as a built habit, so the Floor shows only what is still hard. Miss it 3 times in a week and it comes back.' };
+  if (!tracked(addDays(d, -1))) return null;
+  for (const hb of active('habits')) {
+    if (hb.vault && (!vault.open || S.settings.stealth)) continue;
+    const n = underStreak(hb); if (![7, 14, 30].includes(n)) continue;
+    const k = `cap-${hb.id}-${n}-${d}`; if (seen[k]) continue;
+    return { k, icon: n >= 30 ? '🏆' : n >= 14 ? '🥈' : '🏅', title: `${n} days under cap · ${showName(hb)}`, sub: n >= 30 ? 'A month. This is who you are now, not a streak.' : n >= 14 ? 'Two weeks. The urges are already shorter than they were.' : `A full week at or under ${hb.unit === 'min' ? dur(+hb.cap || 0) : qty(+hb.cap || 0)} a day.` };
+  }
+  return null;
+}
+const cheered = new Set();
+function milestoneCard() {
+  const m = milestone(); if (!m) return '';
+  if (!cheered.has(m.k) && !(P.msCheer || {})[m.k]) { cheered.add(m.k); P.msCheer = { ...(P.msCheer || {}), [m.k]: Date.now() }; savePriv(); setTimeout(() => { haptic(3); confetti(); }, 300); }
+  return `<div class="card milestone" data-key="ms-${h(m.k)}"><div class="ms-i">${m.icon}</div><div class="grow"><b>${h(m.title)}</b><p class="small muted">${h(m.sub)}</p>
+    <div class="btns">${m.grad ? `<button class="btn sm primary" data-act="ms-grad" data-k="${h(m.k)}">Make it built</button><button class="btn sm" data-act="ms-keep" data-k="${h(m.k)}">Keep it on the Floor</button>` : `<button class="btn sm primary" data-act="ms-ok" data-k="${h(m.k)}">Nice</button>`}</div></div></div>`;
+}
+const msSeen = k => { S.ui.ms = { ...(S.ui.ms || {}), [k]: Date.now() }; for (const [x, v] of Object.entries(S.ui.ms)) if (v < Date.now() - 60 * 864e5) delete S.ui.ms[x]; };
+ACT['ms-ok'] = el => { msSeen(el.dataset.k); haptic(); commit(); };
+ACT['ms-grad'] = el => { const gr = gradReady(today()); msSeen(el.dataset.k); if (gr) { graduate(gr); haptic(2); toast(`${gr.name} is a built habit now`, () => { delete gr.grad; touch('lists'); commit(); }); } commit(); };
+ACT['ms-keep'] = el => { const gr = gradReady(today()); msSeen(el.dataset.k); if (gr) { gr.keep = Date.now() + 30 * 864e5; touch('lists'); } haptic(); commit(); };
 export const topMoveTitle = () => { try { const m = moves()[0]; return m ? `${m.icon} ${m.title}` : null; } catch { return null; } };
 // The first few moves for the widget: title, tag ("Right now", "Opens in 20 min") and why.
 // For the Next move widget: the top moves with the one tap each can take from the widget (water, a

@@ -2,7 +2,7 @@
 // streaks, Strength, 12 weeks), the Full-Build reps, and this week's NEET PG study.
 import { S, h, today, addDays, active, chk, floorDone, floorStats, floorOn, builtOn, floorPct, repsPct, modeOf, tracked, parseD, fmtDay, touch, dur, DOW, peekDay, showName } from '../core.js';
 import { timerOf, usualOf, liveTask, openLink, studyGoalDay } from '../tasks.js';
-import { haptic, toast, CHECK } from '../ui.js';
+import { haptic, toast, CHECK, openSheet, closeSheet } from '../ui.js';
 import { ACT, commit } from '../act.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, pct, go, row, group, related, note, stats, bars, hours, card, sec } from './kit.js';
@@ -11,6 +11,7 @@ import { studyWeek, studyMovers, mondayOf } from '../coach.js';
 import { paint } from '../ledger.js';
 import { pgLinked, pgLive } from '../pg27.js';
 import { neetCards } from './neet.js';
+import { ring, strip, easyDay, smallOf, anchorOf, anchorLine, ANCHORS } from '../floorx.js';
 
 const item = id => active('floor').find(f => f.id === id);
 function grid(f, d) {
@@ -24,6 +25,32 @@ function grid(f, d) {
 }
 const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 const weekdayLabels = () => `<div class="ch-x" style="--n:7">${DOW.map(x => `<span>${x[0]}</span>`).join('')}</div>`;
+
+// The top of a Floor item: Strength as a ring, the streak inside it, the last 21 days beside it.
+function hero(f, d, st, done) {
+  const sm = !done && smallOf(f, d), left = Math.max(0, 21 - st.cur);
+  return card(`<div class="fhero">${ring(st.strength, `<b class="num">${pct(st.strength)}</b><small>strength</small>`, 112)}
+    <div class="grow"><div class="fhero-k">${st.cur ? `🔥 ${st.cur} day${st.cur === 1 ? '' : 's'} in a row` : done ? '✓ Done today' : 'Start the streak today'}</div>
+      ${strip(f, d, 21)}<div class="tiny faint" style="margin-top:4px">${f.grad ? 'Built habit' : left ? `${left} more to leave the Floor` : 'Ready to leave the Floor'}</div>
+      ${sm ? `<div class="fhero-min">🔋 ${h(easyDay(d))}: <b>${h(sm)}</b> counts today</div>` : ''}</div></div>`, 'hs-hero');
+}
+// The Low-Battery version and the anchor, set from the item's screen.
+ACT['fl-min'] = el => {
+  const f = item(el.dataset.id); if (!f) return;
+  const v = prompt('The smallest version that still counts on a hard day (e.g. 10m stretch, 15 Anki cards). Empty to remove.', f.minVer || '');
+  if (v == null) return; const t = v.trim().slice(0, 60);
+  if (t) f.minVer = t; else delete f.minVer; touch('lists'); haptic(); commit();
+};
+let ancFor = null;
+const ancView = () => { const f = item(ancFor); if (!f) return '';
+  return `<h3>Anchor: ${h(f.name)}</h3><p class="lead">Hang it off something that already happens every day. Now brings it up the moment the anchor's done, and Flow shows it.</p>
+    <div class="vstack">${[...ANCHORS, [null, '✕', 'No anchor']].map(([k, i, l]) => `<button class="btn block${(f.anchor || null) === k ? ' primary' : ''}" data-act="fl-anc-set" data-v="${k || ''}">${i} ${k ? `After ${h(l)}` : h(l)}</button>`).join('')}</div>`; };
+ACT['fl-anc'] = el => { ancFor = el.dataset.id; openSheet(ancView, { onClose: () => { ancFor = null; } }); };
+ACT['fl-anc-set'] = el => {
+  const f = item(ancFor); if (!f) return closeSheet();
+  if (el.dataset.v) f.anchor = el.dataset.v; else delete f.anchor;
+  touch('lists'); haptic(); commit(); closeSheet();
+};
 
 // One Floor item.
 SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Habit'; }, render(p) {
@@ -43,7 +70,10 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
       u ? row({ key: 'hs-u', icon: '⌛', title: 'It usually takes you', value: dur(u), chev: false }) : ''], 'hs-tmr')}
     ${T.filter(Boolean).length >= 2 ? `${sec('Time it took', 'hstt', '30 days')}${card(bars(T, { dayList: days(30), color: tm?.color || 'var(--accent)', tip: v => dur(v) }), 'hs-tt')}` : ''}
     ${subs.length ? `${sec('Steps today')}<div class="chips flat" data-key="hs-s">${subs.map(s => `<button class="chip${chk(d, `${f.sub}:${s.id}`) ? ' on' : ''}" data-act="sub" data-l="${f.sub}" data-id="${s.id}">${h(s.name)}</button>`).join('')}</div>` : ''}
-    ${stats([[st.cur, 'day streak'], [st.best, 'best streak'], [st.pct30 == null ? '–' : pct(st.pct30), 'last 30 days'], [pct(st.strength), 'strength']])}
+    ${hero(f, d, st, done)}
+    ${stats([[st.cur, 'day streak'], [st.best, 'best streak'], [st.pct30 == null ? '–' : pct(st.pct30), 'last 30 days']])}
+    ${group('Make it easy', [row({ act: 'fl-min', data: `data-id="${h(f.id)}"`, key: 'hs-min', icon: '🔋', title: 'Low-Battery version', sub: f.minVer ? `Counts instead on a Low-Battery or post-duty day${easyDay(d) ? ` · <b class="good-t">today (${h(easyDay(d))})</b>` : ''}` : 'The smallest version that still counts, e.g. 10m stretch', value: f.minVer ? h(f.minVer) : 'Add' }),
+      row({ act: 'fl-anc', data: `data-id="${h(f.id)}"`, key: 'hs-anc', icon: '🔗', title: 'Anchor', sub: anchorOf(f) ? anchorLine(f, d) : 'Hang it off something you already do', value: anchorOf(f) ? h(anchorOf(f)[2]) : 'None' })], 'hs-ez')}
     ${card(`<p class="small" style="margin:0;line-height:1.45">${line}</p>`, 'hs-l')}
     ${sec('Last 12 weeks')}${card(`${grid(f, d)}<div class="hlegend"><span><i class="on"></i>Done</span><span><i class="miss"></i>Missed</span><span><i class="gap"></i>App not opened</span></div>`, 'hs-g')}
     ${L.length >= 14 ? `${sec('By weekday', 'hswk', '% done, 8 weeks')}${card(bars(wk, { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100, label: i => WDAYS[i], tip: v => `${v}% done` }) + weekdayLabels(), 'hs-w')}` : ''}
@@ -56,7 +86,7 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
 SCREENS.floor = { title: () => 'The Floor', action: () => '<button class="link" data-act="edit-floor">Edit</button>', render() {
   const d = today(), L = days(30), v = L.map(x => tracked(x) || x === d ? Math.round(floorPct(x) * 100) : null), fl = floorOn(d), bl = builtOn(d);
   const done = L.filter(x => x < d && tracked(x)), won = done.filter(x => floorPct(x) >= 1).length;
-  const r = f => { const st = floorStats(f, d); return row({ id: 'fitem', p: { id: f.id }, icon: h(f.icon || '•'), title: h(f.name), sub: `${st.pct30 == null ? 'New' : `${pct(st.pct30)} of 30 days`} · strength ${pct(st.strength)}`, value: st.cur >= 2 ? `🔥 ${st.cur}` : floorDone(d, f) ? '✓' : '' }); };
+  const r = f => { const st = floorStats(f, d); return row({ id: 'fitem', p: { id: f.id }, title: h(f.name), sub: `${strip(f, d, 14)} ${st.pct30 == null ? 'New' : `${pct(st.pct30)} of 30 days`}${anchorOf(f) ? ` · ${anchorOf(f)[1]} after ${h(anchorOf(f)[2].toLowerCase())}` : ''}`, icon: ring(st.strength, h(f.icon || '•'), 40), value: st.cur >= 2 ? `🔥 ${st.cur}` : floorDone(d, f) ? '✓' : '' }); };
   return `${stats([[`${fl.filter(f => floorDone(d, f)).length}/${fl.length}`, 'done today'], [done.length ? `${won}/${done.length}` : '–', 'days won, 30d'], [pct(avg(done.map(floorPct))), 'average day']])}
     ${sec('30 days', 'f30', '% of the Floor')}${card(bars(v, { goal: 100, dayList: L, color: 'var(--accent)', max: 100, tip: x => `${x}% of the Floor` }), 'f-b')}
     ${group('On the Floor', fl.map(r), 'f-on')}
