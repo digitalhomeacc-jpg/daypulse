@@ -111,6 +111,7 @@ export function render() {
   const rd = briefAll();
   return `${topBar('Insights', 'From your own data only')}
   ${cleanCard()}
+  <button class="card tap cal-s" data-key="i-pdf" data-act="wk-pdf"><span class="em">📄</span><span class="grow small"><b>Weekly report</b> <span class="faint">the last 7 days as a PDF to keep or send</span></span></button>
   ${rd.length ? `<div class="card brief" data-key="i-brief"><div class="br-h"><b>What your data says</b><span class="faint small">${rd.length} ${rd.length === 1 ? 'thing' : 'things'}, clearest first</span></div>${rd.map((x, i) => `<div class="br-r" data-key="ib-${i}"><span class="em">${x.i}</span><p class="small">${x.t}</p>${x.go ? `<button class="iconbtn sm br-go" ${go(x.go, x.p)} aria-label="More">›</button>` : ''}</div>`).join('')}</div>` : ''}
   ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
     row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
@@ -206,3 +207,4 @@ ACT['i-exp-start'] = el => { startExp(el.dataset.h, el.dataset.t); haptic(2); co
 ACT['i-exp-end'] = el => { endExp(el.dataset.v === '1'); haptic(); commit(); toast(el.dataset.v === '1' ? 'Kept. It\'s part of your plan now.' : 'Experiment ended.'); };
 ACT['i-trig-edit'] = () => openEditor('triggers');
 export const _i = { ICON, sumOn, habit, peekDay };
+ACT['wk-pdf'] = () => import('../report.js').then(m => { haptic(); if (!m.shareReport()) toast('Allow pop-ups to print the report'); });
