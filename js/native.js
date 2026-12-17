@@ -101,7 +101,7 @@ export function nativeSnap() {
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
       alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,
         // Each reminder's button: start the to-do, or mark the food ordered.
-        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms()],
+        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
       live: liveList(t, r, rm, w),
       ...glance(t),
       health: healthList(t),
@@ -435,6 +435,19 @@ function liveList(t, r, rm, w) {
   if (o) out.push({ id: 'order', t: `Order ${o.t.name} now`, i: '🛵', c: '#f97316', sub: `For ${hm(o.a)}`, a: dayStart(t) + o.from * 6e4, cd: dayStart(t) + o.a * 6e4, cdl: 'Meal', x: dayStart(t) + (o.a + 30) * 6e4,
     b: [B('Ordered', 'checkmark', 'ordered', o.t.key)] });
   return out;
+}
+// If–Then swaps you set for an hour: a quiet reminder 30 minutes before it, today and tomorrow.
+// It names the hour and the swap, never the habit.
+function shieldAlarms(now = Date.now()) {
+  const out = [];
+  for (const hb of active('habits')) {
+    if (hb.vault || !hb.hourPlan) continue;
+    for (const [hr, sw] of Object.entries(hb.hourPlan)) for (const d of [today(), addDays(today(), 1)]) {
+      const ms = dayStart(d) + (+hr * 60 - 30) * 6e4; if (ms <= now) continue;
+      out.push({ id: `${d}|dp|shield|${hb.id}|${hr}`, ms, title: `If–Then · ${hm(+hr * 60)}`, body: `Your hard hour starts in 30 minutes. Then: ${String(sw).slice(0, 80)}` });
+    }
+  }
+  return out.slice(0, 6);
 }
 // A time sink running: a reminder when its allowance is used up, with Stop.
 function allowAlarm(r, rm) {

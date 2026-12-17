@@ -1,6 +1,6 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
-import { S, screenOn, P, h, plural, parseD, today, addDays, fmtDay, dur, clock, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog } from '../core.js';
+import { S, screenOn, P, h, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog } from '../core.js';
 import { bar, seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
@@ -16,6 +16,8 @@ import { tagGuess, guessedTags } from '../guess.js';
 import { deepRows } from './deep.js';
 import { ruleBanner } from './rules.js';
 import { ladOf, ladTxt, ladCards, askWho, planCard, eligible } from './ladder.js';
+import { effects, drivers, metricOf, strength, factorTone, gaps, habitEvents } from '../analysis.js';
+import { cpill, strip as cstrip, collecting, clock24, logLine, startFor } from './dossier.js';
 import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
@@ -109,31 +111,70 @@ const hours24 = hs => { const m = Math.max(1, ...hs); return `<span class="mini 
 
 /* ---------- screens ---------- */
 const capOf = hb => +hb.cap || 0, fmtN = (hb, n) => hb.unit === 'min' ? dur(n) : qty(n);
-// One habit on the watchlist: today, 30 days against the cap, when, why, what it costs, every log.
+// One habit on the watchlist, all on one page: the hero (today, the clean clock, pace, the buttons),
+// what it really costs you, a 24-hour clock where every hour is a tap, what sets it off and which good
+// habits crowd it out, and the trend with the latest logs (each a bottom sheet: tag it, delete it).
+const deepChips = hb => `<div class="tabsx dchips" data-key="w-more">${[['hwhen', 'When'], ['htrig', 'Why'], ['ctx', 'Context'], ['heff', 'Costs'], ['hgaps', 'Gaps'], ['hprog', 'Progress'], ['hcal', 'Calendar'], ['hreduce', 'Reduce']].map(([s, l]) => `<button class="chip" ${go(s, s === 'ctx' ? { m: `h:${hb.id}` } : { id: hb.id })}>${l}</button>`).join('')}</div>`;
+function hero(hb, d) {
+  const n = countOn(d, hb.id), cap = capOf(hb), over = n > cap, e = lastLog(hb.id), p = pace(hb), st = capStreak(hb), isMin = hb.unit === 'min';
+  const clean = !isMin && e ? `<span class="num good-t" data-clean="${e.at}">${cleanTxt(e.at)}</span>` : !isMin ? '<span class="good-t">Nothing logged yet</span>' : e ? `last <span class="num" data-ago="${e.at}"></span>` : '';
+  return card(`<div class="wh-top"><div class="grow"><div class="wh-n num ${over ? 'bad-t' : ''}">${fmtN(hb, n)}<small> / ${fmtN(hb, cap)} today</small></div>
+      <div class="wh-clean">${clean ? `🕊 ${clean}` : ''}</div></div>
+      <div class="wh-st"><b class="num">${st}</b><small>day${st === 1 ? '' : 's'} under cap</small></div></div>
+    <div class="wh-bar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</div>
+    ${p?.early ? `<p class="wh-pace">⏳ Next allowed <b class="num" data-until="${p.next}" data-done="now">in ${dur(p.early)}</b> · ${p.left} left today</p>` : p?.over ? '<p class="wh-pace warn-t">Cap reached. The one you skip now counts the most.</p>' : ''}
+    <div class="wh-btns"><button class="btn primary" data-act="c-shield-id" data-id="${hb.id}">🛡️ Beat an urge</button><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button></div>`, 'w-hero', 'whero');
+}
+// What it costs, from your own days: study, the day score, sleep or battery, and money.
+function costStrip(hb) {
+  const E = effects(hb.id), R = k => E?.rows.find(r => r.k === k), L = days(30), money = L.reduce((a, x) => a + spentOn(x, hb.id), 0);
+  const tone = r => !r?.ok || strength(r.eff) === 'none' ? '' : r.eff < 0 ? 'bad' : 'good';
+  const one = (r, i, l, key) => !r ? null : cpill({ key, i, l, a: r.ok ? r.fmt(r.a) : '', b: r.ok ? r.fmt(r.b) : '', la: E.label[0], lb: E.label[1].toLowerCase(), tone: tone(r), go: go('heff', { id: hb.id }), wait: r.ok ? null : collecting(Math.min(r.A.length, r.B.length)) });
+  const st = R('studyS')?.ok ? R('studyS') : R('study');
+  const slp = R('sleep')?.ok || !R('mood')?.ok ? R('sleep') : R('mood');
+  const rc = reclaimed(30, x => x.id === hb.id);
+  const mp = hb.unit === 'min' ? null : cpill({ key: 'wc-m', i: '₹', l: 'Money, 30 days', a: rupee(money), b: rc.calibrating ? '–' : `${rc.money >= 0 ? '+' : '−'}${rupee(Math.abs(Math.round(rc.money)))}`, la: 'spent', lb: rc.calibrating ? `baseline day ${rc.have}/7` : 'vs your first week', tone: rc.calibrating ? '' : rc.money >= 0 ? 'good' : 'bad', go: go('money') });
+  return cstrip('What this actually costs you', 'w-cost', [one(st, '📚', st?.k === 'study' ? 'NEET PG study, next day' : 'NEET PG study', 'wc-s'), one(R('score'), '⭐', 'Day score, next day', 'wc-d'), one(slp, slp?.k === 'mood' ? '🔋' : '😴', slp?.name || 'Sleep', 'wc-z'), mp]);
+}
+// What sets it off (your tags) and when (contexts from your days), against the good habits that crowd it out.
+function driversCard(hb) {
+  const tc = triggerCounts([hb.id], 30), D = drivers(metricOf(`h:${hb.id}`)), sig = x => strength(x.eff) !== 'none';
+  const M = D?.M, fmt = v => M.fmt(v);
+  const ctx = (D?.ok || []).filter(x => sig(x) && x.eff < 0 && factorTone(x.F) !== 'good').slice(0, 3);
+  const prot = (D?.ok || []).filter(x => sig(x) && x.eff > 0 && factorTone(x.F) === 'good').slice(0, 3);
+  const days0 = D?.days || 0;
+  const trig = tc.list.length ? `<div class="chips flat">${tc.list.slice(0, 4).map(x => `<button class="chip" ${go('trigger', { t: x.t.id })}>${h(x.t.icon)} ${h(x.t.name)} <b class="num">${x.n}</b></button>`).join('')}</div>` : `<p class="hint" style="margin:0">${tc.total ? `${tc.total} logs, none tagged yet: tag them below.` : 'No logs in 30 days.'}</p>`;
+  const crow = x => `<button class="dr-row" ${go('factor', { m: M.id, f: x.F.id })}><span class="em">${h(x.F.i)}</span><span class="grow"><b>${h(x.F.yes)}</b><small>${fmt(x.a)} a day vs ${fmt(x.b)} ${h(x.F.no.toLowerCase())}</small></span><span class="bad-t">▲</span></button>`;
+  const prow = x => { const sf = startFor(x.F); return `<div class="dr-row"><span class="em">${h(x.F.i)}</span><button class="grow lnk" ${go('factor', { m: M.id, f: x.F.id })}><b>${h(x.F.yes)}</b><small>${fmt(x.a)} a day vs ${fmt(x.b)} ${h(x.F.no.toLowerCase())}</small></button>${sf ? `<button class="btn sm primary" data-act="ds-start" data-v="${sf[1]}">${h(sf[0])}</button>` : '<span class="good-t">▼</span>'}</div>`; };
+  return `${sec('What triggers it vs what crowds it out', 'w-drv')}${card(`<div class="dr-h">🎯 What sets it off · 30 days</div>${trig}
+    <div class="dr-h">🧩 When it runs higher</div>${ctx.length ? ctx.map(crow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">No context stands out yet.</p>'}
+    <div class="dr-h">🛡️ Good habits that crowd it out</div>${prot.length ? prot.map(prow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">None of your good habits shows a clear effect yet.</p>'}`, 'w-drc')}`;
+}
 SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(hb)) : 'Habit'; }, render(p) {
   const hb = habit(p.id); if (!hb) return '<div class="empty">This habit is gone.</div>';
-  const d = today(), n = countOn(d, hb.id), cap = capOf(hb), L = days(30), v = L.map(x => countOn(x, hb.id)), done = L.slice(0, -1).filter(tracked);
-  const under = done.filter(x => countOn(x, hb.id) <= cap).length, a7 = avg(days(8).slice(0, -1).map(x => countOn(x, hb.id))), a30 = avg(done.map(x => countOn(x, hb.id)));
-  const w = riskWindow([hb.id], 30), tc = triggerCounts([hb.id], 30), money = L.reduce((a, x) => a + spentOn(x, hb.id), 0), sc = studyCost(hb.id);
-  const all = S.events.filter(e => e.k === hb.id), recent = all.slice(-5).reverse();
-  const tmax = Math.max(1, ...tc.list.map(x => x.n));
   if (hb.vault && !vault.open) return `${card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'w-lock')}`;
-  return `${card(`<div class="hstack"><span class="big num ${n > cap ? 'bad-t' : ''}">${fmtN(hb, n)}<small class="muted" style="font-size:15px"> / ${fmtN(hb, cap)} today</small></span><span class="grow"></span><span class="wbtns"><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button></span></div>`, 'w-now')}
-    ${stats([[capStreak(hb), 'days under cap'], [done.length ? `${under}/${done.length}` : '–', 'under cap, 30d'], [hb.unit === 'min' ? dur(a7 || 0) : f1(a7), 'a day, last 7'], [hb.unit === 'min' ? dur(a30 || 0) : f1(a30), 'a day, 30d']])}
+  const d = today(), cap = capOf(hb), L = days(30), v = L.map(x => countOn(x, hb.id)), done = L.slice(0, -1).filter(tracked);
+  const w = riskWindow([hb.id], 30), all = S.events.filter(e => e.k === hb.id), recent = all.slice(-5).reverse(), G = gaps(hb.id);
+  const under = done.filter(x => countOn(x, hb.id) <= cap).length, plan = hb.hourPlan || {};
+  const short = m => m >= 600 ? `${Math.round(m / 60)}h` : dur(m);
+  return `${hero(hb, d)}
+    ${costStrip(hb)}
+    ${sec('24-hour slip radar', 'w-rad', w.from != null ? `mostly ${winLabel(w)}` : 'tap an hour')}${card(`${w.total ? clock24(w.hours, { id: hb.id, plan }) : `<div class="empty-sm">${collecting(w.total, 5, 'logs')}<p class="hint">The radar fills in as you log. Each hour becomes a tap: what happens then, and an If–Then swap for it.</p></div>`}
+      ${Object.keys(plan).length ? `<div class="chips flat" style="margin-top:8px">${Object.entries(plan).map(([hr, sw]) => `<button class="chip on" data-act="ds-hour" data-h="${hr}" data-id="${hb.id}">🛡️ ${hm(hr * 60)} · ${h(String(sw).slice(0, 28))}</button>`).join('')}</div>` : w.total ? '<p class="hint" style="margin:8px 0 0;text-align:center">Tap an hour: its slips, the usual trigger, and an If–Then swap.</p>' : ''}`, 'w-radc')}
+    ${driversCard(hb)}
     ${ladOf(hb) ? planCard(hb) : eligible(hb) && !hb.swFor ? `<button class="card tap lad-start" data-key="w-ladnew" data-act="lad-pick" data-id="${hb.id}"><b>📉 Start a quit plan</b><small>Not with people, taper alone, gum, quit: stages you can change.</small></button>` : ''}
     ${paceCard(hb)}
     ${ladOf(hb) ? '' : switchCard(hb)}
-    ${group('Look deeper', deepRows(hb), 'w-deep')}
+    ${sec('Trajectory', 'w30', `cap ${fmtN(hb, cap)}`)}${card(`${done.length >= 3 ? bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}`, open: i => ['hday', { id: hb.id, d: L[i] }] }) : collecting(done.length)}
+      <div class="kv small" style="margin-top:10px"><span class="muted">Under cap, 30 days</span><span class="num">${done.length ? `${under}/${done.length}` : '–'}</span>${hb.unit === 'min' ? '' : `<span class="muted">Average gap between them</span><span class="num">${G.med != null ? short(G.med) : '–'}</span><span class="muted">Longest stretch without</span><span class="num good-t">${G.longest ? short(G.longest.m) : '–'}</span>`}</div>`, 'w-b')}
     ${hb.share ? shareCard(hb) : ''}
-    ${sec('30 days', 'w30', `cap ${fmtN(hb, cap)}`)}${card(bars(v, { goal: cap || null, over: true, dayList: L, color: hb.color, tip: x => `${fmtN(hb, x)} / ${fmtN(hb, cap)}`, open: i => ['hday', { id: hb.id, d: L[i] }] }), 'w-b')}
-    ${sec('When', 'wwhen', w.from != null ? `mostly ${winLabel(w)}` : '30 days')}${card(hours(w.hours, { color: hb.color, tip: v => plural(v, 'log'), open: i => w.hours[i] ? ['hour', { h: i, id: hb.id }] : null }), 'w-h')}
-    ${tc.list.length ? `${sec('Why', 'wwhy', `${tc.tagged} of ${tc.total} tagged`)}${card(`<div class="bars">${tc.list.slice(0, 5).map(x => `<button class="r" ${go('trigger', { t: x.t.id })}><span>${h(x.t.icon)} ${h(x.t.name)}</span><div class="pbar"><i style="transform:scaleX(${(x.n / tmax).toFixed(3)});background:var(--bad)"></i></div><span class="num">${x.n}</span></button>`).join('')}</div>${tc.list[0]?.t?.plan ? `<p class="hint">Your plan: <b>${h(tc.list[0].t.plan)}</b></p>` : ''}`, 'w-t')}` : ''}
-    ${money || sc ? card(`<div class="kv small">${money ? `<span class="muted">Spent, 30 days</span><span class="num">${rupee(money)}</span>` : ''}${sc ? `<span class="muted">${sc.next ? 'Next-day study' : 'Study'} ${sc.mode === 'any' ? 'with it' : 'over cap'}</span><span class="num">${dur(sc.a)} vs ${dur(sc.b)}</span>` : ''}</div>`, 'w-m') : ''}
-    ${group('Recent', recent.length ? [...recent.map(e => logRow(hb, e)), all.length > recent.length ? row({ id: 'logs', p: { id: hb.id }, title: `All ${all.length} logs`, key: `all-${hb.id}` }) : ''] : ['<div class="empty">Nothing logged. Good.</div>'], `rec-${hb.id}`)}
+    ${group('Recent logs', recent.length ? [...recent.map(e => logLine(hb, e)), all.length > recent.length ? row({ id: 'logs', p: { id: hb.id }, title: `All ${all.length} logs`, key: `all-${hb.id}` }) : ''] : ['<div class="empty">Nothing logged. Good.</div>'], `rec-${hb.id}`)}
     ${whyCard(hb)}
+    ${sec('Look deeper', 'w-ld')}${deepChips(hb)}
     <div class="btns" data-key="w-act"><button class="btn" data-act="hb-taper" data-id="${hb.id}">−1 cap (taper)</button><button class="btn" data-act="hb-edit">Edit</button></div>
-    ${related([['hcal', { id: hb.id }, '📅', 'Clean-days calendar'], ['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['studylink', null, '📚', 'Habits vs NEET PG study'], money ? ['money', null, '₹', 'Money'] : null])}`;
+    ${related([['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['studylink', null, '📚', 'Habits vs NEET PG study'], ['gb', null, '⚖️', 'Good vs bad balance']])}`;
 } };
+ACT['c-shield-id'] = el => openShield(el.dataset.id);
 // Alone or with people, 30 days: sessions each way, the usual group, and the alone trend.
 export function shareCard(hb) {
   const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from);
