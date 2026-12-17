@@ -542,7 +542,7 @@ private struct DayLeftHeader: View {
                     } else {
                         Label {
                             // In a free stretch it runs down live; inside a plan it waits.
-                            if L.inFree && L.free > 0 { Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72) + Text(" free") }
+                            if L.inFree && L.free > 0 { (Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free")).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72) }
                             else { Text("\(dur(L.free)) free").monospacedDigit().lineLimit(1) }
                         } icon: { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(WidgetUIPalette.positive) }
                     }
