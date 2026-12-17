@@ -74,7 +74,7 @@ function applyRem(made, full) {
   const t = today(), r = day(t), seen = C.seen || (C.seen = {}); let ch = 0;
   for (const x of r.tasks || []) if (!x.rem && made[x.id]) { x.rem = made[x.id]; seen[x.rem] = false; ch++; }
   for (const rm of C.rem || []) {
-    if (isPriv(rm.t)) continue;
+    if (isPriv(rm.t) || (S.settings.calGone || []).includes(rm.id)) continue; // removed here on purpose
     const L = linked(rm.id);
     if (!L) {
       if (rm.done) { seen[rm.id] = true; continue; }

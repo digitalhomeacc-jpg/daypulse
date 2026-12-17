@@ -337,9 +337,11 @@ public enum WidgetUIFormat {
     }
 
     public static func waterCompact(_ ml: Int) -> String {
+        // Under a litre in ml (250 ml read as "0.3L" before); a litre and up as "1.2L" ("2L", not "2.0L").
         let clamped = max(0, ml)
-        let liters = Double(clamped) / 1000.0
-        return String(format: "%.1fL", liters)
+        if clamped < 1000 { return "\(clamped)ml" }
+        let liters = (Double(clamped) / 100.0).rounded() / 10.0
+        return liters == liters.rounded() ? "\(Int(liters))L" : String(format: "%.1fL", liters)
     }
 
     public static func clock(seconds: TimeInterval) -> String {

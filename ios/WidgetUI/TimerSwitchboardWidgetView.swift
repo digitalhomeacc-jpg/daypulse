@@ -134,7 +134,7 @@ public struct TimerSwitchboardTileLabel: View {
     private var bottomRow: some View {
         if tile.isRunning {
             let start = min(tile.startedAt ?? referenceDate, referenceDate)
-            let ceiling = start.addingTimeInterval(24 * 3600)
+            let ceiling = start.addingTimeInterval(72 * 3600)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(timerInterval: start...ceiling, countsDown: false)
                     .font(.system(size: 20, weight: .bold, design: .rounded))

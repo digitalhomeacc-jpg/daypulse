@@ -29,14 +29,16 @@ enum Alarms {
         }
         let now = Date().timeIntervalSince1970 * 1000
         // Settings: each kind on or off, and quiet hours.
-        all = all.filter { on(kind($0.key)) && !quiet($0.value.ms) }
+        // Quiet hours don't drop a reminder: it arrives silently (in Notification Center, no sound or
+        // buzz). Only the hourly check-in is skipped at night.
+        all = all.filter { on(kind($0.key)) && !(quiet($0.value.ms) && $0.key.contains("|dp|ck|")) }
         // The hourly check-in: while a timer runs, the next one is held back (that hour is on a
         // timer); it comes back with the next snapshot once the timer stops.
         if !Store.snap("dp")["run"].isNil, let nx = all.filter({ $0.key.contains("|dp|ck|") && $0.value.ms > now }).min(by: { $0.value.ms < $1.value.ms }) { all.removeValue(forKey: nx.key) }
-        let want = Array(all.filter { $0.value.ms > now + 30_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(60))
+        let want = Array(all.filter { $0.value.ms > now + 30_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(55))   // iOS keeps 64: room for the wake alarms and a snooze
         // Settings → Ring as alarms: the same reminders also ring through silent mode (iOS 26).
         // The wake alarm rings too, at its next time (quiet hours never hold it).
-        var rings = want.filter { !$0.key.contains("|dp|ck|") }.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) }
+        var rings = want.filter { !$0.key.contains("|dp|ck|") && !quiet($0.value.ms) }.map { Ring.Want(id: $0.key, ms: $0.value.ms, title: $0.value.title + ($0.value.body.isEmpty ? "" : " · " + $0.value.body)) }
         // Its id carries the time, so a changed wake time replaces the old alarm instead of keeping it.
         // One alarm at a time: a reminder within 20 minutes of the wake alarm, or within 5 of another
         // alarm, doesn't ring as a second alarm; its notification sounds instead (the Watch shows it).
@@ -80,16 +82,19 @@ enum Alarms {
             wake(c)
             c.getPendingNotificationRequests { reqs in
                 let mine = reqs.map(\.identifier).filter { $0.hasPrefix("dm|") && !$0.hasPrefix("dm|wake") && !$0.hasPrefix("dm|snz|") }
-                let wantIDs = Set(want.map { "dm|" + $0.key })
+                // The id carries the minute it's set for: a moved to-do replaces its old reminder.
+                func nid(_ k: String, _ a: A) -> String { "dm|\(k)|@\(Int(a.ms / 60_000))" }
+                let wantIDs = Set(want.map { nid($0.key, $0.value) })
                 c.removePendingNotificationRequests(withIdentifiers: mine.filter { !wantIDs.contains($0) })
                 let have = Set(mine)
-                for (id, a) in want where !have.contains("dm|" + id) {
+                for (id, a) in want where !have.contains(nid(id, a)) {
                     let n = UNMutableNotificationContent()
                     n.title = a.title
                     n.body = a.body
                     // When it also rings as an alarm, the banner stays quiet (no sound twice).
                     n.sound = Prefs.ring && Ring.available && ringIDs.contains(id) ? nil : sound
-                    n.interruptionLevel = .timeSensitive
+                    n.interruptionLevel = quiet(a.ms) ? .passive : .timeSensitive
+                    if quiet(a.ms) { n.sound = nil }
                     n.categoryIdentifier = "dm.snooze"
                     n.userInfo = ["app": a.app]
                     if !a.act.isNil {
@@ -108,7 +113,7 @@ enum Alarms {
                     }
                     n.threadIdentifier = a.app
                     let trig = UNTimeIntervalNotificationTrigger(timeInterval: max(1, (a.ms - now) / 1000), repeats: false)
-                    c.add(UNNotificationRequest(identifier: "dm|" + id, content: n, trigger: trig))
+                    c.add(UNNotificationRequest(identifier: nid(id, a), content: n, trigger: trig))
                 }
             }
         }
@@ -148,6 +153,8 @@ enum Alarms {
     static func nextWake() -> Date? {
         guard Prefs.bool("wake.on", false) else { return nil }
         if let w = planWakes().first { return w }
+        // The ideal day on: its times only (a skipped day has none), never the old fixed time.
+        if Store.snap("dp")["wkI"].bool { return nil }
         let t = Prefs.int("wake.time", 6 * 60 + 30)
         return Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: t / 60, minute: t % 60), matchingPolicy: .nextTime)
     }
@@ -164,13 +171,14 @@ enum Alarms {
                 n.body = body
                 // Always with a sound, even when it also rings as an alarm: the alarm rings on the
                 // iPhone only, and this notification is what the Apple Watch plays on your wrist.
-                n.sound = .defaultCritical
+                n.sound = .default   // (critical alerts need an entitlement a free Apple ID can't have)
                 n.interruptionLevel = .timeSensitive
                 n.categoryIdentifier = "dm.wake"
                 n.userInfo = ["app": "dp", "wake": true]
                 return n
             }
             let plan = planWakes()
+            if plan.isEmpty && Store.snap("dp")["wkI"].bool { return }
             if plan.isEmpty {
                 let t = Prefs.int("wake.time", 6 * 60 + 30)
                 let trig = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: t / 60, minute: t % 60), repeats: true)

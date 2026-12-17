@@ -74,7 +74,7 @@ SCREENS.self = {
       ${group('Every habit, in depth', [
         ...active('habits').filter(visible).map(hb => row({ id: 'watch', p: { id: hb.id }, key: `sa-h-${hb.id}`, icon: h(hb.icon), title: h(showName(hb)), sub: 'Day, when, why, context, costs, gaps, progress, reduce' })),
         row({ id: 'study', key: 'sa-g-s', icon: '📚', title: 'NEET PG study' }), row({ id: 'gym', key: 'sa-g-g', icon: '🏋️', title: 'Gym' }), row({ id: 'fuel', key: 'sa-g-f', icon: '🍗', title: 'Fuel' }),
-        row({ id: 'sleep', key: 'sa-g-sl', icon: '😴', title: 'Sleep' }), row({ id: 'floor', key: 'sa-g-fl', icon: '🧼', title: 'The Floor', sub: 'Each item has its own screen' }), row({ id: 'screen', key: 'sa-g-sc', icon: '📱', title: 'Screen Time' }),
+        row({ id: 'sleep', key: 'sa-g-sl', icon: '😴', title: 'Sleep' }), row({ id: 'floor', key: 'sa-g-fl', icon: '🧼', title: 'The Floor', sub: 'Each item has its own screen' }),
       ], 'sa-all')}
       ${note('The score counts duty double: a missed duty day can extend the internship. Study and the caps count one and a half; sleep, gym, fuel and the Floor one each; screens half. Only what applies to the day counts.')}`;
   },

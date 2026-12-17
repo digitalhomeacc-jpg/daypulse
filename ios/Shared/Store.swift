@@ -204,12 +204,20 @@ enum Store {
     private static func setTaps(_ a: [[String: Any]]) {
         if let d = try? JSONSerialization.data(withJSONObject: Array(a.suffix(500))) { Box.set("taps", d) }
     }
+    private static var lastOnce: [String: Double] = [:]
     @discardableResult
     static func addTap(app: String, kind: String, val: Double, note: String) -> String {
         lock.lock(); defer { lock.unlock() }
         let id = UUID().uuidString.lowercased()
         var a = taps()
-        a.append(["id": id, "app": app, "kind": kind, "val": val, "note": note, "at": Date().timeIntervalSince1970 * 1000])
+        let now = Date().timeIntervalSince1970 * 1000
+        // A double tap on Stop, Next or a timer within 0.6 s counts once (never a 0-second block or a toggle back).
+        let once = ["stop", "task_stop", "task_done", "routine_next", "routine_end", "focus-toggle", "focus-finish", "focus-stop"].contains(kind) || kind.hasPrefix("toggle:") || kind.hasPrefix("stop:") || kind.hasPrefix("start:")
+        if once, let l = a.last(where: { ($0["app"] as? String) == app && ($0["kind"] as? String) == kind && ($0["note"] as? String ?? "") == note }),
+           now - ((l["at"] as? Double) ?? 0) < 600 { return "" }
+        if once, let t = lastOnce[app + "|" + kind + "|" + note], now - t < 600 { return "" }
+        if once { lastOnce[app + "|" + kind + "|" + note] = now }
+        a.append(["id": id, "app": app, "kind": kind, "val": val, "note": note, "at": now])
         setTaps(a)
         return id
     }
@@ -223,17 +231,21 @@ enum Store {
 /// A widget tap shows at once: the snapshot is changed the way the app will change it, until the
 /// app sends its own.
 enum Optimistic {
-    static func apply(app: String, kind: String, val: Double, note: String) {
+    static func apply(app: String, kind: String, val: Double, note: String, atMs: Double? = nil) {
         // I'm up on the wake alarm: on the widgets, Sleep stops (the morning arrives with the app's snapshot).
-        if app == "dp" && kind == "im_up" { apply(app: "dp", kind: "stop:sleep", val: val, note: note); return }
-        let now = Date().timeIntervalSince1970 * 1000
+        if app == "dp" && kind == "im_up" { apply(app: "dp", kind: "stop:sleep", val: val, note: note, atMs: atMs); return }
+        let now = atMs ?? Date().timeIntervalSince1970 * 1000
         if app == "pg" {
             var s = Store.snapObject("pg")
             var f = s["focus"] as? [String: Any]
             let parts = kind.split(separator: ":", maxSplits: 1).map(String.init)
-            if parts.first == "focus", f == nil {
+            if parts.first == "focus", parts.count > 1 || f == nil, (f == nil || J(f)["kind"].str != (parts.count > 1 ? parts[1] : "qbank")) {
+                // A mode tapped (or another one while a session runs): that mode's session, from now.
                 let k = parts.count > 1 ? parts[1] : "qbank"
                 f = ["kind": k, "n": PG.kindName(k), "run": 1, "a": now, "el": 0]
+            } else if kind == "focus-finish" || kind == "focus-stop" || kind == "focus-break" {
+                // Finished (or asking for the question count in PG27): the timer leaves the widgets at once.
+                f = nil
             } else if kind == "focus-toggle", var x = f {
                 if J(x)["run"].bool { x["el"] = max(0, (now - (J(x)["a"].num ?? now)) / 1000); x["run"] = 0; x["a"] = 0 }
                 else { x["a"] = now - (J(x)["el"].num ?? 0) * 1000; x["run"] = 1 }
@@ -249,6 +261,14 @@ enum Optimistic {
             return
         }
         var s = Store.snapObject("dp")
+        // A snapshot from yesterday (no app open since midnight): today's counts start from zero.
+        if let d = s["d"] as? String, d < DateFormatter.dmDay.string(from: Date()) {
+            if var b = s["btn"] as? [[String: Any]] { for i in b.indices where (b[i]["ty"] as? String) == "c" { b[i]["cnt"] = 0 }; s["btn"] = b }
+            if var f = s["fuel"] as? [String: Any] { f["w"] = 0; s["fuel"] = f }
+            if var fl = s["floor"] as? [[String: Any]] { for i in fl.indices { fl[i]["ok"] = 0 }; s["floor"] = fl }
+            if var hb = s["hab"] as? [[String: Any]] { for i in hb.indices { hb[i]["cnt"] = 0; hb[i]["ub"] = 0; hb[i]["sp"] = 0 }; s["hab"] = hb }
+            s["d"] = DateFormatter.dmDay.string(from: Date())
+        }
         var btn = (s["btn"] as? [[String: Any]]) ?? []
         var todo = (s["todo"] as? [[String: Any]]) ?? []
         var floor = (s["floor"] as? [[String: Any]]) ?? []
@@ -272,6 +292,9 @@ enum Optimistic {
             if J(b)["on"].bool == kind.hasPrefix("start:") { return }
             kind = tk
         }
+        // Water with an amount ("water:500", Siri's and the Water widget's): that many ml.
+        var val = val
+        if kind.hasPrefix("water:"), let ml = Double(kind.dropFirst(6)) { val = ml; kind = "water" }
         // A habit logged at a price ("cigs:10", "cigs:25"): the count moves like a plain +1.
         if let c = kind.firstIndex(of: ":"), Double(kind[kind.index(after: c)...]) != nil,
            btn.contains(where: { ($0["k"] as? String) == String(kind[..<c]) && ($0["ty"] as? String) == "c" }) { kind = String(kind[..<c]) }
@@ -301,12 +324,14 @@ enum Optimistic {
                 if wasOn { s["run"] = NSNull() }
                 else {
                     btn[i]["on"] = 1; btn[i]["a"] = now
-                    var run: [String: Any] = ["i": btn[i]["i"] ?? "⏱", "n": btn[i]["n"] ?? "Timer", "c": btn[i]["c"] ?? "#4cc9c0", "a": now, "task": 0]
+                    var run: [String: Any] = ["i": btn[i]["i"] ?? "⏱", "n": btn[i]["n"] ?? "Timer", "c": btn[i]["c"] ?? "#4cc9c0", "a": now, "task": 0, "mid": String(kind.dropFirst(7))]
                     // Duty: the shift's end, so the Lock Screen counts down to it at once.
                     if let end = J(btn[i])["end"].num, end > now { run["end"] = end }
                     s["run"] = run
                 }
             }
+        } else if kind == "task_stop", key != "*", let rk = run?["k"] as? String, rk != key {
+            // A Stop from an old card for a to-do that isn't the one running: nothing changes.
         } else if kind == "stop" || kind == "task_stop" {
             timersOff(); s["run"] = NSNull(); endLive(done: false, key: "*")
         } else if kind == "task_done" {
@@ -354,6 +379,9 @@ enum Optimistic {
                 }
                 s["rt"] = rts
             }
+        } else if kind == "routine_end" {
+            // Stop on the routine's card: the routine and its step's timer end together.
+            s["pl"] = NSNull(); timersOff(); s["run"] = NSNull(); endLive(done: false, key: "*")
         } else if kind.hasPrefix("floor:") {
             if let i = floor.firstIndex(where: { ($0["k"] as? String) == kind }) { floor[i]["ok"] = 1 }
             let dk = "f:" + String(kind.dropFirst(6))
@@ -373,7 +401,10 @@ enum Optimistic {
             // + Set on the Gym widget: one more set of that exercise, the rest countdown starts now.
             var g = (s["gym"] as? [String: Any]) ?? [:]
             var ex = (g["ex"] as? [[String: Any]]) ?? []
-            if let i = ex.firstIndex(where: { ($0["x"] as? String) == note }) {
+            // Siri's set sends "exercise|kg|reps"; the widget sends the exercise alone; "" = the one on now.
+            let xid = String(note.split(separator: "|", omittingEmptySubsequences: false).first ?? "")
+            let cur = J(g)["cur"].int
+            if let i = xid.isEmpty ? (cur >= 0 && cur < ex.count ? cur : nil) : ex.firstIndex(where: { ($0["x"] as? String) == xid }) {
                 ex[i]["s"] = J(ex[i])["s"].int + 1; ex[i]["la"] = now; ex[i]["up"] = 0
                 g["ex"] = ex; g["sets"] = J(g)["sets"].int + 1
                 g["vol"] = J(g)["vol"].int + Int((J(ex[i])["kg"].num ?? 0) * (J(ex[i])["r"].num ?? 0))

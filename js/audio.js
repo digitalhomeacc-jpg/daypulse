@@ -49,7 +49,8 @@ export function play(type, vol = 0.5, mins = null) {
   kind = type;
 }
 export function stop() {
-  if (NAT() && kind) { nat('off', 0); kind = null; return; }
+  // In DoctorMe always tell the iPhone: it may be playing even if this page lost track (reloaded).
+  if (NAT()) { nat('off', 0); kind = null; return; }
   if (!ctx || !out) { kind = null; return; }
   const o = out, ns = nodes;
   o.gain.setTargetAtTime(0, ctx.currentTime, 0.15);

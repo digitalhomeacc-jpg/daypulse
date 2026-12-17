@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
+import { hooks, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -19,7 +19,7 @@ import { applyQuick } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay } from './pg27.js';
-import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun } from './player.js';
+import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun, stopRoutine, routineOwns } from './player.js';
 import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
 import { startRest, resting, restFor, upNext } from './rest.js';
@@ -27,12 +27,13 @@ import { ACT } from './act.js';
 import { calSync, calSoon, calOnChange } from './cal.js';
 import { follow } from './music.js';
 import { paint } from './ledger.js';
-import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
+import { wakeHooks, ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
 import { checkAlarms, answerFrom } from './checkin.js';
 import { workoutStart, workoutEnd, motionIn } from './sensed.js';
 import { facts, isPriv } from './ai.js';
-import { stepsSrc, addTask } from './tasks.js';
+import { restOfDay } from './dayplan.js';
+import { stepsSrc, addTask, setDone } from './tasks.js';
 import { planList, allEx } from './body.js';
 
 const H = window.webkit?.messageHandlers?.dm;
@@ -110,6 +111,7 @@ function glance(t) {
   safe('mood', () => peekDay(t)?.mood ?? null);
   // The wake alarm's next times (the ideal day), for the phone to ring; empty = its own fixed time.
   safe('wk', () => wakeTimes(3).map(x => ({ ms: x.ms, l: hm(x.m) })));
+  safe('wkI', () => ideal() ? 1 : 0);
   // The Battery widget: today's 1–5 and the last 7 days, oldest first (0 = not said).
   safe('m7', () => Array.from({ length: 7 }, (_, i) => +peekDay(addDays(t, i - 6))?.mood || 0));
   // The Gym widget: today's session exercise by exercise (what the next set is, sets done of the
@@ -132,10 +134,15 @@ function glance(t) {
   safe('day', () => {
     const lt = liveTask(), live = lt && lt.d === t && !lt.m?.vault ? lt : null;
     const row = (k, i, n, at, e, ok, f) => { const tk = tookOf(t, k), u = usualOf(k, t); return { k, i, n, at: at ?? null, e: e || null, u: u && u !== e ? u : null, tk: tk || 0, ok: ok ? 1 : 0, f: f ? 1 : 0, run: live?.key === k ? 1 : 0 }; };
-    const todo = widgetTasks(t).map(x => row(x.k, x.i, x.n, x.at, x.e, x.ok, 0));
+    // Ones with no time (or a missed one) get the time the coach's plan fits them in (pa, "~7:30p").
+    let fit = {}; try { for (const x of restOfDay(t)?.rows || []) if (x.move) fit[x.key] = x.at % 1440; } catch { fit = {}; }
+    const todo = widgetTasks(t).map(x => ({ ...row(x.k, x.i, x.n, x.at, x.e, x.ok, 0), ...(x.ms ? { ms: 1 } : {}), ...(fit[x.k] != null && !x.ok ? { pa: fit[x.k] } : {}) }));
     // To-dos and PG27's list only: the Floor has its own card (and its count on the Now strip).
     const all = todo;
-    return [...all.filter(x => x.run), ...all.filter(x => !x.run && !x.ok), ...all.filter(x => !x.run && x.ok)].slice(0, 14);
+    // Open ones by when they happen (their time, or where the plan fits them), missed ones after.
+    const eff = x => x.at != null ? (x.at < 240 ? x.at + 1440 : x.at) : x.pa != null ? (x.pa < 240 ? x.pa + 1440 : x.pa) : 9999;
+    const open = all.filter(x => !x.run && !x.ok).sort((a, b) => (a.ms || 0) - (b.ms || 0) || eff(a) - eff(b));
+    return [...all.filter(x => x.run), ...open, ...all.filter(x => !x.run && x.ok)].slice(0, 14);
   });
   safe('lt', () => {
     const lt = liveTask(); if (!lt || lt.d !== t || lt.m?.vault) return null;
@@ -252,10 +259,13 @@ function idealNow(t, out) {
 // Meals and water of today and yesterday, for Apple Health (the app saves the ones switched on in
 // DoctorMe settings, once each, and takes out any that were undone here).
 function healthList(t) {
-  const days = [t, addDays(t, -1)], R = x => Math.round(x * 10) / 10;
+  // The last 7 days (a meal filled in later, from Recap, goes too). v: a version that changes when the
+  // meal is corrected, so Health takes the new numbers in place of the old.
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, -i)), R = x => Math.round(x * 10) / 10;
+  const ver = e => { const k = `${R(+e.kcal || 0)}|${R(+e.p || 0)}|${R(macro(e, 'cb'))}|${R(macro(e, 'ft'))}|${e.at}`; let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) % 1000000007; return h; };
   return {
     days,
-    meals: days.flatMap(d => meals(d).filter(e => !e.hs || e.hn).map(e => ({ id: e.id, d, at: e.at, kcal: R(+e.kcal || 0), p: R(+e.p || 0), cb: R(macro(e, 'cb')), ft: R(macro(e, 'ft')), n: e.name || e.n || '' }))),
+    meals: days.flatMap(d => meals(d).filter(e => !e.hs || e.hn).map(e => ({ id: e.id, d, at: e.at, v: ver(e), kcal: R(+e.kcal || 0), p: R(+e.p || 0), cb: R(macro(e, 'cb')), ft: R(macro(e, 'ft')), n: e.name || e.n || '' }))),
     water: days.flatMap(d => eventsOn(d, 'water').map(e => ({ id: e.id, d, at: e.at, ml: +e.v || 0 }))),
   };
 }
@@ -265,6 +275,12 @@ function healthList(t) {
 const B = (l, s, k, n = '', fx = 'end') => ({ l, s, k, n, fx });
 const latestSet = d => { let best = null; for (const e of gymOn(d)) { const z = (e.s || [])[e.s.length - 1]; if (z && (!best || z[2] > best.z[2])) best = { x: e.x, z }; } return best; };
 const exName = x => exOf(x)?.n || x;
+// Duty still on at a moment: the shift (PG27's, else the Ideal day's) hasn't ended and you haven't left.
+// The wake alarm: none the morning after a night shift (duty past 10 pm, or a 24-hour call), and never
+// under 6 hours into a sleep that started late.
+wakeHooks.skip = d => (pgDay(addDays(d, -1))?.duty?.segs || []).some(([a, b]) => b >= 22 * 60 || b - a >= 16 * 60);
+wakeHooks.sleepAt = () => { const r = running(); return r?.c === 'sleep' ? r.a : null; };
+hooks.dutyOn = at => { const t = dayOf(at); return !(peekDay(t)?.away?.c === 'duty') && shiftEnd(t, at) > at; };
 function shiftEnd(t, now) {
   const segs = pgDay(t)?.duty?.segs || [], M = minOfDay(now);
   const g = segs.find(([a, b]) => a <= M + 15 && b > M) || segs.find(([, b]) => b > M);
@@ -279,17 +295,18 @@ function thenNext(t, k) {
 }
 function liveList(t, r, rm, w) {
   const now = Date.now(), out = [];
-  if (w.task && rm?.id !== 'sleep') {
+  const PL = playSnap();
+  if (w.task && rm?.id !== 'sleep' && !(PL && routineOwns(w.task.k))) {
     const k = w.task.k, e = Math.max(+w.task.e || 0, +peekDay(t)?.xt?.[k] || 0);
     out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: `${e ? `${e} min planned` : 'To-do'}${thenNext(t, k)}`, a: w.task.a, g: e,
-      b: [B('Done', 'checkmark', 'task_done', '*'), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', '*')] });
+      b: [B('Done', 'checkmark', 'task_done', k), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', k)] });
   } else if (r && rm && !rm.vault && rm.id !== 'sleep') {
-    const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', 'stop')] };
+    const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
     if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
     if (rm.id === 'duty') {
       const end = shiftEnd(t, now);
       if (end > r.a) Object.assign(x, { end, sub: `Shift ends ${hm(minOfDay(end))}` });
-      x.b = [B('Off duty now', 'figure.walk', 'stop')];
+      x.b = [B('Off duty now', 'figure.walk', 'stop:duty')];
     }
     if (rm.id === 'gym') {
       // A loaded workout: + Set goes to the exercise on now (the next one once this one's sets are done).
@@ -297,13 +314,14 @@ function liveList(t, r, rm, w) {
       x.n = setsOn(t); x.nl = U?.moved || (!L && cx) ? `# sets · next ${exName(cx)}` : L ? `# sets · ${exName(L.x)} ${L.z[0] ? `${L.z[0]}×` : ''}${L.z[1]}` : '# sets';
       x.rs = 90;
       if (R && R.a + R.s * 1000 > now) Object.assign(x, { cd: R.a + R.s * 1000, cdl: 'Rest' });
-      x.b = cx ? [B('+ Set', 'plus', 'gym_set', cx, 'set'), B('Stop', 'stop.fill', 'stop')] : x.b;
+      x.b = cx ? [B('+ Set', 'plus', 'gym_set', cx, 'set'), B('Stop', 'stop.fill', 'stop:gym')] : x.b;
     }
     out.push(x);
   }
-  const P = playSnap();
-  if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}`, a: now, k: P.k, of: P.of,
-    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next')] });
+  // A routine playing: one card, step by step (the step, step k of n, its countdown, Next step, Stop).
+  const P = PL;
+  if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}${P.p ? ' · paused' : ''}`, a: P.a || now, ...(P.p ? { p: 1, el: P.e } : {}), k: P.k, of: P.of,
+    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next'), B('Stop', 'stop.fill', 'routine_end', '', 'end')] });
   const U = shieldSnap();
   if (U) out.push({ id: 'urge', t: U.n ? `Urge Shield · ${U.n}` : 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
     b: [B(U.n ? `Beat it · ${U.n}` : 'I beat it', 'checkmark.shield.fill', U.on ? `urge_resisted:${U.on}` : 'urge_resisted')] });
@@ -315,20 +333,24 @@ function liveList(t, r, rm, w) {
 // A time sink running: a reminder when its allowance is used up, with Stop.
 function allowAlarm(r, rm) {
   const al = r && rm && !rm.vault ? allowOf(rm) : 0, ms = al ? r.a + al * 6e4 : 0;
-  return ms > Date.now() ? [{ id: `${today()}|dp|allow|${r.a}`, ms, title: showName(rm), body: `${al} min allowance used. Stop now?`, act: { l: 'Stop', k: 'stop' } }] : [];
+  return ms > Date.now() ? [{ id: `${today()}|dp|allow|${r.a}`, ms, title: showName(rm), body: `${al} min allowance used. Stop now?`, act: { l: 'Stop', k: `stop:${rm.id}` } }] : [];
 }
 
 // Taps that only the Lock Screen sends. Each runs as if at its own time (Date.now reads the tap time).
 const atTime = (at, fn) => { const real = Date.now; Date.now = () => at; try { return fn(); } finally { Date.now = real; } };
 function custom(x, at) {
-  const k = String(x.kind || ''), d = today(), note = String(x.note || '');
+  // The day the tap was made (a tap at 23:58 taken in at 00:05 is yesterday's).
+  const k = String(x.kind || ''), d = dayOf(at), note = String(x.note || '');
   // An Apple Watch workout started or ended (the Workout action in a Shortcuts automation).
   if (k === 'wk_start') return workoutStart(note, at);
   if (k === 'wk_end') return workoutEnd(note, at);
   // A Timers tile (or a Control) starts the to-do its timer runs now, so the time lands on that
   // to-do and its Map timer together; a routine plays step by step. Stopping is the plain toggle.
-  if (k.startsWith('toggle:') && !note && running()?.c !== k.slice(7)) {
-    const ct = chunkTask(k.slice(7), d, at);
+  // (A tile sends start:<timer> when it showed off and stop:<timer> when it showed on, so a late tap
+  // never turns a timer the other way.)
+  const tid = k.startsWith('toggle:') ? k.slice(7) : k.startsWith('start:') && note !== 'place' ? k.slice(6) : null;
+  if (tid && (!note || k.startsWith('start:')) && running()?.c !== tid) {
+    const ct = chunkTask(tid, d, at);
     if (ct) return atTime(at, () => {
       if (ct.t.kind === 'repeat' && isRoutine(ct.t.it)) { startRoutine(ct.t.key, true); return playing() ? `Started · ${ct.t.name}` : null; }
       const rr = running(); if (rr?.task && rr.task !== ct.t.key) rr.pause = 1; // switching away isn't finishing it
@@ -356,6 +378,9 @@ function custom(x, at) {
   if (k === 'im_up') return atTime(at, () => {
     const r = running(); if (r?.c === 'sleep') { addEvent('stop:sleep', 1, { at, src: 'alarm' }); const x = stopMoment(at); if (x) x.u = Date.now(); }
     if (!eventsOn(d, 'wake').length) addEvent('wake', 1, { at, src: 'alarm' });
+    // "Out of bed" on the Floor: that's what I'm up means.
+    const up = floorOn(d).find(f => f.id === 'up' || /out of bed|get up|feet on/i.test(f.name || ''));
+    if (up && !floorDone(d, up)) setDone(d, `f:${up.id}`, true, at);
     let rp = morningRoutine(), made = false; if (!rp) { rp = makeMorning(); made = true; }
     if (document.visibilityState === 'visible') rise();
     if (!playing()) startRoutine(`r:${rp.id}`, true);
@@ -373,8 +398,9 @@ function custom(x, at) {
   // Leaving the hospital: Duty pauses (it's usually lunch or another block), it doesn't quietly end.
   // The pause shows on Now and in the day's Places line; arriving again carries on.
   if (k === 'away:duty') {
-    const r = running(); if (r?.c !== 'duty') return null;
-    addEvent('away:duty', 1, { at, src: 'place' }); stopMoment(at); r.away = 1; r.u = Date.now();
+    const r = running(); if (r?.c !== 'duty' && r?.prev !== 'duty') return null;
+    // Studying on duty when you leave: that stops too, and Duty doesn't come back until you're in again.
+    addEvent('away:duty', 1, { at, src: 'place' }); const dd0 = day(d); dd0.away = { c: 'duty', at }; stopMoment(at); r.away = 1; r.u = Date.now();
     const dd = day(d); dd.away = { c: 'duty', at }; stampDay(d);
     return `Duty paused · left at ${hm(minOfDay(at))}`;
   }
@@ -388,6 +414,9 @@ function custom(x, at) {
   if (k === 'routine_start') { const tk = taskBy(d, note); if (!tk) return null; atTime(at, () => startRoutine(note, true)); return playing() ? `Started · ${tk.name}` : null; }
   // The hourly check-in answered on the notification: "<day>|<hour>|<answer>".
   if (k === 'ck') { const [cd, ch, ...v] = note.split('|'); return atTime(at, () => answerFrom(cd, +ch, v.join('|'))) || null; }
+  if (k === 'routine_end') { if (!playing()) return null; atTime(at, () => stopRoutine()); return 'Routine stopped'; }
+  // A Stop meant for the routine's step timer ends the routine (not just the timer, leaving it playing).
+  if ((k === 'task_stop' || k === 'stop') && playing() && liveTask() && routineOwns(liveTask().key) && (k === 'stop' || note === '*' || note.split('@')[0] === liveTask().key)) { atTime(at, () => stopRoutine()); return 'Routine stopped'; }
   if (k === 'routine_skip') { if (!playing()) return null; atTime(at, () => ACT['pl-skip']()); return 'Step skipped'; }
   if (k === 'run_start') { if (playing()) return null; atTime(at, () => startRun(note || null)); return playing() ? 'Started what\'s next' : null; }
   if (k === 'routine_next') { if (!playing()) return null; changeSrc('Lock Screen: next step', 'shortcut'); atTime(at, () => ACT['pl-next']()); return 'Next step'; }
@@ -406,7 +435,8 @@ function custom(x, at) {
 }
 
 let tm = null;
-const push = () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 800); };
+let draining = false;
+const push = () => { clearTimeout(tm); tm = setTimeout(() => { if (draining) return; try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 800); };
 
 // The app calls this with the widget taps it holds (oldest first); each is applied once, at its time.
 const SEEN = 'daypulse.native.seen';
@@ -436,11 +466,14 @@ window.__dmTaps = list => {
   for (const x of Array.isArray(list) ? list : []) {
     if (!x || x.app !== 'dp' || !x.id) continue; ids.push(x.id);
     if (seen.has(x.id)) continue; seen.add(x.id);
-    const at = Math.min(+x.at || Date.now(), Date.now()), c = custom(x, at);
-    const m = c !== undefined ? c : applyQuick({ kind: x.kind, val: x.val, note: x.note || '', at, id: `w${x.id}`, src: x.note === 'place' ? 'place' : 'widget' });
-    if (m) msgs.push(m);
-    // "I beat it" on the Lock Screen closes the shield if it's still open here.
-    if (m && x.kind === 'urge_resisted' && shieldSnap()) closeSheet();
+    // One bad tap never stops the rest from being taken in.
+    try {
+      const at = Math.min(+x.at || Date.now(), Date.now()), c = custom(x, at);
+      const m = c !== undefined ? c : applyQuick({ kind: x.kind, val: x.val, note: x.note || '', at, id: `w${x.id}`, src: x.note === 'place' ? 'place' : 'widget' });
+      if (m) msgs.push(m);
+      // "I beat it" on the Lock Screen closes the shield if it's still open here.
+      if (m && String(x.kind || '').startsWith('urge_resisted') && shieldSnap()) closeSheet();
+    } catch (e) { console.warn('tap', x.kind, e); }
   }
   if (msgs.length) {
     changeSrc(`Widget: ${msgs.slice(0, 3).join(' · ')}${msgs.length > 3 ? ` +${msgs.length - 3}` : ''}`, 'shortcut');
@@ -449,14 +482,21 @@ window.__dmTaps = list => {
   }
   try { localStorage.setItem(SEEN, JSON.stringify([...seen].slice(-400))); } catch { /* ignore */ }
   if (ids.length) post('ack', { ids });
-  push();
+  draining = false; push();
 };
 
 if (inApp) {
   document.documentElement.classList.add('in-app');
   onSave(push);
   document.addEventListener('dp:live', () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 50); });
-  const wake = () => { post('drain', { app: 'dp' }); push(); calSync(); };
+  // Coming back (both the app's foreground signal and the page's own visibility fire): one drain, and
+  // the picture goes after the taps are in and acked.
+  let lastWake = 0;
+  const wake = () => {
+    if (Date.now() - lastWake < 300) return; lastWake = Date.now();
+    draining = true; setTimeout(() => { if (draining) { draining = false; push(); } }, 1500);
+    post('drain', { app: 'dp' }); calSync();
+  };
   // Calendar and Reminders: after a change here (a tick, a new to-do), and whatever came back.
   onSave(calSoon);
   onSave(follow);

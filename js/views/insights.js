@@ -19,6 +19,7 @@ import { streak as jStreak } from '../journal.js';
 import { cleanCard } from '../clean.js';
 import { peopleDue } from './life.js';
 import { rulesOn } from './rules.js';
+const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const range = n => [...Array(n)].map((_, i) => addDays(today(), -(n - 1) + i));
@@ -60,8 +61,8 @@ export function insights() {
   for (const d of D) { const i = parseD(d).getDay(); wd[i] += slips(d); wn[i]++; }
   const rates = wd.map((v, i) => wn[i] ? v / wn[i] : 0), worst = rates.indexOf(Math.max(...rates));
   out.push({ k: 'weekday', em: '📅', title: 'Hardest day', rates, wn, go: ['danger', null, '⏰', 'Danger hours'],
-    short: D.length >= 14 && rates[worst] > 0 ? `${DOW[worst]}days · ${f1(rates[worst])} slips` : `Needs ${Math.max(1, 14 - D.length)} more days`,
-    text: D.length >= 14 && rates[worst] > 0 ? `<b>${DOW[worst]}days</b> average ${f1(rates[worst])} slips. Pre-plan that evening: gym, the gang, or the guitar.` : 'Two weeks of tracked days show which weekday is hardest.' });
+    short: D.length >= 14 && rates[worst] > 0 ? `${WDAYS[worst]} · ${f1(rates[worst])} slips` : `Needs ${Math.max(1, 14 - D.length)} more days`,
+    text: D.length >= 14 && rates[worst] > 0 ? `<b>${WDAYS[worst]}</b> average ${f1(rates[worst])} slips. Pre-plan that evening: gym, the gang, or the guitar.` : 'Two weeks of tracked days show which weekday is hardest.' });
   return out;
 }
 function calibCard(c) {
@@ -134,7 +135,6 @@ export function render() {
     tile({ id: 'caps', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
   ${group('Your patterns', insights().map(p => row({ id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
 }
-const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 // The last 14 days as squares, for a tile.
 const heatStrip = list => `<span class="hstrip">${list.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i style="${tr && p ? `background:rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}"></i>`; }).join('')}</span>`;
 const weekStack = tot => { const cats = active('moments').filter(m => tot[m.id]), all = cats.reduce((a, m) => a + tot[m.id], 0) || 1; return `<span class="stack">${cats.map(m => `<i style="width:${(tot[m.id] / all * 100).toFixed(1)}%;background:${m.color}"></i>`).join('')}</span>`; };
@@ -190,7 +190,7 @@ SCREENS.studylink = { title: () => 'Habits vs study', render() {
   return `${ok.map(r => card(`<div class="hstack" style="margin-bottom:10px"><span style="font-size:22px">${h(r.hb.icon)}</span><b class="grow">${h(showName(r.hb))}</b>${r.diff < -20 ? `<span class="pill warn">${dur(-r.diff)} less</span>` : '<span class="pill">No clear cost</span>'}</div>
       ${versus([r.mode === 'any' ? 'With it' : 'Over cap', r.a, `${r.na} days`], [r.mode === 'any' ? 'Without' : 'Within cap', r.b, `${r.nb} days`], dur)}<div class="small muted" style="margin-top:8px">${r.next ? 'Next-day study' : 'Same-day study'}</div>`, `sl-${r.hb.id}`)).join('')}
     ${wait.length ? group('Still collecting', wait.map(r => row({ id: 'watch', p: { id: r.hb.id }, icon: h(r.hb.icon), title: h(showName(r.hb)), sub: `${r.na} vs ${r.nb} days · needs 3 on each side` })), 'sl-w') : ''}
-    ${related([['study', null, '📚', 'NEET PG study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study']])}`;
+    ${related([['study', null, '📚', 'NEET PG study']])}`;
 } };
 
 SCREENS.caps = { title: () => 'Under cap', render() {

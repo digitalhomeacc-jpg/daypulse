@@ -91,7 +91,7 @@ tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]')
 const labelOf = el => (el.getAttribute('aria-label') || el.querySelector('.t, b')?.innerText || (el.innerText || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ') || el.dataset.act || '').replace(/\s+/g, ' ').trim().slice(0, 48);
 const SELF = /^(tk-tick|floor|sub|rep|fd-tick|sp-tick|sh-have|sh-pick|edge-done|pin-done|built-all|why-reveal|pc-tog|nav-back|go|s-rep)$/;
 export function undoNow(e) {
-  const l = undoLast(e); app.render(); if (sheetOpen()) refreshSheet(); haptic();
+  const l = undoLast(e); app.render(); if (sheetOpen()) refreshSheet(); haptic(1, 'undo');
   toast(l ? `Undone: ${l}` : l === false ? 'That had already changed since: nothing undone.' : 'Nothing to undo.', null, { label: '', ms: 2600 });
 }
 function withUndo(act, el, fn) {

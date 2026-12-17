@@ -588,6 +588,7 @@ export function screenModel() {
   return scrMemo.v;
 }
 export function screenSessions(d) {
+  if (SCREEN_OFF) return [];
   const { d0, d1, out } = rawSessions(d), M = screenModel(), res = [];
   for (const s of out) {
     const cap = capOf(s, M), a = Math.max(s.a0, d0), b = Math.min(s.b0, s.a0 + cap, d1, Date.now());
@@ -597,8 +598,11 @@ export function screenSessions(d) {
 }
 // Screen Time is being tracked (the App Opened automation, or a typed total) in the last 3 days.
 // Off once you delete the automations: its tiles, rows and questions step out of the way.
-export const screenOn = () => { const t = Date.now() - 3 * 864e5; for (let i = S.events.length - 1; i >= 0; i--) { const e = S.events[i]; if (e.at < t) continue; if (e.k === 'app_open' || e.k === 'screen_total') return true; } return false; };
+// Screen Time is off everywhere (you asked for it gone): nothing reads it, shows it or counts it.
+export const SCREEN_OFF = true;
+export const screenOn = () => { if (SCREEN_OFF) return false; const t = Date.now() - 3 * 864e5; for (let i = S.events.length - 1; i >= 0; i--) { const e = S.events[i]; if (e.at < t) continue; if (e.k === 'app_open' || e.k === 'screen_total') return true; } return false; };
 export function screenMins(d) {
+  if (SCREEN_OFF) return { iphone: 0, ipad: 0, total: 0, apps: {}, sessions: [], typed: {}, est: false };
   const ss = screenSessions(d), by = { 1: 0, 2: 0 }, apps = {}, typed = {};
   for (const x of ss) { const m = (x.b - x.a) / 6e4; by[x.dev] += m; apps[x.app] = (apps[x.app] || 0) + m; }
   for (const dev of [1, 2]) {
@@ -683,19 +687,30 @@ export const hooks = { end: [], good: [] };
 export const ended = b => { for (const f of hooks.end) { try { f(b); } catch (e) { console.warn(e); } } };
 export function startMoment(c, at = Date.now()) {
   const r = running();
-  if (r) { if (r.c === c) return r; r.b = at; ended(r); }
+  if (r && r.c === c) return r;
+  // A late tap (a widget tap taken in after another timer started): never end the running one
+  // before it began, and never start the new one inside it.
+  if (r && at < r.a + 60000) at = Math.min(Math.max(at, r.a + 60000), Math.max(Date.now(), r.a + 60000));
+  if (r) { r.b = at; ended(r); }
   const b = { id: uid(), c, a: at, b: null };
   // What it cut off, so a slip of the finger on another tile can hand the time back (toggleMoment).
   if (r && !r.task && r.c !== c) b.prev = r.c;
   S.blocks.push(b); return b;
 }
-export function stopMoment(at = Date.now()) { const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); ended(r); } return r; }
+export function stopMoment(at = Date.now(), o = {}) {
+  const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); ended(r); }
+  // You stopped what you started on duty (Study between patients): Duty carries on, if the shift is
+  // still on (hooks.dutyOn says so) and you haven't left the hospital.
+  if (o.resume && r && r.prev === 'duty' && r.c !== 'duty' && moment('duty') && hooks.dutyOn?.(r.b)) { const b = startMoment('duty', r.b); b.back = 1; b.u = Date.now(); }
+  return r;
+}
 // Toggled off within 3 minutes of cutting another timer off (a mis-tap on the wrong tile): the one
 // it cut off carries on from now, so Duty doesn't quietly end because Study was tapped by mistake.
 export function toggleMoment(c, at = Date.now()) {
   const r = running();
   if (r && r.c === c) {
-    stopMoment(at);
+    stopMoment(at, { resume: r.prev === 'duty' });
+    if (r.prev === 'duty' && running()?.c === 'duty') return null;
     if (r.prev && !r.task && at - r.a <= 3 * 6e4 && moment(r.prev)) { const b = startMoment(r.prev, Math.max(at, r.a)); b.back = 1; b.u = Date.now(); }
     return null;
   }

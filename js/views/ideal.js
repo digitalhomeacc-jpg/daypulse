@@ -5,7 +5,7 @@ import { haptic, toast } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { ACT, CHANGE, commit } from '../act.js';
 import { card, sec, note, group, row, stats } from './kit.js';
-import { IDEAL0, ideal, wakeFor, lightsOutFor, sleepWindow, mm, morningRoutine } from '../ideal.js';
+import { IDEAL0, ideal, wakeSkipped, wakeFor, lightsOutFor, sleepWindow, mm, morningRoutine } from '../ideal.js';
 import { dutyPlanned } from '../pg27.js';
 
 // Your copy of the plan, made on the first change (the written plan stays as it is).
@@ -23,7 +23,7 @@ SCREENS.ideal = { title: () => 'Ideal day', render() {
   const steps = (k, ch) => (L[k] || []).map(([d, v], i) => `<div class="hstack" style="gap:8px;margin:6px 0" data-key="${k}-${i}">${dateIn(`${ch}-d`, d, `data-i="${i}"`)}${timeIn(`${ch}-t`, v, `data-i="${i}"`)}${(L[k] || []).length > 1 ? `<button class="minus" data-act="id-del" data-k="${k}" data-i="${i}" aria-label="Remove">✕</button>` : ''}</div>`).join('');
   return `${I ? stats([[hm(wakeFor(tm)), 'up tomorrow'], [hm(lightsOutFor(t) % 1440), 'lights out tonight'], [`${(sleepWindow(t) ?? 0).toFixed(1)}h`, 'in bed']]) : ''}
     ${group('', [row({ act: 'id-tog', key: 'id-on', icon: I ? '🌅' : '⏸', title: I ? 'On' : 'Off', sub: I ? 'The wake alarm, the shutdown and your pace follow these times.' : 'Off: the wake alarm uses its own time in DoctorMe Settings, the shutdown its own time.', value: I ? 'Turn off' : 'Turn on', chev: false })], 'id-t')}
-    ${I ? group('The next 7 days', days.map(d => row({ key: `id-${d}`, icon: d === tm ? '⏰' : '·', title: fmtDay(d), sub: `Lights out the night before ${hm(lightsOutFor(addDays(d, -1)) % 1440)}${dutyPlanned(d) ? ' · duty' : ''}`, value: hm(wakeFor(d)) })), 'id-7') : ''}
+    ${I ? group('The next 7 days', days.map(d => row({ act: 'id-skip', data: `data-d="${d}"`, key: `id-${d}`, icon: wakeSkipped(d) ? '🔕' : d === tm ? '⏰' : '·', title: fmtDay(d), sub: `Lights out the night before ${hm(lightsOutFor(addDays(d, -1)) % 1440)}${dutyPlanned(d) ? ' · duty' : ''}${S.settings.wakeSkip?.[d] ? ' · alarm off (tap to turn back on)' : wakeSkipped(d) ? ' · alarm off: night shift before' : ''}`, value: wakeSkipped(d) ? 'no alarm' : hm(wakeFor(d)) })), 'id-7') : ''}
     ${sec('Wake time', 'id-w', 'one time, every day')}${card(`<p class="hint" style="margin:0">From each date on, until the next step.</p>${steps('wake', 'idw')}<button class="btn sm" data-act="id-add" data-k="wake" style="margin-top:4px">+ Step</button>
       <label class="field" style="margin:12px 0 0"><span>Sunday, up by</span>${timeIn('id-sun', L.sun)}</label>`, 'id-wc')}
     ${sec('Lights out', 'id-o', 'the night before each date')}${card(`${steps('out', 'ido')}<button class="btn sm" data-act="id-add" data-k="out" style="margin-top:4px">+ Step</button>
@@ -42,5 +42,7 @@ const setStep = (k, part) => el => { const I = own(), L = I[k] || [], i = +el.da
 CHANGE['idw-d'] = setStep('wake', 'd'); CHANGE['idw-t'] = setStep('wake', 't');
 CHANGE['ido-d'] = setStep('out', 'd'); CHANGE['ido-t'] = setStep('out', 't');
 CHANGE['id-sun'] = el => { own().sun = mm(el.value) != null ? el.value : ''; save(); };
-CHANGE['id-nm'] = el => { const v = Math.round(+el.value); if (v >= 5 && v <= 90) { own().napMax = v; save(); } };
+CHANGE['id-nm'] = el => { const v = Math.round(+el.value); if (v >= 5 && v <= 60) { own().napMax = v; save(); } };
 CHANGE['id-nb'] = el => { if (mm(el.value) != null) { own().napBy = el.value; save(); } };
+// Tap a day: its wake alarm off (a day off, after a night shift) or back on.
+ACT['id-skip'] = el => { const d = el.dataset.d; if (!d) return; const W = S.settings.wakeSkip = { ...(S.settings.wakeSkip || {}) }; if (W[d]) delete W[d]; else W[d] = 1; for (const k of Object.keys(W)) if (k < today()) delete W[k]; touch('settings'); haptic(); commit(); toast(W[d] ? `No wake alarm on ${fmtDay(d)}` : `Wake alarm back on for ${fmtDay(d)}`); };

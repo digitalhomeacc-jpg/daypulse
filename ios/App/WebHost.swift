@@ -171,7 +171,10 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             // geofence arrival while the app is asleep): put those taps back on top, so the widgets
             // never go back to "Start". The page acks a tap before its next picture, so none counts twice.
             for x in Store.taps() where (x["app"] as? String) == app {
-                Optimistic.apply(app: app, kind: x["kind"] as? String ?? "", val: (x["val"] as? Double) ?? 1, note: x["note"] as? String ?? "")
+                let k = x["kind"] as? String ?? ""
+                Optimistic.apply(app: app, kind: k, val: (x["val"] as? Double) ?? 1, note: x["note"] as? String ?? "", atMs: x["at"] as? Double)
+                // The Lock Screen card follows it too, so a Stop not taken in yet doesn't bring the card back.
+                Live.followWidget(app: app, kind: k)
             }
             Alarms.sync()
             if app == "dp" {
@@ -189,7 +192,8 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             guard let app = d["app"] as? String, let w = m.webView else { return }
             if app == "dp" { sendSteps(to: w, force: true) }
             let list = Store.taps().filter { ($0["app"] as? String) == app }
-            guard !list.isEmpty, let data = try? JSONSerialization.data(withJSONObject: list), let js = String(data: data, encoding: .utf8) else { return }
+            // Always answered (an empty list too), so the page knows the drain is over.
+            guard let data = try? JSONSerialization.data(withJSONObject: list), let js = String(data: data, encoding: .utf8) else { return }
             w.evaluateJavaScript("window.__dmTaps && window.__dmTaps(\(js))", completionHandler: nil)
         case "ack":
             if let ids = d["ids"] as? [String] { Store.ack(ids) }

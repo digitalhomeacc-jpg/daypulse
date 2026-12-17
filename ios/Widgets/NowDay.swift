@@ -71,6 +71,7 @@ struct NowProvider: TimelineProvider {
 private struct NowBtn: View {
     let text: String, symbol: String, color: Color
     var filled = false
+    @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: symbol).font(.system(size: 12, weight: .bold))
@@ -78,8 +79,9 @@ private struct NowBtn: View {
         }
         .frame(maxWidth: .infinity, minHeight: 34)
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(color.opacity(filled ? 0.92 : 0.22)))
-        .foregroundStyle(filled ? Color.black : Color.primary)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.92 : 0.22)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
+        .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
 }
 
@@ -166,7 +168,7 @@ struct IdealNowView: View {
                 .font(.system(size: 11, weight: .semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(maxWidth: 110, alignment: .trailing)
             }
             HStack(spacing: 6) {
-                Text(p.i).font(.system(size: 18))
+                Glyph(emoji: p.i, size: 18)
                 Text(I.low && p.opt ? "\(p.t) · optional" : p.t).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 if p.ok { Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(WidgetUIPalette.positive) }
                 Spacer(minLength: 4)
@@ -192,7 +194,7 @@ struct IdealNowView: View {
                 Text("\(clock(p.a))–\(clock(p.b))").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             }
             HStack(alignment: .top, spacing: 8) {
-                Text(p.i).font(.system(size: 30))
+                Glyph(emoji: p.i, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
                         Text(p.t).font(.system(size: 21, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)

@@ -90,7 +90,7 @@ SCREENS.study = { title: () => 'NEET PG study', render() {
     ${sec('When you study', 'stw', '30 days')}${card(hours(hrs.map(Math.round), { color: 'var(--blue)', tip: v => `${dur(v)} in 30 days` }), 'st-h')}
     ${mv.length ? group('What moves it', mv.map(m => row({ id: m.k === 'sleep' ? 'sleep' : 'watch', p: m.k === 'sleep' ? null : { id: m.k }, icon: m.k === 'sleep' ? '😴' : '⚠️', title: h(m.line) })), 'st-mv') : ''}
     ${note(`${pgLinked() ? 'PG27 Focus sessions and videos count here by themselves, plus' : 'Counts'} Study moments on the Map. Weekly target in Settings → Goals.`)}
-    ${related([['ctx', { m: 'study' }, '🧩', 'What moves your study'], ['studylink', null, '📚', 'Habits vs study'], ['pattern', { k: 'screen' }, '📱', 'Screen Time vs study'], ['sleep', null, '🌙', 'Sleep']])}`;
+    ${related([['ctx', { m: 'study' }, '🧩', 'What moves your study'], ['studylink', null, '📚', 'Habits vs study'], ['sleep', null, '🌙', 'Sleep']])}`;
 } };
 
 ACT['fl-tmr'] = el => openLink(today(), `f:${el.dataset.id}`);

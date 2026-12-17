@@ -49,7 +49,37 @@ func clockText(_ sec: Double) -> String {
     return h > 0 ? "\(h):\(String(format: "%02d", m)):\(String(format: "%02d", ss))" : "\(m):\(String(format: "%02d", ss))"
 }
 /// Counts up from `start`, drawn by the system (no reloads needed).
-func upTimer(_ start: Date) -> Text { Text(timerInterval: start...start.addingTimeInterval(24 * 3600), countsDown: false) }
+func upTimer(_ start: Date) -> Text { Text(timerInterval: start...start.addingTimeInterval(72 * 3600), countsDown: false) }
+
+/// An item's icon: the emoji in full colour; in Tinted and Clear modes (where an emoji turns into a
+/// flat blob) the matching SF Symbol, which takes the tint properly.
+struct Glyph: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    let emoji: String
+    var key: String? = nil
+    var size: CGFloat = 13
+    var body: some View {
+        if mode == .fullColor {
+            Text(emoji).font(.system(size: size))
+        } else {
+            Image(systemName: glyphSymbol(emoji, key: key)).font(.system(size: size * 0.9, weight: .semibold)).widgetAccentable()
+        }
+    }
+}
+/// The symbol for an emoji (or a key), with the common to-do ones mapped too.
+func glyphSymbol(_ emoji: String, key: String? = nil) -> String {
+    let e = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+    let more: [String: String] = ["🌅": "sunrise.fill", "🌄": "sunrise.fill", "🍳": "frying.pan.fill", "🍗": "fork.knife", "🍽️": "fork.knife", "🍽": "fork.knife", "🥗": "leaf.fill",
+        "🏥": "cross.case.fill", "📝": "note.text", "🔁": "repeat", "💊": "pills.fill", "🧘": "figure.mind.and.body", "🏃": "figure.run", "🧺": "basket.fill",
+        "💈": "scissors", "✂️": "scissors", "📞": "phone.fill", "🛒": "cart.fill", "📖": "book.fill", "🧼": "bubbles.and.sparkles.fill", "🌃": "moon.fill",
+        "😴": "bed.double.fill", "🔋": "battery.75percent", "🧴": "drop.fill", "📅": "calendar", "🎯": "target", "💰": "indianrupeesign.circle.fill", "🧠": "brain.head.profile",
+        "🛁": "bathtub.fill", "🪒": "scissors", "👕": "tshirt.fill", "🧽": "sparkles", "🗑️": "trash.fill", "🚗": "car.fill", "✈️": "airplane", "🎧": "headphones",
+        "🍵": "cup.and.saucer.fill", "🥛": "cup.and.saucer.fill", "📱": "iphone", "💻": "laptopcomputer", "🧪": "testtube.2", "🩸": "drop.fill", "🫀": "heart.fill",
+        "❤️": "heart.fill", "⭐": "star.fill", "🔥": "flame.fill", "•": "circle.fill", "▶": "play.fill", "▶︎": "play.fill", "✨": "sparkles", "🏸": "figure.badminton",
+        "⚽": "figure.soccer", "🏊": "figure.pool.swim", "🚴": "figure.outdoor.cycle", "🧗": "figure.climbing", "🎮": "gamecontroller.fill", "📺": "tv.fill", "🎬": "play.rectangle.fill"]
+    if let s = more[e] { return s }
+    return WidgetUISymbols.symbol(forKey: key, emoji: e, fallback: "smallcircle.filled.circle")
+}
 
 /// A tappable pill on a widget.
 struct Pill: View {

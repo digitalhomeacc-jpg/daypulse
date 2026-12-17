@@ -60,7 +60,7 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     if (verb === 'stop' && arg && running()?.c !== arg) return null;
     if (!addEvent(kind, 1, opt)) return null;
     const m = moment(arg);
-    if (verb === 'stop' || (verb === 'toggle' && !m)) { const r = stopMoment(at); if (r) r.u = Date.now(); return r ? `Stopped ${showName(moment(r.c))}` : 'Nothing was running'; }
+    if (verb === 'stop' || (verb === 'toggle' && !m)) { const r = stopMoment(at, { resume: true }); if (r) r.u = Date.now(); return r ? `Stopped ${showName(moment(r.c))}` : 'Nothing was running'; }
     if (!m) return `No moment called "${arg}"`;
     const r = verb === 'start' ? startMoment(arg, at) : toggleMoment(arg, at);
     for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();

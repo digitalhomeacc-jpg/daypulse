@@ -127,11 +127,13 @@ struct RoutineProvider: AppIntentTimelineProvider {
 private struct PlanChip: View {
     let text: String, symbol: String, color: Color
     var filled = false
+    @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
             .frame(maxWidth: .infinity, minHeight: 30)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled ? 0.9 : 0.22)))
-            .foregroundStyle(filled ? Color.black : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.9 : 0.22)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
+            .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
 }
 
@@ -200,7 +202,7 @@ struct RoutineView: View {
 
     private func header(_ r: RoutineState) -> some View {
         HStack(spacing: 6) {
-            Text(r.i).font(.system(size: 15))
+            Glyph(emoji: r.i, size: 15)
             VStack(alignment: .leading, spacing: 0) {
                 Text(r.n).font(.system(size: 13, weight: .bold)).lineLimit(1)
                 Text(subtitle(r))
@@ -341,7 +343,7 @@ private struct TLRowView: View {
             Text(hm(r.a)).font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(r.ok ? r.color : r.color.opacity(isNow ? 0.45 : 0.25))
-                if r.ok { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.black) } else { Text(r.i).font(.system(size: 12)) }
+                if r.ok { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.black) } else { Glyph(emoji: r.i, size: 12) }
             }
             .frame(width: 26, height: max(24, min(maxH, r.m / 2)))
             VStack(alignment: .leading, spacing: 2) {

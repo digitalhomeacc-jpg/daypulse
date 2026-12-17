@@ -166,7 +166,7 @@ function planCard0(hb, big = false) {
     hb.quiet ? `<span class="muted">🤫 Quiet${W.L.said ? ` · told people ${fmtDay(W.L.said)} (${plural(Math.max(0, Math.round((dayStart(d) - dayStart(W.L.said)) / 864e5)), 'day')})` : ''}</span>` : '',
   ].filter(Boolean);
   const pending = per === 'day' && cap !== +hb.cap && !W.done;
-  const btns = `<div class="lad-b"><button class="btn sm${cap === 0 ? '' : ' primary'}" data-act="hb-plus" data-id="${hb.id}">＋ ${h(hb.icon)} ${cap === 0 ? 'Log a slip' : 'Log one'}</button>
+  const btns = `<div class="lad-b"><button class="btn sm${cap === 0 ? '' : ' primary'}" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">＋ ${h(hb.icon)} ${cap === 0 ? 'Log a slip' : 'Log one'}</button>
     ${W.gcap != null || nicotine(hb) ? `<button class="btn sm${W.gcap != null ? ' primary' : ''}" data-act="gum-log" data-id="${hb.id}">＋ 🫧 Gum</button>` : ''}
     ${alt ? `<button class="btn sm" data-act="lad-alt" data-id="${hb.id}">${h(alt.icon)} ${h(showName(alt))} instead</button>` : ''}</div>`;
   return `<div class="card lad${big ? ' big' : ''}" data-key="lad-${hb.id}" style="--c:${hb.color}">

@@ -96,10 +96,11 @@ enum Switchboard {
         }
     }
     static func intent(_ t: TimerSwitchboardTileInput, app: WidgetApp, focus: J) -> TapIntent {
-        if app == .dayPulse { return TapIntent(app: "dp", kind: t.id) }
-        // The session going pauses or resumes; another kind starts one.
+        // What the tile showed decides it: start when it was off, stop when it was on (a late tap never flips it back).
+        if app == .dayPulse { return TapIntent(app: "dp", kind: (t.isRunning ? "stop:" : "start:") + t.id.dropFirst(7)) }
+        // The session's own tile pauses or resumes it; another mode switches to that mode.
         if t.isRunning || t.isPaused { return TapIntent(app: "pg", kind: "focus-toggle") }
-        return TapIntent(app: "pg", kind: focus.isNil ? "focus:\(t.id)" : "focus-toggle")
+        return TapIntent(app: "pg", kind: "focus:\(t.id)")
     }
 }
 

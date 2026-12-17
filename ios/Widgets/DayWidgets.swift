@@ -15,12 +15,15 @@ import AppIntents
 struct DayItem {
     let k: String, i: String, n: String
     let e: Double?, u: Double?, tk: Double
-    let ok: Bool, run: Bool, floor: Bool
+    let ok: Bool, run: Bool, floor: Bool, missed: Bool
     let at: J
+    /// Its time (minutes after midnight), or where the plan fits one with no time (approx).
+    let atMin: Double?, approx: Bool
     init(_ x: J) {
         k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""
         e = x["e"].num; u = x["u"].num; tk = x["tk"].num ?? 0
-        ok = x["ok"].bool; run = x["run"].bool; floor = x["f"].bool; at = x["at"]
+        ok = x["ok"].bool; run = x["run"].bool; floor = x["f"].bool; at = x["at"]; missed = x["ms"].bool
+        if let m = x["at"].num { atMin = m; approx = false } else if let p = x["pa"].num { atMin = p; approx = true } else { atMin = nil; approx = false }
     }
     /// What it should take: your plan, else what it usually takes you.
     var plan: Double? { e ?? u }
@@ -90,8 +93,6 @@ private struct PlanText: View {
             Text(dur(e)).foregroundStyle(.secondary)
         } else if let u = it.u {
             Text("~\(dur(u))").foregroundStyle(.secondary)
-        } else if let at = todayAt(it.at) {
-            Text(at, style: .time).foregroundStyle(.secondary)
         }
     }
 }
@@ -99,11 +100,13 @@ private struct PlanText: View {
 private struct ActionChip: View {
     let text: String, symbol: String, color: Color
     var filled = false
+    @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: 28)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(color.opacity(filled ? 0.9 : 0.22)))
-            .foregroundStyle(filled ? Color.black : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.9 : 0.22)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
+            .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
 }
 
@@ -114,7 +117,7 @@ private struct LiveRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(live.i).font(.system(size: 14))
+                Glyph(emoji: live.i, size: 14)
                 Text(live.n).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 upTimer(live.start).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
@@ -148,7 +151,7 @@ private struct AskRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(it.i).font(.system(size: 13))
+                Glyph(emoji: it.i, size: 13)
                 Text(it.n).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 Button(intent: AskIntent("")) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).frame(width: 24, height: 20) }.buttonStyle(.plain)
@@ -170,7 +173,12 @@ private struct ItemRow: View {
             HStack(spacing: 8) {
                 Image(systemName: it.ok ? "checkmark.circle.fill" : "circle").font(.system(size: 17))
                     .foregroundStyle(it.ok ? dmTeal : .secondary).widgetAccentable()
-                Text(it.i).font(.system(size: 13))
+                // Its start time ("~" = where the plan fits it; red = its time went by).
+                Text(it.atMin.map { (it.approx ? "~" : "") + hm($0) } ?? "")
+                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(it.missed ? WidgetUIPalette.danger : .secondary)
+                    .frame(width: 50, alignment: .leading)
+                Glyph(emoji: it.i, size: 13)
                 Text(it.n).font(.system(size: 13, weight: .medium)).strikethrough(it.ok).foregroundStyle(it.ok ? .secondary : .primary).lineLimit(1)
                 Spacer(minLength: 4)
                 PlanText(it: it).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1)
@@ -209,8 +217,10 @@ struct TodayView: View {
                 if it.k == ask && !it.ok { AskRow(it: it) } else { ItemRow(it: it) }
             }
             Spacer(minLength: 0)
-            if family == .systemLarge, let r = pv["r"].num {
-                Text(r > 1.05 ? "Things take you \(Int(((r - 1) * 100).rounded()))% longer than planned (4 weeks)." : r < 0.95 ? "You finish \(Int(((1 - r) * 100).rounded()))% under plan (4 weeks)." : "You finish on plan (4 weeks).")
+            if family == .systemLarge, !open.isEmpty {
+                // What's left, plainly: how many, how long they take, and how many slipped past their time.
+                let left = open.reduce(0.0) { $0 + ($1.plan ?? 0) }, miss = open.filter(\.missed).count
+                Text("\(open.count) left\(left > 0 ? " · about \(dur(left))" : "")\(miss > 0 ? " · \(miss) past their time" : "")")
                     .font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
@@ -243,7 +253,7 @@ struct NowView: View {
             IdealNowView(e: e)
         case .accessoryCircular:
             if let l = live, let p = l.plan, p > 0 {
-                ProgressView(timerInterval: l.start...l.start.addingTimeInterval(p * 60), countsDown: false) { Text(l.i) } currentValueLabel: { Text(l.i) }
+                ProgressView(timerInterval: l.start...l.start.addingTimeInterval(p * 60), countsDown: false) { Image(systemName: glyphSymbol(l.i)) } currentValueLabel: { Image(systemName: glyphSymbol(l.i)) }
                     .progressViewStyle(.circular).widgetAccentable()
             } else {
                 Gauge(value: Double(done), in: 0...Double(max(1, all.count))) { Image(systemName: "checklist") } currentValueLabel: { Text("\(done)") }
@@ -252,12 +262,12 @@ struct NowView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 if let l = live {
-                    Text("\(l.i) \(l.n)").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(l.n).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     upTimer(l.start).font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit().widgetAccentable()
                     Text(l.plan.map { "plan \(dur($0))" } ?? "running").font(.system(size: 11)).foregroundStyle(.secondary)
                 } else if let n = next {
                     Text("Next").font(.system(size: 11)).foregroundStyle(.secondary)
-                    Text("\(n.i) \(n.n)").font(.system(size: 14, weight: .semibold)).lineLimit(2).widgetAccentable()
+                    Text(n.n).font(.system(size: 14, weight: .semibold)).lineLimit(2).widgetAccentable()
                     if let p = n.plan { Text(dur(p)).font(.system(size: 11)).foregroundStyle(.secondary) }
                 } else {
                     Label("All done · \(done)/\(all.count)", systemImage: "checkmark.seal.fill").font(.system(size: 13, weight: .semibold))
@@ -268,7 +278,9 @@ struct NowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let l = live {
                     DMKicker(text: "Now", color: dmTeal)
-                    Text("\(l.i) \(l.n)").font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                    HStack(spacing: 5) {
+                        Glyph(emoji: l.i, size: 13)
+                        Text(l.n).font(.system(size: 13, weight: .semibold)).lineLimit(2) }
                     upTimer(l.start).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
                     if let p = l.plan, p > 0 {
                         ProgressView(timerInterval: l.start...l.start.addingTimeInterval(p * 60), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(dmTeal)
@@ -278,7 +290,9 @@ struct NowView: View {
                     Button(intent: TapIntent(app: "dp", kind: "task_done", note: l.k)) { ActionChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
                 } else if let n = next {
                     DMKicker(text: "Next · \(done)/\(all.count)", color: dmTeal)
-                    Text("\(n.i) \(n.n)").font(.system(size: 14, weight: .semibold)).lineLimit(3)
+                    HStack(alignment: .top, spacing: 5) {
+                        Glyph(emoji: n.i, size: 14)
+                        Text(n.n).font(.system(size: 14, weight: .semibold)).lineLimit(3) }
                     if let p = n.plan { Text(n.e != nil ? "planned \(dur(p))" : "usually \(dur(p))").font(.system(size: 11)).foregroundStyle(.secondary) }
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
@@ -378,7 +392,8 @@ struct LogView: View {
                         ForEach(rows[r], id: \.k) { t in
                             // A timer needs the app (it starts the Lock Screen timer); everything else logs right here.
                             if t.k.hasPrefix("toggle:") {
-                                Button(intent: TapIntent(app: "dp", kind: t.k)) { LogTile(k: t.k, icon: t.icon, name: t.name, count: t.count, color: t.color, on: t.on) }.buttonStyle(.plain)
+                                // What the tile showed decides it: start when it was off, stop when it was on.
+                                Button(intent: TapIntent(app: "dp", kind: (t.on ? "stop:" : "start:") + t.k.dropFirst(7))) { LogTile(k: t.k, icon: t.icon, name: t.name, count: t.count, color: t.color, on: t.on) }.buttonStyle(.plain)
                             } else {
                                 Button(intent: QuickTapIntent(kind: t.k)) { LogTile(k: t.k, icon: t.icon, name: t.name, count: t.count, color: t.color, on: t.on) }.buttonStyle(.plain)
                             }
