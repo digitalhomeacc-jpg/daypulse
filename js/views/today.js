@@ -32,6 +32,7 @@ import { briefCard } from './briefcard.js';
 import { aiCard } from './coachai.js';
 import { calStrip } from './calview.js';
 import { wxStrip } from './wxview.js';
+import { todayPro } from '../replan.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
@@ -133,7 +134,7 @@ function dayCard(d) {
 
   const headRight = `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${counted.length && doneAll === counted.length ? '<b class="good-t">✓ All done</b>' : `${doneAll}/${counted.length}`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low' : '⚡ Full'}</button></span>`;
 
-  return `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${d === today() ? topStrip(d) : ''}
+  return `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${todayPro(d)}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="day">
     ${d === today() ? runRow(d) : ''}${dutyRow}${bundle}
     ${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(f => floorRow(d, f)).join('')}${empty}${quick}${openMain.map(t => taskRow(d, t, live)).join('')}

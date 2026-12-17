@@ -17,6 +17,7 @@ import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
+import { proBar, energyStrip, inboxOf } from '../replan.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -245,7 +246,8 @@ function renderFlowBody(d) {
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">📅 ${allDay.map(e => `${calKind(e) === 'exam' ? '📝 ' : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${isT ? ancLine(d) : ''}
-      ${tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : ''}
+      ${d >= T ? proBar(d) + energyStrip(d) : ''}
+      ${inboxPill(d, tray)}
       ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
       ${!L.length && !wake.length && !slRow ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
@@ -254,6 +256,18 @@ function renderFlowBody(d) {
 }
 // One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
 SCREENS.day = SCREENS.flow;
+// The Inbox: what has no time yet (your to-dos and PG27's open items), one pill that opens to
+// chips; tap one to slot it into a real free gap, start it now, or move it on. Past days keep the
+// old tray (place it where it happened).
+function inboxPill(d, tray) {
+  const T = today();
+  if (d < T) return tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : '';
+  const I = inboxOf(d); if (!I.length) return '';
+  const open = S.ui.flInbox !== false && S.ui.flInbox;
+  return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox"><button class="pill px-ib" data-act="fl-inbox" aria-expanded="${!!open}">📥 Inbox · ${I.length}<span class="px-car">${ICON.chev}</span></button>
+    ${open ? `<div class="chips flat px-ic">${I.map(x => `<button class="chip" data-act="px-slot" data-k="${h(x.key)}" data-d="${d}">${x.star ? '★ ' : ''}${h(x.icon)} ${h(x.name)} · ${dur(x.len)}${x.pg ? ' · <span class="faint">PG27</span>' : ''}</button>`).join('')}</div>` : ''}</div>`;
+}
+ACT['fl-inbox'] = () => { S.ui.flInbox = !S.ui.flInbox; haptic(); app.render(); };
 // Floor habits hung off an anchor (after the morning routine, off duty, dinner): waiting, due now, done.
 function ancLine(d) {
   const L = floorOn(d).filter(f => anchorOf(f)); if (!L.length) return '';
@@ -301,7 +315,7 @@ function calRow(d, x, M) {
     <div class="fl-b"><div class="fl-n"><b>${h(e.t || 'Event')}</b><small>${hm(a)}–${hm(z % 1440)} · ${dur(x.len)}${s === 'now' ? ' · <span class="v-ok">now</span>' : ''}${e.loc ? ` · ${h(e.loc)}` : ''} · <span class="faint">${h(e.cal || 'Calendar')}</span></small></div></div><span></span></div>`;
 }
 function gapRow(d, a, free, word = 'free') {
-  return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i${Z().f >= 2 ? ` style="height:${Math.round(Math.max(26, Math.min(400, free * Z().f * 0.6)))}px"` : ''}></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
+  return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-gap" data-d="${d}" data-a="${a}" data-b="${a + free}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i${Z().f >= 2 ? ` style="height:${Math.round(Math.max(26, Math.min(400, free * Z().f * 0.6)))}px"` : ''}></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;
 }
 // Duty: your answer in PG27 first; else a Duty timer here; else where the clock is against the shift.
 function dutyState(d, x, M) {
