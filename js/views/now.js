@@ -401,6 +401,16 @@ export function nowCard() {
 const SWAP = '💧 a full glass of water + 📇 5 Anki cards';
 export function shieldDue(now = new Date()) {
   const d = today(), M = now.getHours() * 60 + now.getMinutes(), sn = S.ui.snooze || {};
+  // An hour you set an If–Then swap for (from a habit's 24-hour radar) comes first.
+  for (const hb of active('habits')) {
+    if (hb.vault || !hb.hourPlan) continue;
+    for (const [hr, sw] of Object.entries(hb.hourPlan)) {
+      const a = +hr * 60, until = (a - M + 1440) % 1440, inside = (M - a + 1440) % 1440 < 60;
+      if (!(inside || until <= 30)) continue;
+      const k = `ifthen-${hb.id}-${d}-${hr}`; if (sn[k] > Date.now()) continue;
+      return { hb, pk: +hr, k, until: inside ? 0 : until, own: sw };
+    }
+  }
   for (const w of windows()) {
     if (w.hb.vault) continue;
     const pk = (w.hours[w.from] || 0) >= (w.hours[(w.from + 1) % 24] || 0) ? w.from : (w.from + 1) % 24, a = pk * 60;
@@ -413,7 +423,7 @@ export function shieldDue(now = new Date()) {
 }
 function shieldCard() {
   const x = shieldDue(); if (!x) return '';
-  const plan = x.hb.wplan ? planText(x.hb) : x.wt?.t?.plan || null;
+  const plan = x.own || (x.hb.wplan ? planText(x.hb) : x.wt?.t?.plan || null);
   return `<div class="card ifthen" data-key="ifthen"><div class="kick"><span>🛡️ IF–THEN SHIELD</span><span class="dotsep">·</span><span>${x.until ? `peak in ${x.until} min` : 'your peak hour'}</span><button class="link small end" data-act="if-hide" data-k="${h(x.k)}">Hide</button></div>
     <p class="ift"><b>If</b> the ${h(showName(x.hb))} urge comes around ${hm(x.pk * 60)}, <b>then</b> ${plan ? h(plan.replace(/\.$/, '').replace(/^./, c => c.toLowerCase())) : SWAP}.</p>
     <div class="btns"><button class="btn sm primary" data-act="if-swap" data-k="${h(x.k)}" data-id="${h(x.hb.id)}">Did the swap</button><button class="btn sm" data-act="if-wave" data-id="${h(x.hb.id)}">Ride the wave · 90 s</button></div></div>`;
