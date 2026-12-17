@@ -18,7 +18,9 @@ const hr = h => hm((h % 24) * 60);
 function studyForecast(now) {
   const W = studyWeek(), d = today(), gone = W.days.filter(x => x.d < d).length, left = 7 - gone;
   if (gone < 2 || W.done >= W.goal) return null;
-  const rate = W.days.filter(x => x.d < d).reduce((a, x) => a + (x.m || 0), 0) / gone, proj = Math.round(W.done + rate * left);
+  // Done before today, then today (what's done, or the usual day if more), then the usual day for the rest.
+  const before = W.days.filter(x => x.d < d).reduce((a, x) => a + (x.m || 0), 0), rate = before / gone, now0 = W.done - before;
+  const proj = Math.round(before + Math.max(now0, rate) + rate * (left - 1));
   if (proj >= W.goal * 0.95) return { s: 40, i: '📈', t: `At this week's pace you reach <b>${dur(proj)}</b> of ${dur(W.goal)} study. On track.`, go: 'study' };
   const need = Math.ceil((W.goal - W.done) / Math.max(1, left) / 5) * 5;
   return { s: 80, i: '📚', t: `At this pace the week ends at <b>${dur(proj)}</b> of ${dur(W.goal)}. Closing it takes <b>${dur(need)} a day</b> from today.`, go: 'study' };
@@ -35,7 +37,7 @@ function driftWindow(now) {
   if (n < 6) return null;
   let best = 0, at = 0; for (let h = 0; h < 24; h++) { const v = hs[h] + hs[(h + 1) % 24]; if (v > best) { best = v; at = h; } }
   const tot = hs.reduce((a, b) => a + b, 0); if (best / tot < 0.3) return null;
-  const H = now.getHours(), soon = H <= at && at - H <= 2;
+  const H = now.getHours(), ahead = (at - H + 24) % 24, soon = ahead <= 2; // wraps past midnight (an 11 pm window, seen at 10 pm)
   return { s: soon ? 85 : 45, i: '⏳', t: `${Math.round(best / tot * 100)}% of your Idle / Drift lands <b>${hr(at)}–${hr(at + 2)}</b>.${soon ? ' That window opens soon: put a timer on something before it.' : ''}`, go: 'hours' };
 }
 // How late planned things start, and the time to plan for instead.

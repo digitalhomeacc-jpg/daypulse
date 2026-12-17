@@ -79,8 +79,8 @@ export function themeStats(id, n = 90) {
   const T = themeOf(id); if (!T) return null;
   const yes = [], no = [];
   for (let i = 0; i < n; i++) { const d = addDays(today(), -i); if (d < S.settings.start) break; const t = textOf(d); if (!t) continue; (T[3].test(t) ? yes : no).push(d); }
-  const cmp = ['sleep', 'mood', 'score', 'slips', 'study', 'screen', 'duty'].map(m => {
-    const M = m === 'sleep' ? SLEPT : metricOf(m), a = yes.map(M.val).filter(v => v != null), b = no.map(M.val).filter(v => v != null);
+  const cmp = ['sleep', 'mood', 'score', 'slips', 'study', 'screen', 'duty', 'gym'].map(m => {
+    const M = m === 'sleep' ? SLEPT : metricOf(m); if (!M) return null; const a = yes.map(M.val).filter(v => v != null), b = no.map(M.val).filter(v => v != null);
     if (a.length < 2 || b.length < 2) return null;
     const ma = a.reduce((x, y) => x + y, 0) / a.length, mb = b.reduce((x, y) => x + y, 0) / b.length;
     const all = [...a, ...b], mu = all.reduce((x, y) => x + y, 0) / all.length, sd = Math.sqrt(all.reduce((x, y) => x + (y - mu) ** 2, 0) / all.length) || 1;

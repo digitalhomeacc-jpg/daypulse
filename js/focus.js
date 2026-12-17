@@ -4,7 +4,7 @@
 import { h, today, dur, peekDay, stampDay } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK } from './ui.js';
 import { ACT, commit } from './act.js';
-import { taskBy, liveTask, startTask, tookOf, taskIcon, isDone } from './tasks.js';
+import { taskBy, liveTask, startTask, tookOf, taskIcon, isDone, finishTask } from './tasks.js';
 import { confetti } from './motion.js';
 
 let F = null, iv = null; // { key, two, a }
@@ -61,7 +61,8 @@ function view() {
 ACT['fo-close'] = () => closeSheet();
 ACT['fo-keep'] = () => { if (!F) return; F.two = false; F.twoAt = null; haptic(2); refreshSheet(); toast('Keep going. The timer never stopped.'); };
 ACT['fo-pause'] = () => { closeSheet(); if (liveTask()) ACT['tk-pause']?.(); };
-ACT['fo-done'] = () => { const s = state(); closeSheet(); ACT['tk-done']?.(); if (s) setTimeout(() => { confetti(); toast(`Done · ${s.t.name} · ${dur(Math.max(1, Math.round(s.secs / 60)))}`); }, 120); };
+// Done = this task done (running, paused or never started), never whichever other one is running.
+ACT['fo-done'] = () => { const s = state(), key = F?.key; closeSheet(); if (!s || !key) return; finishTask(key); haptic(2); commit(); setTimeout(() => { confetti(); toast(`Done · ${s.t.name} · ${dur(Math.max(1, Math.round(s.secs / 60)))}`); }, 120); };
 ACT['fo-sub'] = el => {
   const s = state(); if (!s) return; const d = today(), it = (peekDay(d)?.tasks || []).find(x => x.id === s.t.it.id), x = it?.sub?.[+el.dataset.i]; if (!x) return;
   if (x.done) delete x.done; else x.done = 1; stampDay(d); haptic(x.done ? 2 : 1); commit(); refreshSheet();

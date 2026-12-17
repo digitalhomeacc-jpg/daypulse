@@ -159,7 +159,7 @@ export const guessedTags = (days = 7) => slipEvents(days).filter(e => e.tg).sort
 // Screen began after 4 am, a meal was logged, or the Watch counted 1,500+ steps.
 let upMemo = { key: '', m: new Map() };
 evidence.up = d => {
-  const key = `${blocksKey()}|${S.events.length}|${pgCache()?.at || ''}`;
+  const key = `${blocksKey()}|${S.events.length}|${pgCache()?.at || ''}|${S.health?.[d]?.at || 0}|${Math.floor(Date.now() / 3e5)}`; // steps arriving, and the time (duty 'so far') move it
   if (upMemo.key !== key) upMemo = { key, m: new Map() };
   if (upMemo.m.has(d)) return upMemo.m.get(d);
   const d0 = dayStart(d), lo = d0 + 4 * 36e5, hi = d0 + 16 * 36e5, now = minOfDay(Date.now());

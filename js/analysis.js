@@ -27,7 +27,10 @@ export const fmtA = (hb, n) => n == null ? '–' : hb.unit === 'min' ? dur(n) : 
 /* ---------- one record of facts per day ---------- */
 const memo = new Map();
 const evKey = d => { const e = eventsOn(d); return `${e.length}:${e[e.length - 1]?.id || ''}`; };
-const verOf = d => `${S.days[d]?.t || 0}|${evKey(d)}|${S.blocks.length}|${pgCache()?.at || 0}|${S.t?.lists || 0}|${S.t?.settings || 0}|${d === today() ? Math.floor(Date.now() / 3e5) : today()}`;
+// Any timer edited (not only added): the newest change stamp, worked out at most once a second.
+let bAt = 0, bV = '';
+const blockSig = () => { const n = Date.now(); if (n - bAt > 1000) { bAt = n; let m = 0; for (const b of S.blocks) if ((b.u || 0) > m) m = b.u; bV = `${S.blocks.length}:${m}`; } return bV; };
+const verOf = d => `${S.days[d]?.t || 0}|${evKey(d)}|${blockSig()}|${S.health?.[d]?.at || 0}|${pgCache()?.at || 0}|${S.t?.lists || 0}|${S.t?.settings || 0}|${d === today() ? Math.floor(Date.now() / 3e5) : today()}`;
 export function fx(d) {
   const k = verOf(d), c = memo.get(d); if (c && c.k === k) return c.v;
   const v = facts(d); if (memo.size > 500) memo.clear(); memo.set(d, { k, v }); return v;
@@ -45,7 +48,7 @@ function facts(d) {
     sleep: sl ? sl.h : null, wake: w ? minOfDay(w) : null, late: w && uw != null ? minOfDay(w) - uw : null,
     duty: dutyMins(d), att: at?.s || null, planned: !!dutyPlanned(d),
     study: T.study || 0, gymMin: T.gym || 0, gang: T.gang || 0, sets: setsOn(d), gym: setsOn(d) > 0 || (T.gym || 0) >= 20 || +S.health?.[d]?.wcount > 0,
-    screen: driftScreen(d), scrOn: hasScreen(d), protein: protein(d), kcal: Math.round(kcal(d)), meals: meals(d).length, water: water(d),
+    screen: driftScreen(d), scrOn: hasScreen(d), protein: Math.round(protein(d)), kcal: Math.round(kcal(d)), meals: meals(d).length, water: water(d),
     floor: fl.length ? floorPct(d) : null, mood: peekDay(d)?.mood ?? null,
     slips: Math.round(slips * 1000) / 1000, over, capped, hb, urges: sumOn(d, 'urge_resisted'), weight: weightOn(d),
     sink, sinkOver, sinkN: SK.length, sinkAllow: SK.reduce((a, m) => a + allowOf(m), 0), good, tm: { ...T },
@@ -108,7 +111,7 @@ export const FACTORS = [
   { id: 'pscreen', i: '🌃', n: '2h+ leisure screen the day before', yes: 'After 2h+ leisure screen', no: 'After under 1h', prev: true, f: x => appOnly(y => !y.scrOn ? null : y.screen >= 120 ? true : y.screen < 60 ? false : null, x) },
   // What you did on purpose (9.17): the top 3, a call home, an if-then plan, the shutdown.
   { id: 'top3', i: '🥇', n: 'Picking a top 3', yes: 'Days with a top 3', no: 'Days without one', act: 1, f: (x, d) => appOnly(() => (peekDay(d)?.top || []).length > 0, x) },
-  { id: 'ppl', i: '🤝', n: 'Talking to someone close', yes: 'Days you talked to someone', no: 'Days you didn\'t', act: 1, f: (x, d) => (S.lists.people || []).length && d >= (S.lists.people.map(p => p.start || '').sort()[0] || '') ? appOnly(() => Object.keys(peekDay(d)?.c || {}).some(k => k.startsWith('ppl:')), x) : null },
+  { id: 'ppl', i: '🤝', n: 'Talking to someone close', yes: 'Days you talked to someone', no: 'Days you didn\'t', act: 1, f: (x, d) => (S.lists.people || []).length && d >= (S.lists.people.map(p => p.start).filter(Boolean).sort()[0] || '') /* someone without a start date doesn't make every day count */ ? appOnly(() => Object.keys(peekDay(d)?.c || {}).some(k => k.startsWith('ppl:')), x) : null },
   { id: 'ifthen', i: '🔀', n: 'Following an if-then plan', yes: 'Days you followed one', no: 'Days you skipped one', act: 1, f: (x, d) => { const v = Object.entries(peekDay(d)?.c || {}).filter(([k]) => k.startsWith('if:')).map(([, v]) => v); return v.length ? v.some(y => y === 1) : null; } },
   { id: 'pshut', i: '🔌', n: 'Shutdown on time the night before', yes: 'After an on-time shutdown', no: 'After a late or missed one', prev: true, act: 1, f: (x, d) => shutdownMin() == null || !x.tr ? null : onTime(shutdownEv(d)) },
   { id: 'pgang', i: '🍻', n: 'The gang the day before', yes: 'After 1h+ with the gang', no: 'After no gang time', prev: true, f: x => appOnly(y => y.gang >= 60 ? true : y.gang === 0 ? false : null, x) },
@@ -292,7 +295,7 @@ export function taperPlan(hb) {
   while (caps.length < 16) { caps.push(c); if (c <= goal) break; c = Math.max(goal, c - Math.max(unit, Math.round(c * 0.15 / unit) * unit)); }
   return { from, goal, caps, a7, weeks: caps.length };
 }
-export const planWeek = (hb, d = today()) => hb.plan?.mon ? Math.floor((parseD(mondayOf(d)) - parseD(hb.plan.mon)) / (7 * 864e5)) : null;
+export const planWeek = (hb, d = today()) => hb.plan?.mon ? Math.round((parseD(mondayOf(d)) - parseD(hb.plan.mon)) / (7 * 864e5)) /* whole weeks, safe across a clock change */ : null;
 export function planCap(hb, d = today()) { const w = planWeek(hb, d); if (w == null || w < 0) return null; const c = hb.plan.caps || []; return c.length ? c[Math.min(w, c.length - 1)] : null; }
 // A new week of the taper has started and the cap hasn't come down yet.
 export function planDue(hb) { const c = planCap(hb); return c != null && c < (+hb.cap || 0) ? { week: planWeek(hb) + 1, cap: c } : null; }
@@ -395,7 +398,7 @@ export function weeks12(w = 12) {
       score: (() => { const v = ds.map(d => score(d)?.v).filter(v => v != null); return v.length ? mean(v) : null; })(),
       duty: att.length ? att.filter(x => x.att === 'in').length / att.length : null, study: ds.length ? X.reduce((s, x) => s + x.study, 0) : null,
       gym: ds.length ? X.filter(x => x.gym).length : null, sleep: avgOf(x => x.sleep), protein: avgOf(x => x.meals ? x.protein : null),
-      floor: avgOf(x => x.floor), screen: avgOf(x => x.screen), slips: avgOf(x => x.slips), weight: avgOf(x => x.weight) });
+      floor: avgOf(x => x.floor), screen: avgOf(x => x.scrOn ? x.screen : null), slips: avgOf(x => x.slips), weight: avgOf(x => x.weight) });
   }
   return out;
 }
