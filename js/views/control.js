@@ -128,7 +128,7 @@ function hero(hb, d) {
 // What it costs, from your own days: study, the day score, sleep or battery, and money.
 function costStrip(hb) {
   const E = effects(hb.id), R = k => E?.rows.find(r => r.k === k), L = days(30), money = L.reduce((a, x) => a + spentOn(x, hb.id), 0);
-  const tone = r => !r?.ok || strength(r.eff) === 'none' ? '' : r.eff < 0 ? 'bad' : 'good';
+  const tone = r => !r?.ok || strength(r.eff) === 'none' || r.fmt(r.a) === r.fmt(r.b) ? '' : r.eff < 0 ? 'bad' : 'good';
   const one = (r, i, l, key) => !r ? null : cpill({ key, i, l, a: r.ok ? r.fmt(r.a) : '', b: r.ok ? r.fmt(r.b) : '', la: E.label[0], lb: E.label[1].toLowerCase(), tone: tone(r), go: go('heff', { id: hb.id }), wait: r.ok ? null : collecting(Math.min(r.A.length, r.B.length)) });
   const st = R('studyS')?.ok ? R('studyS') : R('study');
   const slp = R('sleep')?.ok || !R('mood')?.ok ? R('sleep') : R('mood');
