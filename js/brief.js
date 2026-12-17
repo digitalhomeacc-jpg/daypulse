@@ -105,3 +105,20 @@ export function brief(now = new Date(), n = 3) {
   return out.sort((a, b) => b.s - a.s).slice(0, n);
 }
 export const briefAll = (now = new Date()) => brief(now, 99);
+
+/* ---------- widget lines, worked out (when the on-device model can't, or hasn't yet) ---------- */
+// Five short lines for the widgets and the Dynamic Island: move (the next step), day (how today is
+// going), now (this hour), pg (NEET PG study), di (a few words for the Island). Each 12 words at most.
+// Never about a habit you count down: the inputs are already the widget-safe ones.
+export const words = (s, n = 12) => { const w = String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().split(' '); return w.length > n ? `${w.slice(0, n).join(' ').replace(/[,.;:·–-]+$/, '')}…` : w.join(' '); };
+export function widgetLines({ move = null, run = null, score = null, floor = null, now = new Date() } = {}) {
+  const d = today(), W = studyWeek(d), st = paint(d).totals.study || 0, H = now.getHours();
+  const fl = floor || (L => ({ done: L.filter(f => floorDone(d, f)).length, n: L.length }))(floorOn(d));
+  const day = [score != null ? `Day score ${score}` : null, fl.n ? `Floor ${fl.done}/${fl.n}` : null, st ? `${dur(st)} studied` : null].filter(Boolean).join(' · ') || 'A fresh day. One thing at a time.';
+  const b = brief(now, 1)[0];
+  const nowL = run ? `${run.n} running. Stay with it until it's done.` : b ? b.t : H >= 22 || H < 4 ? 'Wind down. Lights out on time protects tomorrow.' : 'Clear right now. Pick the next small thing.';
+  const behind = Math.round(W.pace - W.done);
+  const pg = `${st ? `${dur(st)} today` : 'No study yet today'} · week ${dur(W.done)} of ${dur(W.goal)}${behind > 30 ? `, ${dur(behind)} behind` : ''}`;
+  const di = run ? `${run.n} · keep going` : move ? move.t : 'One thing at a time';
+  return { move: words(move ? move.t : 'Nothing urgent. Log as things happen.'), day: words(day), now: words(nowL), pg: words(pg), di: words(di, 6) };
+}

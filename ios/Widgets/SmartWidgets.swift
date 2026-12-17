@@ -358,6 +358,7 @@ struct MoveView: View {
                 let big = family == .systemLarge
                 VStack(alignment: .leading, spacing: big ? 8 : 4) {
                     DMKicker(text: fresh ? "Next move" : "Next move · tap to refresh", color: dmTeal)
+                    if let ai = AIW.line(e.s, "move", now: e.date) { AILine(text: ai, color: dmTeal, lines: big ? 2 : 1) }
                     ForEach(Array(all.prefix(n).enumerated()), id: \.offset) { idx, m in
                         if idx > 0 { Divider() }
                         HStack(alignment: .center, spacing: big ? 10 : 8) {
