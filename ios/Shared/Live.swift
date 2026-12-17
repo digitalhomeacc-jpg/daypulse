@@ -229,9 +229,12 @@ enum Live {
             let pl = J(s["pl"]), st = pl["s"].arr, c = pl["cur"].int
             if kind != "routine_end", !pl.isNil, c < st.count {
                 let a = pl["a"].num ?? now
+                var bts: [[String: Any]] = [["l": "Next step", "s": "forward.end.fill", "k": "routine_next", "n": "", "fx": "next"], ["l": "Skip", "s": "arrow.uturn.forward", "k": "routine_skip", "n": "", "fx": "skip"], ["l": "Stop", "s": "stop.fill", "k": "routine_end", "n": "", "fx": "end"]]
+                // A to-do started by mistake: Undo takes it back without a trace.
+                if pl["src"].str == "run", let tk = st[c]["k"].str { bts.append(["l": "Undo", "s": "arrow.uturn.backward", "k": "task_cancel", "n": tk, "fx": "end"]) }
                 var x: [String: Any] = ["id": "routine", "t": st[c]["n"].str ?? "Step", "i": st[c]["i"].str ?? (pl["i"].str ?? "▶"), "c": "#a78bfa",
                                         "sub": "\(pl["n"].str.map { $0 + " · " } ?? "")step \(c + 1) of \(st.count)", "a": a, "k": c + 1, "of": st.count,
-                                        "b": [["l": "Next step", "s": "forward.end.fill", "k": "routine_next", "n": "", "fx": "next"], ["l": "Skip", "s": "arrow.uturn.forward", "k": "routine_skip", "n": "", "fx": "skip"], ["l": "Stop", "s": "stop.fill", "k": "routine_end", "n": "", "fx": "end"]]]
+                                        "b": bts]
                 if let m = st[c]["m"].num, m > 0 { x["cd"] = a + m * 60_000; x["cdl"] = "Step" }
                 list.insert(x, at: 0)
             }
@@ -239,7 +242,7 @@ enum Live {
             // the routine card is its card).
             if !J(s["run"]).isNil, !J(s["run"])["task"].bool, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) { list.append(old) }
         } else if app == "dp" {
-            if kind == "shutdown" { list = list.filter { ($0["id"] as? String) != "routine" } }
+            if kind == "shutdown" || kind == "task_cancel" { list = list.filter { ($0["id"] as? String) != "routine" } }
             let run = J(s["run"])
             // Sleep never gets a Lock Screen card.
             if !run.isNil, kind.hasPrefix("toggle:") || kind.hasPrefix("start:") || kind == "task", !kind.hasSuffix(":sleep"), kind != "shutdown" {
@@ -247,7 +250,7 @@ enum Live {
                 // Each button names its own timer, so a card left on screen can't stop a later one.
                 let tk = run["k"].str ?? "*", mid = String(kind.drop(while: { $0 != ":" }).dropFirst()), stopK = mid.isEmpty ? "stop" : "stop:" + mid
                 let b: [[String: Any]] = task
-                    ? [["l": "Done", "s": "checkmark", "k": "task_done", "n": tk, "fx": "end"], ["l": "Stop", "s": "stop.fill", "k": "task_stop", "n": tk, "fx": "end"]]
+                    ? [["l": "Done", "s": "checkmark", "k": "task_done", "n": tk, "fx": "end"], ["l": "Stop", "s": "stop.fill", "k": "task_stop", "n": tk, "fx": "end"], ["l": "Undo", "s": "arrow.uturn.backward", "k": "task_cancel", "n": tk, "fx": "end"]]
                     : [["l": "Stop", "s": "stop.fill", "k": stopK, "n": "", "fx": "end"]]
                 var x: [String: Any] = ["id": "dp", "t": run["n"].str ?? "Timer", "i": run["i"].str ?? "⏱", "c": run["c"].str ?? "#4cc9c0", "sub": task ? "To-do" : "DayPulse",
                              "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" || kind == "start:study" ? 1 : 0, "b": b]

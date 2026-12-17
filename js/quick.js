@@ -4,7 +4,7 @@ import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startM
 import { num, nums, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
 import { urgeGuess } from './coach.js';
-import { startTask, finishTask, liveTask, runOf, pauseOwn, runner, taskBy, startedAt } from './tasks.js';
+import { startTask, finishTask, liveTask, runOf, pauseOwn, runner, taskBy, startedAt, cancelTask, undoDone } from './tasks.js';
 import { libFood, mealFields } from './body.js';
 import { workoutsFrom } from './sensed.js';
 
@@ -78,6 +78,9 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     const lt = liveTask(); if (!lt || lt.a > at || dayOf(at) !== dayOf(Date.now())) return 'Nothing was running';
     note = lt.key;
   }
+  // Started by mistake: gone without a trace. Done by mistake: open again.
+  if (kind === 'task_cancel') { const t = cancelTask(note.split('@')[0] || '*'); return t ? `${t.name} · cancelled, nothing logged` : null; }
+  if (kind === 'task_undo') { const t = undoDone(note.split('@')[0], at); return t ? `${t.name} · open again` : null; }
   if (kind === 'task_stop') {
     const r = running(), key = note.split('@')[0];
     // A task on its own timer (no Map timer fits it): paused the same way.

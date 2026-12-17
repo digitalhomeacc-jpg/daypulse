@@ -6,7 +6,7 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { slot, minIn, S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
+import { slot, minIn, S, h, eventsOn, removeEvent, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
@@ -214,6 +214,26 @@ export function stopTask(done = true) {
   if (r?.task) { if (!done) r.pause = 1; stopMoment(); r.u = Date.now(); return r.task; }
   const x = runOf(); if (x) { endRun(done); return x.k; }
   return null;
+}
+// Started by mistake: as if it never started. Its block goes (nothing on Flow or the Map), no
+// minutes, no on-time or late mark, no start tap; the to-do stays as it was. "*" = whatever runs.
+export function cancelTask(key) {
+  const lt = liveTask(); if (!lt || (key !== '*' && lt.key !== key)) return null;
+  key = lt.key; const d = lt.d, t = taskBy(d, key);
+  const r = running(); if (r?.task === key) removeBlock(r.id);
+  const x = runOf(); if (x?.k === key) delete day(x.d).run;
+  runner.cancel?.(key); // the player holding it lets go without logging anything
+  const c = day(d).c; if (!(+peekDay(d)?.tm?.[key]) && !c[key]) { delete c[`v:${key}`]; delete c[`vm:${key}`]; }
+  for (const e of eventsOn(d, 'task').filter(e => e.key === key && e.at >= lt.a - 6e4)) removeEvent(e.id);
+  stampDay(d); return t || { name: 'To-do' };
+}
+// Done by mistake: open again, within a few minutes of the tick (the minutes it ran stay logged).
+export function undoDone(key, at = Date.now()) {
+  const d = today(), t = taskBy(d, key); if (!t || !isDone(d, key)) return null;
+  const dt = doneAt(d, key); if (dt && at - dt > 5 * 6e4) return null;
+  untick(d, key);
+  const e = eventsOn(d, 'task_done').filter(x => x.key === key).pop(); if (e && at - e.at < 5 * 6e4) removeEvent(e.id);
+  stampDay(d); return t;
 }
 // Any Map timer that stops: a task's timer ticks it with the real minutes; a plain one ticks the
 // single open task linked to it, once it ran as long as the task asks ("15+ min guitar").

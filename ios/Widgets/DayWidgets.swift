@@ -77,6 +77,80 @@ struct AskIntent: AppIntent {
     }
 }
 
+/// "Stop it: completed, not done yet, or started by mistake?" Asked inside the widget, never wakes the app.
+enum StopAsk {
+    private static let key = "stop.item"
+    static func get() -> String? {
+        let d = UserDefaults.standard
+        guard let k = d.string(forKey: key), Date().timeIntervalSince1970 - d.double(forKey: key + ".at") < 90 else { return nil }
+        return k
+    }
+    static func set(_ k: String?) {
+        let d = UserDefaults.standard
+        d.set(k, forKey: key); d.set(Date().timeIntervalSince1970, forKey: key + ".at")
+    }
+}
+
+struct StopAskIntent: AppIntent {
+    static var title: LocalizedStringResource = "Stop the timer?"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Item") var item: String
+    init() {}
+    init(_ item: String) { self.item = item }
+    func perform() async throws -> some IntentResult {
+        StopAsk.set(item.isEmpty || StopAsk.get() == item ? nil : item)
+        WidgetCenter.shared.reloadTimelines(ofKind: "dm.today")
+        WidgetCenter.shared.reloadTimelines(ofKind: "dm.now")
+        return .result()
+    }
+}
+
+/// The three ways a to-do's timer can stop, each one tap: done, not done yet (minutes kept), or a
+/// start by mistake (gone without a trace). ✕ keeps it running.
+private struct StopChoices: View {
+    let k: String, n: String
+    var stacked = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Text("Stop \(n)?").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Button(intent: StopAskIntent("")) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).frame(width: 26, height: 22) }
+                    .buttonStyle(.plain).accessibilityLabel("Keep running")
+            }
+            let L = Group {
+                Button(intent: TapIntent(app: "dp", kind: "task_done", note: k)) { ActionChip(text: "Completed", symbol: "checkmark", color: WidgetUIPalette.positive, filled: true) }.buttonStyle(.plain)
+                Button(intent: TapIntent(app: "dp", kind: "task_stop", note: k)) { ActionChip(text: "Not done yet", symbol: "pause.fill", color: dmTeal) }.buttonStyle(.plain)
+                Button(intent: TapIntent(app: "dp", kind: "task_cancel", note: k)) { ActionChip(text: "By mistake", symbol: "arrow.uturn.backward", color: WidgetUIPalette.warning) }.buttonStyle(.plain)
+            }
+            if stacked { VStack(spacing: 4) { L } } else { HStack(spacing: 5) { L } }
+        }
+    }
+}
+
+/// Just ticked: for 30 seconds, one tap opens it again.
+private struct UndoRow: View {
+    let it: DayItem
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(dmTeal).widgetAccentable()
+            Glyph(emoji: it.i, size: 13)
+            Text(it.n).font(.system(size: 13, weight: .medium)).strikethrough().foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 4)
+            Button(intent: TapIntent(app: "dp", kind: "task_undo", note: it.k)) { ActionChip(text: "Undo", symbol: "arrow.uturn.backward", color: WidgetUIPalette.warning).frame(width: 78) }.buttonStyle(.plain)
+        }
+        .frame(minHeight: 26)
+    }
+}
+
+/// The to-do ticked in the last 30 seconds (from a widget or the card), if any.
+func recentUndo(_ e: PickEntry) -> String? {
+    let u = e.s["undo"]
+    guard let k = u["k"].str, let at = u["at"].num else { return nil }
+    let age = e.date.timeIntervalSince1970 - at / 1000
+    return age >= -5 && age < 30 ? k : nil
+}
+
 // MARK: - Small parts
 
 private struct PlanText: View {
@@ -116,6 +190,13 @@ private struct LiveRow: View {
     let live: (k: String, i: String, n: String, start: Date, plan: Double?)
     var compact = false
     var body: some View {
+        if StopAsk.get() == live.k {
+            StopChoices(k: live.k, n: live.n)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(dmTeal.opacity(0.16)))
+        } else { running }
+    }
+    private var running: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Glyph(emoji: live.i, size: 14)
@@ -142,6 +223,15 @@ private struct LiveRow: View {
                         .foregroundStyle(mode == .fullColor ? Color.black : Color.primary)
                 }
                 .buttonStyle(.plain)
+                // Stop asks first (completed, not done yet, or by mistake), right here in the widget.
+                Button(intent: StopAskIntent(live.k)) {
+                    Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold))
+                        .frame(width: 32, height: 26)
+                        .background(Capsule().fill(Color.primary.opacity(mode == .fullColor ? 0.14 : 0.10)))
+                        .overlay(Capsule().stroke(Color.primary.opacity(mode == .fullColor ? 0 : 0.45), lineWidth: 1))
+                        .foregroundStyle(Color.primary)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Stop")
             }
         }
         .padding(8)
@@ -220,8 +310,9 @@ struct TodayView: View {
             }
             if let l = live { LiveRow(live: l) }
             if all.isEmpty { Spacer(); Text("Nothing on today's list. Add to-dos in DayPulse.").font(.system(size: 12)).foregroundStyle(.secondary); Spacer() }
+            let undoK = recentUndo(e)
             ForEach(Array(shown.enumerated()), id: \.offset) { _, it in
-                if it.k == ask && !it.ok { AskRow(it: it) } else { ItemRow(it: it) }
+                if it.k == ask && !it.ok { AskRow(it: it) } else if it.ok && it.k == undoK { UndoRow(it: it) } else { ItemRow(it: it) }
             }
             Spacer(minLength: 0)
             if family == .systemLarge, !open.isEmpty {
@@ -283,7 +374,9 @@ struct NowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             VStack(alignment: .leading, spacing: 4) {
-                if let l = live {
+                if let l = live, StopAsk.get() == l.k {
+                    StopChoices(k: l.k, n: l.n, stacked: true)
+                } else if let l = live {
                     DMKicker(text: "Now", color: dmTeal)
                     HStack(spacing: 5) {
                         Glyph(emoji: l.i, size: 13)
@@ -294,8 +387,14 @@ struct NowView: View {
                         Text("plan \(dur(p))").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    Button(intent: TapIntent(app: "dp", kind: "task_done", note: l.k)) { ActionChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
+                    HStack(spacing: 5) {
+                        Button(intent: TapIntent(app: "dp", kind: "task_done", note: l.k)) { ActionChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
+                        Button(intent: StopAskIntent(l.k)) { ActionChip(text: "", symbol: "stop.fill", color: Color.primary).frame(width: 40) }.buttonStyle(.plain).accessibilityLabel("Stop")
+                    }
                 } else if let n = next {
+                    if let uk = recentUndo(e), let u = all.first(where: { $0.k == uk }) {
+                        Button(intent: TapIntent(app: "dp", kind: "task_undo", note: uk)) { ActionChip(text: "Undo \(u.n)", symbol: "arrow.uturn.backward", color: WidgetUIPalette.warning) }.buttonStyle(.plain)
+                    }
                     DMKicker(text: "Next · \(done)/\(all.count)", color: dmTeal)
                     HStack(alignment: .top, spacing: 5) {
                         Glyph(emoji: n.i, size: 14)

@@ -395,7 +395,7 @@ function liveList(t, r, rm, w) {
   if (w.task && rm?.id !== 'sleep' && !(PL && routineOwns(w.task.k))) {
     const k = w.task.k, e = Math.max(+w.task.e || 0, +peekDay(t)?.xt?.[k] || 0);
     out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: `${e ? `${e} min planned` : 'To-do'}${thenNext(t, k)}`, a: w.task.a, g: e,
-      b: [B('Done', 'checkmark', 'task_done', k), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', k)] });
+      b: [B('Done', 'checkmark', 'task_done', k), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', k), B('Undo', 'arrow.uturn.backward', 'task_cancel', k)] });
   } else if (r && rm && !rm.vault && rm.id !== 'sleep' && !(PL && r.task && routineOwns(r.task))) {
     const al = allowOf(rm), x = { id: 'dp', kind: rm.id, t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
     if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
@@ -415,9 +415,9 @@ function liveList(t, r, rm, w) {
     out.push(x);
   }
   // A routine playing: one card, step by step (the step, step k of n, its countdown, Next step, Stop).
-  const P = PL;
+  const P = PL, PP = playing(), sk = PP?.src === 'run' ? PP.steps?.[PP.i]?.k : null; // a to-do in the player: Undo takes back a start by mistake
   if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}${P.p ? ' · paused' : ''}`, a: P.a || now, ...(P.p ? { p: 1, el: P.e } : {}), k: P.k, of: P.of,
-    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next'), B('Skip', 'arrow.uturn.forward', 'routine_skip', '', 'skip'), B('Stop', 'stop.fill', 'routine_end', '', 'end')] });
+    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next'), B('Skip', 'arrow.uturn.forward', 'routine_skip', '', 'skip'), B('Stop', 'stop.fill', 'routine_end', '', 'end'), ...(sk ? [B('Undo', 'arrow.uturn.backward', 'task_cancel', sk)] : [])] });
   const U = shieldSnap();
   if (U) out.push({ id: 'urge', t: U.n ? `Urge Shield · ${U.n}` : 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
     b: [B(U.n ? `Beat it · ${U.n}` : 'I beat it', 'checkmark.shield.fill', U.on ? `urge_resisted:${U.on}` : 'urge_resisted')] });
