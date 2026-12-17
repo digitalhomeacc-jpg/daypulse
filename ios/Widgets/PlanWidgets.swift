@@ -249,11 +249,11 @@ struct RoutineView: View {
     @ViewBuilder private func content(_ r: RoutineState) -> some View {
         switch family {
         case .accessoryCircular:
-            Gauge(value: Double(r.doneCount), in: 0...Double(max(1, r.steps.count))) { Text(r.i) } currentValueLabel: { Text("\(r.doneCount)") }
+            Gauge(value: Double(r.doneCount), in: 0...Double(max(1, r.steps.count))) { Glyph(emoji: r.i, size: 12) } currentValueLabel: { Text("\(r.doneCount)") }
                 .gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(r.i) \(r.n) · \(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
+                HStack(spacing: 4) { Glyph(emoji: r.i, size: 12); Text("\(r.n) · \(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .semibold)).lineLimit(1) }.widgetAccentable()
                 if r.steps.indices.contains(r.cur) && !r.finished {
                     Text(r.steps[r.cur].n).font(.system(size: 14, weight: .bold)).lineLimit(1)
                     if r.live && !r.paused && e.date < r.curEnd {
@@ -266,7 +266,7 @@ struct RoutineView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .systemSmall:
             VStack(alignment: .leading, spacing: 4) {
-                HStack { Text(r.i); Text("\(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .bold)).monospacedDigit(); Spacer() }
+                HStack { Glyph(emoji: r.i, size: 15); Text("\(r.doneCount)/\(r.steps.count)").font(.system(size: 12, weight: .bold)).monospacedDigit(); Spacer() }
                 bar(r)
                 if r.steps.indices.contains(r.cur) && !r.finished {
                     Text(r.steps[r.cur].n).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)

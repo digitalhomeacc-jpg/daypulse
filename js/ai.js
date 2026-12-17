@@ -3,7 +3,7 @@
 // the model and hands the text back. Without the model (an older iPhone, Apple Intelligence off, a
 // browser) the same facts still make the review, written plainly instead of by the model.
 // The private habit, private timers and anything named like them never go in.
-import { S, today, addDays, dayOf, minOfDay, hm, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
+import { S, today, addDays, dayOf, minOfDay, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt } from './tasks.js';
 import { paint } from './ledger.js';
 import { sleepHours, pgDay, pgFlow, pgLinked } from './pg27.js';
@@ -15,9 +15,17 @@ import { brief } from './brief.js';
 import { calEvents } from './cal.js';
 import { wxFacts } from './weather.js';
 
+// Times as the model reads them best and as the coach writes them: "9:00 pm", never "9p".
+const hm = m => { if (m == null || Number.isNaN(+m)) return ''; const x = ((Math.round(+m) % 1440) + 1440) % 1440, H = Math.floor(x / 60), M = x % 60; return `${H % 12 || 12}:${String(M).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
+
 /* ---------- what's private ---------- */
 const privWords = () => [...active('habits'), ...active('moments')].filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
 export const isPriv = n => { const s = String(n || '').toLowerCase(); return privWords().some(w => s.includes(w)); };
+// The AI never hears about habits you count down (cigarettes, J's, the private one): their names,
+// stealth names or what they are.
+const habWords = () => [...active('habits').flatMap(x => [x.name, x.alias]), 'cigarette', 'ciggie', 'smok', 'joint', 'nicotine', 'tobacco']
+  .filter(w => w && w.length >= 3).map(w => String(w).toLowerCase());
+const isHab = n => { const s = String(n || '').toLowerCase(); return habWords().some(w => s.includes(w)); };
 const safeMoment = id => { const m = moment(id); return m && !m.vault && !isPriv(m.name) && !isPriv(m.alias) ? m : null; };
 const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -29,7 +37,7 @@ export function facts(d = today(), o = {}) {
   const wake = eventsOn(d, 'wake')[0]; if (wake) L.push(`Up at ${hm(minOfDay(wake.at))}.`);
   const sc = score(d)?.v; if (sc != null) L.push(`Day score: ${sc}/100.`);
   // Where the time went, by timer (minutes as painted on the day).
-  const tot = Object.entries(P.totals).map(([id, m]) => [safeMoment(id) || (id === 'inbed' ? { name: 'In bed awake' } : null), m]).filter(([m, v]) => m && v >= 5).sort((a, b) => b[1] - a[1]);
+  const tot = Object.entries(P.totals).map(([id, m]) => [safeMoment(id) || (id === 'inbed' ? { name: 'In bed awake' } : null), m]).filter(([m, v]) => m && v >= 5 && !isHab(m.name) && !isHab(showName(m))).sort((a, b) => b[1] - a[1]);
   if (tot.length) L.push(`Time by activity: ${tot.slice(0, 10).map(([m, v]) => `${showName(m)} ${dur(v)}`).join(', ')}.`);
   if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
   const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} goal.`);
@@ -54,8 +62,8 @@ export function facts(d = today(), o = {}) {
   else if (d === t && running() && safeMoment(running().c)) L.push(`Timer running now: ${showName(moment(running().c))}.`);
   // What the data says over the last weeks (the Brief's patterns), for advice.
   // Only when asked (a question about your days): never habit counts (the brief's habit lines).
-  if (o.patterns) { try { const B = brief(new Date(), 6).filter(b => b.go !== 'watch' && !(b.go === 'pattern' && b.p?.k !== 'sleep')).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
-  return L.filter(x => !isPriv(x)).join('\n').slice(0, 3200);
+  if (o.patterns) { try { const B = brief(new Date(), 6).filter(b => !b.hab && b.go !== 'watch' && !(b.go === 'pattern' && b.p?.k !== 'sleep')).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
+  return L.filter(x => !isPriv(x) && !isHab(x)).join('\n').slice(0, 3200);
 }
 const span = ([a, b]) => `${hm(a % 1440)}–${hm(b % 1440)}`;
 function fixedFacts(x, label) {

@@ -24,7 +24,9 @@ const isPlan = t => (t.kind === 'plan' || t.kind === 'repeat') && !['steps', 'pr
 // or past without an answer.
 export function verdict(d, x) {
   const c = peekDay(d)?.c || {}, k = x.t.key, v = c[`v:${k}`];
-  if (v) return { s: v, late: v === 'late' ? +c[`vm:${k}`] || null : null, by: 'you' };
+  /* A 'missed' saved for a block whose time is still ahead today is stale (an end-of-day routine read as last night's): ignore it. */
+  const stale = v === 'miss' && d === today() && x.at != null && nowMin() < x.at;
+  if (v && !stale) return { s: v, late: v === 'late' ? +c[`vm:${k}`] || null : null, by: 'you' };
   const lt = liveTask(), auto = lt?.auto && lt.key === k && lt.d === d;
   if (x.st != null && x.at != null && !auto) { const L = x.st - x.at; return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'timer' }; }
   // Ticked with no timer: it ended at the tick, so it started about its length before.

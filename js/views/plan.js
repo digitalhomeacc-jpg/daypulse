@@ -34,8 +34,9 @@ const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 
 export function passedOf(d, t, live = liveTask()) {
   if (d !== today() || isDone(d, t.key) || t.wake || t.kind === 'pg' || (live?.key === t.key && live.d === d)) return null;
   const at = atOf(d, t); if (!at) return null;
-  const v = peekDay(d)?.c?.[`v:${t.key}`]; if (v === 'miss') return 'miss'; if (v || tookOf(d, t.key)) return null;
-  const M = nowMin(); return M >= slot(mins(at)) + Math.max(10, t.est || 30) ? 'ask' : null;
+  const v = peekDay(d)?.c?.[`v:${t.key}`]; const M = nowMin();
+  /* A 'missed' saved before its time came (an end-of-day routine read as last night's) doesn't count. */
+  if (v === 'miss') return M >= slot(mins(at)) ? 'miss' : null; if (v || tookOf(d, t.key)) return null; return M >= slot(mins(at)) + Math.max(10, t.est || 30) ? 'ask' : null;
 }
 // First-thing tasks, then timed ones by their time, then the rest; done ones sink.
 const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? slot(mins(atOf(d, a))) : 1e4) - (atOf(d, b) ? slot(mins(atOf(d, b))) : 1e4)));

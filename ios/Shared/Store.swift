@@ -330,7 +330,13 @@ enum Optimistic {
             let arg = kind.hasPrefix("urge_resisted:") ? String(kind.dropFirst(14)) : ""
             for i in hab.indices {
                 let id = hab[i]["id"] as? String ?? ""
-                if kind == id { hab[i]["cnt"] = (J(hab[i])["cnt"].num ?? 0) + 1; hab[i]["la"] = now; hab[i]["nx"] = NSNull() }
+                // "+1", or a price button ("cigs:10": one at that price).
+                if kind == id || kind.hasPrefix(id + ":") {
+                    let by = kind == id && val > 0 ? val : 1
+                    hab[i]["cnt"] = (J(hab[i])["cnt"].num ?? 0) + by; hab[i]["la"] = now; hab[i]["nx"] = NSNull()
+                    // What's left on pace goes down with it (it read "7 / 15 · 9 left" after a tap).
+                    if let l = J(hab[i])["left"].num { hab[i]["left"] = max(0, l - by) }
+                }
                 if arg == id { hab[i]["ub"] = (J(hab[i])["ub"].num ?? 0) + 1 }
                 if arg == "nrt" && J(hab[i])["gum"].bool { hab[i]["gb"] = (J(hab[i])["gb"].num ?? 0) + 1 }
             }

@@ -214,7 +214,7 @@ struct DMDoctorView: View {
             ForEach(Array(W["p"].arr.enumerated()), id: \.offset) { _, p in
                 let c = Color(hex: Self.colors[p["k"].str ?? ""] ?? "#4cc9c0"), v = p["v"].arr
                 HStack(spacing: 0) {
-                    Text("\(p["i"].str ?? "") \(p["n"].str ?? "")").font(.system(size: big ? 13 : 11, weight: .semibold)).lineLimit(1).frame(width: big ? 86 : 64, alignment: .leading)
+                    HStack(spacing: 3) { Glyph(emoji: p["i"].str ?? "", size: big ? 13 : 11); Text(p["n"].str ?? "").font(.system(size: big ? 13 : 11, weight: .semibold)).lineLimit(1) }.frame(width: big ? 86 : 64, alignment: .leading)
                     ForEach(0..<7, id: \.self) { i in dot(i < v.count ? v[i].num : nil, c).frame(maxWidth: .infinity) }
                     Text("\(Int(p["got"].num ?? 0))/\(Int(p["goal"].num ?? 0))").font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
                 }

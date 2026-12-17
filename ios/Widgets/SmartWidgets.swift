@@ -176,11 +176,11 @@ struct HabitView: View {
         let st = habitStatus(h, e.date), status = st.0, sc = st.1
         switch family {
         case .accessoryCircular:
-            Gauge(value: min(h.cnt, max(h.cap, 1)), in: 0...max(h.cap, 1)) { Text(h.i) } currentValueLabel: { Text(h.count) }
+            Gauge(value: min(h.cnt, max(h.cap, 1)), in: 0...max(h.cap, 1)) { Glyph(emoji: h.i, size: 12) } currentValueLabel: { Text(h.count) }
                 .gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(h.i) \(h.n)").font(.system(size: 13, weight: .semibold)).lineLimit(1).widgetAccentable()
+                HStack(spacing: 4) { Glyph(emoji: h.i, size: 13); Text(h.n).font(.system(size: 13, weight: .semibold)).lineLimit(1) }.widgetAccentable()
                 Text(h.cap > 0 ? "\(h.count) of \(h.capText) today" : "\(h.count) today").font(.system(size: 12)).monospacedDigit()
                 status.font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8)
             }

@@ -111,7 +111,7 @@ private struct StripPill: View {
     let icon: String, text: String, good: Bool
     var body: some View {
         HStack(spacing: 3) {
-            Text(icon).font(.system(size: 11))
+            Glyph(emoji: icon, size: 11)
             Text(text).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, minHeight: 24)
@@ -243,7 +243,8 @@ struct IdealNowView: View {
                         HStack(spacing: 5) {
                             Image(systemName: done ? "checkmark.circle.fill" : skip ? "minus.circle" : now ? "play.circle.fill" : "circle")
                                 .font(.system(size: 11)).foregroundStyle(done ? WidgetUIPalette.positive : now ? p.c : .secondary)
-                            Text("\(x["i"].str ?? "•") \(x["n"].str ?? "")").font(.system(size: 12, weight: now ? .bold : .regular))
+                            Glyph(emoji: x["i"].str ?? "•", size: 12)
+                            Text(x["n"].str ?? "").font(.system(size: 12, weight: now ? .bold : .regular))
                                 .strikethrough(done || skip).foregroundStyle(done || skip ? Color.secondary : Color.primary).lineLimit(1)
                             Spacer(minLength: 0)
                             if now, let a = pl["a"].num, !pl["p"].bool {
