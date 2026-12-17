@@ -569,6 +569,13 @@ struct DayView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    // The day's completion (to-dos, the Floor, PG27) as the Today hero's bat emblem.
+                    let bp = s["bat"].num.map { $0 / 100 } ?? (all.isEmpty ? 0 : Double(all.filter(\.ok).count) / Double(all.count))
+                    VStack(spacing: 3) {
+                        BatEmblemFillView(pct: bp).frame(width: big ? 58 : 52)
+                        Text("\(Int((bp * 100).rounded()))%").font(.system(size: 10, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .foregroundStyle(Color(hex: "E5B84B")).widgetAccentable()
+                    }
                 }
                 if big {
                     Divider()

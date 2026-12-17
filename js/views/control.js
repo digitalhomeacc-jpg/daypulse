@@ -1,7 +1,7 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
 import { S, screenOn, P, h, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct } from '../core.js';
-import { bar, seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
 import { ACT, INPUT, app, commit } from '../act.js';
@@ -78,7 +78,7 @@ function ctlBuild(d) {
   const floor = floorOn(d), built = builtOn(d), reps = active('reps'), ed = easyDay(d);
   const flRows = floor.length ? floor.map(f => {
     const st = floorStats(f, d), done = floorDone(d, f), sm = smallOf(f, d) || f.minVer || '';
-    const sub = [st.cur ? `🔥 ${st.cur}d streak` : done ? 'Done today' : 'Not yet', sm ? `🔋 ${h(sm)}` : ''].filter(Boolean).join(' · ');
+    const sub = [st.cur ? `${ii('flame')} ${st.cur}d streak` : done ? 'Done today' : 'Not yet', sm ? `🔋 ${h(sm)}` : ''].filter(Boolean).join(' · ');
     return `<div class="frow ct-fl${done ? ' is-done' : ''}" data-key="cfl-${h(f.id)}">
       <button type="button" class="row grow" ${go('fitem', { id: f.id })}>
         ${ring(st.strength, `<b class="num">${Math.round(st.strength * 100)}</b>`, 38)}
@@ -117,7 +117,7 @@ export function render() {
     ${keptLine()}
     ${weekVs()}
     ${tiles('c-tiles', [
-      screenOn() && tile({ id: 'screen', icon: '📱', title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
+      screenOn() && tile({ id: 'screen', icon: ICON.phone, title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
       tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.from != null ? winLabel(R) : R.total ? peakHr(R.hours) : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.from != null ? 'all habits' : R.total ? `peak · ${R.total} logs` : 'No slips in 30 days', viz: hours24(R.hours) }),
       tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
       tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
@@ -291,7 +291,7 @@ SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="lin
   const a7 = avg(days(8).slice(0, -1).map(x => screenMins(x).total || null)), over = L.slice(0, -1).filter(x => screenMins(x).total > cap).length;
   const over1 = sc.total > cap, left = cap - sc.total;
   return `${card(`<div class="scr-h">${ring(Math.min(1, sc.total / cap), `<b class="num">${sc.est ? '~' : ''}${dur(sc.total)}</b><small>of ${dur(cap)}</small>`, 124, over1 ? 'var(--bad, #f07373)' : 'var(--violet)')}
-      <div class="grow"><div class="scr-k ${over1 ? 'bad-t' : 'good-t'}">${over1 ? `${dur(-left)} over` : `${dur(left)} left`}</div><div class="small muted num" style="margin-top:4px">📱 ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</div>
+      <div class="grow"><div class="scr-k ${over1 ? 'bad-t' : 'good-t'}">${over1 ? `${dur(-left)} over` : `${dur(left)} left`}</div><div class="small muted num" style="margin-top:4px">${ii('phone')} ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</div>
       <div class="small muted" style="margin-top:4px">${a7 == null ? 'No week yet' : `${dur(a7)} a day, last 7`} · ${over}/13 over</div></div></div>`, 's-now')}
     ${studyImpact(cap)}
     ${sec('14 days', 's14', `limit ${dur(cap)}`)}${card(bars(v, { goal: cap, over: true, dayList: L, color: 'var(--violet)', fmt: dur }), 's-b')}

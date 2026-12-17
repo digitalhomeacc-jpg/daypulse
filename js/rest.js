@@ -7,6 +7,7 @@ import { haptic, sheetOpen } from './ui.js';
 import { ACT, commit } from './act.js';
 import { exOf, gymOn, nextSet, targetSet, fmtKg } from './body.js';
 import { ding } from './audio.js';
+import { playSfx } from './sfx.js';
 
 let R = null; // { x, a, s, done }
 export const restFor = x => +S.settings.rest?.[x] || (E => !E ? 90 : E.lo <= 6 ? 150 : E.lo <= 8 && !['Arms', 'Core', 'Shoulders'].includes(E.m) ? 120 : 75)(exOf(x));
@@ -41,7 +42,7 @@ export function paint() {
   document.documentElement.classList.toggle('has-rest', !!R);
   if (!R) { bar.classList.remove('on'); return; }
   const L = left();
-  if (L <= 0 && !R.done) { R.done = 1; haptic(2); ding(); }
+  if (L <= 0 && !R.done) { R.done = 1; haptic(2); ding(); playSfx('gong'); }
   if (L < -180) { R = null; bar.classList.remove('on'); document.documentElement.classList.remove('has-rest'); return; } // forgotten: out of the way
   const U = upNext(R.x); if (!U) { R = null; native(0); paint(); document.dispatchEvent(new Event('dp:live')); return; }
   const nx = `${U.moved ? `${U.i}/${U.n} · ` : ''}${h(U.E?.n || 'Next set')} · ${setTxt(U.E, U.N)}${U.of ? ` · set ${U.k}/${U.of}` : ''}`;

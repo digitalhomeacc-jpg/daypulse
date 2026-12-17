@@ -49,6 +49,7 @@ function update(cur, next) {
 // iOS Safari has no vibrate(); toggling a hidden native switch gives the system tick (iOS 18+).
 let tick = null;
 export function haptic(n = 1, k) {
+  if (typeof n === 'string') { k = n; n = n === 'batFill' ? 3 : 1; } // haptic('swipeDetent'): a named pattern
   try {
     // In the iPhone app: its own patterns (log, done, Floor complete, undo…), as set in its Settings.
     const dm = window.webkit?.messageHandlers?.dm;
@@ -172,6 +173,8 @@ export async function copy(text, msg = 'Copied') {
 /* ---------- small renderers ---------- */
 export const CHECK = '<svg viewBox="0 0 24 24" class="ck"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const sv = d => `<svg viewBox="0 0 24 24" class="ic">${d}</svg>`;
+// An icon inline with text (headers, sublines): 1em, sitting on the baseline.
+export const ii = k => (ICON[k] || '').replace('class="ic"', 'class="ic ii"');
 export const ICON = {
   today: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   map: sv('<path d="M3.5 12h3l2-5 3.5 10 2.5-7 1.5 2h4.5"/>'),
@@ -201,6 +204,10 @@ export const ICON = {
   shield: sv('<path d="M12 3.5l7 2.6v5.4c0 4.4-3 7.7-7 9-4-1.3-7-4.6-7-9V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/>'),
   flame: sv('<path d="M12 21c-3.6 0-6-2.5-6-5.8 0-3.6 2.8-5.5 3.6-8.7 1.9 1.2 3 3 3.2 4.9.8-.6 1.4-1.6 1.6-2.8 2 1.6 3.6 4 3.6 6.6 0 3.3-2.4 5.8-6 5.8z"/>'),
   clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  moon: sv('<path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/>'),
+  meal: sv('<path d="M5 3.5v7a2.5 2.5 0 0 0 5 0v-7M7.5 3.5v17"/><path d="M17 20.5V3.5c-2.2 1.2-3.3 3.6-3.3 6.6V13H17"/>'),
+  dumbbell: sv('<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>'),
+  note: sv('<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5M9 12.5h7M9 16h5"/>'),
   check: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   person: sv('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'),
   key: sv('<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l2.5 2.5M14 8l2 2"/>'),

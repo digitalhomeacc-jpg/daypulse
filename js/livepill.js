@@ -9,6 +9,7 @@ import { pgLive } from './pg27.js';
 import { PG27_PATH } from './config.js';
 import { kcalGoal } from './body.js';
 import { openShield, shieldSnap, reopenShield, stopShield } from './views/flows.js';
+import './cockpit.js'; // the pill's title/clock opens the Focus Cockpit (lp-cockpit)
 
 const fmtMS = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtHMS = ms => { const s = Math.max(0, Math.floor(ms / 1000)), H = Math.floor(s / 3600), M = Math.floor(s / 60) % 60, X = s % 60; return `${H ? `${H}:` : ''}${String(M).padStart(H ? 2 : 1, '0')}:${String(X).padStart(2, '0')}`; };
@@ -46,7 +47,8 @@ function liveState() {
       sub: `${P.name} · ${P.i + 1}/${P.steps.length}`,
       clock: () => { const cur = playBarState(); if (!cur) return ''; return cur.P.p ? 'paused' : cur.s > cur.goal ? `+${fmtMS(cur.s - cur.goal)}` : `${fmtMS(cur.goal - cur.s)} left`; },
       frac: () => { const cur = playBarState(); return cur ? Math.min(1, cur.s / cur.goal) : 0; },
-      openAct: 'pl-open',
+      openAct: 'lp-cockpit',
+      openAttr: 'data-fallback="pl-open"',
       btns: `<button class="btn sm primary" data-act="pl-next">${hasNext ? 'Next' : 'Done'}</button>`,
     };
   }
@@ -63,8 +65,8 @@ function liveState() {
       sub: est ? `of ${dur(est)}` : 'Running',
       clock: () => `${fmtHMS(Date.now() - lt.a)}`,
       frac: () => est ? Math.min(1, (Date.now() - lt.a) / (est * 60000)) : 0,
-      openAct: 'tk-focus',
-      openAttr: `data-k="${h(lt.key)}"`,
+      openAct: 'lp-cockpit',
+      openAttr: `data-k="${h(lt.key)}" data-fallback="tk-focus"`,
       btns: '<button class="btn sm" data-act="tk-pause">Stop</button><button class="btn sm primary" data-act="tk-done">Done</button>',
     };
   }
@@ -95,7 +97,7 @@ function liveState() {
       sub: 'Studying live',
       clock: () => fmtHMS(Date.now() - lv.from),
       frac: () => 0,
-      openLink: PG27_PATH,
+      openAct: 'lp-cockpit',
       btns: `<a class="btn sm primary" href="${h(PG27_PATH)}">Open</a>`,
     };
   }

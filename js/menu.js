@@ -208,11 +208,12 @@ addEventListener('contextmenu', e => { const el = e.target.closest?.('[data-menu
 /* ---------- swipe a task ---------- */
 // Swipe a task row right to tick it, left for Later (today) or to skip it. The row follows your
 // finger over a coloured backing that says what letting go will do; short of the mark it springs back.
+// Today's rows (data-swipe-row) are gestures.js's: there left finds the next free gap by itself.
 let SW = null;
 const MARK = 88;
 addEventListener('pointerdown', e => {
   const r = e.target.closest?.('.frow.tk-r'); SW = null;
-  if (!r || e.pointerType === 'mouse' || e.clientX < 30 || e.target.closest('input, a, .tk-more') || r.closest('.sheet')) return;
+  if (!r || r.hasAttribute('data-swipe-row') || e.pointerType === 'mouse' || e.clientX < 30 || e.target.closest('input, a, .tk-more') || r.closest('.sheet')) return;
   SW = { r, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, on: false };
 }, { passive: true });
 addEventListener('pointermove', e => {

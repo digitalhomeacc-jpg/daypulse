@@ -1,7 +1,7 @@
 // Health & Fuel: a 0–100 Recovery Readiness score from the Watch + PG27, Apple Watch metrics,
 // hydration, a 1-tap high-protein food logger, and a 14-day weight trend.
 import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, floorDone, floorOn, chk, countOn, peekDay, touch } from '../core.js';
-import { ring, bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { ring, bar, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, go, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
@@ -79,7 +79,7 @@ export function render() {
   <div class="body-grid" data-key="body-grid">
     <div class="card b-card" data-key="bc-sleep">
       <button type="button" class="b-card-top" ${go('sleep')}>
-        <div class="b-k"><span>🌙 Sleep</span>${R ? `<span class="pill ${tone(R.score) === 'bad' ? 'warn' : tone(R.score) ? 'warn' : 'good'}">${R.score}</span>` : ''}</div>
+        <div class="b-k"><span>${ii('moon')} Sleep</span>${R ? `<span class="pill ${tone(R.score) === 'bad' ? 'warn' : tone(R.score) ? 'warn' : 'good'}">${R.score}</span>` : ''}</div>
         <div class="b-v num">${sl ? dur(sl.v * 60) : '–'}</div>
         <div class="b-s">${R ? `Readiness · ${R.label[0]}` : h(sleepSub(sl, d))}</div>
         <div class="b-viz">${mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)')}</div>
@@ -88,7 +88,7 @@ export function render() {
     </div>
     <div class="card b-card" data-key="bc-fuel">
       <button type="button" class="b-card-top" ${go('fuel')}>
-        <div class="b-k"><span>🍛 Fuel</span><span class="num faint small">${(wl / 1000).toFixed(1)} L</span></div>
+        <div class="b-k"><span>${ii('meal')} Fuel</span><span class="num faint small">${(wl / 1000).toFixed(1)} L</span></div>
         <div class="b-v num">${Math.round(pr)} <small class="muted">/ ${pg} g</small></div>
         <div class="b-s">${kg ? `${Math.round(kcal(d)).toLocaleString('en-IN')} / ${kg.toLocaleString('en-IN')} kcal` : `${Math.round(wl)} / ${wg} ml water`}</div>
         <div class="b-viz">${bar(kg ? kcal(d) / kg : pr / pg, 'warn')}</div>
@@ -97,7 +97,7 @@ export function render() {
     </div>
     <div class="card b-card" data-key="bc-gym">
       <button type="button" class="b-card-top" ${go('gym')}>
-        <div class="b-k"><span>🏋️ Gym</span><span class="num faint small">${sessions7(d)}/wk</span></div>
+        <div class="b-k"><span>${ii('dumbbell')} Gym</span><span class="num faint small">${sessions7(d)}/wk</span></div>
         <div class="b-v num">${setsOn(d) ? `${setsOn(d)} sets` : `${sessions7(d)} <small class="muted">/ 7d</small>`}</div>
         <div class="b-s">${gList.length ? `${gCur ? `Next ${h(gExName)}` : 'Session done'}` : `Next: ${h(nextPlan(d)[1])}`}</div>
         <div class="b-viz">${mini(w7.map(x => setsOn(x) || null), 'var(--accent-2)')}</div>

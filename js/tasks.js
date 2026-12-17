@@ -9,6 +9,7 @@
 import { slot, minIn, S, h, eventsOn, removeEvent, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache } from './pg27.js';
 import { paint } from './ledger.js';
+import { playSfx } from './sfx.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, INPUT, CHANGE, commit, app } from './act.js';
 import { push } from './nav.js';
@@ -48,6 +49,15 @@ export const nameMins = n => { const m = /(\d+)\s*\+?\s*-?\s*min/i.exec(n || '')
 
 /* ---------- tasks on a day ---------- */
 // What you planned for the day, then the Floor, then the reps.
+// The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
+// Counts only: no names, so nothing private shows here or in its breakdown.
+export function dayParts(d = today()) {
+  const r = peekDay(d), T = tasksOn(d).filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`]);
+  const F = floorOn(d), G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
+  const parts = [['To-dos', T.filter(t => isDone(d, t.key)).length, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
+  const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
+  return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
+}
 export function tasksOn(d) {
   const r = peekDay(d), out = [];
   const rs = repeats().map(rp => ({ rp, due: dueOn(rp, d) })).filter(x => x.due).sort((a, b) => (a.rp.at || '99') < (b.rp.at || '99') ? -1 : 1);
@@ -332,6 +342,8 @@ export function beforeTick(d, key) {
 export function afterTick(d, key, was) {
   const now = isDone(d, key);
   // Fixing an older day's missed tick asks nothing: only today's (and last night's) ticks ask how long.
+  // A soft tick, and Today's emblem hears it (a ripple; the full-day chord at 100%).
+  if (!was && now) { playSfx('tick'); document.dispatchEvent(new CustomEvent('dp:tick', { detail: { d, key } })); }
   if (!was && now) { if (d >= addDays(today(), -1) && !(+peekDay(d)?.tm?.[key])) askTime(d, key); }
   else if (was && !now) untick(d, key);
 }

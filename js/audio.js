@@ -1,4 +1,4 @@
-// Offline sound: brown noise and rain, generated with the Web Audio API (no files, no network).
+// Offline sound: brown noise, rain and Gotham night (a warm drone with rain far off), generated with the Web Audio API (no files, no network).
 import { S } from './core.js';
 let ctx = null, out = null, nodes = [], kind = null;
 const SR = () => ctx.sampleRate;
@@ -35,6 +35,18 @@ export function play(type, vol = 0.5, mins = null) {
   out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination);
   if (type === 'brown') {
     const s = loop(buffer(brown)); s.connect(out); s.start(); nodes = [s];
+  } else if (type === 'gotham') {
+    // A very low-passed rumble, a soft 55 Hz drone that swells slowly, and rain far off.
+    const rum = loop(buffer(brown)), lp = ctx.createBiquadFilter(), g1 = ctx.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 180; g1.gain.value = 1.4; rum.connect(lp).connect(g1).connect(out);
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), dg = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    o1.frequency.value = 55; o2.frequency.value = 110; dg.gain.value = 0.035; lfo.frequency.value = 0.07; lg.gain.value = 0.01;
+    lfo.connect(lg).connect(dg.gain); o1.connect(dg); o2.connect(dg); dg.connect(out);
+    const bed = loop(buffer(white)), hp = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter(), g2 = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 900; lp2.type = 'lowpass'; lp2.frequency.value = 3800; g2.gain.value = 0.07;
+    bed.connect(hp).connect(lp2).connect(g2).connect(out);
+    const dr = loop(buffer(drops, 6)), g3 = ctx.createGain(); g3.gain.value = 0.12; dr.connect(g3).connect(out);
+    for (const n of [rum, o1, o2, lfo, bed, dr]) n.start(); nodes = [rum, o1, o2, lfo, bed, dr];
   } else {
     const bed = loop(buffer(white)), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
     hp.type = 'highpass'; hp.frequency.value = 500; lp.type = 'lowpass'; lp.frequency.value = 6500; g.gain.value = 0.28;

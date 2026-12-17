@@ -6,6 +6,7 @@ enum Haptics {
     /// The moments the page sends (js/ui.js haptic), with the pattern each plays unless changed.
     static let events: [(key: String, name: String, def: HapticPattern)] = [
         ("log", "Log", .log), ("done", "Done", .done), ("floor", "All done (Floor, bag packed)", .floorComplete), ("undo", "Undo", .undo),
+        ("swipeDetent", "Swipe to finish or move", .swipeDetent), ("batFill", "Whole day done", .batFill), ("urgeBreath", "Urge breathing", .urgeBreath),
     ]
     static let strengths: [HapticStrength] = [.subtle, .standard, .strong]
     static var strength: HapticStrength { strengths[min(2, max(0, Prefs.int("hap.strength", 1)))] }

@@ -144,3 +144,49 @@ struct AILine: View {
         .foregroundStyle(color)
     }
 }
+
+// MARK: - Bat emblem (the same angular silhouette as DayPulse's Today hero, 68×42)
+
+/// DayPulse's angular bat silhouette, drawn from its 68×42 outline and scaled to fit.
+struct BatEmblemShape: Shape {
+    private static let raw: [(CGFloat, CGFloat)] = [
+        (2, 11), (12, 6), (22, 5), (29, 10), (31, 3), (33, 8), (35, 8), (37, 3), (39, 10), (46, 5), (56, 6), (66, 11),
+        (61, 21), (56, 19), (52, 29), (46, 25), (40, 37), (34, 41), (28, 37), (22, 25), (16, 29), (12, 19), (7, 21),
+    ]
+    static let pts: [CGPoint] = raw.map { CGPoint(x: $0.0, y: $0.1) }
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width / 68, r.height / 42), ox = r.minX + (r.width - 68 * s) / 2, oy = r.minY + (r.height - 42 * s) / 2
+        var p = Path()
+        for (i, q) in Self.pts.enumerated() {
+            let c = CGPoint(x: ox + q.x * s, y: oy + q.y * s)
+            if i == 0 { p.move(to: c) } else { p.addLine(to: c) }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The emblem filled from the bottom by `pct` (0...1): molten gold in full colour, the system tint
+/// in Tinted and Clear (Liquid Glass) modes. A soft glow when the day is complete.
+struct BatEmblemFillView: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    let pct: Double
+    var body: some View {
+        let p = max(0, min(1, pct)), full = mode == .fullColor
+        GeometryReader { g in
+            ZStack {
+                BatEmblemShape().fill(full ? Color(hex: "141922") : Color.primary.opacity(0.18))
+                Rectangle()
+                    .fill(full ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "E5B84B"), Color(hex: "F6D365")], startPoint: .bottom, endPoint: .top)) : AnyShapeStyle(Color.primary))
+                    .frame(height: g.size.height * p)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .widgetAccentable()
+                    .clipShape(BatEmblemShape())
+                BatEmblemShape().stroke(full ? Color.white.opacity(0.14) : Color.primary.opacity(0.35), lineWidth: 0.8).widgetAccentable()
+            }
+            .shadow(color: p >= 1 && full ? Color(hex: "E5B84B").opacity(0.65) : .clear, radius: 6)
+        }
+        .aspectRatio(68 / 42, contentMode: .fit)
+        .accessibilityLabel("Day \(Int((p * 100).rounded()))% complete")
+    }
+}

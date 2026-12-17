@@ -1,9 +1,9 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { lightsOutFor } from '../ideal.js';
 import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
-import { ring, bar, seg, CHECK, ICON, haptic, toast, openSheet, closeSheet } from '../ui.js';
+import { ring, bar, seg, CHECK, ICON, ii, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
-import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
+import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
 import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -33,18 +33,12 @@ import { aiCard } from './coachai.js';
 import { calStrip } from './calview.js';
 import { wxStrip } from './wxview.js';
 import { todayPro, energyBudget } from '../replan.js';
+import { playSfx } from '../sfx.js';
+import { VW, VH } from '../batcanvas.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
-// The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
-// Counts only: no names, so nothing private shows here or in its breakdown.
-export function dayParts(d = today()) {
-  const r = peekDay(d), T = tasksOn(d).filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`]);
-  const F = floorOn(d), G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
-  const parts = [['To-dos', T.filter(t => isDone(d, t.key)).length, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
-  const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
-  return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
-}
+export { dayParts } from '../tasks.js';
 // Ambient glow at the top of the screen: duty (steel-crimson), focus (teal, something running),
 // low (slate: short battery), peak (gold: a full tank). Set lightly on each Today/Flow render.
 export function setVibe(d = today()) {
@@ -55,16 +49,12 @@ export function setVibe(d = today()) {
   } catch { /* keep focus */ }
   if (document.documentElement.dataset.vibe !== v) document.documentElement.dataset.vibe = v;
 }
-// An original, angular bat silhouette (68×42), filled from the bottom by the day's completion.
-const BAT = '2,11 12,6 22,5 29,10 31,3 33,8 35,8 37,3 39,10 46,5 56,6 66,11 61,21 56,19 52,29 46,25 40,37 34,41 28,37 22,25 16,29 12,19 7,21';
+// The bat emblem: a live canvas (js/batcanvas.js) filled from the bottom by the day's completion.
+// Its size is in the HTML so a re-render never resets it.
 function batEmblem(pct) {
-  const y = (42 * (1 - pct / 100)).toFixed(1);
+  const dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
   return `<button type="button" class="bat${pct >= 100 ? ' bat-full' : ''}" data-act="bat-break" data-key="bat" aria-label="Today ${pct}% complete. Show the breakdown">
-    <svg viewBox="0 0 68 42" width="68" height="42" aria-hidden="true"><defs><clipPath id="bat-clip"><polygon points="${BAT}"/></clipPath>
-      <linearGradient id="bat-gold" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#E5B84B"/><stop offset="1" stop-color="#F6D365"/></linearGradient></defs>
-      <polygon points="${BAT}" fill="#141922"/>
-      <g clip-path="url(#bat-clip)"><rect class="bat-fill" x="0" y="${y}" width="68" height="${(42 - y).toFixed(1)}" fill="url(#bat-gold)"/>${pct > 0 && pct < 100 ? `<rect class="bat-crest" x="-24" y="${y}" width="24" height="1.6"/>` : ''}</g>
-      <polygon points="${BAT}" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1" stroke-linejoin="miter"/></svg>
+    <canvas class="bat-cv" data-pct="${pct}" width="${VW * dpr}" height="${VH * dpr}" aria-hidden="true"></canvas>
     <span class="bat-pct num">${pct}%</span></button>`;
 }
 function greet(d) {
@@ -130,10 +120,10 @@ function floorRow(d, f) {
   const twice = !done && missedYesterday(f, d);
   const steps = subs.length && nSub && !done ? `${nSub}/${subs.length} steps` : '';
   const key = `f:${f.id}`, lt = liveTask(), live = lt?.key === key && lt.d === d, took = tookOf(d, key);
-  const hint = live ? `<span class="tk-live">⏱ <span class="num" data-since="${lt.a}"></span> · tap when done</span>` : why ? `Ticked from your day · ${h(why)}` : f.auto === 'fuel' ? `${water(d)} ml · ${meals(d).length} ${meals(d).length === 1 ? 'meal' : 'meals'}`
-    : [twice ? '<span class="warn-t">Missed yesterday · don\'t miss twice</span>' : '', steps, done && took ? `⏱ ${dur(took)}` : '', !done && !steps && !twice && modeOf(d) === 'low' && MINI[f.id] ? `🔋 ${MINI[f.id]}` : ''].filter(Boolean).join(' · ');
+  const hint = live ? `<span class="tk-live">${ii('clock')} <span class="num" data-since="${lt.a}"></span> · tap when done</span>` : why ? `Ticked from your day · ${h(why)}` : f.auto === 'fuel' ? `${water(d)} ml · ${meals(d).length} ${meals(d).length === 1 ? 'meal' : 'meals'}`
+    : [twice ? '<span class="warn-t">Missed yesterday · don\'t miss twice</span>' : '', steps, done && took ? `${ii('clock')} ${dur(took)}` : '', !done && !steps && !twice && modeOf(d) === 'low' && MINI[f.id] ? `🔋 ${MINI[f.id]}` : ''].filter(Boolean).join(' · ');
   const side = f.auto === 'fuel' ? `<button class="fx" data-act="water" aria-label="Add ${S.settings.glass} ml water">+${S.settings.glass}<small>ml</small></button>`
-    : `<button class="fx" data-act="habit" data-id="${h(f.id)}" aria-label="${h(f.name)}: streak and history">${n >= 2 ? `🔥 ${n}` : ''}<span class="faint">${ICON.chev}</span></button>`;
+    : `<button class="fx" data-act="habit" data-id="${h(f.id)}" aria-label="${h(f.name)}: streak and history">${n >= 2 ? `${ii('flame')} ${n}` : ''}<span class="faint">${ICON.chev}</span></button>`;
   return `<div class="frow${live ? ' tk-r run' : ''}" data-key="f-${f.id}" data-menu="f:${h(f.id)}"><button class="row${done ? ' on done' : ''}" data-act="floor" data-id="${f.id}">
       <span class="chk">${CHECK}</span><span class="em">${h(f.icon || '•')}</span>
       <span class="grow"><div class="t">${h(f.name)}</div>${hint ? `<div class="s">${hint}</div>` : ''}</span></button>${side}</div>`;
@@ -154,6 +144,10 @@ function dayCard(d) {
   const openFl = loose.filter(f => !floorDone(d, f)), doneFl = loose.filter(f => floorDone(d, f));
   const openMain = main.filter(t => !isDone(d, t.key)), doneMain = main.filter(t => isDone(d, t.key));
   const doneCount = doneRt.length + doneFl.length + doneMain.length;
+  // The quick filter (Today only): All · Open · PG27 · Floor.
+  const f = d === today() ? S.ui.tdFilter || 'all' : 'all', A = f === 'all';
+  const sFl = A || f === 'open' || f === 'floor', sMain = A || f === 'open', sPg = A || f === 'open' || f === 'pg';
+  const drop = sPg && !(f === 'pg' && pg.length) ? pgDrop(d, pg, live) : '';
 
   const du = moment('duty'), dutyLive = running()?.c === 'duty', pgd = pgDay(d);
   const dutySegs = pgd?.planned?.segs || pgd?.duty?.segs || [], dutyMins = paint(d).totals.duty || 0;
@@ -176,25 +170,60 @@ function dayCard(d) {
 
   const headRight = `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${counted.length && doneAll === counted.length ? '<b class="good-t">✓ All done</b>' : `${doneAll}/${counted.length}`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low' : '⚡ Full'}</button></span>`;
 
-  return `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>${ICON.check}Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${todayPro(d).replace('>⚡ ', `>${ICON.bolt} `)}${d === today() ? topStrip(d) : ''}
+  const card = `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>${ICON.check}Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${todayPro(d).replace('>⚡ ', `>${ICON.bolt} `)}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="day">
-    ${d === today() ? runRow(d) : ''}${dutyRow}${bundle}
-    ${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(f => floorRow(d, f)).join('')}${empty}${quick}${openMain.map(t => taskRow(d, t, live)).join('')}
-    ${pgDrop(d, pg, live)}
-    ${autoLine(d, autos)}
-    ${doneCount ? `<button type="button" class="row day-done-tog${S.ui.dayDoneOpen ? ' on' : ''}" data-key="day-done-tog" data-act="day-done-tog" aria-expanded="${!!S.ui.dayDoneOpen}"><span class="em good-t">✓</span><span class="grow"><div class="t">Completed (${doneCount})</div></span><span class="pg-car">${ICON.chev}</span></button>
-      ${S.ui.dayDoneOpen ? `<div class="day-done-list" data-key="day-done">${doneRt.map(t => routineRow(d, t, live)).join('')}${doneFl.map(f => floorRow(d, f)).join('')}${doneMain.map(t => taskRow(d, t, live)).join('')}</div>` : ''}` : ''}
-    ${d === today() ? alarmRow() : ''}
-    ${left.length ? `<button class="row tk-left" data-act="tk-carry"><span class="em">↪︎</span><span class="grow"><div class="t">${plural(left.length, 'task')} left from ${left[0].d === addDays(d, -1) ? 'yesterday' : fmtDay(left[0].d)}</div><div class="s">${h(left.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="btn sm">Move here</span></button>` : ''}
-    ${sk.length ? `<button class="row tk-sk" data-key="tk-sk" data-act="tm-skipped"><span class="em faint">⏭</span><span class="grow"><div class="s">${plural(sk.length, 'thing')} skipped today: ${h(sk.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="link small">Bring back</span></button>` : ''}
+    ${sMain ? `${d === today() ? runRow(d) : ''}${dutyRow}` : ''}${A || f === 'floor' ? bundle : ''}
+    ${sFl ? `${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(x => floorRow(d, x)).join('')}` : ''}${A ? `${empty}${quick}` : ''}${sMain ? openMain.map(t => taskRow(d, t, live)).join('') : ''}
+    ${f === 'pg' && pg.length ? order(d, pg).map(t => taskRow(d, t, live)).join('') : sPg ? drop : ''}
+    ${filterEmpty(d, f, { openRt, openFl, openMain, pg, drop })}
+    ${A ? autoLine(d, autos) : ''}
+    ${doneCount && (A || f === 'floor') ? `<button type="button" class="row day-done-tog${S.ui.dayDoneOpen ? ' on' : ''}" data-key="day-done-tog" data-act="day-done-tog" aria-expanded="${!!S.ui.dayDoneOpen}"><span class="em good-t">✓</span><span class="grow"><div class="t">Completed (${doneCount})</div></span><span class="pg-car">${ICON.chev}</span></button>
+      ${S.ui.dayDoneOpen ? `<div class="day-done-list" data-key="day-done">${doneRt.map(t => routineRow(d, t, live)).join('')}${doneFl.map(x => floorRow(d, x)).join('')}${A ? doneMain.map(t => taskRow(d, t, live)).join('') : ''}</div>` : ''}` : ''}
+    ${A && d === today() ? alarmRow() : ''}
+    ${A && left.length ? `<button class="row tk-left" data-act="tk-carry"><span class="em">↪︎</span><span class="grow"><div class="t">${plural(left.length, 'task')} left from ${left[0].d === addDays(d, -1) ? 'yesterday' : fmtDay(left[0].d)}</div><div class="s">${h(left.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="btn sm">Move here</span></button>` : ''}
+    ${A && sk.length ? `<button class="row tk-sk" data-key="tk-sk" data-act="tm-skipped"><span class="em faint">⏭</span><span class="grow"><div class="s">${plural(sk.length, 'thing')} skipped today: ${h(sk.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="link small">Bring back</span></button>` : ''}
     <button class="row" data-act="tk-new"><span class="em faint">＋</span><span class="link">Add a to-do</span></button>
     <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button>
-    ${hour >= 17 ? tomorrowRow(d) : ''}
+    ${A && hour >= 17 ? tomorrowRow(d) : ''}
   </div>
   ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
-    <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
+    <div class="chips flat" style="margin-top:10px">${built.map(x => `<button class="chip${floorDone(d, x) ? ' on' : ''}" data-act="floor" data-id="${h(x.id)}">${h(x.icon || '•')} ${h(x.name)}</button>`).join('')}</div></div>` : ''}
   ${mode === 'full' ? group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
     edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full') : ''}`;
+  // Swipe a row right to tick it, left to move it (Today only; the duty row has no tick).
+  return d === today() ? card.replace(/<div class="frow(?! u-duty)/g, '<div data-swipe-row class="frow') : card;
+}
+// A filter that shows nothing says so.
+function filterEmpty(d, f, o) {
+  if (f === 'all') return '';
+  const n = f === 'open' ? o.openRt.length + o.openFl.length + o.openMain.length + o.pg.filter(t => !isDone(d, t.key)).length : f === 'floor' ? o.openRt.length + o.openFl.length : f === 'pg' ? o.pg.length + (o.drop ? 1 : 0) : 1;
+  return n ? '' : `<div class="row td-fe" data-key="td-fe"><span class="em good-t">${ICON.check}</span><span class="grow"><div class="s">${f === 'floor' ? 'The Floor is all done today.' : f === 'pg' ? 'Nothing from PG27 today.' : 'Nothing open. Everything is done.'}</div></span></div>`;
+}
+const FILTERS = [['all', 'All'], ['open', 'Open'], ['pg', 'PG27'], ['floor', 'Floor']];
+const filterChips = () => { const f = S.ui.tdFilter || 'all'; return `<div class="td-flt" role="tablist" data-key="td-flt">${FILTERS.map(([k, l]) => `<button class="td-fc${f === k ? ' on' : ''}" role="tab" aria-selected="${f === k}" data-act="td-filter" data-f="${k}">${l}</button>`).join('')}</div>`; };
+ACT['td-filter'] = el => { S.ui.tdFilter = el.dataset.f === 'all' ? '' : el.dataset.f; haptic(); app.render(); };
+
+// The bento HUD under the hero: the day's energy against what's planned, and NEET PG this week.
+function bento(d) {
+  const E = energyBudget(d), over = E.loadMins > E.capMins + 10, w = Math.round(Math.min(100, E.capMins ? E.loadMins / E.capMins * 100 : 0));
+  const W = studyWeek(d), max = Math.max(60, ...W.days.map(x => x.m || 0)), gap = W.done - W.pace;
+  const pace = W.done >= W.goal ? ['good', 'Target hit'] : Math.abs(gap) < 30 ? ['', 'On pace'] : gap > 0 ? ['good', `${dur(gap)} ahead`] : ['warn', `${dur(-gap)} behind`];
+  return `<div class="bento" data-key="bento">
+    <button class="bt bt-en${E.pct < 75 ? ' low' : ''}${over ? ' over' : ''}" data-act="go" data-v="flow" aria-label="Energy ${E.pct}%, ${h(E.label)}. Open Flow">
+      <span class="bt-k">${ICON.bolt}Energy</span><b class="bt-n num">${E.pct}<small>%</small></b><span class="bt-s">${h(E.label)}</span>
+      <i class="bt-bar"><i style="width:${w}%"></i></i><span class="bt-f num">${dur(E.loadMins)} of ${dur(E.capMins)} realistic</span></button>
+    <button class="bt bt-pg" ${go('study')} aria-label="NEET PG this week: ${dur(W.done)} of ${dur(W.goal)}">
+      <span class="bt-k">${ICON.target}NEET PG · week</span><b class="bt-n num">${dur(W.done)}</b><span class="bt-s ${pace[0]}-t">${pace[1]}</span><span class="bt-f num">of ${dur(W.goal)} this week</span>
+      <span class="bt-ch">${W.days.map(x => `<i class="${x.d === d ? 'on' : ''}${x.m == null ? ' fut' : ''}" style="height:${x.m ? Math.max(8, Math.round(x.m / max * 100)) : 6}%"></i>`).join('')}</span></button>
+  </div>`;
+}
+
+// Intel & Briefings: the cards you read rather than tick, folded under one pill (closed by default).
+ACT['td-intel'] = () => { S.ui.intelOpen = !S.ui.intelOpen; haptic(); app.render(); };
+function intel(parts) {
+  const P = parts.filter(x => x && x.trim()), open = !!S.ui.intelOpen;
+  return `<button type="button" class="intel-h${open ? ' on' : ''}" data-key="intel-h" data-act="td-intel" aria-expanded="${open}"><span class="intel-i">${ICON.sparkle}</span><span class="grow"><b>Intel & Briefings</b><small>${open ? 'This week, coach, blueprint, your days' : 'This week, coach, blueprint, mood, journal'}</small></span><span class="pill intel-n num">${P.length}</span><span class="pg-car">${ICON.chev}</span></button>
+  ${open ? `<div class="intel" data-key="intel">${P.join('')}</div>` : ''}`;
 }
 
 export function render() {
@@ -202,6 +231,7 @@ export function render() {
   const d = today(), rec = peekDay(d), T = tier(), mood = rec?.mood, hour = new Date().getHours(), coach = mood ? COACH[mood] : null;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
+  ${bento(d)}
   ${setupCard()}
   ${rulesCard()}
   ${nowCard()}
@@ -209,18 +239,14 @@ export function render() {
   ${briefCard(mood)}
   ${calStrip(d)}
   ${wxStrip(d)}
+  ${filterChips()}
   ${dayCard(d)}
-  ${weekCard(d)}
-  ${aiCard(d)}
-  ${blueprintCard('td-bp')}
-  ${cleanCard() || (k => k ? tipCard(k) : '')(nextTip())}
-  ${doctorCard(d)}
-  ${coach && !pickMood ? ''
+  ${intel([weekCard(d), aiCard(d), blueprintCard('td-bp'), cleanCard() || (k => k ? tipCard(k) : '')(nextTip()), doctorCard(d), coach && !pickMood ? ''
     : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
-    <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}
-  <div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
+    <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`,
+  `<div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
   ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' }),
-    row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `🔥 ${n}` : '')(jStreak(d)) })], 'tyd')}`;
+    row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `${ii('flame')} ${n}` : '')(jStreak(d)) })], 'tyd')}`])}`;
 }
 let pickMood = false;
 
@@ -251,7 +277,7 @@ ACT['floor-morning'] = () => {
   const d = today(), r = day(d), left = morningLeft(d), keys = [];
   for (const f of left) { keys.push(`f:${f.id}`); if (f.sub) for (const s of active(f.sub)) keys.push(`${f.sub}:${s.id}`); }
   const set = keys.filter(k => !r.c[k]); for (const k of set) r.c[k] = 1; delete r.c['x:up'];
-  stampDay(d); haptic(2); commit();
+  stampDay(d); haptic(2); playSfx('done'); commit();
   toast(floorPct(d) >= 1 ? 'Morning done. The Floor is won.' : `Morning done · ${left.length} ticked`, () => { for (const k of set) delete day(d).c[k]; stampDay(d); commit(); });
 };
 ACT.mode = el => { const d = today(); day(d).mode = el.dataset.v; stampDay(d); haptic(); commit(); };
@@ -267,7 +293,7 @@ ACT.floor = el => {
   if (was && f.auto === 'fuel' && floorDone(d, f)) { toast('Ticked automatically: water ≥ 1 L and a real meal'); }
   stampDay(d); haptic(was ? 1 : 1); commit();
   afterTick(d, `f:${f.id}`, was);
-  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); confetti(); toast('The Floor is won. That\'s a 100% day.'); }, 250);
+  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); playSfx('done'); confetti(); toast('The Floor is won. That\'s a 100% day.'); }, 250);
 };
 ACT.sub = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `${el.dataset.l}:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
 ACT.rep = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `reps:${el.dataset.id}`; if (beforeTick(d, k)) return; const was = !!r.c[k]; if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); afterTick(d, k, was); };
