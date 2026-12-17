@@ -41,7 +41,7 @@ export function facts(d = today(), o = {}) {
   if (setsOn(d)) { const G = gymOn(d), pl = planOf(r?.gymT || ''); L.push(`Gym: ${pl ? `${pl[1]}, ` : ''}${setsOn(d)} sets (${G.map(e => exOf(e.x)?.n || e.x).slice(0, 6).join(', ')}).`); }
   const mood = r?.mood; if (mood) L.push(`Energy (battery) today: ${mood}/5.`);
   // To-dos: done (with how long they took and when), still open, missed times.
-  const T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name));
+  const T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name) && !peekDay(d)?.c?.[`x:${x.key}`]); // skipped: not a to-do
   const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key) && !r?.c?.[`x:${x.key}`]);
   if (done.length) L.push(`Done: ${done.slice(0, 12).map(x => { const tk = tookOf(d, x.key), at = doneAt(d, x.key); return `${x.name}${tk ? ` (${dur(tk)}${x.est ? ` vs ${dur(x.est)} planned` : ''})` : ''}${at && dayOf(at) === d ? ` at ${hm(minOfDay(at))}` : ''}`; }).join('; ')}.`);
   if (open.length) L.push(`Not done yet: ${open.slice(0, 12).map(x => `${x.name}${x.at ? ` (planned ${hm(+x.at.split(':')[0] * 60 + +x.at.split(':')[1])})` : ''}`).join('; ')}.`);
@@ -112,7 +112,7 @@ export async function parseCheckin(text, from, to) {
 
 // Without the model: the same review from the facts, plainly.
 export function plainReview(d = today()) {
-  const P = paint(d), W = studyWeek(d), T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name));
+  const P = paint(d), W = studyWeek(d), T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name) && !peekDay(d)?.c?.[`x:${x.key}`]); // skipped: not a to-do
   const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key));
   const over = done.map(x => ({ x, tk: tookOf(d, x.key) })).filter(y => y.x.est && y.tk > y.x.est * 1.25).sort((a, b) => (b.tk - b.x.est) - (a.tk - a.x.est))[0];
   const out = [`Done ${done.length} of ${T.length} to-dos; studied ${dur(P.totals.study || 0)} (week ${dur(W.done)} of ${dur(W.goal)}).`];

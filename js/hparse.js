@@ -2,7 +2,7 @@
 // "62 ms", "7.4 hr", lists joined by new lines) and sleep segments as two lists of dates.
 import { iso, addDays, dayStart } from './core.js';
 
-const clean = x => String(x).replace(/ | /g, ' ').replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d)/g, '$1.$2');
+const clean = x => String(x).replace(/ | /g, ' ').replace(/\d{1,3}(?:,\d{2})*,\d{3}(?![\d,])|\d{1,3}(?:,\d{3})+(?![\d,])/g, m => m.replace(/,/g, '')).replace(/(\d),(\d)/g, '$1.$2'); // 1,00,000 and 1,234,567 are thousands; 7,4 is a decimal comma
 // Every number in a value (a number, an array, or text with new lines / semicolons).
 export function nums(v) {
   if (v == null || v === '') return [];
@@ -35,7 +35,7 @@ export function hours(raw) {
 // nights. Change one, change the other.
 const MONS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 const DAY_FIRST = (() => { try { const p = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'numeric' }).formatToParts(new Date(2026, 10, 20)); return p.findIndex(x => x.type === 'day') < p.findIndex(x => x.type === 'month'); } catch { return true; } })();
-const NUM_RE = /(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s*(?:at\s+)?(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([ap]\.?\s?m\.?)?/i;
+const NUM_RE = /(?<!\d)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s*(?:at\s+)?(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([ap]\.?\s?m\.?)?/i;
 export function numOrder(text, at) {
   const all = [...String(text || '').replace(/ | /g, ' ').matchAll(new RegExp(NUM_RE.source, 'gi'))];
   if (!all.length) return DAY_FIRST;
@@ -52,6 +52,8 @@ export function parseWhen(s, order) {
   s = String(s || '').trim().replace(/ | /g, ' ');
   if (!s) return NaN;
   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return Date.parse(s);
+  // 2026-12-17 07:30(:00), with a space: the phone's local time.
+  const y4 = s.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})/); if (y4) return new Date(+y4[1], +y4[2] - 1, +y4[3], +y4[4], +y4[5]).getTime();
   const n = s.match(NUM_RE);
   if (n) {
     let [, a, b, y, hh, mm, ap] = n; a = +a; b = +b; y = +y; if (y < 100) y += 2000;
@@ -69,12 +71,14 @@ export function parseWhen(s, order) {
   hh = +hh; if (ap) { const pm = /p/i.test(ap); if (pm && hh < 12) hh += 12; if (!pm && hh === 12) hh = 0; }
   return new Date(+y, mi, day, hh, +mm).getTime();
 }
+const YMD_RE = /\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}(?::\d{2})?/g;
 const ISO_RE = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const MED_RE = /\d{1,2}[\s\-/.]+[A-Za-z]{3}[A-Za-z]*\.?[\s\-/.,]+\d{4},?\s+(?:at\s+)?\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?)?|[A-Za-z]{3}[A-Za-z]*\.?\s+\d{1,2},?\s+\d{4},?\s+(?:at\s+)?\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?)?/gi;
 export function listWhens(s, order) {
   s = String(s || '').replace(/ | /g, ' ');
   const iso = s.match(ISO_RE);
-  const parts = iso && iso.length ? iso : (s.match(MED_RE) || s.match(new RegExp(NUM_RE.source, 'gi')) || []);
+  const ymd = iso && iso.length ? null : s.match(YMD_RE);
+  const parts = iso && iso.length ? iso : ymd && ymd.length ? ymd : (s.match(MED_RE) || s.match(new RegExp(NUM_RE.source, 'gi')) || []);
   return { list: parts.map(x => parseWhen(x, order)), found: parts.length };
 }
 // Start and end lists → per calendar day: minutes asleep as segments, and the night total (6 pm the

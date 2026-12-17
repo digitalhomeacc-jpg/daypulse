@@ -4,7 +4,7 @@
 // An answer that's one of your timers fills the gap with that timer. Anything else is a kind of
 // Idle / Drift: one you've used before gets the minutes, a new one becomes a new kind to pick next
 // time. "Just idle" is plain Idle / Drift. Asleep, lights out and the night aren't asked about.
-import { S, today, day, peekDay, stampDay, dayStart, minOfDay, eventsOn, addEvent, active, showName, uid, hm, dur } from './core.js';
+import { S, today, day, peekDay, stampDay, dayStart, minOfDay, minIn, addDays, eventsOn, addEvent, active, showName, uid, hm, dur } from './core.js';
 import { ideal, wakeFor, lightsOutFor } from './ideal.js';
 import { dutyPlanned } from './pg27.js';
 import { sensedOn } from './sensed.js';
@@ -102,15 +102,16 @@ export function answer(h, a, d = today()) {
 export function answerSplit(h, list, d = today()) {
   const o = openHours(d).find(x => x.h === h); if (!o?.m || !list?.length) return null;
   const r = day(d), d0 = dayStart(d), end = d0 + (h + H) * 6e4, said = [];
-  let used = 0;
+  let used = 0, free = o.gaps.map(g => [...g]); // what's still untimed: each piece takes its own part
   for (const it of list) {
     // The model may write 2:00 for 14:00, or 00:30 for past midnight: take the reading nearest the hour.
     const [hh, mm] = String(it.start).split(':').map(Number), s0 = (hh % 24) * 60 + (mm || 0);
     const s = [s0, s0 + 720, s0 + 1440, s0 - 720].reduce((x, y) => Math.abs(y - h - 30) < Math.abs(x - h - 30) ? y : x);
     const e = s + Math.max(1, Math.round(+it.mins || 0));
-    const parts = o.gaps.map(([a, b]) => [Math.max(a, s), Math.min(b, e)]).filter(([a, b]) => b > a);
+    const parts = free.map(([a, b]) => [Math.max(a, s), Math.min(b, e)]).filter(([a, b]) => b > a);
     const m = mins(parts); if (!m) continue;
     let a = matchAnswer(it.what); if (!a) continue;
+    free = free.flatMap(([a, b]) => b <= s || a >= e ? [[a, b]] : [[a, Math.max(a, s)], [Math.min(b, e), b]].filter(([x, y]) => y > x));
     if (a.k === 'new') { const ex = driftKinds().find(x => norm(x.name) === norm(a.name)); a = ex ? { k: 'd', id: ex.id } : (() => { const x = { id: uid(), name: a.name }; S.lists.driftKinds.push(x); return { k: 'd', id: x.id }; })(); }
     if (a.k === 'm') { for (const [x, y] of parts) S.blocks.push({ id: uid(), c: a.id, a: d0 + x * 6e4, b: d0 + y * 6e4, src: 'ck', u: Date.now() }); said.push(`${dur(m)} ${showName(active('moments').find(x => x.id === a.id) || { name: a.id })}`); }
     else { const dk = a.k === 'd' ? driftKinds().find(x => x.id === a.id) : null; addEvent('drift', m, { at: Math.min(end, d0 + parts[parts.length - 1][1] * 6e4) - 6e4, src: 'ck', ...(dk ? { note: dk.name, dk: dk.id } : {}) }); said.push(`${dur(m)} ${dk ? dk.name : 'idle'}`); }
@@ -136,14 +137,16 @@ export function skipHour(h, d = today()) { const r = day(d); (r.ck || (r.ck = {}
 // duty), "What were you doing?". The app only asks if some of that hour wasn't on a timer.
 export function checkAlarms(now = Date.now()) {
   if (S.settings.checkin === false) return [];
-  const d = today(), out = [], M = minOfDay(now), up = upFrom(d), lo = outAt(d);
+  const d = today(), out = [], M = minIn(d, now), up = upFrom(d), lo = outAt(d); // M: minutes into today's day (past 1440 while a night shift carries it)
   for (let h = Math.ceil((M + 1) / H) * H; h <= Math.min(lo, M + 12 * H); h += H) {
     if (h - H < up) continue;
     if ((dutyPlanned(d)?.segs || []).some(([a, b]) => a <= h - H && b >= h)) continue;
     const ms = dayStart(d) + h * 6e4, C = choices({ duty: onDuty(d, h - H) });
     // Answered right on the notification: two of your timers, Just idle, or type it.
     const c = [...C.ms.slice(0, 2).map(m => ({ l: `${m.icon || '⏱'} ${showName(m)}`, v: `m:${m.id}` })), { l: '⏳ Just idle', v: 'idle' }];
-    out.push({ id: `${d}|dp|ck|${h}`, ms, title: 'What were you doing?', body: `${hm(h - H)}–${hm(h)}: hold to answer, or tap to fill in any time that wasn't on a timer`, ck: { d, h: h - H, c } });
+    // An hour after midnight is asked about on the day it belongs to (where its gaps are worked out).
+    const nx = h - H >= 1440, cd = nx ? addDays(d, 1) : d, ch = nx ? h - H - 1440 : h - H;
+    out.push({ id: `${cd}|dp|ck|${ch + H}`, ms, title: 'What were you doing?', body: `${hm((h - H) % 1440)}–${hm(h % 1440)}: hold to answer, or tap to fill in any time that wasn't on a timer`, ck: { d: cd, h: ch, c } });
   }
   return out;
 }
