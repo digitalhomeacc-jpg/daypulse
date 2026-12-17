@@ -539,7 +539,13 @@ export function dueOn(rp, d, raw) {
   if (rp.pause && d < rp.pause) return null; // paused until that day
   if (rp.until && d > rp.until) return null; // ended
   if (!raw && peekDay(d)?.c?.[`x:r:${rp.id}`]) return null; // skipped today
-  if (rp.n) { if (chk(d, `r:${rp.id}`)) return { since: d }; const L = lastBefore(rp, d); if (!L) return { since: d }; const nx = addDays(L, +rp.n); return nx <= d ? { since: nx } : null; }
+  // Every n days: from the last time it was done (or skipped), never before its "next due" day.
+  if (rp.n) {
+    if (chk(d, `r:${rp.id}`)) return { since: d };
+    const L = lastBefore(rp, d), byL = L ? addDays(L, +rp.n) : null;
+    const nx = rp.next ? (byL && byL > rp.next ? byL : rp.next) : byL || d;
+    return nx <= d ? { since: nx } : null;
+  }
   if (!rp.days?.length) return { since: d };
   let o = null; for (let i = 0; i < 7; i++) { const x = addDays(d, -i); if (rp.days.includes(dow(x))) { o = x; break; } }
   if (!o) return null; if (o === d) return { since: d };
@@ -780,7 +786,7 @@ function cleanRepeat(R, name = R.name) {
   if (!x.id) { x.id = uid(); x.start = today(); }
   delete x.iconPick; delete x.pausePick;
   if (!x.at) { delete x.at; delete x.alarm; delete x.order; } if (!(+x.order > 0)) delete x.order; if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm;
-  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.gp || x.gp === 'next' || timerOf(x)?.id !== 'gym') delete x.gp; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
+  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.gp || x.gp === 'next' || timerOf(x)?.id !== 'gym') delete x.gp; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) { delete x.n; delete x.next; } if (!x.next) delete x.next; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
   if (isRoutine(x)) { x.est = routineMin(x); x.autoEst = 1; }
   if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
   return x;
@@ -814,6 +820,7 @@ function repeatView() {
     <div class="lbl">Repeats</div>
     <div class="rp-week" data-key="rp-week" role="group" aria-label="Days of the week">${W.map((w, i) => chip(!R.n && R.days?.includes(i), 'rp-day', i, w, ' rp-d')).join('')}</div>
     <div class="chips flat" style="margin:0 0 12px">${chip(!R.n && !R.days?.length, 'rp-every', 'day', 'Every day')}${chip(!R.n && R.days?.join() === '1,2,3,4,5', 'rp-wk', '1,2,3,4,5', 'Weekdays')}${chip(!R.n && R.days?.join() === '0,6', 'rp-wk', '0,6', 'Weekends')}${EVERY.map(n => chip(+R.n === n, 'rp-n', n, `Every ${n} days`)).join('')}<label class="chip mins${nN ? ' on' : ''}">Every <input type="number" inputmode="numeric" min="2" max="120" data-ch="rp-nn" value="${nN ? R.n : ''}" placeholder="N"> days</label></div>
+    ${R.n ? nextBox(R) : ''}
     <div class="chips flat rp-until" data-key="rp-until" style="margin:-4px 0 12px">${chip(!R.until, 'rp-until0', null, 'No end date')}<label class="chip tpick${R.until ? ' on' : ''}">🏁 ${R.until ? `Until ${fmtDay(R.until)}` : 'Until a date…'}<input type="date" data-ch="rp-until" min="${today()}" value="${R.until || ''}" aria-label="Last day"></label></div>
     <div class="lbl">Time</div>
     <div class="chips flat" style="margin:8px 0 8px">${chip(!R.at && R.when !== 'wake', 'rp-anytime', null, 'Any time')}${chip(R.when === 'wake', 'rp-wake', null, '☀️ First thing after waking')}<label class="chip tpick${R.at ? ' on' : ''}">🕐 ${R.at ? hm(hhmm(R.at)) : 'At a time'}<input type="time" data-ch="rp-at" value="${h(R.at || '')}" aria-label="At a time"></label></div>
@@ -832,6 +839,13 @@ function repeatView() {
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
 }
+// Every n days: when the next one is due. Until then it stays off Today and Flow.
+function nextBox(R) {
+  const d = today(), nx = R.next || null, c = (on, v, l) => `<button class="chip${on ? ' on' : ''}" data-act="rp-next" data-v="${v}">${l}</button>`;
+  return `<div class="rp-next" data-key="rp-next"><span class="rp-nl">Next due</span><div class="chips scroll">${c(nx === d, d, 'Today')}${c(nx === addDays(d, 1), addDays(d, 1), 'Tomorrow')}${c(nx === addDays(d, +R.n), addDays(d, +R.n), `In ${R.n} days`)}<label class="chip tpick${nx && ![d, addDays(d, 1), addDays(d, +R.n)].includes(nx) ? ' on' : ''}">📅 ${nx ? fmtDay(nx) : 'Pick a date'}<input type="date" data-ch="rp-next" min="${d}" value="${nx || ''}" aria-label="Next due"></label></div></div>`;
+}
+ACT['rp-next'] = el => { if (!rdraft) return; keepRName(); rdraft.next = el.dataset.v; haptic(); rr(); };
+CHANGE['rp-next'] = el => { if (!rdraft) return; keepRName(); if (el.value) rdraft.next = el.value; else delete rdraft.next; haptic(); rr(); };
 // A gym to-do: which workout it runs. Starting it loads the exercises, then it's set → rest → set,
 // exercise by exercise, on the Gym screen; the Strength timer runs the whole session.
 export function gymBox(gp, act) {
