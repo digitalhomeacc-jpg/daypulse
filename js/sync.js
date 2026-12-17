@@ -105,7 +105,44 @@ export function moveDays() {
     const m = Object.values(by).reduce((a, x) => a + x, 0); if (m) out[d] = { m, by }; }
   return out;
 }
-export function merge(a, b) {
+/* Three-way merge: what both devices last agreed on (the sync base, kept for the last 3 weeks)
+   decides, field by field, which side changed. A day edited on both keeps both edits (a tick on
+   the phone and a "seen" on the iPad); only a field changed on both sides goes to the newer copy. */
+const BASE = 'daypulse.syncbase', BASE_DAYS = 21;
+const same = (x, y) => x === y || JSON.stringify(x) === JSON.stringify(y);
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+function arr3(L = [], R = [], O = [], lw) {
+  if (![...L, ...R].every(e => e && e.id != null)) return lw ? L : R;
+  const m = x => new Map((x || []).map(e => [e.id, e])), Lm = m(L), Rm = m(R), Om = m(O), out = [];
+  for (const id of new Set([...L.map(e => e.id), ...R.map(e => e.id)])) {
+    const l = Lm.get(id), r = Rm.get(id), o = Om.get(id);
+    if (l && r) out.push(same(l, r) || same(r, o) ? l : same(l, o) ? r : lw ? l : r);
+    else { const x = l || r; if (!o || !same(x, o)) out.push(x); } // the other side deleted it, unless this side changed it since
+  }
+  return out;
+}
+function obj3(l = {}, r = {}, o = {}, lw, deep = true) {
+  const out = {};
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) {
+    const lv = l[k], rv = r[k], ov = o?.[k];
+    let v;
+    if (same(lv, rv) || same(rv, ov)) v = lv;
+    else if (same(lv, ov)) v = rv;
+    else if (deep && isObj(lv) && isObj(rv)) v = obj3(lv, rv, isObj(ov) ? ov : {}, lw, false);
+    else if (deep && Array.isArray(lv) && Array.isArray(rv)) v = arr3(lv, rv, Array.isArray(ov) ? ov : [], lw);
+    else v = lw ? lv : rv;
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+const readBase = () => { try { return JSON.parse(localStorage.getItem(BASE)) || null; } catch { return null; } };
+export function keepBase(st) {
+  try {
+    const from = addDays(today(), -BASE_DAYS), pick = x => Object.fromEntries(Object.entries(x || {}).filter(([d]) => d >= from));
+    localStorage.setItem(BASE, JSON.stringify({ days: pick(st.days), health: pick(st.health), top: { exp: st.exp ?? null, exps: st.exps || [] } }));
+  } catch { /* full storage: the merge falls back to the newer copy */ }
+}
+export function merge(a, b, base = readBase()) {
   const gone = { ...(b.gone || {}), ...(a.gone || {}) }, old = Date.now() - 120 * 864e5;
   for (const k of Object.keys(gone)) if (gone[k] < old) delete gone[k];
   const byId = (x = [], y = []) => {
@@ -113,12 +150,21 @@ export function merge(a, b) {
     for (const e of [...y, ...x]) { const o = m.get(e.id); if (!o || (e.u || 0) >= (o.u || 0)) m.set(e.id, e); }
     return [...m.values()].filter(e => !gone[e.id]).sort((p, q) => (p.at || p.a) - (q.at || q.a));
   };
-  const dict = (x = {}, y = {}, f) => { const o = { ...y }; for (const k of Object.keys(x)) if (!o[k] || (x[k]?.[f] || 0) >= (o[k]?.[f] || 0)) o[k] = x[k]; return o; };
+  // A day both sides have: merged field by field against the base when there is one, else the newer.
+  const dict = (x = {}, y = {}, f, B) => { const o = { ...y }; for (const k of Object.keys(x)) {
+    const lw = (x[k]?.[f] || 0) >= (o[k]?.[f] || 0);
+    if (!o[k]) o[k] = x[k];
+    else if (B?.[k] && isObj(x[k]) && isObj(o[k]) && !same(x[k], o[k])) { const m = obj3(x[k], o[k], B[k], lw); if (f in m || x[k][f] != null || o[k][f] != null) m[f] = Math.max(x[k][f] || 0, o[k][f] || 0); o[k] = m; }
+    else if (lw) o[k] = x[k];
+  } return o; };
+  const top = k => base?.top && k in base.top ? (same(a[k], base.top[k]) ? b[k] : a[k]) : a[k];
   const newer = k => ((a.t?.[k] || 0) >= (b.t?.[k] || 0) ? a : b)[k];
   return {
     ...b, ...a, gone,
     events: byId(a.events, b.events), blocks: byId(a.blocks, b.blocks),
-    days: dict(a.days, b.days, 't'), health: dict(a.health, b.health, 'at'), weeks: dict(a.weeks, b.weeks, 't'),
+    days: dict(a.days, b.days, 't', base?.days), health: dict(a.health, b.health, 'at', base?.health), weeks: dict(a.weeks, b.weeks, 't'),
+    // The running experiment and past ones: whichever side changed them (the other's are only older).
+    exp: top('exp') ?? null, exps: top('exps') || [],
     settings: newer('settings'), lists: newer('lists'), actionMap: newer('actionMap'),
     t: { settings: Math.max(a.t?.settings || 0, b.t?.settings || 0), lists: Math.max(a.t?.lists || 0, b.t?.lists || 0), actionMap: Math.max(a.t?.actionMap || 0, b.t?.actionMap || 0) },
   };
@@ -166,7 +212,7 @@ async function syncState(tk, uid) {
       const mine = sy.lastPulled || sy.was ? S : { ...S, t: { ...S.t, settings: 0, lists: 0, actionMap: 0 } };
       next = mergeState(merge(mine, remote.data)); next.ui = S.ui;
       if (!sy.dirty && edits === start) { // nothing new here: just take theirs
-        next.sync = { lastPulled: remote.updated_at, dirty: false }; quiet = true; changeSrc('From your other device', 'sync'); replaceState(next); quiet = false;
+        next.sync = { lastPulled: remote.updated_at, dirty: false }; keepBase(remote.data); quiet = true; changeSrc('From your other device', 'sync'); replaceState(next); quiet = false;
         document.dispatchEvent(new Event('dp:render')); return;
       }
     }
@@ -178,6 +224,7 @@ async function syncState(tk, uid) {
       const done = await call(`/rest/v1/daypulse_state?user_id=eq.${uid}&updated_at=eq.${encodeURIComponent(remote.updated_at)}`, { method: 'PATCH', token: tk, headers: { Prefer: 'return=representation' }, body: { data, updated_at: at } });
       if (!done?.length) continue; // another device wrote first: re-read and merge
     }
+    keepBase(data);
     if (edits !== start) { // you tapped something meanwhile: keep it, push again shortly
       if (next !== S) { const mine = S; const m = mergeState(merge(mine, next)); m.ui = mine.ui; m.sync = { lastPulled: at, dirty: true }; quiet = true; changeSrc('From your other device', 'sync'); replaceState(m); quiet = false; }
       else { S.sync = { lastPulled: at, dirty: true }; quiet = true; save({ quiet: true }); quiet = false; }

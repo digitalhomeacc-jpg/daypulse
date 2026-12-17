@@ -63,7 +63,8 @@ export function remOps() {
   for (const x of peekDay(t)?.tasks || []) {
     if (x.rem === 'x' || x.moved) continue;
     const dn = isDone(t, `t:${x.id}`);
-    if (!x.rem) { if (!dn && !isPriv(x.name)) ops.add.push({ k: x.id, n: x.name, at: x.at ? dayStart(t) + toMin(x.at) * 6e4 : 0 }); continue; }
+    // Never a to-do on a private timer, or one with a time that can't be read (it goes without one).
+    if (!x.rem) { if (!dn && !isPriv(x.name) && !timerOf(x)?.vault) { const m = toMin(x.at); ops.add.push({ k: x.id, n: x.name, at: m != null ? dayStart(t) + m * 6e4 : 0 }); } continue; }
     const rm = (C.rem || []).find(y => y.id === x.rem); if (!rm) continue;
     // Only when DayPulse moved and Reminders didn't: the reminder still shows what was seen last.
     if (dn !== !!rm.done && seen[x.rem] === !!rm.done) (dn ? ops.done : ops.undone).push(x.rem);

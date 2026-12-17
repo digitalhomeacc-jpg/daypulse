@@ -6,7 +6,7 @@ import { checkTap } from './views/rules.js';
 import { paintBar, startRoutine, startRun, playing, open as openPlayer } from './player.js';
 import { windDown } from './views/life.js';
 import { tasksOn, isDone as taskDone } from './tasks.js';
-import { S, save, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast, changeSrc, linkUndo } from './core.js';
+import { S, save, flushSave, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast, changeSrc, linkUndo } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
@@ -215,10 +215,12 @@ function route() {
   if (open[name]) open[name]();
 }
 window.addEventListener('hashchange', route);
+window.addEventListener('pagehide', () => flushSave());
 
 /* ---------- privacy: the vault relocks whenever the app is put away ---------- */
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
+    flushSave();
     if (vault.open) { vault.open = false; }
     if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
     hideBar();

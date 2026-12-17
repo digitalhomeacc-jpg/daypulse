@@ -1,10 +1,10 @@
 // One place that applies a quick event, wherever it came from: a tap in the app, a deep link
 // (#quick?kind=cigs&val=1, works offline), or the Shortcut inbox (Back Tap / Action Button).
 import { S, P, savePriv, habit, moment, showName, addEvent, toggleMoment, startMoment, stopMoment, running, day, stampDay, dayOf, clock, clamp, uid, DEVICES, pricesOf, qty, paidOf, shareTxt } from './core.js';
-import { num, hours, sleepDays } from './hparse.js';
+import { num, nums, hours, sleepDays } from './hparse.js';
 import { tagGuess } from './guess.js';
 import { urgeGuess } from './coach.js';
-import { startTask, finishTask, liveTask } from './tasks.js';
+import { startTask, finishTask, liveTask, runOf, pauseOwn } from './tasks.js';
 import { libFood, mealFields } from './body.js';
 import { workoutsFrom } from './sensed.js';
 
@@ -77,6 +77,8 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
   }
   if (kind === 'task_stop') {
     const r = running(), key = note.split('@')[0];
+    // A task on its own timer (no Map timer fits it): paused the same way.
+    const own = runOf(); if ((!r?.task || r.task !== key) && own?.k === key && own.a <= at) { if (!addEvent(kind, 1, { ...opt, key })) return null; pauseOwn(at); return 'Timer stopped'; }
     if (!r?.task || r.task !== key || r.a > at) return null;
     if (!addEvent(kind, 1, { ...opt, key })) return null;
     r.pause = 1; const x = stopMoment(Math.max(at, r.a + 6e4)); if (x) x.u = Date.now(); r.u = Date.now();
@@ -121,11 +123,12 @@ export function applyHealthPayload(p, at = Date.now()) {
   set('steps', num(p.steps, 0, 150000, 'sum'));
   set('hrv', num(p.hrv, 1, 300, 'avg')); set('rhr', num(p.rhr, 20, 200, 'avg'));
   set('vo2', num(p.vo2, 10, 95, 'last'));
-  let sp = num(p.spo2, 0.5, 100, 'avg'); if (sp != null && sp <= 1) sp = Math.round(sp * 1000) / 10; set('spo2', sp >= 50 ? sp : null);
+  // SpO2 as a fraction (0.97) or a percent (97): scaled before rounding, so 0.97 stays 97%.
+  const spa = nums(p.spo2).map(x => x > 0 && x <= 1 ? x * 100 : x).filter(x => x >= 50 && x <= 100); set('spo2', spa.length ? Math.round(spa.reduce((a, x) => a + x, 0) / spa.length * 10) / 10 : null);
   set('weight', num(p.weight, 30, 250, 'last'));
   if (p.workouts != null && p.workouts !== '') { const w = String(Array.isArray(p.workouts) ? p.workouts.join('\n') : p.workouts).trim(); r.workouts = w.slice(0, 300); r.wcount = w ? w.split(/\n+/).filter(Boolean).length : 0; }
   // Workouts with their times ("wk"): each lands on the day it started, on its sport's timer.
-  if (p.wk != null && p.wk !== '') { const W = workoutsFrom(p.wk); if (W.length) { const by = {}; for (const x of W) (by[dayOf(x.a)] ||= []).push(x); for (const [dd, L] of Object.entries(by)) { const o = dd === d ? r : { ...(S.health[dd] || {}) }; o.wk = L; if (dd !== d) S.health[dd] = o; } } }
+  if (p.wk != null && p.wk !== '') { const W = workoutsFrom(p.wk); if (W.length) { const by = {}; for (const x of W) (by[dayOf(x.a)] ||= []).push(x); for (const [dd, L] of Object.entries(by)) { const o = dd === d ? r : { ...(S.health[dd] || {}) }; o.wk = L; if (dd !== d) { o.at = Date.now(); S.health[dd] = o; } } } }
   if (p.ss || p.se) {
     const sl = sleepDays(p.ss, p.se, at);
     if (sl) for (const [dd, x] of Object.entries(sl)) {

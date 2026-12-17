@@ -53,11 +53,11 @@ function sheet() {
 export function openRecap(d = today()) { R = { d, food: {}, gym: 0, study: 0, water: 0, floor: {} }; openSheet(sheet, { cls: 'rc' }); }
 
 ACT['rc-open'] = el => openRecap(el.dataset.d || today());
-ACT['rc-f'] = el => { const id = el.dataset.id; R.food[id] = Math.max(0, (R.food[id] || 0) + +el.dataset.v); haptic(); refreshSheet(); };
-ACT['rc-w'] = el => { R.water = Math.max(0, R.water + +el.dataset.v); haptic(); refreshSheet(); };
-ACT['rc-gym'] = el => { R.gym = +el.dataset.v; haptic(); refreshSheet(); };
-ACT['rc-study'] = el => { R.study = +el.dataset.v; haptic(); refreshSheet(); };
-ACT['rc-fl'] = el => { const id = el.dataset.id; if (R.floor[id]) delete R.floor[id]; else R.floor[id] = 1; haptic(); refreshSheet(); };
+ACT['rc-f'] = el => { if (!R) return; const id = el.dataset.id; R.food[id] = Math.max(0, (R.food[id] || 0) + +el.dataset.v); haptic(); refreshSheet(); };
+ACT['rc-w'] = el => { if (!R) return; R.water = Math.max(0, R.water + +el.dataset.v); haptic(); refreshSheet(); };
+ACT['rc-gym'] = el => { if (!R) return; R.gym = +el.dataset.v; haptic(); refreshSheet(); };
+ACT['rc-study'] = el => { if (!R) return; R.study = +el.dataset.v; haptic(); refreshSheet(); };
+ACT['rc-fl'] = el => { if (!R) return; const id = el.dataset.id; if (R.floor[id]) delete R.floor[id]; else R.floor[id] = 1; haptic(); refreshSheet(); };
 ACT['rc-save'] = () => {
   if (!R) return; const d = R.d, x = { src: 'recap' }; let n = 0;
   // Meals at plausible times in the order eaten: a mess meal at lunch and dinner, the rest between.
@@ -67,8 +67,11 @@ ACT['rc-save'] = () => {
   for (let i = 0; i < R.water; i++) { addEvent('water', +S.settings.glass || 250, { ...x, at: at(d, '18:00') + i * 6e4 }); n++; }
   for (const [c, m, dflt] of [['gym', R.gym, 18 * 60], ['study', R.study, 20 * 60]]) {
     if (!m || !moment(c)) continue;
-    const a = at(d, usualStart(c, dflt)), b = Math.min(a + m * 6e4, d === today() ? Date.now() : Infinity);
-    S.blocks.push({ id: uid(), c, a: Math.min(a, b - m * 6e4), b, src: 'recap', u: Date.now() }); n++;
+    // Kept inside the day (said just after midnight, it can't start the day before).
+    const d0 = dayStart(d), end = d === today() ? Date.now() : Infinity, a0 = at(d, usualStart(c, dflt));
+    const b = Math.min(a0 + m * 6e4, end), a = Math.max(d0, Math.min(a0, b - m * 6e4));
+    if (b - a < 6e4) continue;
+    S.blocks.push({ id: uid(), c, a, b, src: 'recap', u: Date.now() }); n++;
   }
   for (const id of Object.keys(R.floor)) { setDone(d, `f:${id}`, true); n++; }
   day(d).recap = Date.now(); stampDay(d);

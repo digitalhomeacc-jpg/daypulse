@@ -240,6 +240,8 @@ export function save(opts = {}) {
   saw(cur);
   if (!opts.quiet) for (const fn of saveHooks) { try { fn(); } catch (e) { console.warn(e); } }
 }
+// Typing waits a moment before it saves: put away (or killed) in that moment, it's saved now.
+export function flushSave() { const cur = take(); if (last && !diffParts(last, cur.parts).length) return false; try { localStorage.setItem(KEY, cur.str); } catch { /* ignore */ } saw(cur); for (const fn of saveHooks) { try { fn(); } catch (e) { console.warn(e); } } return true; }
 
 /* ---------- change history: every change, kept on this phone, each one undoable ---------- */
 // save() turns S into JSON once, part by part (each event, each day, each setting), and compares the
@@ -439,7 +441,9 @@ export const modeOf = d => peekDay(d)?.mode || S.settings.mode;
 // A tracked day: on or after your start, and DayPulse was opened or something was logged.
 // Days with no data are "no data", never "zero".
 export const tracked = d => d >= S.settings.start && d <= today() && (!!peekDay(d)?.seen || eventsOn(d).length > 0);
-export function markSeen() { const d = today(); if (!peekDay(d)?.seen) { day(d).seen = Date.now(); stampDay(d); return true; } return false; }
+// Only a mark that the app was opened: never newer than what another device did that day (a new
+// day made here just for it is dated 0, so a synced copy with real ticks always wins over it).
+export function markSeen() { const d = today(); if (peekDay(d)?.seen) return false; if (!peekDay(d)) S.days[d] = { t: 0, mode: S.settings.mode, c: {} }; S.days[d].seen = Date.now(); return true; }
 export const active = k => (S.lists[k] || []).filter(x => !x.archived);
 
 /* ---------- names under Stealth ---------- */

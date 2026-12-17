@@ -43,7 +43,7 @@ export function paint() {
   const L = left();
   if (L <= 0 && !R.done) { R.done = 1; haptic(2); ding(); }
   if (L < -180) { R = null; bar.classList.remove('on'); document.documentElement.classList.remove('has-rest'); return; } // forgotten: out of the way
-  const U = upNext(R.x); if (!U) { R = null; paint(); return; }
+  const U = upNext(R.x); if (!U) { R = null; native(0); paint(); document.dispatchEvent(new Event('dp:live')); return; }
   const nx = `${U.moved ? `${U.i}/${U.n} · ` : ''}${h(U.E?.n || 'Next set')} · ${setTxt(U.E, U.N)}${U.of ? ` · set ${U.k}/${U.of}` : ''}`;
   const html = `<span class="em">${L > 0 ? '⏱' : '💪'}</span><span class="grow"><b class="num">${L > 0 ? clock(L) : 'Go'}</b><small>${L > 0 ? 'Rest' : 'Rest\'s up'} · next: ${nx}</small></span>${L > 0 ? '<button class="btn sm" data-act="rs-adj" data-v="-15">−15</button><button class="btn sm" data-act="rs-adj" data-v="30">+30</button>' : ''}<button class="btn sm${L > 0 ? '' : ' primary'}" data-act="rs-x">${L > 0 ? 'Skip' : 'OK'}</button>`;
   if (bar.innerHTML !== html) bar.innerHTML = html;
@@ -52,5 +52,5 @@ export function paint() {
 }
 setInterval(() => { if (R && document.visibilityState === 'visible') paint(); }, 500);
 document.addEventListener('visibilitychange', () => { if (R && document.visibilityState === 'visible') paint(); });
-ACT['rs-adj'] = el => { if (!R) return; const v = +el.dataset.v; R.s = Math.max(15, R.s + v); R.done = 0; native(R.a + R.s * 1000, upNext(R.x)); S.settings.rest = { ...(S.settings.rest || {}), [R.x]: Math.max(30, Math.min(600, Math.round(restFor(R.x) + v))) }; touch('settings'); commit(); haptic(); paint(); document.dispatchEvent(new Event('dp:live')); };
+ACT['rs-adj'] = el => { if (!R) return; const v = +el.dataset.v; R.s = Math.max(15, R.s + v); R.done = 0; const due = R.a + R.s * 1000; native(due > Date.now() + 1000 ? due : 0, upNext(R.x)); /* already up: no alert in the past (the bar says Go) */ S.settings.rest = { ...(S.settings.rest || {}), [R.x]: Math.max(30, Math.min(600, Math.round(restFor(R.x) + v))) }; touch('settings'); commit(); haptic(); paint(); document.dispatchEvent(new Event('dp:live')); };
 ACT['rs-x'] = () => { R = null; native(0); haptic(); paint(); document.dispatchEvent(new Event('dp:live')); };
