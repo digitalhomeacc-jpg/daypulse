@@ -17,8 +17,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
     }
 
     // Reminders show even while the app is open.
+    // The rest timer's is the exception: the app's own bar says it.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        notification.request.identifier == "dmrest" ? [] : [.banner, .sound, .list]
     }
 
     // Tapping a reminder opens the app it came from.

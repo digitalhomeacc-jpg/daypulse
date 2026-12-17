@@ -5,7 +5,8 @@ import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, sho
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress } from './tasks.js';
+import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
 
@@ -71,6 +72,7 @@ function view() {
   return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
     ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
+    ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
     ${hd && !pg && measured && !(t.kind === 'repeat' && isRoutine(hd)) ? `<div class="lbl">${t.kind === 'repeat' ? 'Length · every time' : t.kind === 'plan' ? 'Length · planned' : 'Length · usually'}</div>
     <div class="chips flat tm-len" data-key="tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${dur(n)}</button>`).join('')}<label class="chip mins${est && !LENS.includes(est) ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${est && !LENS.includes(est) ? est : ''}" placeholder="Other"> min</label></div>` : ''}
     ${t.kind === 'plan' ? subBlock(d, it) : ''}
@@ -88,6 +90,15 @@ function routineSteps(d, rp) {
       <span class="rp-mn"><button class="iconbtn sm" data-act="tm-smin" data-i="${i}" data-v="-1" aria-label="A minute less">−</button><b class="num">${x.min}m</b><button class="iconbtn sm" data-act="tm-smin" data-i="${i}" data-v="1" aria-label="A minute more">+</button></span></div>`).join('')}
       <button class="row" data-act="tm-edit"><span class="em faint">＋</span><span class="grow"><span class="link">Add, reorder or remove steps</span></span><span class="faint">›</span></button></div>`;
 }
+// Today's session in a gym to-do's menu: each exercise and its sets so far; the one on now first.
+function gymSteps(d) {
+  const G = gymOn(d), p = gymProgress(d);
+  return `<div class="lbl">Workout · ${p.done} of ${p.n} done</div>
+    <div class="card flush tm-steps" data-key="tm-gym">${G.map(e => { const s = (e.s || []).length, n = e.t?.sets || 3, ok = s >= n; return `<div class="row${ok ? ' done' : ''}" data-key="tmg-${e.x}"><span class="em">${ok ? '✓' : e === p.cur ? '▶' : '·'}</span><span class="grow"><div class="t">${h(exOf(e.x)?.n || e.x)}</div><div class="s num">${s}/${n} sets${e.t ? ` · ${e.t.reps} reps` : ''}</div></span></div>`; }).join('')}
+      <button class="row" data-act="tm-gymgo"><span class="em faint">🏋️</span><span class="grow"><span class="link">Open the Gym screen</span></span><span class="faint">›</span></button></div>`;
+}
+ACT['tm-gymgo'] = () => { closeSheet(); push('gym'); };
+ACT['tm-gp'] = el => { const c = cur(); const hd = c?.t && holder(c.d, c.t); if (!hd) return; if (el.dataset.v === 'next') delete hd.gp; else hd.gp = el.dataset.v; if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); haptic(); commit(); refreshSheet(); };
 ACT['tm-smin'] = el => { const c = cur(); const rp = c?.t && holder(c.d, c.t); if (!rp || !bumpStep(rp, +el.dataset.i, +el.dataset.v)) return; touch('lists'); haptic(); commit(); refreshSheet(); };
 // A one-off task's checklist: tick the steps, add one, hold the × to remove. Ticking the last one
 // asks whether the task is done.

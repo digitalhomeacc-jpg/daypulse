@@ -8,7 +8,8 @@ import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
 import { pgToday, pgLinked, internBalance } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
-import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, isRoutine, routineMin, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt } from '../tasks.js';
+import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, isRoutine, routineMin, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt, gymProgress, gymPlanFor } from '../tasks.js';
+import { exOf, planOf } from '../body.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -38,9 +39,15 @@ export function passedOf(d, t, live = liveTask()) {
 // First-thing tasks, then timed ones by their time, then the rest; done ones sink.
 const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? mins(atOf(d, a)) : 1e4) - (atOf(d, b) ? mins(atOf(d, b)) : 1e4)));
 // "45m planned · took 52m (+7m)", or the live timer, or which timer it runs.
+// A gym to-do: where the session is ("Upper A · 2 of 6 · next Biceps curl 3×10"), or the workout it will load.
+function gymBit(d, t) {
+  const p = gymProgress(d), P = p && planOf(peekDay(d)?.gymT || '');
+  if (p) return `🏋️ ${P ? `${h(P[1])} · ` : ''}${p.done} of ${p.n}${p.cur ? ` · next ${h(exOf(p.cur.x)?.n || p.cur.x)}${p.cur.t ? ` ${p.cur.t.sets}×${p.cur.t.reps}` : ''}` : ' · all done'}`;
+  const W = gymPlanFor(t, d); return W ? `🏋️ ${h(W[1])} · ${W[3] ? W[3].items.length : W[2].length} exercises` : '';
+}
 export function taskSub(d, t, live = liveTask()) {
-  const done = isDone(d, t.key), took = tookOf(d, t.key), m = timerOf(t.it);
-  if (live?.key === t.key && live.d === d) return `<span class="tk-live">⏱ <span class="num" data-since="${live.a}"></span>${took - Math.round((Date.now() - live.a) / 6e4) > 0 ? ` + ${dur(took - Math.round((Date.now() - live.a) / 6e4))}` : ''}</span>${t.est ? ` of ${dur(t.est)}` : ''}`;
+  const done = isDone(d, t.key), took = tookOf(d, t.key), m = timerOf(t.it), gb = m?.id === 'gym' && !done && d === today() ? gymBit(d, t, live) : '';
+  if (live?.key === t.key && live.d === d) return `<span class="tk-live">⏱ <span class="num" data-since="${live.a}"></span>${took - Math.round((Date.now() - live.a) / 6e4) > 0 ? ` + ${dur(took - Math.round((Date.now() - live.a) / 6e4))}` : ''}</span>${t.est ? ` of ${dur(t.est)}` : ''}${gb ? ` · ${gb}` : ''}`;
   const gap = t.est && took ? took - t.est : null;
   const g = gap == null ? '' : Math.abs(gap) < 3 ? ' <span class="good-t">on plan</span>' : gap > 0 ? ` <span class="${gap > t.est * 0.25 ? 'bad-t' : 'warn-t'}">+${dur(gap)}</span>` : ` <span class="good-t">−${dur(-gap)}</span>`;
   const bits = [], at = atOf(d, t), short = +peekDay(d)?.c?.[`s:${t.key}`] || 0, ap = autoOf(t.it) ? autoProg(t.it, d) : null;
@@ -49,6 +56,7 @@ export function taskSub(d, t, live = liveTask()) {
   if (t.kind === 'pg') bits.push(h(t.pg?.s || PG_KIND[t.pg?.kind] || 'PG27'));
   if (at && !done && orderOf(t.it)) { const oa = orderedAt(d, t.key); bits.push(oa ? `<span class="good-t">🛵 ordered ${hm(minOfDay(oa))}</span>` : `🛵 order by ${hm((mins(at) - orderOf(t.it) + 1440) % 1440)}`); }
   if (t.since && t.since < d && !done) bits.push(`<span class="warn-t">due since ${t.since === addDays(d, -1) ? 'yesterday' : fmtDay(t.since)}</span>`);
+  if (gb) bits.push(gb);
   if (ap) { bits.push(`${ap.done ? '✓ ' : ''}${h(ap.text)} · ${h(ap.src)}`); return bits.join(' · '); }
   if (short && !done) bits.push(`short version ${dur(short)}`);
   if (t.it.from && t.it.from !== d) bits.push(`from ${fmtDay(t.it.from)}`);
@@ -112,6 +120,17 @@ export function planCard(d = today()) {
 }
 // The goals that tick themselves, at a glance: a tidy grid of tiles, each with its progress; tap
 // one for its menu. Water has its own + (a glass) so the commonest log is one tap from here.
+// The Gym tile: ▶ Start loads the workout and opens it (exercise → sets → rest → next); running,
+// it shows where you are and opens the session; a day with no workout ticks by hand.
+function gymAdd(d, t) {
+  const lt = liveTask(), on = lt?.key === t.key, p = gymProgress(d);
+  if (on || p) return `<button class="ta-add" ${go('gym')} aria-label="Open the workout">${p ? `🏋️ ${p.done}/${p.n}` : '🏋️ Open'}</button>`;
+  return `<button class="ta-add" data-act="tk-play" data-k="${h(t.key)}" aria-label="Start: ${h(t.name)}">▶ Start</button>`;
+}
+function gymShort(d, t) {
+  const p = gymProgress(d); if (p) return p.cur ? `next ${h(exOf(p.cur.x)?.n || p.cur.x)}` : 'all done';
+  const W = gymPlanFor(t, d); return W ? h(W[1]) : '';
+}
 function autoLine(d, L) {
   if (!L.length) return '';
   const IC = { steps: '👣', water: '💧', protein: '🍗', study: '📚', sleep: '😴', gym: '🏋️', duty: '🩺' };
@@ -119,9 +138,9 @@ function autoLine(d, L) {
     const p = autoProg(t.it, d), k = autoOf(t.it)?.k; if (!p) return '';
     // Water: a glass in one tap. Gym (and any goal no sensor can see): ticked by hand in one tap.
     const add = d === today() && !p.done ? (k === 'water' ? `<button class="ta-add" data-act="water" aria-label="Log a glass of water">＋${+S.settings.glass || 250}</button>`
-      : k === 'gym' ? `<button class="ta-add" data-act="tk-tick" data-k="${h(t.key)}" aria-label="Done: ${h(t.name)}">✓ Done</button>` : '') : '';
+      : k === 'gym' ? gymAdd(d, t) : '') : '';
     return `<div class="ta${p.done ? ' on' : ''}" data-key="ta-${h(t.key)}"><button class="ta-b" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}>
-      <span class="ta-i">${p.done ? '✓' : IC[k] || h(taskIcon(t))}</span><span class="ta-t"><b>${h(t.name)}</b><small class="num">${h(p.text.replace(/ steps$/, ''))}</small></span>
+      <span class="ta-i">${p.done ? '✓' : IC[k] || h(taskIcon(t))}</span><span class="ta-t"><b>${h(t.name)}</b><small class="num">${k === 'gym' && !p.done && d === today() ? gymShort(d, t) || h(p.text) : h(p.text.replace(/ steps$/, ''))}</small></span>
       <i class="ta-bar"><i style="width:${Math.round((p.frac || 0) * 100)}%"></i></i></button>${add}</div>`;
   }).join('');
   if (!it) return '';

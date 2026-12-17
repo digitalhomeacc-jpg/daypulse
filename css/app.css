@@ -1508,3 +1508,16 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .ta-g > .ta:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tm-steps .rp-mn { margin-left: auto; }
 .tile small.tile-td { display: block; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; margin-top: 2px; }
+/* the gym, step by step */
+.gy-head { margin: 4px 0 10px; }
+.gy-head .hstack { margin-bottom: 6px; font-size: 15px; }
+.gy-head .pbar i { background: var(--accent-2); }
+.gy-mini { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; margin: 0 0 6px; border-radius: 14px; background: var(--surface); }
+.gy-mini b { display: block; font-size: 15px; font-weight: 600; }
+.gy-mini small { color: var(--muted); font-size: 13px; }
+.gy-mini > .faint { font-size: 13px; }
+.gy-mini.ok { opacity: .65; }
+.gy-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); font-size: 13px; flex: none; }
+.gy-mini.ok .gy-n { background: var(--accent-2); color: #fff; }
+.gy-now { margin-top: 10px; }
+.gy-fin b { font-size: 17px; }
