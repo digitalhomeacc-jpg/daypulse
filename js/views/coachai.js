@@ -9,6 +9,8 @@ import { aiState, review, weekReview, answer, saved, inApp } from '../ai.js';
 
 let busy = '', asked = '', reply = null, q = '', planFor = '';
 const para = s => String(s || '').split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p class="small">${h(x.replace(/^\*+|\*+$/g, '').replace(/\*\*/g, ''))}</p>`).join('');
+// When a saved text was written ("written 9:40p"), so an old review isn't read as fresh.
+const at = x => { if (!x?.at) return ''; const d = new Date(x.at); return `<span class="faint small">written ${ap(d.getHours() * 60 + d.getMinutes())}</span> `; };
 const ap = m => { const H = Math.floor(m / 60) % 24, M = m % 60; return `${H % 12 || 12}${M ? `:${String(M).padStart(2, '0')}` : ''}${H < 12 ? 'a' : 'p'}`; };
 
 // The rest of today, from your real times (to-dos, duty, calendar): worked out here, instantly,
@@ -27,8 +29,8 @@ export function aiCard(d = today()) {
     : plan ? '' : '<button class="btn primary sm" data-act="ai-plan">Plan the rest of today</button>';
   return `<div class="card ai-c" data-key="ai-c"><div class="ai-h"><b>✨ Coach</b><span class="faint small">${st.ok ? 'on-device · private' : inApp() ? 'plain review' : 'from your numbers'}</span>${main}</div>
     ${plan ? planBlock(d) : ''}
-    ${rv ? `<div class="ai-t" data-key="ai-rv">${para(rv.text)}<button class="link small" data-act="ai-review">Again</button></div>` : ''}
-    ${wk ? `<div class="ai-t" data-key="ai-wk"><p class="small faint">This week</p>${para(wk.text)}</div>` : ''}
+    ${rv ? `<div class="ai-t" data-key="ai-rv">${para(rv.text)}${at(rv)}<button class="link small" data-act="ai-review"${busy ? ' disabled' : ''}>${busy === 'review' ? 'Writing…' : 'Again'}</button></div>` : ''}
+    ${wk ? `<div class="ai-t" data-key="ai-wk"><p class="small faint">This week</p>${para(wk.text)}${at(wk)}<button class="link small" data-act="ai-week"${busy ? ' disabled' : ''}>${busy === 'week' ? 'Reviewing…' : 'Again'}</button></div>` : ''}
     ${reply ? `<div class="ai-t ai-q" data-key="ai-a"><p class="small faint">${h(asked)}</p>${para(reply)}</div>` : ''}
     ${st.ok ? `<div class="ai-ask" data-key="ai-ask"><input class="in" data-in="ai-q" value="${h(q)}" maxlength="300" placeholder="Ask about your days: why did study slip on Tuesday?" enterkeyhint="send" autocomplete="off"><button class="btn sm" data-act="ai-ask"${busy ? ' disabled' : ''}>${busy === 'ask' ? '…' : 'Ask'}</button></div>${wk ? '' : `<button class="link small" data-act="ai-week"${busy ? ' disabled' : ''}>${busy === 'week' ? 'Reviewing the week…' : 'Review my week'}</button>`}` : ''}
     ${!evening && !rv ? `<button class="link small" data-act="ai-review"${busy ? ' disabled' : ''}>${busy === 'review' ? 'Writing…' : 'Review the day so far'}</button>` : ''}</div>`;

@@ -28,26 +28,83 @@ enum AI {
         return (false, "Needs iOS 26 with Apple Intelligence.")
     }
 
-    /// One answer. kind "entries": a diary note → a JSON list of { what, start, mins }.
-    static func ask(_ prompt: String, inst: String, kind: String = "text") async -> (ok: Bool, text: String) {
+    /// A session made ahead for the next question with these instructions, already warmed up (the
+    /// model loaded), so the answer starts sooner. A used session is never reused: its transcript
+    /// would fill the context window.
+    private static var ready: [String: Any] = [:]
+    private static let lock = NSLock()
+
+    /// Load the model ahead of a question (when the page or Siri is about to ask).
+    static func prewarm(inst: String = coach) {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), state().ok {
-            do {
-                let session = LanguageModelSession(instructions: inst)
-                if kind == "entries" {
-                    let r = try await session.respond(to: prompt, generating: DiaryList.self)
-                    let list: [[String: Any]] = r.content.items.map { ["what": $0.what, "start": $0.start, "mins": $0.mins] }
-                    let data = try JSONSerialization.data(withJSONObject: list)
-                    return (true, String(data: data, encoding: .utf8) ?? "[]")
-                }
-                let r = try await session.respond(to: prompt)
-                return (true, r.content.trimmingCharacters(in: .whitespacesAndNewlines))
-            } catch {
-                return (false, "The model couldn't answer that (\(error.localizedDescription)).")
+            lock.lock(); defer { lock.unlock() }
+            if ready[inst] == nil {
+                let s = LanguageModelSession(instructions: inst)
+                s.prewarm()
+                ready[inst] = s
             }
         }
         #endif
+    }
+
+    #if canImport(FoundationModels)
+    @available(iOS 26.0, *)
+    private static func session(_ inst: String) -> LanguageModelSession {
+        lock.lock(); defer { lock.unlock() }
+        if let s = ready.removeValue(forKey: inst) as? LanguageModelSession { return s }
+        return LanguageModelSession(instructions: inst)
+    }
+    #endif
+
+    /// One answer. kind "entries": a diary note → a JSON list of { what, start, mins }.
+    /// Fails with a plain reason (never a raw error) so the page writes its own version instead.
+    static func ask(_ prompt: String, inst: String, kind: String = "text") async -> (ok: Bool, text: String) {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), state().ok {
+            defer { prewarm(inst: inst) }
+            // Short answers: a review or a reply is a few sentences; a diary list a few rows.
+            let options = GenerationOptions(maximumResponseTokens: kind == "entries" ? 500 : 400)
+            var p = prompt
+            for attempt in 0..<2 {
+                do {
+                    let s = session(inst)
+                    if kind == "entries" {
+                        let r = try await s.respond(to: p, generating: DiaryList.self, options: options)
+                        let list: [[String: Any]] = r.content.items.map { ["what": $0.what, "start": $0.start, "mins": $0.mins] }
+                        let data = try JSONSerialization.data(withJSONObject: list)
+                        return (true, String(data: data, encoding: .utf8) ?? "[]")
+                    }
+                    let r = try await s.respond(to: p, options: options)
+                    return (true, r.content.trimmingCharacters(in: .whitespacesAndNewlines))
+                } catch let e as LanguageModelSession.GenerationError {
+                    switch e {
+                    case .exceededContextWindowSize where attempt == 0:
+                        // Too long for the model: keep the question (the end) and half the facts.
+                        p = shorten(p)
+                        continue
+                    case .guardrailViolation:
+                        return (false, "The model wouldn't answer that one.")
+                    case .rateLimited:
+                        return (false, "The model is busy. Try again in a minute.")
+                    default:
+                        return (false, "The model couldn't answer this time.")
+                    }
+                } catch {
+                    return (false, "The model couldn't answer this time.")
+                }
+            }
+            return (false, "The model couldn't answer this time.")
+        }
+        #endif
         return (false, state().why)
+    }
+
+    /// The prompt at about half its length: the facts are cut, the last part (the question) kept whole.
+    static func shorten(_ p: String) -> String {
+        let tailStart = p.range(of: "\n\nQuestion:", options: .backwards)?.lowerBound ?? p.range(of: "\n\n", options: .backwards)?.lowerBound ?? p.endIndex
+        let head = String(p[..<tailStart]), tail = String(p[tailStart...])
+        return String(head.prefix(max(200, head.count / 2))) + "\n…" + tail
     }
 
     /// The coach's voice, shared by Siri and the app.
