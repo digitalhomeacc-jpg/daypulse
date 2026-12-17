@@ -1,7 +1,7 @@
 // Map: what you're doing Now, and the 24-hour timeline. PG27 pre-paints sleep, duty and study
 // (badged PG27), Screen Time fills in from the App automations, you map what's left.
 import { stopRoutine, routineOwns } from '../player.js';
-import { S, h, today, addDays, fmtDay, dur, hm, active, moment, showName, running, toggleMoment, stopMoment, removeBlock, uid, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf } from '../core.js';
+import { S, h, today, iso, addDays, fmtDay, dur, hm, active, moment, showName, running, toggleMoment, stopMoment, removeBlock, uid, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf } from '../core.js';
 import { seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import { paint } from '../ledger.js';
@@ -54,7 +54,7 @@ function nowView() {
 }
 
 function timeline(L, d) {
-  const isToday = d === today(), sw = s => `<i style="left:${(s.a / 14.4).toFixed(2)}%;width:${((s.b - s.a) / 14.4).toFixed(2)}%;background:${s.cat.color}" class="${s.future ? 'f' : ''}${s.src === 1 ? ' pgs' : ''}"></i>`;
+  const isToday = d === clockDay(), sw = s => `<i style="left:${(s.a / 14.4).toFixed(2)}%;width:${((s.b - s.a) / 14.4).toFixed(2)}%;background:${s.cat.color}" class="${s.future ? 'f' : ''}${s.src === 1 ? ' pgs' : ''}"></i>`;
   const dots = eventsOn(d).filter(e => habit(e.k) || e.k === 'urge_resisted').map(e => `<span class="ev" style="left:${(minOfDay(e.at) / 14.4).toFixed(2)}%;${e.k === 'urge_resisted' ? 'background:var(--accent)' : ''}"></span>`).join('');
   return `<div class="tl">${L.runs.filter(s => s.cat).map(sw).join('')}${dots}${isToday ? `<b style="left:${(L.upTo / 14.4).toFixed(2)}%"></b>` : ''}</div>
     <div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`;
@@ -83,7 +83,7 @@ export function runsBlock(d) {
   ${!pgLinked() ? '<p class="hint" data-key="pgh">Sign in under Settings → Cloud & PG27 to pre-paint Watch sleep, duty and study from PG27.</p>' : `<p class="hint" data-key="pgh">PG27 data as of ${pgCache()?.at ? new Date(pgCache().at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) : '—'}. Striped = from PG27. Edit duty and study in PG27.</p>`}`;
 }
 function dayView() {
-  const d = S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today();
+  const d = S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay();
   return `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><button class="dn-l" ${go('day', { d })}>${d === today() ? 'Today' : fmtDay(d)}<small>The whole day ›</small></button><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>
   ${tlCard(d)}${runsBlock(d)}`;
 }
@@ -97,7 +97,7 @@ export function render() {
 
 /* ---------- actions ---------- */
 ACT['m-seg'] = el => { S.ui.map = el.dataset.v; haptic(); app.render(); };
-ACT['m-day'] = el => { const cur = S.ui.mapDay || today(), n = addDays(cur, +el.dataset.v); if (n > today()) return; S.ui.mapDay = n; haptic(); app.render(); };
+ACT['m-day'] = el => { const cur = S.ui.mapDay || clockDay(), n = addDays(cur, +el.dataset.v); if (n > clockDay()) return; S.ui.mapDay = n; haptic(); app.render(); };
 // A thumb bounce (the same tile twice within 1.2 s) counts once: never start-then-stop.
 let lastTap = { id: '', at: 0 };
 ACT['m-tap'] = el => {
@@ -128,23 +128,25 @@ const fromHM = s => { const [a, b] = String(s).split(':').map(Number); return a 
 function blockSheet() {
   if (!B) return '';
   const cats = active('moments').filter(c => !['screen'].includes(c.id));
-  return `<h3>${B.id ? 'Edit block' : 'Map a block'}</h3><p class="lead">${B.d === today() ? 'Today' : fmtDay(B.d)}${B.g && !B.id ? ' · picked from your usual day' : ''}</p>
+  return `<h3>${B.id ? 'Edit block' : 'Map a block'}</h3><p class="lead">${B.d === clockDay() ? 'Today' : fmtDay(B.d)}${B.g && !B.id ? ' · picked from your usual day' : ''}</p>
     <div class="chips" style="padding:0 0 14px">${cats.map(c => `<button class="chip${B.c === c.id ? ' on' : ''}" data-act="b-cat" data-id="${c.id}">${h(c.icon)} ${h(showName(c))}</button>`).join('')}</div>
     <div class="edx"><label class="field"><span>From</span><input class="in" type="time" data-in="b-time" data-f="a" value="${toHM(B.a)}"></label><label class="field"><span>To</span><input class="in" type="time" data-in="b-time" data-f="b" value="${toHM(B.b)}"></label></div>
     <label class="field"><span>Note (optional)</span><input class="in" data-in="b-note" value="${h(B.note || '')}" placeholder="Barbell: squat 5×5"></label>
     <button class="btn primary block" data-act="b-save" ${B.c ? '' : 'disabled style="opacity:.5"'}>Save</button>
     ${B.id ? '<button class="btn danger block" style="margin-top:8px" data-act="b-del">Delete block</button>' : ''}`;
 }
-ACT['m-past'] = () => { const n = minOfDay(Date.now()); B = { d: today(), a: Math.max(0, n - 60), b: n, c: null }; openSheet(blockSheet); };
+const clockDay = () => iso(new Date());
+// The Map is the clock's day (a night shift's hours after midnight sit on the next date here).
+ACT['m-past'] = () => { const n = minOfDay(Date.now()); B = { d: iso(new Date()), a: Math.max(0, n - 60), b: n, c: null }; openSheet(blockSheet); };
 ACT['m-gap'] = el => {
-  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= today() ? S.ui.mapDay : today()), a = +el.dataset.a, b = +el.dataset.b, g = guessAt(d, a, b);
+  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay()), a = +el.dataset.a, b = +el.dataset.b, g = guessAt(d, a, b);
   // The guess for this gap comes pre-picked, so confirming it is one tap on Save.
   B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 }; openSheet(blockSheet);
 };
 ACT['g-fill'] = el => fillNow(el.dataset.d || today());
 ACT['g-drop'] = el => { dropGuess(el.dataset.d, el.dataset.k); haptic(); commit(); };
-ACT['m-block'] = el => { const x = S.blocks.find(b => b.id === el.dataset.id); if (!x) return; const dd = el.dataset.d || S.ui.mapDay || today(), d0 = dayStart(dd); B = { id: x.id, d: dd, a: Math.max(0, Math.round((x.a - d0) / 6e4)), b: Math.min(1440, Math.round(((x.b ?? Date.now()) - d0) / 6e4)), c: x.c, note: x.note }; openSheet(blockSheet); };
-ACT['m-note'] = () => { const r = running(); if (!r) return; const d0 = dayStart(today()); B = { id: r.id, d: today(), a: Math.round((r.a - d0) / 6e4), b: minOfDay(Date.now()), c: r.c, note: r.note, live: true }; openSheet(blockSheet); };
+ACT['m-block'] = el => { const x = S.blocks.find(b => b.id === el.dataset.id); if (!x) return; const dd = el.dataset.d || S.ui.mapDay || clockDay(), d0 = dayStart(dd); B = { id: x.id, d: dd, a: Math.max(0, Math.round((x.a - d0) / 6e4)), b: Math.min(1440, Math.round(((x.b ?? Date.now()) - d0) / 6e4)), c: x.c, note: x.note }; openSheet(blockSheet); };
+ACT['m-note'] = () => { const r = running(); if (!r) return; const cd = iso(new Date()), d0 = dayStart(cd); B = { id: r.id, d: cd, a: Math.round((r.a - d0) / 6e4), b: minOfDay(Date.now()), c: r.c, note: r.note, live: true }; openSheet(blockSheet); };
 ACT['b-cat'] = el => { B.c = el.dataset.id; haptic(); refreshSheet(); };
 INPUT['b-time'] = el => { if (el.value) B[el.dataset.f] = fromHM(el.value); };
 INPUT['b-note'] = el => { B.note = el.value.slice(0, 140); };

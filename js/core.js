@@ -5,11 +5,26 @@
 export const pad = n => String(n).padStart(2, '0');
 export const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-export const today = () => iso(new Date());
 export const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return iso(d); };
-export const dayOf = ms => iso(new Date(ms));
 export const dayStart = s => parseD(s).getTime();
 export const minOfDay = ms => { const t = new Date(ms); return t.getHours() * 60 + t.getMinutes(); };
+// Night shifts: a shift that started before midnight keeps its day until it ends (or you leave), so a
+// 1:30 am glass of water or tick counts on the day the shift began. dayHooks.until(d) says until when
+// (ms) the hours after midnight still belong to day d; 0 = not past midnight (pg27.js sets it).
+export const dayHooks = { until: null, ver: 0 };
+export const dayOf = ms => {
+  const t = new Date(ms), d = iso(t);
+  if (!dayHooks.until || t.getHours() >= 18) return d;
+  const y = addDays(d, -1);
+  return ms < dayHooks.until(y) ? y : d;
+};
+export const today = () => dayOf(Date.now());
+/** Minutes since the start of today: past 1440 while a night shift carries yesterday on. */
+export const nowMin = () => { const n = Date.now(), m = minOfDay(n); return today() === iso(new Date(n)) ? m : m + 1440; };
+/** Minutes into day d of the moment ms (past 1440 for a night shift's hours after midnight). */
+export const minIn = (d, ms) => Math.round((ms - dayStart(d)) / 6e4);
+/** Is it still last night? After midnight before 4 am, unless a shift already keeps yesterday on. */
+export const lateNight = () => new Date().getHours() < 4 && today() === iso(new Date());
 export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const fmtDay = s => { const d = parseD(s); return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
@@ -448,10 +463,10 @@ export const moment = id => S.lists.moments.find(x => x.id === id);
 let evVer = 0, idx = null, idxVer = -1, idxRef = null;
 export const eventsChanged = () => { evVer++; };
 function byDay() {
-  if (idxVer !== evVer || idxRef !== S.events) {
+  if (idxVer !== evVer + dayHooks.ver * 1e9 || idxRef !== S.events) {
     idx = new Map();
     for (const e of S.events) { const d = dayOf(e.at); let a = idx.get(d); if (!a) idx.set(d, a = []); a.push(e); }
-    idxVer = evVer; idxRef = S.events;
+    idxVer = evVer + dayHooks.ver * 1e9; idxRef = S.events;
   }
   return idx;
 }

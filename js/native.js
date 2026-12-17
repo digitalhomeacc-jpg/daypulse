@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { hooks, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn } from './core.js';
+import { hooks, dayHooks, iso, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn, nowMin } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -55,7 +55,7 @@ export function nativeSnap() {
     const h7 = k => Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return k === 'water' ? water(d) : countOn(d, k); });
     // Timers you start and stop are your to-dos' timers: each tile names the to-do it runs now (the
     // Routine tile is "Morning routine" in the morning), with what's due first. Never Screen or a private one.
-    const nowM = minOfDay(Date.now()), P = playing(), tl = active('moments').filter(m => !m.vault && m.id !== 'screen' && !m.noTimer).map((m, i) => {
+    const nowM = nowMin(), P = playing(), tl = active('moments').filter(m => !m.vault && m.id !== 'screen' && !m.noTimer).map((m, i) => {
       const on = r?.c === m.id, ct = on ? null : chunkTask(m.id, t), rt = on && r.task ? taskBy(t, r.task) : null, pl = on && P && (!r.task || r.task.startsWith('f:') || P.src === r.task || (P.steps || []).some(x => x.f && `f:${x.f}` === r.task));
       const n = pl ? P.name : rt && rt.key.startsWith('f:') ? showName(m) : rt ? rt.name : ct ? ct.t.name : showName(m);
       const i0 = pl ? P.icon : rt && !rt.key.startsWith('f:') ? taskIcon(rt) : ct ? taskIcon(ct.t) : m.icon;
@@ -81,7 +81,7 @@ export function nativeSnap() {
     const T = shutdownMin(), ss = T != null ? shutdownStats(7) : null;
     const fl = (w.floor || []).map(f => ({ k: `floor:${f.id}`, i: f.i, n: f.n, ok: (w.floorDone || []).includes(f.id) ? 1 : 0 }));
     return {
-      v: 1, at: Date.now(), d: t, run, todo: (w.todo || []).map(x => ({ k: x.k, i: x.i, n: x.n, at: x.at, e: x.e, ok: x.ok })),
+      v: 1, at: Date.now(), d: t, de: dayEnds(t), run, todo: (w.todo || []).map(x => ({ k: x.k, i: x.i, n: x.n, at: x.at, e: x.e, ok: x.ok })),
       // For the widget menu: your foods (one tap logs the meal) and whether gum is on your swap list.
       food: (S.lists.foods || []).filter(f => !f.archived).slice(0, 6).map(f => ({ k: `meal:${f.id}`, n: f.name, p: +f.p || 0 })),
       gum: (S.lists.swaps || []).some(x => x.id === 'nrt' && !x.archived) ? 1 : 0,
@@ -280,8 +280,18 @@ const exName = x => exOf(x)?.n || x;
 // under 6 hours into a sleep that started late.
 wakeHooks.skip = d => (pgDay(addDays(d, -1))?.duty?.segs || []).some(([a, b]) => b >= 22 * 60 || b - a >= 16 * 60);
 wakeHooks.sleepAt = () => { const r = running(); return r?.c === 'sleep' ? r.a : null; };
+// When day t ends for the widgets (their counts go back to zero then): midnight, or a night shift's
+// end. A Duty timer that started today and is still on: its end isn't known yet, so the cap.
+function dayEnds(t) {
+  const mid = dayStart(addDays(t, 1));
+  if (S.blocks.some(b => b.c === 'duty' && b.b == null && b.a >= dayStart(t) && b.a < mid)) return mid + 16 * 36e5;
+  return Math.max(mid, dayHooks.until?.(t) || 0);
+}
 hooks.dutyOn = at => { const t = dayOf(at); return !(peekDay(t)?.away?.c === 'duty') && shiftEnd(t, at) > at; };
-function shiftEnd(t, now) {
+// The shift on at `now`, by the clock's date (a night shift's hours after midnight are that date's
+// first segment, even while the day itself still counts as the one the shift began).
+function shiftEnd(_t, now) {
+  const t = iso(new Date(now));
   const segs = pgDay(t)?.duty?.segs || [], M = minOfDay(now);
   const g = segs.find(([a, b]) => a <= M + 15 && b > M) || segs.find(([, b]) => b > M);
   if (g) return dayStart(t) + g[1] * 6e4;

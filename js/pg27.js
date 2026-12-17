@@ -1,12 +1,12 @@
 // PG 2027, read only. The same day ledger PG27 draws (neetpg-2027/js/views/duty.js): Apple Watch
 // sleep segments, hospital duty shifts, and study (first watches + focus sessions), worked out
 // per day and cached here, so DayPulse never asks you to log those hours twice.
-import { S, iso, addDays, today, dayOf, dayStart, minOfDay, hooks } from './core.js';
+import { S, iso, addDays, today, dayOf, dayStart, minOfDay, hooks, dayHooks } from './core.js';
 import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
 const CACHE = 'daypulse.pg27', RT = 'daypulse.rt';
-export const PGV = 6; // cache shape; an older cache is rebuilt from PG27 on the next sync
+export const PGV = 7; // cache shape; an older cache is rebuilt from PG27 on the next sync
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let C = read(CACHE);
 const store = () => { try { localStorage.setItem(CACHE, JSON.stringify(C)); } catch { /* ignore */ } };
@@ -38,12 +38,13 @@ function dutyOn(duty, d) {
   const raw = []; let untimed = 0;
   const x = duty?.[d], y = duty?.[addDays(d, -1)];
   if (typeof x === 'number') untimed = x * 60;
-  for (const z of shiftsOf(x)) { const a = hhmm(z.from); raw.push([a, Math.min(1440, a + shiftMins(z))]); }
+  let over = 0; // how far past midnight the day's own shift runs (a night shift)
+  for (const z of shiftsOf(x)) { const a = hhmm(z.from), e = a + shiftMins(z); raw.push([a, Math.min(1440, e)]); if (e > 1440) over = Math.max(over, e - 1440); }
   for (const z of shiftsOf(y)) { const end = hhmm(z.from) + shiftMins(z) - 1440; if (end > 0) raw.push([0, end]); }
   raw.sort((a, b) => a[0] - b[0]);
   const segs = [];
   for (const r of raw) { const l = segs[segs.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else segs.push([...r]); }
-  return { segs, untimed, mins: untimed + segs.reduce((a, [p, q]) => a + q - p, 0) };
+  return { segs, untimed, over, mins: untimed + segs.reduce((a, [p, q]) => a + q - p, 0) };
 }
 // Study: each logged first watch / focus session ends at its saved time and lasts its real
 // minutes (or runtime ÷ your speed when it wasn't timed).
@@ -70,9 +71,9 @@ function build(st, rt) {
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const hl = st.health?.[d] || {}, du = dutyOn(st.duty, d), sy = study[d], am = st.attend?.[d], att = am?.s || null;
     if (!du.mins && !sy && !att && hl.sleep == null && !hl.slp && hl.hrv == null) continue;
-    const shift = du.segs.length || du.untimed ? { segs: du.segs, untimed: du.untimed, mins: du.mins } : null;
+    const shift = du.segs.length || du.untimed ? { segs: du.segs, untimed: du.untimed, mins: du.mins, over: du.over } : null;
     // On duty for part of the shift: the hours you gave in PG27 replace the planned ones.
-    const hx = att === 'in' && /^\d\d:\d\d$/.test(am.from || '') && /^\d\d:\d\d$/.test(am.to || '') ? (() => { const a = hhmm(am.from), len = ((hhmm(am.to) - a + 1440) % 1440) || 1440, b = Math.min(1440, a + len); return { segs: [[a, b]], untimed: 0, mins: b - a, from: am.from, to: am.to }; })() : null;
+    const hx = att === 'in' && /^\d\d:\d\d$/.test(am.from || '') && /^\d\d:\d\d$/.test(am.to || '') ? (() => { const a = hhmm(am.from), len = ((hhmm(am.to) - a + 1440) % 1440) || 1440, b = Math.min(1440, a + len); return { segs: [[a, b]], untimed: 0, mins: b - a, over: Math.max(0, a + len - 1440), from: am.from, to: am.to }; })() : null;
     days[d] = {
       // src 'health' = the Watch via PG27's Health Shortcut (hat: when that delivery came); else a check-in.
       slp: hl.slp || null, sleep: hl.sleep ?? null, src: hl.src || null, hat: hl.hat || null, bed: hl.bed ?? null, wake: hl.wake ?? null, parts: hl.parts ?? null, hrv: hl.hrv ?? null, rhr: hl.rhr ?? null, steps: hl.steps ?? null, energy: hl.energy ?? null,
@@ -251,7 +252,6 @@ export function hrvRhr(d) {
 export const dutyMins = d => pgDay(d)?.duty?.mins || dutyTimerMins(d);
 export const studyMins = d => pgDay(d)?.study?.total || 0;
 export const pgLinked = () => !!C?.days;
-export const nowMin = () => minOfDay(Date.now());
 // Signs the Health Shortcut is set up so the numbers can't match the Health app:
 // short — it looks back fewer than 3 days, so a night missed by both apps is never filled in;
 // oneBlock — the last 5+ Watch nights each came as one unbroken block. A Watch night almost always
@@ -261,3 +261,35 @@ export function shortcutCheck() {
   const ns = Object.entries(C?.nights || {}).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 7).map(([, n]) => n).filter(n => n.parts != null);
   return { short: C?.span != null && C.span < 3, span: C?.span ?? null, oneBlock: ns.length >= 5 && ns.every(n => n.parts === 1) };
 }
+
+/* ---------- night shifts keep their day (core.js dayOf) ---------- */
+// Until when the hours after midnight still belong to day y: the end of a PG27 shift that began on
+// y and ran past midnight (cut short if you left the hospital), or of a Duty timer that was on at
+// midnight. Never more than 16 hours into the next day. Worked out once per second per day.
+let carry = new Map(), cC = -1, cN = -1, cA = -1, cB = -1;
+function untilOf(y) {
+  const mid = dayStart(addDays(y, 1)), cap = mid + 16 * 36e5;
+  let end = 0;
+  const du = pgDay(y)?.duty, ov = +du?.over || 0;
+  if (ov > 0) {
+    end = mid + ov * 6e4;
+    const aw = S.days?.[y]?.away; // left the hospital (Places) during the shift: the day ends there
+    if (aw?.c === 'duty' && aw.at > dayStart(y)) end = Math.min(end, aw.at);
+  }
+  const y0 = dayStart(y);
+  for (const b of S.blocks || []) {
+    if (b.c !== 'duty' || b.a < y0 || b.a >= mid) continue;
+    if (b.b == null) end = Math.max(end, Math.max(Date.now() + 6e4, mid)); // still on: carries on while it runs
+    else if (b.b > mid) end = Math.max(end, b.b);
+  }
+  return end > mid ? Math.min(end, cap) : 0;
+}
+dayHooks.until = y => {
+  // Worked out again whenever a timer starts or stops, PG27 syncs, or you leave the hospital.
+  const B = S.blocks || [], l = B[B.length - 1], c = C?.at || 0, a = l?.a || 0, b = l ? l.b ?? -2 : -3;
+  if (c !== cC || B.length !== cN || a !== cA || b !== cB) { cC = c; cN = B.length; cA = a; cB = b; carry = new Map(); dayHooks.ver++; }
+  const aw = S.days?.[y]?.away?.at || 0;
+  let v = carry.get(y);
+  if (!v || v.aw !== aw || (v.u && v.live && v.u < Date.now() + 6e4)) { v = { u: untilOf(y), aw, live: B.some(x => x.c === 'duty' && x.b == null) }; carry.set(y, v); }
+  return v.u;
+};

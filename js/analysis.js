@@ -2,7 +2,7 @@
 // (kept until that day changes), context factors any metric can be split by, a day score, the
 // per-habit maths (gaps, chains, first of the day, weekly totals, effects, a taper), and the
 // questions a day raises. All of it from your own logs; each result says how many days it rests on.
-import { driftScreen, S, P, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, water, screenMins, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
+import { driftScreen, S, P, iso, today, addDays, parseD, dayOf, minOfDay, active, habit, moment, kindOf, allowOf, sinks, countOn, sumOn, eventsOn, tracked, peekDay, floorOn, floorDone, floorPct, water, screenMins, protein, kcal, meals, showName, vault, plural, dur, qty, hm, spentOn } from './core.js';
 import { paint } from './ledger.js';
 import { sleepHours, dutyMins, dutyAttend, dutyPlanned, pgCache } from './pg27.js';
 import { setsOn, kcalGoal, weightOn, sessions7 } from './body.js';
@@ -215,7 +215,8 @@ export function chains(id, n = 30, win = 60) {
 }
 // What you were doing when you logged it: the moment on the map at that minute.
 export function doingAt(e) {
-  const d = dayOf(e.at), m = minOfDay(e.at), r = paint(d).runs.find(x => x.a <= m && m < x.b);
+  // The map is the clock's day: a 1:30 am log during a night shift is on that date's map.
+  const d = iso(new Date(e.at)), m = minOfDay(e.at), r = paint(d).runs.find(x => x.a <= m && m < x.b);
   return r?.cat || null;
 }
 export function doing(id, n = 30) {

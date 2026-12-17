@@ -1,7 +1,7 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
 import { stopRoutine, routineOwns } from '../player.js';
-import { day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay } from '../core.js';
+import { day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay, iso } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
@@ -69,7 +69,8 @@ export function moves(now = new Date()) {
   const d = today(), H = now.getHours(), M = H * 60 + now.getMinutes(), out = [];
   const add = m => out.push(m);
   const floor = floorOn(d), fd = f => floorDone(d, f), nDone = floor.filter(fd).length;
-  const onDuty = (pgDay(d)?.duty?.segs || []).some(([a, b]) => a <= M && b > M);
+  // By the clock's date (a night shift's hours after midnight are that date's), or the Duty timer on.
+  const onDuty = (pgDay(iso(now))?.duty?.segs || []).some(([a, b]) => a <= M && b > M) || running()?.c === 'duty';
 
   // The next things back to back (or a routine that's due): one Start, and Next does the rest.
   if (!playing() && !liveTask()) {

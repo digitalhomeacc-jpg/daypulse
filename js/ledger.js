@@ -1,16 +1,17 @@
 // The 24-hour map: 1,440 minutes painted in order. PG27 first (sleep, study, duty — exactly PG27's
 // order), then the moments you mapped in DayPulse fill what's left. Unmapped = still yours to name.
-import { S, today, dayStart, addDays, dayOf, moment, active, screenSessions } from './core.js';
+import { S, today, dayStart, addDays, dayOf, moment, active, screenSessions, iso } from './core.js';
 import { sleepSegs, pgDay, pgLive, nightSpan } from './pg27.js';
 import { sensedOn } from './sensed.js';
 
 // Your Sleep moment (Shutdown → the wake brief) is time in bed. On a night the Watch recorded, the
 // Watch says when you were asleep; the rest of the moment is this, so the map never pads sleep.
 export const INBED = { id: 'inbed', name: 'In bed, awake', alias: 'In bed, awake', icon: '🛏️', color: '#3b4a63' };
-const onWatchNight = (a, b) => [dayOf(a), addDays(dayOf(a), 1)].some(w => { const n = nightSpan(w); return n && a < n[1] && b > n[0]; });
+const onWatchNight = (a, b) => [iso(new Date(a)), addDays(iso(new Date(a)), 1)].some(w => { const n = nightSpan(w); return n && a < n[1] && b > n[0]; });
 
 export function paint(d, now = Date.now()) {
-  const t = today(), upTo = d === t ? Math.floor((now - dayStart(d)) / 6e4) : d > t ? 0 : 1440;
+  // A night shift keeps yesterday as today past midnight: its map is then full (capped at 24 h).
+  const t = today(), upTo = d === t ? Math.min(1440, Math.floor((now - dayStart(d)) / 6e4)) : d > t ? 0 : 1440;
   const cats = [...active('moments'), INBED], idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
   const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time, 4 Watch / iPhone
   const put = (segs, cat, s, limit = 1440) => {

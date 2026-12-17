@@ -6,7 +6,7 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
+import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
@@ -653,7 +653,7 @@ export function widgetTasks(d = today()) {
   const at = t => { const a = laterOf(d, t.key) || t.at; return a ? hhmm(a) : null; };
   // In the day's order: after-midnight times (a 12:30a night routine) go at the end of the day, not
   // the top; ones whose time is well past (missed) come after what's still ahead.
-  const M = d === today() ? minOfDay(Date.now()) : -1, ord = x => x.at == null ? 9999 : x.at < 240 ? x.at + 1440 : x.at;
+  const M = d === today() ? nowMin() : -1, ord = x => x.at == null ? 9999 : x.at < 240 ? x.at + 1440 : x.at;
   const missed = x => !x.ok && x.at != null && M >= 240 && ord(x) + Math.max(30, x.e || 0) + 30 < M;
   return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
     .map(x => missed(x) ? { ...x, ms: 1 } : x)
@@ -990,7 +990,7 @@ export function openLater(key) { laterFor = key; openSheet(laterView, { onClose:
 function laterView() {
   const d = today(), t = laterFor && taskBy(d, laterFor); if (!t) return '';
   // Stored as HH:MM (what laterOf, the alarms and the timeline read), never as display text like "2:30p".
-  const M = minOfDay(Date.now()), hh = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const M = nowMin(), hh = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const opts = [[30, 'In 30 min'], [60, 'In 1 hour'], [120, 'In 2 hours']].map(([n, l]) => [Math.ceil((M + n) / 15) * 15, l]).filter(([m]) => m < 1440).map(([m, l]) => [hh(m), l]);
   for (const [x, l] of [['19:00', 'At 7 pm'], ['21:30', 'Before bed · 9:30 pm']]) if (hhmm(x) > M + 30) opts.push([x, l]);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
@@ -1051,7 +1051,7 @@ export function orderDue(now = Date.now()) {
 ACT['tk-ordered'] = el => {
   const d = el.dataset.d || today(), key = el.dataset.k, t = taskBy(d, key); if (!t) return;
   const r = day(d); r.c[`o:${key}`] = Date.now(); stampDay(d); haptic(2); commit();
-  const at = laterOf(d, key) || t.at, eta = at ? Math.max(hhmm(at), minOfDay(Date.now()) + orderOf(t.it)) : null;
+  const at = laterOf(d, key) || t.at, eta = at ? Math.max(hhmm(at), nowMin() + orderOf(t.it)) : null;
   toast(`🛵 Ordered · ${t.name}${eta ? `, here around ${hm(eta % 1440)}` : ''}`);
 };
 ACT['tk-unorder'] = el => { const d = el.dataset.d || today(), key = el.dataset.k, r = peekDay(d); if (!r?.c?.[`o:${key}`]) return; delete day(d).c[`o:${key}`]; stampDay(d); haptic(); commit(); toast('Not ordered yet'); };
