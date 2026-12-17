@@ -294,9 +294,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.register('sw.js').then(reg => {
     upd.reg = reg; found(reg);
     reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') found(reg); }); });
+    let hidAt = 0;
     document.addEventListener('visibilitychange', () => {
       // In the background with an update waiting: take it now, so the next look is the new version.
-      if (document.visibilityState === 'hidden' && upd.waiting) { applyUpdate(); return; }
+      // Not in DoctorMe: there a page is "hidden" behind the other app or while widget taps come in,
+      // and a reload then loses them. It updates as you come back after a while instead.
+      const inApp = !!window.DoctorMe;
+      if (document.visibilityState === 'hidden') { hidAt = Date.now(); if (upd.waiting && !inApp) { applyUpdate(); return; } }
+      if (inApp && document.visibilityState === 'visible' && upd.waiting && hidAt && Date.now() - hidAt > 10 * 60000 && !nav.current()) { applyUpdate(); return; }
       if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); reg.update?.().catch(() => {}); }
     });
   }).catch(() => {});

@@ -36,8 +36,20 @@ enum Cal {
         return String(format: "#%02x%02x%02x", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))
     }
 
+    /// Rounds go one at a time: two at once would both add the same new event or reminder.
+    @MainActor private static var last: Task<[String: Any], Never>?
+    @MainActor static func run(_ d: [String: Any]) async -> [String: Any] {
+        let prev = last
+        let t = Task { @MainActor () -> [String: Any] in
+            _ = await prev?.value
+            return await round(d)
+        }
+        last = t
+        return await t.value
+    }
+
     /// One round: ask for access if DayPulse asked, then read, write and sync what's switched on.
-    static func run(_ d: [String: Any]) async -> [String: Any] {
+    @MainActor private static func round(_ d: [String: Any]) async -> [String: Any] {
         let read = d["read"] as? Bool ?? false, write = d["write"] as? Bool ?? false, rem = d["rem"] as? Bool ?? false
         let asking = d["ask"] as? Bool ?? false
         if asking && (read || write) && word(.event) == "ask" { _ = await ask(.event) }
@@ -100,7 +112,7 @@ enum Cal {
     static func writeBlocks(_ blocks: [[String: Any]]) {
         guard let cal = ourCalendar() else { return }
         var map = (ud.dictionary(forKey: "dm.cal.map") as? [String: String]) ?? [:]
-        var keep = Set<String>(), changed = false
+        var keep = Set<String>(), changed = false, fresh: [(String, EKEvent)] = []
         for b in blocks {
             guard let k = b["k"] as? String, let n = b["n"] as? String, let a = b["a"] as? Double, let z = b["b"] as? Double, z > a else { continue }
             keep.insert(k)
@@ -111,7 +123,7 @@ enum Cal {
             if ev.title == title && ev.startDate == s && ev.endDate == e && ev.calendar == cal { continue }
             ev.calendar = cal; ev.title = title; ev.startDate = s; ev.endDate = e
             ev.url = URL(string: "doctorme://dp#flow")
-            if (try? store.save(ev, span: .thisEvent, commit: false)) != nil { map[k] = ev.eventIdentifier; changed = true }
+            if (try? store.save(ev, span: .thisEvent, commit: false)) != nil { fresh.append((k, ev)); changed = true }
         }
         for (k, id) in map where !keep.contains(k) {
             // Only take off what's still to come or today's: past days stay as a record.
@@ -120,7 +132,11 @@ enum Cal {
             }
             map[k] = nil
         }
-        if changed { try? store.commit() }
+        // A new event has its id only once it's committed: map it after, or the next round adds it again.
+        if changed {
+            if (try? store.commit()) == nil { store.reset(); return } // nothing half-saved; the next round tries again
+            for (k, ev) in fresh { if let id = ev.eventIdentifier { map[k] = id } }
+        }
         if blocks.isEmpty { ud.removeObject(forKey: "dm.cal.map") } else { ud.set(map, forKey: "dm.cal.map") }
     }
 
@@ -150,7 +166,7 @@ enum Cal {
 
     /// New to-dos into the list, and ticks from DayPulse. Returns DayPulse id → reminder id.
     private static func apply(_ ops: [String: Any]) async -> [String: String] {
-        var made: [String: String] = [:], changed = false
+        var made: [String: String] = [:], changed = false, fresh: [(String, EKReminder)] = []
         if let adds = ops["add"] as? [[String: Any]], !adds.isEmpty, let list = ourList() {
             for x in adds.prefix(30) {
                 guard let k = x["k"] as? String, let n = x["n"] as? String else { continue }
@@ -161,7 +177,7 @@ enum Cal {
                 } else {
                     r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day], from: Date())
                 }
-                if (try? store.save(r, commit: false)) != nil { made[k] = r.calendarItemIdentifier; changed = true }
+                if (try? store.save(r, commit: false)) != nil { fresh.append((k, r)); changed = true }
             }
         }
         for (key, on) in [("done", true), ("undone", false)] {
@@ -171,7 +187,10 @@ enum Cal {
                 if (try? store.save(r, commit: false)) != nil { changed = true }
             }
         }
-        if changed { try? store.commit() }
+        if changed {
+            if (try? store.commit()) == nil { store.reset(); return [:] }
+            for (k, r) in fresh { made[k] = r.calendarItemIdentifier }
+        }
         return made
     }
 

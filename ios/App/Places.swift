@@ -73,6 +73,12 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// It also asks iOS where you are now for each place: arriving while the app wasn't watching yet
     /// (or an entry iOS missed) still starts the timer.
     func start() {
+        // Location off: stop watching, so nothing fires from a stale circle.
+        let st = lm.authorizationStatus
+        if st == .denied || st == .restricted {
+            for r in lm.monitoredRegions where r.identifier.hasPrefix("dm.place.") { lm.stopMonitoring(for: r) }
+            return
+        }
         apply()
         for r in lm.monitoredRegions where r.identifier.hasPrefix("dm.place.") { lm.requestState(for: r) }
     }
@@ -116,9 +122,14 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     /// "Use where I am now": the next location fix becomes the place.
     func setHere(_ id: String) {
+        // Location turned off for DoctorMe (or for the whole phone): say so, instead of a fix that never comes.
+        let st = lm.authorizationStatus
+        if st == .denied || st == .restricted {
+            pending = nil; note = "Location is off for DoctorMe. Turn it on in Settings → Privacy & Security → Location Services → DoctorMe."; return
+        }
         pending = id
         note = "Finding where you are…"
-        if lm.authorizationStatus == .notDetermined { lm.requestWhenInUseAuthorization(); return }
+        if st == .notDetermined { lm.requestWhenInUseAuthorization(); return }
         lm.requestLocation()
     }
 
@@ -160,8 +171,10 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
         pending = nil
         var p = places[i]
         p.lat = la; p.lon = lo; p.setAt = Date().timeIntervalSince1970; p.on = true
+        // A rough fix (Precise Location off, or indoors): the circle grows to cover it, so arriving still counts.
+        if acc > p.radius { p.radius = min(1000, (acc / 50).rounded(.up) * 50) }
         places[i] = p
-        note = "\(p.name) set (within \(Int(acc.rounded())) m)."
+        note = acc > 500 ? "\(p.name) set, but only roughly (\(Int(acc.rounded())) m). Turn on Precise Location for DoctorMe for a tighter circle." : "\(p.name) set (within \(Int(acc.rounded())) m)."
     }
 
     private func failed() {
@@ -177,6 +190,9 @@ final class Places: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func fire(_ rid: String, enter: Bool) {
+        // Location turned off since: an old region event isn't a real arrival or departure.
+        let st = lm.authorizationStatus
+        guard st != .denied, st != .restricted else { return }
         guard rid.hasPrefix("dm.place."), let p = places.first(where: { "dm.place." + $0.id == rid }), p.on else { return }
         UserDefaults.standard.set(enter ? "in" : "out", forKey: "p.state." + rid)
         // Leaving the hospital pauses Duty (a lunch break, a walk to another block): coming back

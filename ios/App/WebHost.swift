@@ -66,8 +66,14 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
 
     func show(_ s: Side, url: URL?) {
         if let w = views[s] {
-            // A plain "open the app" link doesn't reload it; one that points somewhere does.
-            if let u = url, u.query != nil || u.fragment != nil { w.load(URLRequest(url: u)) }
+            // A plain "open the app" link doesn't reload it; one that points somewhere does. A link
+            // that only changes the screen (#flow) moves the page there without reloading it.
+            if let u = url, u.query != nil || u.fragment != nil {
+                if s == .dp, u.query == nil, let f = u.fragment, let cur = w.url, cur.host == u.host, cur.path == u.path, !w.isLoading,
+                   let js = try? String(data: JSONSerialization.data(withJSONObject: ["#" + f], options: [.fragmentsAllowed]), encoding: .utf8) {
+                    w.evaluateJavaScript("location.hash = \(js)[0]", completionHandler: nil)
+                } else { w.load(URLRequest(url: u)) }
+            }
         } else {
             views[s] = make(s, url: url)
         }
@@ -339,30 +345,59 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 
+    // No connection and nothing saved yet (the first open, or the site's offline copy was cleared):
+    // a plain screen that says so and tries again, instead of a blank black page.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        guard e.domain == NSURLErrorDomain, e.code != NSURLErrorCancelled else { return }
+        let side = sideOf(webView) ?? .dp
+        let home = (side == .dp ? DM.dpURL : DM.pgURL).absoluteString
+        let target = (e.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap { $0.hasPrefix("https://\(DM.host)/") ? $0 : nil } ?? home
+        let name = side == .dp ? "DayPulse" : "PG27"
+        let html = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+        body{background:#0b0f14;color:#e5e7eb;font:17px -apple-system,system-ui;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;margin:0;padding:24px}
+        h1{font-size:22px;margin:0 0 8px}p{color:#9ca3af;margin:0 0 22px}a{display:inline-block;background:#2dd4bf;color:#04201c;padding:12px 26px;border-radius:14px;font-weight:600;text-decoration:none}
+        </style><div><h1>\(name) can't load</h1><p>You're offline, and it hasn't been saved on this iPhone yet. Connect once and it works offline after.</p>
+        <a href="\(target)">Try again</a></div><script>addEventListener('online',()=>location.href=\(String(reflecting: target)))</script>
+        """
+        webView.loadHTMLString(html, baseURL: nil)
+    }
+
     // MARK: - alert / confirm / prompt
 
-    private func present(_ a: UIAlertController) {
+    /// Shown once nothing else is coming or going. The page waits for its answer, so a pop-up that
+    /// can't be shown (a screen still sliding in or out) answers by itself instead of freezing it.
+    private func present(_ a: UIAlertController, tries: Int = 0, fallback: @escaping () -> Void) {
         var top: UIViewController = self
-        while let p = top.presentedViewController { top = p }
+        while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
+        if top.isBeingPresented || top.isBeingDismissed || top.presentedViewController != nil || view.window == nil {
+            if tries >= 12 { fallback(); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self else { fallback(); return }
+                self.present(a, tries: tries + 1, fallback: fallback)
+            }
+            return
+        }
         top.present(a, animated: true)
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
-        present(a)
+        present(a) { completionHandler() }
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
-        present(a)
+        present(a) { completionHandler(false) }
     }
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
         let a = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
         a.addTextField { $0.text = defaultText }
         a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(nil) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(a.textFields?.first?.text ?? "") })
-        present(a)
+        present(a) { completionHandler(nil) }
     }
 
     // MARK: - Downloads (backups, exports): saved, then the share sheet
