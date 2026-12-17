@@ -34,6 +34,7 @@ import { calStrip } from './calview.js';
 import { wxStrip } from './wxview.js';
 import { todayPro, energyBudget } from '../replan.js';
 import { playSfx } from '../sfx.js';
+import { VW, VH } from '../batcanvas.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
@@ -48,16 +49,12 @@ export function setVibe(d = today()) {
   } catch { /* keep focus */ }
   if (document.documentElement.dataset.vibe !== v) document.documentElement.dataset.vibe = v;
 }
-// An original, angular bat silhouette (68×42), filled from the bottom by the day's completion.
-const BAT = '2,11 12,6 22,5 29,10 31,3 33,8 35,8 37,3 39,10 46,5 56,6 66,11 61,21 56,19 52,29 46,25 40,37 34,41 28,37 22,25 16,29 12,19 7,21';
+// The bat emblem: a live canvas (js/batcanvas.js) filled from the bottom by the day's completion.
+// Its size is in the HTML so a re-render never resets it.
 function batEmblem(pct) {
-  const y = (42 * (1 - pct / 100)).toFixed(1);
+  const dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
   return `<button type="button" class="bat${pct >= 100 ? ' bat-full' : ''}" data-act="bat-break" data-key="bat" aria-label="Today ${pct}% complete. Show the breakdown">
-    <svg viewBox="0 0 68 42" width="68" height="42" aria-hidden="true"><defs><clipPath id="bat-clip"><polygon points="${BAT}"/></clipPath>
-      <linearGradient id="bat-gold" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#E5B84B"/><stop offset="1" stop-color="#F6D365"/></linearGradient></defs>
-      <polygon points="${BAT}" fill="#141922"/>
-      <g clip-path="url(#bat-clip)"><rect class="bat-fill" x="0" y="${y}" width="68" height="${(42 - y).toFixed(1)}" fill="url(#bat-gold)"/>${pct > 0 && pct < 100 ? `<rect class="bat-crest" x="-24" y="${y}" width="24" height="1.6"/>` : ''}</g>
-      <polygon points="${BAT}" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1" stroke-linejoin="miter"/></svg>
+    <canvas class="bat-cv" data-pct="${pct}" width="${VW * dpr}" height="${VH * dpr}" aria-hidden="true"></canvas>
     <span class="bat-pct num">${pct}%</span></button>`;
 }
 function greet(d) {

@@ -2002,3 +2002,7 @@ svg.ic.c18, .sec-l > svg.ic, .hero-hi svg.ic, .bb-h svg.ic, .px-et svg.ic, .px-b
 .fl-i.s-done > .fl-b, .fl-i.s-miss > .fl-b { background: rgba(255, 255, 255, .025); border-left-color: color-mix(in srgb, var(--c, var(--accent)) 45%, transparent); }
 .fl-i.fl-cur > .fl-b { background: color-mix(in srgb, var(--c, var(--accent)) 13%, rgba(255, 255, 255, .02)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c, var(--accent)) 30%, transparent); }
 .fl-i.fl-duty > .fl-b { --c: #38bdf8; }
+
+/* ---------- 9.60 Flagship: live bat canvas ---------- */
+.bat canvas.bat-cv { width: 96px; height: 64px; margin: -11px -14px -11px; display: block; pointer-events: none; }
+.bat.bat-full svg { filter: none; }
