@@ -5,7 +5,7 @@ import { slot, day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, saveP
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
-import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon, addTask, orderDue } from '../tasks.js';
+import { taskBy, liveTask, tookOf, stopTask, tasksOn, isDone, startTask, openAdd, dueNow, lateBy, shortOf, openLater, taskIcon, addTask, orderDue, repeats, autoOf } from '../tasks.js';
 import { liveTaskCard, autoAskRef } from './plan.js';
 import { slipEvents, windows, minsToWindow, winLabel, windowTrigger, chainRate, untagged, trig, suggestExp, startExp, expStatus, studyCost, shutdownMin, shutdownEv, shutdownStats, sinceNoon, tonight, reviewDue, focusFor, measureFocus, mondayOf } from '../coach.js';
 import { haptic, toast, ICON } from '../ui.js';
@@ -91,7 +91,7 @@ export function moves(now = new Date()) {
     // With pace on, "not before" is the pace time when that's later than 2 hours; your reason comes with it.
     const pc = pace(hb), until = Math.max(lastS.at + 2 * 36e5, pc?.next || 0), why1 = reasonFor(hb, lastS.id);
     add({ k: `slip-${lastS.id}`, pri: 95, icon: '🧯', tag: 'Right after a slip', vault: !!hb?.vault, tap: { k: `urge_resisted:${lastS.k}`, l: `Urge beaten · ${showName(hb)}` }, title: `No second one before ${clock(until)}`, ...(why1 ? { quote: why1 } : {}),
-      why: `${showName(hb)} logged at ${clock(lastS.at)}. ${risky ? `${cr.chained} of your last ${cr.of} were followed by another within 2 hours, so the next 2 hours are when one turns into three. ` : cr ? `You usually stop at one: only ${cr.chained} of your last ${cr.of} led to another within 2 hours. Keep it that way. ` : 'The next 2 hours are when one usually turns into more. '}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : 'Get out of the spot where it happened.'}`,
+      why: `${showName(hb)} logged at ${clock(lastS.at)}. ${until > lastS.at + 2 * 36e5 + 6e4 ? `Your pace for today puts the next one at ${clock(until)}. ` : ''}${risky ? `${cr.chained} of your last ${cr.of} were followed by another within 2 hours, so the next 2 hours are when one turns into three. ` : cr ? `You usually stop at one: only ${cr.chained} of your last ${cr.of} led to another within 2 hours. Keep it that way. ` : 'The next 2 hours are when one usually turns into more. '}${t?.plan ? `Your plan for "${t.name.toLowerCase()}": ${t.plan}` : 'Get out of the spot where it happened.'}`,
       go: t ? ['90-s Shield', () => openShield(lastS.k)] : ['What set it off?', () => askTrigger(lastS)],
       alt: gumFor(lastS.k) ? ['Gum for the next one', () => gumWin(lastS.k)] : ['+250 ml water', logWater] });
   }
@@ -269,11 +269,11 @@ export function moves(now = new Date()) {
   { const r = running(), busy = r && ['study', 'gym', 'duty'].includes(r.c), n30 = eventsOn(d).filter(e => e.k === 'app_open' && (+e.v === 2 ? 2 : 1) === 1 && e.at > now.getTime() - 30 * 6e4 && e.at <= now.getTime()).length;
     if (!busy && !pgLive() && H >= 9 && n30 >= 12 && !isSnz(`opens-${d}`))
       add({ k: `opens-${d}-${H}`, pri: 68, icon: '📱', tag: `${n30} opens in 30 min`, title: 'The phone is winning this half hour', why: 'Each open is a small decision, and they\'re stacking up. One 25-minute block, phone in the other room, breaks the loop.', go: ['Start a 25-min block', startStudy], alt: ['Not now', snoozeFor(`opens-${d}`, 45 * 6e4)] }); }
-  // The gym: how many this week against 4, and today's routine, in the evening hours.
-  { const mon = mondayOf(d); let n = 0; for (let x = mon; x <= d; x = addDays(x, 1)) if (fx(x).gym) n++;
+  // The gym: how many this week against your gym days, and today's routine, in the evening hours.
+  { const mon = mondayOf(d), G = repeats().find(rp => autoOf(rp)?.k === 'gym')?.days?.length || 4; let n = 0; for (let x = mon; x <= d; x = addDays(x, 1)) if (fx(x).gym) n++;
     const r = running(), left = 7 - Math.round((Date.parse(d) - Date.parse(mon)) / 864e5), NP = nextPlan(d);
-    if (moment('gym') && H >= 16 && H < 22 && !fx(d).gym && !setsOn(d) && r?.c !== 'gym' && n < 4 && left >= 1 && !isSnz(`gym-${d}`))
-      add({ k: `gym-${d}`, pri: 54 + (4 - n === left ? 8 : 0), icon: '🏋️', tap: { k: 'toggle:gym', l: 'Start gym', live: 1 }, tag: `${n} of 4 this week`, title: `Gym: ${NP[1]}`, why: `${4 - n > left ? `One today makes it ${n + 1} this week. ` : 4 - n === left ? `${4 - n} to go, ${plural(left, 'day')} left: today counts. ` : ''}${NP[3] ? NP[3].items.map(i => `${i.sets}×${i.reps}`).length + ' exercises, ' + NP[3].items.reduce((a, i) => a + i.sets, 0) + ' sets.' : `${NP[2].length} exercises.`} The timer starts when you do.`,
+    if (moment('gym') && H >= 16 && H < 22 && !fx(d).gym && !setsOn(d) && r?.c !== 'gym' && n < G && left >= 1 && !isSnz(`gym-${d}`))
+      add({ k: `gym-${d}`, pri: 54 + (G - n === left ? 8 : 0), icon: '🏋️', tap: { k: 'toggle:gym', l: 'Start gym', live: 1 }, tag: `${n} of ${G} this week`, title: `Gym: ${NP[1]}`, why: `${G - n > left ? `One today makes it ${n + 1} this week. ` : G - n === left ? `${G - n} to go, ${plural(left, 'day')} left: today counts. ` : ''}${NP[3] ? NP[3].items.map(i => `${i.sets}×${i.reps}`).length + ' exercises, ' + NP[3].items.reduce((a, i) => a + i.sets, 0) + ' sets.' : `${NP[2].length} exercises.`} The timer starts when you do.`,
         go: [`Start ${NP[1]}`, () => { startPlan(NP[0]); if (running()?.c !== 'gym') startMoment('gym'); commit(); haptic(2); push('gym'); }], alt: ['Not today', snoozeFor(`gym-${d}`, 12 * 36e5)] }); }
   // Protein: what's left and exactly what closes it.
   { const pp = H >= 15 && H < 22 && meals(d).length ? proteinPlan(d, now) : null;

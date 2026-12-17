@@ -1,7 +1,7 @@
 // The Floor in depth: the whole Floor over 30 days, one screen per Floor item (today's steps,
 // streaks, Strength, 12 weeks), the Full-Build reps, and this week's NEET PG study.
 import { S, h, today, addDays, active, chk, floorDone, floorStats, floorOn, builtOn, floorPct, repsPct, modeOf, tracked, parseD, fmtDay, touch, dur, DOW, peekDay, showName } from '../core.js';
-import { timerOf, usualOf, liveTask, openLink } from '../tasks.js';
+import { timerOf, usualOf, liveTask, openLink, studyGoalDay } from '../tasks.js';
 import { haptic, toast, CHECK } from '../ui.js';
 import { ACT, commit } from '../act.js';
 import { SCREENS, push } from '../nav.js';
@@ -78,7 +78,7 @@ SCREENS.study = { title: () => 'NEET PG study', render() {
   const d = today(), W = studyWeek(d), mv = studyMovers(), lv = pgLive();
   const weeks = [...Array(8)].map((_, i) => i === 7 ? W.done : studyWeek(addDays(mondayOf(d), -7 * (7 - i) + 6)).done);
   const L = days(30), v = L.map(x => tracked(x) || x === d ? paint(x).totals.study || 0 : null), a = avg(v.slice(0, -1));
-  const goalDay = W.goal / 7, hit = v.slice(0, -1).filter(x => x != null && x >= goalDay).length;
+  const goalDay = studyGoalDay(), hit = v.slice(0, -1).filter(x => x != null && x >= goalDay).length;
   const hrs = new Array(24).fill(0);
   for (const x of L) for (const r of paint(x).runs) if (r.cat?.id === 'study') for (let m = r.a; m < r.b; m += 60) hrs[Math.floor(m / 60) % 24] += Math.min(60, r.b - m);
   const hm = Math.max(1, ...hrs), behind = W.pace - W.done;

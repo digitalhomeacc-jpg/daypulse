@@ -11,7 +11,7 @@ import { tlCard, runsBlock } from './map.js';
 import { trig, slipEvents, studyWeek, mondayOf } from '../coach.js';
 import { night } from './health.js';
 import { planGroup } from './plan.js';
-import { tookOf, stepsSrc } from '../tasks.js';
+import { tookOf, stepsSrc, studyGoalDay } from '../tasks.js';
 import { people } from './life.js';
 import { MOODS, COACH, edgeFor } from './today.js';
 
@@ -19,7 +19,7 @@ const FULLMON = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
 export const dayName = d => d === today() ? 'Today' : d === addDays(today(), -1) ? 'Yesterday' : fmtDay(d);
 const short = d => { const x = parseD(d); return `${x.getDate()} ${MON[x.getMonth()]}`; };
 const hrs = m => m >= 600 ? `${Math.round(m / 60)}h` : dur(m); // fits a stat box
-const goalDay = () => Math.max(1, +S.settings.studyWeek || 14) * 60 / 7;
+const goalDay = () => studyGoalDay();
 const pctTone = p => `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})`;
 const back = ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6');
 const rep = (id, p) => `data-act="s-rep" data-s="${id}" data-p="${h(JSON.stringify(p))}"`;

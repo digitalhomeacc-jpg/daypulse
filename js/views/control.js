@@ -135,10 +135,16 @@ export function shareCard(hb) {
     ${un ? `<span class="muted">Not said</span><span class="num">${plural(un, 'time')}</span>` : ''}</div>${w}<p class="hint" style="margin:10px 0 0">${line}</p>`, 'w-sh')}`;
 }
 // One log: when, what it cost, why; delete with ×. Notes stay masked under Stealth or a locked vault.
-const logRow = (hb, e) => { const nt = P[e.id] || e.n, hide = (hb.vault && !vault.open) || S.settings.stealth;
-  return `<div class="row lrow" data-key="e-${e.id}"><button class="grow lnk" ${go('hday', { id: hb.id, d: dayOf(e.at) })}><div class="t num">${fmtDay(dayOf(e.at))} · ${clock(e.at)}${withOf(e) ? ` · ${withOf(e) === 1 ? '🧍 alone' : `👥 ${shareTxt(withOf(e))}`}` : ''}${paidOf(e) ? ` · ${rupee(paidOf(e))}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</button><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
+const logRow = (hb, e, named = false) => { const nt = P[e.id] || e.n, hide = (hb.vault && !vault.open) || S.settings.stealth;
+  return `<div class="row lrow" data-key="e-${e.id}"><button class="grow lnk" ${go('hday', { id: hb.id, d: dayOf(e.at) })}><div class="t num">${named ? `${h(hb.icon || '•')} ${h(showName(hb))} · ` : ''}${fmtDay(dayOf(e.at))} · ${clock(e.at)}${withOf(e) ? ` · ${withOf(e) === 1 ? '🧍 alone' : `👥 ${shareTxt(withOf(e))}`}` : ''}${paidOf(e) ? ` · ${rupee(paidOf(e))}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</button><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
 // Every log of one habit, newest first, a group per day.
 SCREENS.logs = { title: () => 'All logs', render(p) {
+  // No habit named (the Log widget): every habit's logs together, newest first (a locked one stays out).
+  if (!p.id) {
+    const HB = active('habits').filter(x => !(x.vault && !vault.open)), ids = new Set(HB.map(x => x.id)), by = new Map();
+    S.events.filter(e => ids.has(e.k)).slice(-300).reverse().forEach(e => { const d = dayOf(e.at); by.set(d, [...(by.get(d) || []), e]); });
+    return by.size ? [...by].map(([d, es]) => group(`${fmtDay(d)} · ${es.length}`, es.map(e => logRow(habit(e.k), e, true)), `ld-${d}`)).join('') : '<div class="empty">Nothing logged yet.</div>';
+  }
   const hb = habit(p.id); if (!hb) return '<div class="empty">This habit is gone.</div>';
   if (hb.vault && !vault.open) return card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'l-lock');
   const by = new Map(); S.events.filter(e => e.k === hb.id).slice(-300).reverse().forEach(e => { const d = dayOf(e.at); by.set(d, [...(by.get(d) || []), e]); });

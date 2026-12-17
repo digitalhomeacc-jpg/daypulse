@@ -60,9 +60,12 @@ export function applyQuick({ kind, val, note = '', at = Date.now(), id, src = 'a
     if (verb === 'stop' && arg && running()?.c !== arg) return null;
     if (!addEvent(kind, 1, opt)) return null;
     const m = moment(arg);
-    if (verb === 'stop' || (verb === 'toggle' && !m)) { const r = stopMoment(at, { resume: true }); if (r) r.u = Date.now(); return r ? `Stopped ${showName(moment(r.c))}` : 'Nothing was running'; }
+    if (verb === 'stop' || (verb === 'toggle' && !m)) { const tk0 = running()?.task; if (tk0) running().pause = 1; const r = stopMoment(at, { resume: true }); if (tk0) runner.stop?.(); if (r) r.u = Date.now(); return r ? `Stopped ${showName(moment(r.c))}` : 'Nothing was running'; }
     if (!m) return `No moment called "${arg}"`;
+    const tk0 = running()?.task;
     const r = verb === 'start' ? startMoment(arg, at) : toggleMoment(arg, at);
+    /* The routine's own timer stopped from outside: the player stops too (nothing ticked). */
+    if (tk0 && !r && !running()?.task) runner.stop?.();
     for (const b of S.blocks) if (b.b != null && b.b >= at - 1000) b.u = Date.now();
     if (r) r.u = Date.now();
     const back = !r ? running() : null;

@@ -223,6 +223,11 @@ enum Store {
            now - ((l["at"] as? Double) ?? 0) < 600 { return "" }
         if once, let t = lastOnce[app + "|" + kind + "|" + note], now - t < 600 { return "" }
         if once { lastOnce[app + "|" + kind + "|" + note] = now }
+        // A habit log tapped twice within 1.2 s (the widget hadn't redrawn yet) counts once. Water and
+        // other amounts can be tapped twice on purpose, so they're left alone.
+        let amount = kind == "water" || kind.hasPrefix("water") || kind == "drift" || kind.hasPrefix("food") || kind.hasPrefix("meal")
+        if !once, !amount, let l = a.last(where: { ($0["app"] as? String) == app && ($0["kind"] as? String) == kind && ($0["note"] as? String ?? "") == note }),
+           now - ((l["at"] as? Double) ?? 0) < 1200 { return "" }
         let tap: [String: Any] = ["id": id, "app": app, "kind": kind, "val": val, "note": note, "at": now]
         a.append(tap)
         setTaps(a)

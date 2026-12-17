@@ -14,7 +14,7 @@ export function ckCard() {
     <div class="ck-h"><b>What were you doing, ${hm(o.h)}–${hm(o.h + 60)}?</b>${L.length > 1 ? `<span class="faint small num">1 of ${L.length}</span>` : ''}</div>
     <p class="hint" style="margin:2px 0 8px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
     <div class="chips flat">${ms.map(m => chip('m', m.id, `${h(m.icon || '⏱')} ${h(showName(m))}`)).join('')}${dk.map(x => chip('d', x.id, `⏳ ${h(x.name)}`)).join('')}${chip('idle', '', '⏳ Just idle')}</div>
-    <div class="ck-in"><input class="in sm" data-in="ck-txt" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button></div>
+    <div class="ck-in"><input class="in sm" data-in="ck-txt" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button>${L.length > 2 ? `<button class="link small" data-act="ck-skip-all">Skip all ${L.length}</button>` : ''}</div>
   </div>`;
 }
 const done = msg => { if (!msg) return; haptic(); commit(); toast(msg); };
@@ -44,3 +44,5 @@ ACT['ck-save'] = async el => {
 };
 const SPLIT = /\b(then|and|till|until|after|before|from)\b|,|\d/i;
 ACT['ck-skip'] = el => { skipHour(+el.dataset.h); haptic(); commit(); };
+// A backlog of hours: clear them all without saying anything (nothing is logged, nothing counts as idle).
+ACT['ck-skip-all'] = () => { const L = openHours(); for (const o of L) skipHour(o.h); haptic(); commit(); toast(`Skipped ${L.length} hours · nothing logged`); };
