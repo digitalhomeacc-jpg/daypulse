@@ -23,10 +23,10 @@ const RULES = [
   ['study', /\b(study|studying|anki|q-?bank|revis\w*|lecture|neet|pyqs?|mcqs?|notes|chapter|marrow|prepladder)\b/i],
   ['gym', /\b(gym|lift\w*|barbell|workout|push-?ups?|pull-?ups?|squats?|deadlifts?|bench|cardio|run|running|exercise|training)\b/i],
   ['craft', /\b(guitar|music|piano|build\w*|code|coding|craft|draw\w*|sketch\w*)\b/i],
-  ['gang', /\b(gang|friends|hang ?out)\b/i],
+  ['gang', /\b(gang|friends?|social|hang ?out|party)\b/i],
   ['poker', /\bpoker\b/i],
   ['sleep', /\b(sleep|nap)\b/i],
-  ['routine', /\b(brush\w*|teeth|shower|bath|skincare|skin|clean\w*|room|desk|laundry|clothes|shave|groom\w*|hygiene|cook\w*|meals?|dishes|tidy)\b/i],
+  ['routine', /\b(brush\w*|teeth|shower|bath|skincare|skin|clean\w*|room|desk|laundry|clothes|shave|groom\w*|hygiene|cook\w*|meals?|breakfast|lunch|dinner|dishes|tidy)\b/i],
 ];
 const STOP = new Set(['real', 'hours', 'with', 'time', 'playing', 'scrolling', 'screen', 'focus', 'break', 'night', 'game', 'neet', 'and']);
 export const timerable = () => active('moments').filter(m => m.id !== 'screen');
@@ -108,8 +108,18 @@ function tick(d, key, on = true, at = Date.now()) {
   const r = day(d);
   if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
-  // A routine (brush + shower + skincare) done = each of its Floor items done.
-  if (on && key.startsWith('r:')) { const rp = repeats().find(x => `r:${x.id}` === key); for (const id of rp?.items || []) if (active('floor').some(f => f.id === id)) tick(d, `f:${id}`); }
+  // A routine (brush + shower + skincare) done = each of its steps & Floor items done (marked rtw: so untick restores cleanly).
+  if (on && key.startsWith('r:')) {
+    const rp = repeats().find(x => `r:${x.id}` === key);
+    for (const s of stepsOf(rp, d)) {
+      const sk = `rs:${key}:${s.f || s.n}`;
+      if (!r.c[sk]) r.c[sk] = Math.round(at);
+      if (s.f) {
+        const f = active('floor').find(x => x.id === s.f);
+        if (f && !floorDone(d, f)) { tick(d, `f:${s.f}`, true, at); r.c[`rtw:${key}:${s.f}`] = 1; }
+      }
+    }
+  }
   // Its Floor twin goes with it (and only a tick made this way is undone with it).
   if (key.startsWith('t:')) { const t = (r.tasks || []).find(x => `t:${x.id}` === key), tw = t && !t.items ? floorTwin(t.name) : null;
     if (tw) { if (on && !r.c[`f:${tw.id}`]) { tick(d, `f:${tw.id}`); r.c[`tw:${key}`] = 1; } else if (!on && r.c[`tw:${key}`]) { delete r.c[`tw:${key}`]; tick(d, `f:${tw.id}`, false); } } }
@@ -139,6 +149,21 @@ export function setDone(d, key, on = true, at = Date.now()) { if (on) tick(d, ke
 export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; return v > 0 ? v : null; }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
+  if (r.c) {
+    delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`dt:${key}`];
+    for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`)) delete r.c[k];
+    if (key.startsWith('r:')) {
+      for (const k of Object.keys(r.c)) if (k.startsWith(`rtw:${key}:`)) {
+        const id = k.slice(`rtw:${key}:`.length); delete r.c[k];
+        if (r.c[`f:${id}`]) tick(d, `f:${id}`, false);
+      }
+      const rp = repeats().find(x => `r:${x.id}` === key);
+      for (const s of stepsOf(rp, d)) {
+        const f = s.f && active('floor').find(x => x.id === s.f);
+        if (f && floorOwner(d, s.f) === key && floorDone(d, f)) tick(d, `f:${s.f}`, false);
+      }
+    }
+  }
   if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
   stampDay(d);
 }
@@ -259,13 +284,13 @@ function askView() {
   const chips = [...new Set([...CHIPS, ...(t.est ? [t.est] : []), ...(u ? [u] : [])])].sort((a, b) => a - b);
   return `<div class="tk-h"><span class="tk-ok">${CHECK}</span><span class="grow"><b>${h(t.name)}</b><small>${live ? 'Done.' : `Done on ${d}.`} How long did it take?</small></span></div>
     <div class="chips tk-c">${chips.map(n => `<button class="chip${tm === n ? ' on' : ''}${n === t.est ? ' est' : ''}" data-act="tk-min" data-v="${n}">${dur(n)}</button>`).join('')}</div>
-    <p class="hint tk-u">${[t.est ? `You planned ${dur(t.est)}` : '', u ? `usually ${dur(u)}` : '', 'optional'].filter(Boolean).join(' · ')}${m && live ? `. It goes on your map as ${h(showName(m))}.` : '.'}</p>
+    <p class="hint tk-u">${[t.est ? `You planned ${dur(t.est)}` : '', u ? `usually ${dur(u)}` : '', 'optional'].filter(Boolean).join(' · ')}${m && live ? `. Counted under ${h(showName(m))}.` : '.'}</p>
     ${m && live ? `<div class="tk-or"><span>or</span></div><button class="btn block tk-go" data-act="tk-start" style="--c:${m.color || 'var(--accent)'}"><span>${h(m.icon || '▶')}</span> Just starting · play it</button>
       <p class="hint" style="text-align:center">It plays step by step with what's next, and ticks itself with the real time when you tap Next.</p>` : ''}
     <button class="btn primary block" data-act="tk-skip" style="margin-top:10px">Done</button>
-    ${ask.pick ? pickRow(t, m) : `<div class="tk-f"><button class="link small" data-act="tk-pick">⏱ ${m ? h(showName(m)) : 'No timer'} · change</button><button class="link small faint" data-act="tk-noask">Don't ask</button></div>`}`;
+    ${ask.pick ? pickRow(t, m) : `<div class="tk-f"><button class="link small" data-act="tk-pick">⏱ ${m ? h(showName(m)) : 'No group'} · change</button><button class="link small faint" data-act="tk-noask">Don't ask</button></div>`}`;
 }
-const pickRow = (t, m) => `<div class="lbl" style="margin:14px 0 8px">Which timer is "${h(t.name)}"?</div><div class="chips">${timerable().map(x => `<button class="chip${m?.id === x.id ? ' on' : ''}" data-act="tk-set" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${!m ? ' on' : ''}" data-act="tk-set" data-v="none">No timer</button></div>`;
+const pickRow = (t, m) => `<div class="lbl" style="margin:14px 0 8px">Which group is "${h(t.name)}"?</div><div class="chips">${timerable().map(x => `<button class="chip${m?.id === x.id ? ' on' : ''}" data-act="tk-set" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${!m ? ' on' : ''}" data-act="tk-set" data-v="none">No group</button></div>`;
 // Link a task to a timer: Floor items and reps keep it for good, a planned task for that day.
 export function setLink(d, key, v) {
   const t = taskBy(d, key); if (!t) return;
@@ -295,7 +320,7 @@ ACT['tk-tick'] = el => {
   if (beforeTick(d, key)) return;
   if (key.startsWith('pg:') && !chk(d, key) && pgDone(d, key.slice(3))) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
   if (!key.startsWith('pg:') && taskBy(d, key)?.it?.pg && !chk(d, key) && pgDone(d, taskBy(d, key).it.pg)) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
-  const was = isDone(d, key); tick(d, key, !was); haptic(); commit(); afterTick(d, key, was);
+  const was = isDone(d, key); if (was) untick(d, key); else tick(d, key, true); haptic(); commit(); afterTick(d, key, was);
   if (!was && d === today() && key.startsWith('t:')) { const L = tasksOn(d).filter(t => t.kind === 'plan'); if (L.length >= 2 && L.every(t => isDone(d, t.key))) setTimeout(() => { haptic(2); confetti(); toast(`Everything you planned today: done. ${L.length} of ${L.length}.`); }, 450); }
 };
 ACT['tk-play'] = el => {
@@ -372,12 +397,12 @@ function addView() {
     ${draft.when === 'wake' ? `<p class="hint">It's the first thing on your screen when you're up (your Sleep timer ends, the Watch sees you wake, or you open the app), and its timer starts by itself. Slept in? It offers a short version instead of letting it slide.</p>` : ''}
     <div class="lbl">How long will it take?</div>
     <div class="chips tk-c" style="margin:8px 0 6px">${[10, 15, 20, 30, 45, 60, 90, 120, 180].map(n => `<button class="chip${draft.est === n ? ' on' : ''}" data-act="tk-est" data-v="${n}">${dur(n)}</button>`).join('')}<label class="chip mins${draft.est && ![10, 15, 20, 30, 45, 60, 90, 120, 180].includes(draft.est) ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tk-mins" value="${draft.est && ![10, 15, 20, 30, 45, 60, 90, 120, 180].includes(draft.est) ? draft.est : ''}" placeholder="Other"> min</label></div>
-    <p class="hint tk-tmr">⏱ Timer: <b data-tk-auto>${auto ? `${h(auto.icon || '')} ${h(showName(auto))}` : 'its own'}</b> · <button class="link small" data-act="tk-apick">change</button> · <button class="link small" data-act="tk-rep">🔁 Repeat it</button></p>
-    ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">Its own timer</button><button class="chip" data-act="tk-mnew">＋ New timer</button></div>` : ''}
-    ${draft.mnew ? `<div class="card tk-mnew" data-key="tk-mnew" style="padding:10px 12px;margin:0 0 10px"><div class="lbl" style="margin-top:0">A new timer</div>
-      <div class="hstack" style="gap:8px"><input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="tk-mi" value="${h(draft.mnew.icon)}" aria-label="Icon"><input class="in" data-in="tk-mn" value="${h(draft.mnew.name)}" placeholder="Name, e.g. Chores" aria-label="Timer name"></div>
+    <p class="hint tk-tmr">⏱ Group: <b data-tk-auto>${auto ? `${h(auto.icon || '')} ${h(showName(auto))}` : 'none'}</b> · <button class="link small" data-act="tk-apick">change</button> · <button class="link small" data-act="tk-rep">🔁 Repeat it</button></p>
+    ${draft.pick ? `<div class="chips" style="margin:4px 0 10px">${timerable().map(x => `<button class="chip${auto?.id === x.id ? ' on' : ''}" data-act="tk-aset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button class="chip${draft.m === 'none' ? ' on' : ''}" data-act="tk-aset" data-v="none">No group</button><button class="chip" data-act="tk-mnew">＋ New group</button></div>` : ''}
+    ${draft.mnew ? `<div class="card tk-mnew" data-key="tk-mnew" style="padding:10px 12px;margin:0 0 10px"><div class="lbl" style="margin-top:0">A new group</div>
+      <div class="hstack" style="gap:8px"><input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="tk-mi" value="${h(draft.mnew.icon)}" aria-label="Icon"><input class="in" data-in="tk-mn" value="${h(draft.mnew.name)}" placeholder="Name, e.g. Chores" aria-label="Group name"></div>
       <div class="chips flat" style="margin:8px 0">${[['good', 'Counts as productive'], ['bad', 'Leisure']].map(([k, l]) => `<button class="chip${draft.mnew.kind === k ? ' on' : ''}" data-act="tk-mk" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="hstack" style="gap:8px"><button class="btn sm primary" data-act="tk-madd">Add timer</button><button class="btn sm" data-act="tk-mnew">Cancel</button></div></div>` : ''}
+      <div class="hstack" style="gap:8px"><button class="btn sm primary" data-act="tk-madd">Add group</button><button class="btn sm" data-act="tk-mnew">Cancel</button></div></div>` : ''}
     <div class="tk-2"><button class="btn primary" data-act="tk-add">${ed ? 'Save' : draft.d > t0 ? 'Plan it' : 'Add'}</button>${ed ? '<button class="btn danger" data-act="tk-del">Remove</button>' : draft.d === t0 && !draft.at && draft.when !== 'wake' ? '<button class="btn" data-act="tk-add" data-go="1">Add & start now</button>' : ''}</div>`;
 }
 INPUT['tk-note'] = el => { if (draft) draft.note = el.value; };
@@ -388,7 +413,7 @@ ACT['tk-nloff'] = () => { if (!draft) return; keepName(); draft.nlOff = true; re
 CHANGE['tk-date'] = el => { if (!draft || !el.value) return; keepName(); draft.d = el.value < today() ? today() : el.value; haptic(); refreshSheet(); };
 // Return in the name box saves, like a native form.
 addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="tk-name"]') && draft) { e.preventDefault(); ACT['tk-add']({ dataset: {} }); } });
-INPUT['tk-name'] = el => { if (!draft) return; draft.name = el.value; const nl = document.querySelector('[data-tk-nl]'); if (nl) nl.innerHTML = nlHint(el.value); const a = draft.m ? null : autoTimer(el.value), b = document.querySelector('[data-tk-auto]'); if (b && !draft.m) b.textContent = a ? `${a.icon || ''} ${showName(a)}` : 'its own'; };
+INPUT['tk-name'] = el => { if (!draft) return; draft.name = el.value; const nl = document.querySelector('[data-tk-nl]'); if (nl) nl.innerHTML = nlHint(el.value); const a = draft.m ? null : autoTimer(el.value), b = document.querySelector('[data-tk-auto]'); if (b && !draft.m) b.textContent = a ? `${a.icon || ''} ${showName(a)}` : 'none'; };
 const keepName = () => { if (!draft) return; const q = k => document.querySelector(`[data-in="${k}"]`)?.value; const v = q('tk-name'), n = q('tk-note'), b = q('tk-sub'); if (v != null) draft.name = v; if (n != null) draft.note = n; if (b != null) draft.subTxt = b; };
 ACT['tk-day'] = el => { if (!draft) return; keepName(); draft.d = el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-when'] = el => { if (!draft) return; keepName(); const v = el.dataset.v; draft.when = v; if (v !== 'at') draft.at = ''; else if (!draft.at) draft.at = ''; haptic(); refreshSheet(); if (v === 'at') setTimeout(() => document.querySelector('[data-ch="tk-at"]')?.focus(), 200); };
@@ -402,7 +427,7 @@ ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est ==
 CHANGE['tk-mins'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.est = v >= 1 ? Math.min(600, v) : null; haptic(); refreshSheet(); };
 ACT['tk-del'] = () => { if (!draft?.id) return; const d = draft.d0, id = draft.id; closeSheet(); ACT['tk-drop']({ dataset: { d, id } }); };
 ACT['tk-apick'] = () => { if (draft) { keepName(); draft.pick = !draft.pick; refreshSheet(); } };
-// A timer that doesn't exist yet, made right here; the task then uses it.
+// A group that doesn't exist yet, made right here; the task then uses it.
 const MCOL = ['#38bdf8', '#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#a78bfa', '#2dd4bf', '#eab308', '#fb7185', '#22c55e'];
 ACT['tk-mnew'] = () => { if (!draft) return; keepName(); draft.mnew = draft.mnew ? null : { name: '', icon: '⏱', kind: 'good' }; haptic(); refreshSheet();
   if (draft.mnew) setTimeout(() => document.querySelector('[data-in="tk-mn"]')?.focus(), 80); };
@@ -411,12 +436,12 @@ INPUT['tk-mi'] = el => { if (draft?.mnew) draft.mnew.icon = el.value; };
 ACT['tk-mk'] = el => { if (!draft?.mnew) return; keepName(); draft.mnew.kind = el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-madd'] = () => {
   if (!draft?.mnew) return; keepName();
-  const n = String(draft.mnew.name || '').trim(); if (!n) { toast('Give the timer a name'); return; }
+  const n = String(draft.mnew.name || '').trim(); if (!n) { toast('Give the group a name'); return; }
   const same = active('moments').find(m => [m.name, m.alias].some(x => String(x || '').trim().toLowerCase() === n.toLowerCase()));
   if (same) { draft.m = same.id; draft.mnew = null; draft.pick = false; toast(`${showName(same)} already exists: using it`); refreshSheet(); return; }
   const m = { id: `m${uid()}`, name: n, alias: n, icon: String(draft.mnew.icon || '').trim() || '⏱', color: MCOL[(S.lists.moments || []).length % MCOL.length], kind: draft.mnew.kind === 'bad' ? 'bad' : 'good' };
   (S.lists.moments ||= []).push(m); draft.m = m.id; draft.mnew = null; draft.pick = false;
-  haptic(); save(); toast(`New timer: ${m.icon} ${n}`); refreshSheet();
+  haptic(); save(); toast(`New group: ${m.icon} ${n}`); refreshSheet();
 };
 ACT['tk-aset'] = el => { if (!draft) return; draft.m = el.dataset.v; draft.pick = false; haptic(); refreshSheet(); };
 ACT['tk-us'] = el => { if (!draft) return; const s = usualTasks(draft.d)[+el.dataset.i]; if (!s) return; draft.name = s.name; draft.est = s.real || s.est || null; draft.m = s.m || null; haptic(); refreshSheet(); };
@@ -473,8 +498,8 @@ export function openLink(d, key) { linkFor = { d, key }; openSheet(linkView, { o
 function linkView() {
   if (!linkFor) return ''; const t = taskBy(linkFor.d, linkFor.key); if (!t) return '';
   const m = timerOf(t.it), auto = autoTimer(t.name);
-  return `<h3>Which timer?</h3><p class="lead">"${h(t.name)}" belongs to this Map timer: ticking it can put its time there, and stopping this timer can tick it.</p>
-    <div class="chips">${timerable().map(x => `<button class="chip${m?.id === x.id ? ' on' : ''}" data-act="tk-lset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}${auto?.id === x.id ? ' · from its name' : ''}</button>`).join('')}<button class="chip${!m ? ' on' : ''}" data-act="tk-lset" data-v="none">No timer</button></div>`;
+  return `<h3>Which group?</h3><p class="lead">"${h(t.name)}" belongs to this group: time spent on it counts toward this group's totals.</p>
+    <div class="chips">${timerable().map(x => `<button class="chip${m?.id === x.id ? ' on' : ''}" data-act="tk-lset" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}${auto?.id === x.id ? ' · from its name' : ''}</button>`).join('')}<button class="chip${!m ? ' on' : ''}" data-act="tk-lset" data-v="none">No group</button></div>`;
 }
 ACT['tk-lset'] = el => { if (!linkFor) return; setLink(linkFor.d, linkFor.key, el.dataset.v); haptic(); commit(); closeSheet(); };
 
@@ -716,7 +741,6 @@ export const PRESETS = [
   { name: 'Haircut', icon: '💈', n: 28, est: 45 },
   { name: 'Gym', icon: '🏋️', days: [1, 2, 4, 5], at: '18:30', est: 75 },
   { name: 'Dinner', icon: '🍱', at: '21:00', est: 30, order: 45 },
-  { name: 'Study 3h', icon: '📚', est: 180 },
   { name: 'Walk 8k steps', icon: '👣' },
   { name: '140g protein', icon: '🍗' },
   { name: '3L water', icon: '💧' },
@@ -765,7 +789,7 @@ function repeatView() {
     </div>` : '';
   return `<div class="rp-top" data-key="rp-top"><h3>${live ? 'Edit repeat' : 'New repeat'}</h3>${live ? '<span class="rp-saved">✓ Saves as you go</span>' : ''}</div>
     ${live ? '' : `<div class="chips draft" style="padding:0 0 12px">${PRESETS.map((p, i) => `<button class="chip" data-act="rp-pre" data-i="${i}">${p.icon} ${h(p.name)}</button>`).join('')}</div>`}
-    <div class="rp-name" data-key="rp-name"><button class="rp-ic${R.iconPick ? ' on' : ''}" data-act="rp-icons" aria-label="Change its icon">${h(icon)}</button><input class="in" data-in="rp-name" value="${h(R.name)}" maxlength="60" placeholder="Laundry · Morning routine · Study 3h" autocomplete="off"></div>
+    <div class="rp-name" data-key="rp-name"><button class="rp-ic${R.iconPick ? ' on' : ''}" data-act="rp-icons" aria-label="Change its icon">${h(icon)}</button><input class="in" data-in="rp-name" value="${h(R.name)}" maxlength="60" placeholder="Laundry · Morning routine · Gym" autocomplete="off"></div>
     ${R.iconPick ? `<div class="rp-icons" data-key="rp-icons">${ICONS.map(i => chip(icon === i, 'rp-icon', i, i, ' ic')).join('')}<label class="chip ic any"><input data-in="rp-ic" maxlength="8" placeholder="Any" aria-label="Any emoji"></label></div>` : ''}
     <div class="lbl">Repeats</div>
     <div class="rp-week" data-key="rp-week" role="group" aria-label="Days of the week">${W.map((w, i) => chip(!R.n && R.days?.includes(i), 'rp-day', i, w, ' rp-d')).join('')}</div>
@@ -775,12 +799,12 @@ function repeatView() {
     <div class="chips flat" style="margin:8px 0 8px">${chip(!R.at && R.when !== 'wake', 'rp-anytime', null, 'Any time')}${chip(R.when === 'wake', 'rp-wake', null, '☀️ First thing after waking')}<label class="chip tpick${R.at ? ' on' : ''}">🕐 ${R.at ? hm(hhmm(R.at)) : 'At a time'}<input type="time" data-ch="rp-at" value="${h(R.at || '')}" aria-label="At a time"></label></div>
     ${R.at ? `<div class="chips flat" style="margin:0 0 8px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => chip(alarmOf(R) === v, 'rp-alarm', v, l)).join('')}</div>` : ''}
     ${R.at && (MEALISH.test(R.name || '') || +R.order) ? orderBox(R.order, 'rp-order') : ''}
-    ${R.at || R.when === 'wake' ? `<label class="tgl-row"><span>Start its timer by itself${R.at ? ` at ${hm(hhmm(R.at))}` : ' when you\'re up'}, and ask if you're on it</span><button class="chip${R.noauto ? '' : ' on'}" data-act="rp-auto">${R.noauto ? 'Off' : 'On'}</button></label>` : ''}
+    ${R.at || R.when === 'wake' ? `<label class="tgl-row"><span>Start its timer by itself${R.at ? ` at ${hm(hhmm(R.at))}` : ' when you\'re up'}, and ask if you\'re on it</span><button class="chip${R.noauto ? '' : ' on'}" data-act="rp-auto">${R.noauto ? 'Off' : 'On'}</button></label>` : ''}
     ${R.items?.length || R.steps?.length ? stepsBox(R) : ''}
     ${R.items?.length || R.steps?.length ? '' : `<div class="lbl">How long</div>
     <div class="chips flat" style="margin:8px 0 12px">${EST.map(n => chip(+R.est === n, 'rp-est', n, dur(n))).join('')}<label class="chip mins${nE ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="rp-mins" value="${nE ? R.est : ''}" placeholder="Other"> min</label></div>`}
-    <div class="lbl">Its timer on the Map</div>
-    <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No timer')}</div>
+    <div class="lbl">Its group</div>
+    <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No group')}</div>
     ${timerOf(R)?.id === 'gym' ? gymBox(R.gp, 'rp-gp') : ''}
     <div class="lbl">${R.items?.length || R.steps?.length ? 'Floor items in it' : 'Make it a routine: pick its Floor items'}</div>
     <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
@@ -970,7 +994,7 @@ const laterOf = (d, key) => { const v = peekDay(d)?.c?.[`l:${key}`]; return /^\d
 export function dueNow(now = Date.now()) {
   const d = today(), M = minIn(d, now), lt = liveTask(), w = wakeAt(d), out = [];
   for (const t of tasksOn(d)) {
-    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`]) continue;
+    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`v:${t.key}`] === 'miss') continue;
     const at = laterOf(d, t.key) || t.at;
     if (at) {
       const a = slot(hhmm(at)), win = Math.max(+t.est || 30, 30) + 30;

@@ -37,7 +37,7 @@ function mainView() {
     ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
   </div>
   <div class="grouped">
-    ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, moments, foods')}
+    ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, groups, foods')}
     ${navRow('s-goals', ICON.target, '#ff453a', 'Goals & Baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
     ${navRow('s-data', ICON.box, '#30d158', 'Data & Backup', 'Export, import, health files')}
   </div>

@@ -239,6 +239,7 @@ enum Live {
             // the routine card is its card).
             if !J(s["run"]).isNil, !J(s["run"])["task"].bool, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) { list.append(old) }
         } else if app == "dp" {
+            if kind == "shutdown" { list = list.filter { ($0["id"] as? String) != "routine" } }
             let run = J(s["run"])
             // Sleep never gets a Lock Screen card.
             if !run.isNil, kind.hasPrefix("toggle:") || kind.hasPrefix("start:") || kind == "task", !kind.hasSuffix(":sleep"), kind != "shutdown" {

@@ -248,16 +248,18 @@ public struct LiveTimerProgressRing: View {
     @ViewBuilder
     private var ringLayer: some View {
         if !slot.isPaused, let interval = slot.progressInterval(referenceDate: referenceDate) {
-            ProgressView(
-                timerInterval: interval,
-                countsDown: slot.isPrimaryCountdown(referenceDate: referenceDate)
-            ) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
+            let span = max(1, interval.upperBound.timeIntervalSince(interval.lowerBound))
+            let elapsed = min(span, max(0, referenceDate.timeIntervalSince(interval.lowerBound)))
+            let raw = elapsed / span
+            let fraction = slot.isPrimaryCountdown(referenceDate: referenceDate) ? max(0, 1 - raw) : raw
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.16), lineWidth: lineWidth)
+                Circle()
+                    .trim(from: 0, to: max(0.001, min(1, fraction)))
+                    .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
             }
-            .progressViewStyle(.circular)
-            .tint(tint)
         } else if let fraction = slot.pausedProgressFraction {
             ZStack {
                 Circle()

@@ -284,8 +284,20 @@ public enum WidgetUISymbols {
             case "🪥": return "sparkles"
             case "🧹": return "square.grid.2x2.fill"
             case "☀️", "☀": return "sun.max.fill"
-            case "🍛", "🍱": return "fork.knife"
+            case "🍛", "🍱", "🍗": return "fork.knife"
             case "⏱", "⏱️": return "timer"
+            case "💨": return "wind"
+            case "🌫️": return "cloud.fog.fill"
+            case "⏸", "⏸️": return "pause.fill"
+            case "🟩": return "leaf.fill"
+            case "🧯": return "shield.lefthalf.filled"
+            case "⚠️", "⚠": return "exclamationmark.triangle.fill"
+            case "📌": return "pin.fill"
+            case "🪄": return "wand.and.stars"
+            case "🔁": return "repeat"
+            case "🏥": return "cross.case.fill"
+            case "🔋": return "battery.75percent"
+            case "🎯": return "target"
             default: break
             }
         }

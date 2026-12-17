@@ -76,10 +76,11 @@ enum DMSnap {
         }
     }
     static let days = ["M", "T", "W", "T", "F", "S", "S"]
-    /// The last seven days' first letters, ending today.
-    static func lastSeven() -> [String] {
+    /// The last seven days' first letters, ending on the snapshot's waking day (4 AM rollover).
+    static func lastSeven(for s: J = J(nil)) -> [String] {
         let cal = Calendar.current, letters = ["S", "M", "T", "W", "T", "F", "S"]
-        return (0..<7).map { i in letters[cal.component(.weekday, from: cal.date(byAdding: .day, value: i - 6, to: Date()) ?? Date()) - 1] }
+        let end = s["d"].str.flatMap { DateFormatter.dmDay.date(from: $0) } ?? Date().addingTimeInterval(-4 * 3600)
+        return (0..<7).map { i in letters[cal.component(.weekday, from: cal.date(byAdding: .day, value: i - 6, to: end) ?? end) - 1] }
     }
     static func tick(_ ok: Bool) -> String { ok ? "checkmark.circle.fill" : "circle" }
 }
@@ -98,7 +99,7 @@ struct DMTimerTile: View {
             Image(systemName: t.symbolName).font(.system(size: big ? 30 : 18, weight: .semibold)).foregroundStyle(color).widgetAccentable()
             Text(t.name).font(.system(size: big ? 15 : 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             if t.isRunning, let a = t.startedAt {
-                upTimer(a).font(.system(size: big ? 22 : 13, weight: .bold, design: .rounded)).monospacedDigit().multilineTextAlignment(.center)
+                upTimer(a).font(.system(size: big ? 22 : 13, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).multilineTextAlignment(.center).widgetAccentable()
             } else {
                 Text(t.isPaused ? "Paused" : "Start").font(.system(size: big ? 13 : 11)).foregroundStyle(.secondary)
             }
@@ -179,9 +180,10 @@ struct TimersProvider: AppIntentTimelineProvider {
 struct DMDoctorView: View {
     @Environment(\.widgetFamily) private var family
     let e: PickEntry
+    var compact = false
     /// 1 done, 2 halfway, 0 missed, 3 today still open, 4 leave, 5 no answer in PG27, nil nothing due.
     private func dot(_ v: Double?, _ c: Color) -> some View {
-        let size: CGFloat = family == .systemLarge ? 16 : 11
+        let size: CGFloat = !compact && family == .systemLarge ? 16 : compact ? 13 : 11
         let n = v.map { Int($0) } ?? -1
         return ZStack {
             switch n {
@@ -199,27 +201,30 @@ struct DMDoctorView: View {
     private static let colors: [String: String] = ["duty": "#64d2ff", "gym": "#ff9f0a", "fuel": "#30d158", "sleep": "#bf5af2", "study": "#4cc9c0", "clean": "#ffd60a"]
 
     var body: some View {
-        let W = e.s["dw"], big = family == .systemLarge
-        VStack(alignment: .leading, spacing: big ? 10 : 4) {
+        let W = e.s["dw"], big = !compact && family == .systemLarge
+        VStack(alignment: .leading, spacing: big ? 10 : compact ? 5 : 4) {
             HStack {
                 DMKicker(text: "Doctor mode · week", color: dmTeal)
                 Spacer()
-                Text(W["s"].num.map { "\(Int($0))%" } ?? "–").font(.system(size: big ? 22 : 15, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(W["s"].num.map { "\(Int($0))%" } ?? "–").font(.system(size: big ? 22 : compact ? 18 : 15, weight: .bold, design: .rounded)).monospacedDigit()
             }
             HStack(spacing: 0) {
-                Text("").frame(width: big ? 86 : 64, alignment: .leading)
+                Text("").frame(width: big ? 86 : compact ? 74 : 64, alignment: .leading)
                 ForEach(0..<7, id: \.self) { i in Text(DMSnap.days[i]).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
                 Text("").frame(width: 30)
             }
             ForEach(Array(W["p"].arr.enumerated()), id: \.offset) { _, p in
                 let c = Color(hex: Self.colors[p["k"].str ?? ""] ?? "#4cc9c0"), v = p["v"].arr
                 HStack(spacing: 0) {
-                    HStack(spacing: 3) { Glyph(emoji: p["i"].str ?? "", size: big ? 13 : 11); Text(p["n"].str ?? "").font(.system(size: big ? 13 : 11, weight: .semibold)).lineLimit(1) }.frame(width: big ? 86 : 64, alignment: .leading)
+                    HStack(spacing: 3) { Glyph(emoji: p["i"].str ?? "", size: big ? 13 : 11); Text(p["n"].str ?? "").font(.system(size: big ? 13 : compact ? 12 : 11, weight: .semibold)).lineLimit(1) }.frame(width: big ? 86 : compact ? 74 : 64, alignment: .leading)
                     ForEach(0..<7, id: \.self) { i in dot(i < v.count ? v[i].num : nil, c).frame(maxWidth: .infinity) }
                     Text("\(Int(p["got"].num ?? 0))/\(Int(p["goal"].num ?? 0))").font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
                 }
             }
-            if big { Spacer(minLength: 0); Text("Filled: done · faded: halfway · red: missed · ring: today, still open").font(.system(size: 10)).foregroundStyle(.secondary) }
+            if big || compact {
+                if big { Spacer(minLength: 0) }
+                Text("Filled: done · faded: halfway · red: missed · ring: today, still open").font(.system(size: compact ? 9 : 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
     }
 }
@@ -233,11 +238,11 @@ struct DMGlanceView: View {
         let s = e.s, w = DMSnap.counter(s, "water"), all = Today.items(s)
         let water = WidgetUIFormat.waterCompact(w?["cnt"].int ?? 0), done = "\(all.filter(\.ok).count)/\(all.count)"
         if family == .accessoryInline {
-            Text("💧\(water) · ✓ \(done)\(s["score"].num.map { " · Day \(Int($0))" } ?? "")")
+            Text(Image(systemName: "drop.fill")) + Text(" \(water) · ") + Text(Image(systemName: "checkmark")) + Text(" \(done)\(s["score"].num.map { " · Day \(Int($0))" } ?? "")")
         } else {
             VStack(alignment: .leading, spacing: 1) {
                 Text(s["score"].num.map { "Day \(Int($0)) · \(s["lvl"].str ?? "")" } ?? "Today").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
-                Text("💧 \(water)  ·  ✓ \(done) done").font(.system(size: 13)).lineLimit(1)
+                HStack(spacing: 4) { Image(systemName: "drop.fill").font(.system(size: 10)); Text("\(water) · \(done) done").font(.system(size: 13)).lineLimit(1) }
                 if let p = s["pv"]["e"].num, p > 0, let t = s["pv"]["tk"].num {
                     Text("planned \(dur(p)) · took \(dur(t))").font(.system(size: 13)).lineLimit(1)
                 } else if let n = all.first(where: { !$0.ok }) {

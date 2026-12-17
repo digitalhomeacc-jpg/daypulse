@@ -40,13 +40,13 @@ enum LockAction: String {
     }
 
     /// Tonight's shutdown time: a time after midnight belongs to the coming night.
-    static func shutdown(_ s: J) -> ShutdownActionInput {
+    static func shutdown(_ s: J, now: Date = Date()) -> ShutdownActionInput {
         let sh = s["shut"], done = sh["done"].bool
         guard let t = sh["t"].num else {
             return ShutdownActionInput(targetTime: nil, targetLabel: "Night", isDoneTonight: done)
         }
-        var at = Calendar.current.startOfDay(for: Date()).addingTimeInterval(t * 60)
-        let hour = Calendar.current.component(.hour, from: Date())
+        var at = Calendar.current.startOfDay(for: now).addingTimeInterval(t * 60)
+        let hour = Calendar.current.component(.hour, from: now)
         if t < 12 * 60 && hour >= 12 { at = at.addingTimeInterval(24 * 3600) }
         return ShutdownActionInput(targetTime: at, targetLabel: hm(t), isDoneTonight: done,
                                    onTimeNights: sh["n"].int > 0 ? sh["ok"].int : nil, trackedNights: sh["n"].int > 0 ? sh["n"].int : nil)
@@ -61,6 +61,8 @@ private struct LockActionView: View {
     var body: some View {
         if !e.ok || e.s.isNil {
             Image(systemName: "iphone.slash").widgetAccentable()
+        } else if action == .shutdown {
+            Button(intent: TapIntent(app: "dp", kind: action.kind)) { face }.buttonStyle(.plain)
         } else {
             Button(intent: QuickTapIntent(kind: action == .urge ? LockAction.urgeKind(e.s, e.pick) : action.kind)) { face }.buttonStyle(.plain)
         }
@@ -74,8 +76,27 @@ private struct LockActionView: View {
         case .urge:
             if round { UrgeBeatenAccessoryCircularView(input: LockAction.urge(e.s, e.pick)) } else { UrgeBeatenAccessoryRectangularView(input: LockAction.urge(e.s, e.pick), referenceDate: e.date) }
         case .shutdown:
-            if round { ShutdownAccessoryCircularView(input: LockAction.shutdown(e.s)) } else { ShutdownAccessoryRectangularView(input: LockAction.shutdown(e.s), referenceDate: e.date) }
+            if round { ShutdownAccessoryCircularView(input: LockAction.shutdown(e.s, now: e.date)) } else { ShutdownAccessoryRectangularView(input: LockAction.shutdown(e.s, now: e.date), referenceDate: e.date) }
         }
+    }
+}
+
+private struct ShutdownProvider: TimelineProvider {
+    func placeholder(in context: Context) -> PickEntry { PickEntry(date: Date(), s: J(nil), ok: true) }
+    func getSnapshot(in context: Context, completion: @escaping (PickEntry) -> Void) { completion(entry(Date())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<PickEntry>) -> Void) {
+        let now = Date(), first = entry(now)
+        var list = [first]
+        let sh = LockAction.shutdown(first.s, now: now)
+        if !sh.isDoneTonight, let target = sh.targetTime, target > now, target < now.addingTimeInterval(24 * 3600) {
+            list.append(entry(target))
+        }
+        completion(Timeline(entries: list, policy: .after(now.addingTimeInterval(15 * 60))))
+    }
+    private func entry(_ d: Date) -> PickEntry {
+        Box.hello()
+        let ok = DM.shared
+        return PickEntry(date: d, s: Store.snap("dp"), ok: ok, why: ok ? "" : DM.diagnosis)
     }
 }
 
@@ -98,7 +119,7 @@ struct UrgeLockWidget: Widget {
         AppIntentConfiguration(kind: "dm.lock.urge", intent: UrgeConfig.self, provider: UrgeProvider()) { e in
             LockActionView(action: .urge, e: e)
                 .containerBackground(for: .widget) { Color.clear }
-                .widgetURL(habitURL(Hab.pick(e.s, e.pick)?.id))
+                .widgetURL(habitURL(LockAction.urgeHabit(e.s, e.pick)?["id"].str))
         }
         .configurationDisplayName("Urge beaten")
         .description("Urges beaten today for one habit, named on the widget. Tap when you've ridden one out. Edit Widget picks the habit.")
@@ -106,7 +127,16 @@ struct UrgeLockWidget: Widget {
     }
 }
 struct ShutdownLockWidget: Widget {
-    var body: some WidgetConfiguration { lockWidget(.shutdown, name: "Shutdown", about: "Tonight's shutdown. Tap to log it and start Sleep.") }
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "dm.lock.shutdown", provider: ShutdownProvider()) { e in
+            LockActionView(action: .shutdown, e: e)
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(URL(string: "doctorme://dp#today"))
+        }
+        .configurationDisplayName("Shutdown")
+        .description("Tonight's shutdown. Tap to log it and start Sleep.")
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular])
+    }
 }
 
 // MARK: - Controls
@@ -135,7 +165,7 @@ struct UrgeControl: ControlWidget {
 struct ShutdownControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "dm.control.shutdown") {
-            ControlWidgetButton(action: QuickTapIntent(kind: "shutdown")) { Label("Shutdown", systemImage: "moon.zzz.fill") }
+            ControlWidgetButton(action: TapIntent(app: "dp", kind: "shutdown")) { Label("Shutdown", systemImage: "moon.zzz.fill") }
         }
         .displayName("Shutdown")
         .description("Logs your shutdown and starts Sleep.")

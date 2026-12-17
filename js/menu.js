@@ -1,7 +1,7 @@
 // The task menu: long-press any task (or tap its ⋯) for everything you can do with it, in one
 // sheet: start or stop it, done (and how long it took), later, skip, its length, its timer, edit
 // it, move it to tomorrow, its history, remove it. Repeats get pause and their full editor.
-import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, showName, touch, uid } from './core.js';
+import { slot, nowMin, S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, showName, touch, uid } from './core.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
@@ -44,25 +44,26 @@ function view() {
   const T = today(), done = isDone(d, key), lt = liveTask(), on = lt?.key === key && lt.d === d, took = tookOf(d, key);
   const past = d < T, fut = d > T, it = t.it, skipped = chk(d, `x:${key}`), auto = autoOf(it), pg = t.kind === 'pg', m = timerOf(it);
   const at = peekDay(d)?.c?.[`l:${key}`] || t.at;
+  const miss = peekDay(d)?.c?.[`v:${key}`] === 'miss' && (!at || d !== T || nowMin() >= slot(mins(at)));
   const meta = [KIND[t.kind], t.kind === 'repeat' ? scheduleText(it) : t.wake ? '☀️ First thing' : at ? `🕐 ${hm(mins(at))}` : '', pg ? PG_KIND[t.pg?.kind] : '', !pg && t.est ? dur(t.est) : '', pauseText(it), d !== T ? (fut ? (d === addDays(T, 1) ? 'tomorrow' : fmtDay(d)) : fmtDay(d)) : ''].filter(Boolean).join(' · ');
   const Q = [];
   const measured = !['steps', 'protein', 'water', 'sleep', 'duty'].includes(auto?.k);
-  if (!past && !fut && measured && !(pg && done)) Q.push(on ? [IC.stop, 'Stop', 'tm-play', ' on'] : [IC.play, 'Start', 'tm-play']);
+  if (!past && !fut && measured && !(pg && done) && (!miss || on)) Q.push(on ? [IC.stop, 'Stop', 'tm-play', ' on'] : [IC.play, 'Start', 'tm-play']);
   if (!fut) Q.push(done ? [IC.undo, 'Not done', 'tm-tick', ' dim'] : [IC.done, 'Done', 'tm-tick', ' good']);
   if (!past && !fut && !done && !['floor', 'rep'].includes(t.kind)) Q.push([IC.later, 'Later', 'tm-later', ' warn']);
   if (!past && !done && ['plan', 'repeat', 'pg'].includes(t.kind)) Q.push(skipped ? [IC.undo, 'Unskip', 'tm-skip', ' dim'] : [IC.skip, fut ? 'Skip it' : 'Skip today', 'tm-skip', ' dim']);
   const hd = holder(d, t), est = +hd?.est || null;
   const rows = [];
   if (done && measured && !pg) rows.push(['tm-took', '⏱', took ? `Took ${dur(took)}` : 'How long did it take?', took ? 'Change the time it took' : 'Give it a time: it lands on your map', '']);
-  const live = !past && !fut && measured && !pg && !done;
+  const live = !past && !fut && measured && !pg && !done && !miss;
   if (live) rows.push(['tm-focus', '🎯', on ? 'Focus mode' : 'Start in Focus mode', 'Full screen: the timer, the steps, nothing else', '›']);
   if (live && !on && !took) rows.push(['tm-two', '⏳', 'Just 2 minutes', 'Start it for two minutes. Stopping after is fine', '']);
   if (['plan', 'repeat'].includes(t.kind)) rows.push(['tm-star', '⭐', it.star ? 'Not important' : 'Mark important', it.star ? 'Back to its usual place' : 'Goes to the top of the list, with a star', '']);
-  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', 'Name, day, time and alarm, timer, note, checklist', '›']);
-  if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', 'Schedule, time, icon, timer · pause, skip next, duplicate', '›']);
+  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', 'Name, day, time and alarm, group, note, checklist', '›']);
+  if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', 'Schedule, time, icon, group · pause, skip next, duplicate', '›']);
   if (t.kind === 'floor') rows.push(['tm-edit', '✏️', 'Customize the Floor', 'Rename, reorder, add or retire items', '›']);
   if (t.kind === 'rep') rows.push(['tm-edit', '✏️', 'Edit personality reps', 'Rename, add or retire reps', '›']);
-  if (!pg && measured) rows.push(['tm-link', m?.icon || '⏱', `Timer: ${m ? showName(m) : 'its own'}`, 'Which Map timer its time goes to', '›']);
+  if (!pg && measured) rows.push(['tm-link', m?.icon || '⏱', `Group: ${m ? showName(m) : 'none'}`, 'Which group its time counts toward', '›']);
   if (!past && !done && (t.kind === 'plan' || pg) && d === T) rows.push(['tm-tmr', '☀️', 'Tomorrow, first thing', 'Off today; waiting for you when you wake', '']);
   rows.push(['tm-hist', '📊', 'History & analysis', 'Done rate, plan vs real time, when you start it', '›']);
   if (t.kind === 'floor') rows.push(['tm-streak', '🔥', 'Streak & calendar', 'Every day it was done or missed', '›']);

@@ -145,10 +145,10 @@ struct GymView: View {
     @ViewBuilder private func idle(_ g: GymState) -> some View {
         switch family {
         case .accessoryCircular:
-            Gauge(value: Double(min(g.n7, 4)), in: 0...4) { Text("🏋️") } currentValueLabel: { Text("\(g.n7)") }.gaugeStyle(.accessoryCircular).widgetAccentable()
+            Gauge(value: Double(min(g.n7, 4)), in: 0...4) { Image(systemName: "dumbbell.fill") } currentValueLabel: { Text("\(g.n7)") }.gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text("🏋️ Gym · \(g.n7) this week").font(.system(size: 13, weight: .semibold)).lineLimit(1).widgetAccentable()
+                HStack(spacing: 4) { Image(systemName: "dumbbell.fill").font(.system(size: 11, weight: .semibold)); Text("Gym · \(g.n7) this week").font(.system(size: 13, weight: .semibold)).lineLimit(1) }.widgetAccentable()
                 Text(g.npN.isEmpty ? "No plan yet" : "Next: \(g.npN)").font(.system(size: 12)).lineLimit(1)
                 Text(g.npX.prefix(2).joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -176,7 +176,7 @@ struct GymView: View {
         let c = g.current
         switch family {
         case .accessoryCircular:
-            Gauge(value: Double(min(g.sets, max(g.planned, 1))), in: 0...Double(max(g.planned, 1))) { Text("🏋️") } currentValueLabel: { Text("\(g.sets)") }
+            Gauge(value: Double(min(g.sets, max(g.planned, 1))), in: 0...Double(max(g.planned, 1))) { Image(systemName: "dumbbell.fill") } currentValueLabel: { Text("\(g.sets)") }
                 .gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
@@ -206,7 +206,10 @@ struct GymView: View {
                     DMKicker(text: g.name ?? "Gym", color: gymColor)
                     if let c {
                         Text(c.n).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(c.progress + (c.up ? " · ⬆️ up a step" : "")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 3) {
+                            Text(c.progress)
+                            if c.up { Text("·"); Image(systemName: "arrow.up").font(.system(size: 10, weight: .bold)); Text("up a step") }
+                        }.font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
                         DMBig(text: c.setText, size: 22)
                         RestLine(g: g, now: e.date)
                         Spacer(minLength: 0)
@@ -220,8 +223,16 @@ struct GymView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: family == .systemLarge ? 7 : 4) {
-                    if let on = g.on { (Text("⏱ ") + upTimer(on)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(gymColor) }
-                    ForEach(Array(g.ex.prefix(family == .systemLarge ? 8 : 4).enumerated()), id: \.offset) { i, x in
+                    if let on = g.on {
+                        HStack(spacing: 3) {
+                            Image(systemName: "timer").font(.system(size: 11, weight: .bold))
+                            upTimer(on).lineLimit(1).minimumScaleFactor(0.72)
+                        }.font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(gymColor)
+                    }
+                    let limit = family == .systemLarge ? 8 : 4
+                    let start = g.cur >= 0 ? max(0, min(g.cur - 1, g.ex.count - limit)) : 0
+                    let slice: [(offset: Int, element: GymEx)] = g.ex.isEmpty ? [] : Array(Array(g.ex.enumerated())[start..<min(g.ex.count, start + limit)])
+                    ForEach(slice, id: \.offset) { i, x in
                         HStack(spacing: 5) {
                             Image(systemName: x.done ? "checkmark.circle.fill" : i == g.cur ? "arrow.right.circle.fill" : "circle")
                                 .font(.system(size: 12)).foregroundStyle(x.done ? WidgetUIPalette.positive : i == g.cur ? gymColor : .secondary)
@@ -289,7 +300,9 @@ private struct FuelBar: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.2))
-                    Capsule().fill(color).frame(width: max(4, geo.size.width * min(1, max(0, frac)))).widgetAccentable()
+                    if frac > 0 {
+                        Capsule().fill(color).frame(width: max(4, geo.size.width * min(1, frac))).widgetAccentable()
+                    }
                 }
             }.frame(height: 6)
         }
@@ -318,7 +331,7 @@ struct FuelView: View {
         Button(intent: QuickTapIntent(kind: "water", val: f.gl)) { BodyButton(text: "+\(Int(f.gl)) ml", symbol: "drop.fill", color: WidgetUIPalette.water) }.buttonStyle(.plain)
     }
     @ViewBuilder private func next(_ f: FuelState) -> some View {
-        if let k = f.nxK {
+        if let k = f.nxK, !k.isEmpty {
             Button(intent: QuickTapIntent(kind: k)) { BodyButton(text: "\(f.nxN) · \(Int(f.nxP)) g", symbol: "plus", color: fuelColor, filled: true) }.buttonStyle(.plain)
         }
     }
@@ -327,12 +340,16 @@ struct FuelView: View {
         let f = FuelState(e.s)
         switch family {
         case .accessoryCircular:
-            Gauge(value: min(f.p, f.pg), in: 0...f.pg) { Text("🍗") } currentValueLabel: { Text("\(Int(f.p))") }.gaugeStyle(.accessoryCircular).widgetAccentable()
+            Gauge(value: min(f.p, f.pg), in: 0...f.pg) { Image(systemName: "fork.knife") } currentValueLabel: { Text("\(Int(f.p))") }.gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Text("🍗 \(Int(f.p)) of \(Int(f.pg)) g protein").font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).widgetAccentable()
+                HStack(spacing: 4) { Image(systemName: "fork.knife").font(.system(size: 11, weight: .semibold)); Text("\(Int(f.p)) of \(Int(f.pg)) g protein").font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }.widgetAccentable()
                 Gauge(value: min(f.p, f.pg), in: 0...f.pg) { EmptyView() }.gaugeStyle(.accessoryLinearCapacity)
-                Text([f.kg > 0 ? "\(Int(f.k)) kcal" : nil, f.wg > 0 || f.w > 0 ? "💧 \(f.litres) L" : nil].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 11)).lineLimit(1)
+                HStack(spacing: 4) {
+                    if f.kg > 0 { Text("\(Int(f.k)) kcal") }
+                    if f.kg > 0 && (f.wg > 0 || f.w > 0) { Text("·") }
+                    if f.wg > 0 || f.w > 0 { Image(systemName: "drop.fill").font(.system(size: 9)); Text("\(f.litres) L") }
+                }.font(.system(size: 11)).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
         case .systemSmall:
             VStack(spacing: 6) {
@@ -342,7 +359,7 @@ struct FuelView: View {
                     Text(f.gap > 0 ? "\(Int(f.gap)) g to go" : "✓").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                 }
                 ProteinRing(f: f).frame(width: 74, height: 74)
-                if f.nxK != nil { next(f) } else { water(f) }
+                if let k = f.nxK, !k.isEmpty { next(f) } else { water(f) }
             }
         default:
             HStack(alignment: .top, spacing: 12) {
@@ -422,9 +439,38 @@ struct BatteryView: View {
         case .accessoryCircular:
             Gauge(value: Double(v), in: 0...5) { Image(systemName: "battery.75percent") } currentValueLabel: { Text(v > 0 ? "\(v)" : "–") }.gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 3) {
-                Text(v > 0 ? "🔋 Battery \(v)/5 · \(moodWords[v])" : "🔋 How full are you?").font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
-                HStack(spacing: 3) { ForEach(1...5, id: \.self) { n in MoodButton(n: n, on: n == v) } }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) { Image(systemName: "battery.75percent").font(.system(size: 11, weight: .semibold)); Text(v > 0 ? "Battery \(v)/5 · \(moodWords[v])" : "How full are you?").font(.system(size: 12, weight: .semibold)).lineLimit(1) }.widgetAccentable()
+                if v == 0 {
+                    HStack(spacing: 5) {
+                        ForEach([(2, "Low"), (3, "OK"), (5, "Full")], id: \.0) { n, label in
+                            Button(intent: QuickTapIntent(kind: "mood:\(n)")) {
+                                Text(label).font(.system(size: 12, weight: .bold, design: .rounded)).lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 28)
+                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.16)))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                    HStack(spacing: 5) {
+                        Button(intent: QuickTapIntent(kind: "mood:\(max(1, v - 1))")) {
+                            Image(systemName: "minus").font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(v <= 1 ? 0.08 : 0.16)))
+                        }.buttonStyle(.plain).disabled(v <= 1)
+                        Button(intent: QuickTapIntent(kind: "mood:\(v)")) {
+                            Text("\(v)/5").font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.28)))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.primary.opacity(0.7), lineWidth: 1.2))
+                        }.buttonStyle(.plain)
+                        Button(intent: QuickTapIntent(kind: "mood:\(min(5, v + 1))")) {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(v >= 5 ? 0.08 : 0.16)))
+                        }.buttonStyle(.plain).disabled(v >= 5)
+                    }
+                }
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
@@ -438,7 +484,7 @@ struct BatteryView: View {
                         ForEach(0..<7, id: \.self) { i in
                             VStack(spacing: 2) {
                                 Capsule().fill(m7[i] > 0 ? moodColors[m7[i]] : Color.secondary.opacity(0.2)).frame(height: max(4, CGFloat(m7[i]) * 5))
-                                Text(DMSnap.lastSeven()[i]).font(.system(size: 8)).foregroundStyle(.secondary)
+                                Text(DMSnap.lastSeven(for: e.s)[i]).font(.system(size: 8)).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -483,7 +529,7 @@ private struct PGItemRow: View {
         HStack(spacing: 8) {
             Link(destination: x.url) {
                 HStack(spacing: 6) {
-                    Text(x.kind == "rev" ? "🔁" : "🎬").font(.system(size: 13))
+                    Glyph(emoji: x.kind == "rev" ? "🔁" : "🎬", size: 13)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(x.t).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75).strikethrough(x.ok).foregroundStyle(x.ok ? .secondary : .primary)
                         if !compact { Text("\(x.s)\(x.m > 0 ? " · \(x.m)m" : "")").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
@@ -517,7 +563,10 @@ struct PGListView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("PG27 · \(done) of \(n) done").font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
                     ForEach(Array(left.prefix(2).enumerated()), id: \.offset) { _, x in
-                        Text("\(x.kind == "rev" ? "🔁" : "🎬") \(x.t)").font(.system(size: 12)).lineLimit(1)
+                        HStack(spacing: 4) {
+                            Image(systemName: x.kind == "rev" ? "repeat" : "play.rectangle.fill").font(.system(size: 10, weight: .semibold))
+                            Text(x.t).font(.system(size: 12)).lineLimit(1)
+                        }
                     }
                     if left.isEmpty { Text("All done for today ✓").font(.system(size: 12)) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -547,7 +596,8 @@ struct PGListView: View {
                         Text("No revisions or lectures due today.").font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     } else {
-                        ForEach(Array(items.prefix(family == .systemLarge ? 8 : 3).enumerated()), id: \.offset) { _, x in
+                        let ordered = left + items.filter(\.ok)
+                        ForEach(Array(ordered.prefix(family == .systemLarge ? 8 : 3).enumerated()), id: \.offset) { _, x in
                             PGItemRow(x: x, compact: family != .systemLarge && items.count > 2)
                         }
                         Spacer(minLength: 0)

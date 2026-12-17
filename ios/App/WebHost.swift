@@ -22,6 +22,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     private(set) var side: Side = .dp
     private var downloads: [ObjectIdentifier: URL] = [:]
     private var reloadTimer: Timer?
+    private var lastReload = Date.distantPast
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -34,6 +35,18 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
             DispatchQueue.main.async { NotificationCenter.default.post(name: .dmTaps, object: nil) }
         }, Taps.name, nil, .deliverImmediately)
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        pushSafeArea()
+    }
+
+    private func pushSafeArea(to target: WKWebView? = nil) {
+        let ins = view.safeAreaInsets
+        let js = "document.documentElement.style.setProperty('--ios-sat','\(Int(round(ins.top)))px');document.documentElement.style.setProperty('--ios-sab','\(Int(round(ins.bottom)))px');"
+        if let target { target.evaluateJavaScript(js, completionHandler: nil); return }
+        for w in views.values { w.evaluateJavaScript(js, completionHandler: nil) }
     }
 
     // MARK: - Views
@@ -82,6 +95,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         for (k, v) in views { v.isHidden = k != s }
         if let w = views[s] {
             view.bringSubviewToFront(w)
+            pushSafeArea(to: w)
             // Back on this side: the page takes in what the other one just changed (PG27's plan in
             // DayPulse's card), since a hidden web view never gets a visibility change of its own.
             if was != s { w.evaluateJavaScript("window.dispatchEvent(new Event('dm-shown'))", completionHandler: nil) }
@@ -144,6 +158,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     // Back from the background: each page takes in widget taps and sends a fresh snapshot.
     func foreground() {
         setupCheck(force: false)
+        pushSafeArea()
         poke()
         Task { await Live.sync() }
     }
@@ -199,7 +214,8 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             if app == "dp", let w = m.webView { sendSteps(to: w) }
             if app == "dp" { Spotlight.refresh(); SoundFollow.cur = Store.snap("dp")["run"]["mid"].str }
             Task { await Live.sync() }
-            reloadSoon()
+            let immediate = (d["now"] as? Int == 1) || (d["now"] as? Bool == true)
+            reloadSoon(immediate: immediate)
         case "drain":
             guard let app = d["app"] as? String, let w = m.webView else { return }
             if app == "dp" { sendSteps(to: w, force: true) }
@@ -304,12 +320,28 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
-    private func reloadSoon() {
+    private func reloadWidgetsNow() {
         reloadTimer?.invalidate()
-        reloadTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false) { _ in
-            WidgetCenter.shared.reloadAllTimelines()
-            ControlCenter.shared.reloadAllControls()
+        reloadTimer = nil
+        lastReload = Date()
+        WidgetCenter.shared.reloadAllTimelines()
+        ControlCenter.shared.reloadAllControls()
+    }
+
+    private func reloadSoon(immediate: Bool = false) {
+        reloadTimer?.invalidate()
+        if immediate && Date().timeIntervalSince(lastReload) >= 0.35 {
+            reloadWidgetsNow()
+            return
         }
+        reloadTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
+            self?.reloadWidgetsNow()
+        }
+    }
+
+    func background() {
+        reloadWidgetsNow()
+        Task { await Live.sync() }
     }
 
     // MARK: - Navigation
@@ -350,6 +382,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { pushSafeArea(to: webView) }
 
     // No connection and nothing saved yet (the first open, or the site's offline copy was cleared):
     // a plain screen that says so and tries again, instead of a blank black page.

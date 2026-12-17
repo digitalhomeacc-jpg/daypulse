@@ -32,7 +32,9 @@ export function history(n = 60) {
       const done = isDone(d, t.key), took = tookOf(d, t.key), st = startOf(d, t.key);
       // No timer: a tick says when it ended, so it started about its length before that.
       const at = r.c?.[`l:${t.key}`] || t.at || null, dt = done && !st ? doneAt(d, t.key) : null;
-      const late = at && st ? Math.round(minOfDay(st) - hhmm(at)) : at && dt && dayOf(dt) === d ? Math.round(minOfDay(dt) - (t.est || 30) - hhmm(at)) : null;
+      const am = at ? slot(hhmm(at)) : null;
+      const dtM = dt ? minIn(d, dt) : null;
+      const late = am != null && st ? Math.round(slot(minIn(d, st)) - am) : am != null && dtM != null && dtM >= 0 && dtM < 1680 ? Math.round(slot(dtM) - (t.est || 30) - am) : null;
       // Floor items and reps are on every day: they only count where something happened.
       if ((t.kind === 'floor' || t.kind === 'rep') && !done && !took) continue;
       out.push({ d, id: tid(t), key: t.key, kind: t.kind, name: t.name, est: t.est || null, took: took || null, done, at, st, late, moved: t.it?.moved || null, moves: +t.it?.moves || 0, wake: !!t.wake, m: timerOf(t.it), it: t.it });
@@ -55,7 +57,7 @@ export function taskStats(id, n = 60) {
     id, name: R[0].name, kind: R[0].kind, key: R[0].key, m: R[0].m, it: R[0].it, rows: R,
     n: past.length, done: dn.length, rate: past.length ? dn.length / past.length : null,
     est: median(R.map(x => x.est)), real, ratio, both: both.length,
-    late: median(lates), lates: lates.length, onTime: lates.length ? lates.filter(x => x <= 10).length / lates.length : null, lateBy: median(lates.filter(x => x > 10)), nLate: lates.filter(x => x > 10).length,
+    late: median(lates), lates: lates.length, onTime: lates.length ? lates.filter(x => Math.abs(x) <= 10).length / lates.length : null, lateBy: median(lates.filter(x => x > 10)), nLate: lates.filter(x => x > 10).length,
     moved: R.filter(x => x.moved).length, wd, hrs,
     suggest: real && R[0].est && Math.abs(real - R[0].est) >= 5 ? Math.max(5, Math.round(real / 5) * 5) : null,
   };
@@ -72,7 +74,7 @@ export function allTasks(n = 28) {
 export function startStats(n = 28) {
   const L = history(n).filter(x => x.late != null);
   const lt = L.filter(x => x.late > 10);
-  return { n: L.length, late: median(L.map(x => x.late)), onTime: L.length ? L.filter(x => x.late <= 10).length / L.length : null, lateBy: median(lt.map(x => x.late)), nLate: lt.length, worst: [...L].sort((a, b) => b.late - a.late).slice(0, 5) };
+  return { n: L.length, late: median(L.map(x => x.late)), onTime: L.length ? L.filter(x => Math.abs(x) <= 10).length / L.length : null, lateBy: median(lt.map(x => x.late)), nLate: lt.length, worst: [...L].sort((a, b) => b.late - a.late).slice(0, 5) };
 }
 
 // One day: the plan (tasks with a time and length) against the timers that ran.
@@ -82,8 +84,12 @@ export function dayPlan(d) {
   const r = peekDay(d), L = tasksOn(d).filter(t => t.kind !== 'floor' && t.kind !== 'rep' && !autoOf(t.it));
   const items = L.map(t => {
     const at = r?.c?.[`l:${t.key}`] || t.at || null, st = startOf(d, t.key), took = tookOf(d, t.key), done = isDone(d, t.key);
-    const dt = done ? doneAt(d, t.key) : null, dm = dt ? minIn(d, dt) : null; // past 1440 when done after midnight (a night shift, or late)
-    return { t, at: at ? slot(hhmm(at)) : null, st: st ? minIn(d, st) : null, took, done, dt: dm, est: t.est || null, late: at && st ? Math.round(minIn(d, st) - slot(hhmm(at))) : null };
+    const dt = done ? doneAt(d, t.key) : null;
+    const am = at ? slot(hhmm(at)) : null;
+    const stM = st ? slot(minIn(d, st)) : null;
+    const dtM0 = dt ? minIn(d, dt) : null;
+    const dm = dtM0 != null && dtM0 >= 0 && dtM0 < 1680 ? slot(dtM0) : dtM0; // past 1440 when done after midnight (a night shift, or late)
+    return { t, at: am, st: stM, took, done, dt: dm, est: t.est || null, late: am != null && stM != null ? Math.round(stM - am) : null };
   }).filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg' || x.done || x.took);
   // Kept inside the day's own 24 hours (a timer that ran on past midnight is cut at it, never drawn backwards).
   const cl = m => Math.max(0, Math.min(1440, m));

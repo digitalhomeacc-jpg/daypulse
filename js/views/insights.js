@@ -1,7 +1,7 @@
 // Insights: 30-day consistency, where the hours go, and correlations from your own data.
 // Each one says how many days it's based on, and stays quiet until there's enough.
 import { briefAll } from '../brief.js';
-import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak } from '../core.js';
+import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak, dayOf, minOfDay, hm, removeBlock } from '../core.js';
 import { ICON } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { days, pct, go, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
@@ -13,6 +13,7 @@ import { openReview } from './review.js';
 import { ACT, commit } from '../act.js';
 import { haptic, toast, bar } from '../ui.js';
 import { openEditor } from './editor.js';
+import { openBlockEdit } from './map.js';
 import { topBar } from './today.js';
 import { score, openQs, fx } from '../analysis.js';
 import { streak as jStreak } from '../journal.js';
@@ -119,7 +120,7 @@ export function render() {
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
     row({ id: 'flow', key: 'ins-blocks', icon: '🌊', title: 'Flow', sub: 'Today as it moves: on time, late or missed', value: '' }),
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
-    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which timers build you and which are time sinks')(fx(today())), value: '' }),
+    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which groups build you and which are time sinks')(fx(today())), value: '' }),
     row({ id: 'rules', key: 'ins-rules', icon: '📌', title: 'Rules for tomorrow', sub: (L => L.length ? `Today: ${h(L[0].text)}${L.length > 1 ? ` +${L.length - 1}` : ''}` : 'Decide at night, see it first thing, kept or broken counted')(rulesOn()), value: '' }),
     row({ id: 'helped', key: 'ins-helped', icon: '🌱', title: 'What helped', sub: 'Of the things you do on purpose, which your better days had', value: '' }),
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
@@ -169,18 +170,25 @@ SCREENS.hours = { title: () => 'Your week', render() {
   // Sleep as the Health app counts it: each night's total, not minutes per calendar day.
   const nights7 = D.reduce((a, d) => { const s = sleepHours(d); return s ? { sum: a.sum + s.h * 60, n: a.n + 1 } : a; }, { sum: 0, n: 0 });
   return `${card(weekStack(tot).replace('class="stack"', 'class="stack lg"'), 'hw-s')}
-    ${group('Last 7 days', cats.map(m => m.id === 'sleep' && nights7.n ? row({ id: 'sleep', key: 'r-sleep7', icon: h(m.icon), title: h(showName(m)), sub: `${dur(nights7.sum / nights7.n)} a night, ${nights7.n} ${nights7.n === 1 ? 'night' : 'nights'}`, value: dur(nights7.sum) })
+    ${group('Time by group · Last 7 days', cats.map(m => m.id === 'sleep' && nights7.n ? row({ id: 'sleep', key: 'r-sleep7', icon: h(m.icon), title: h(showName(m)), sub: `${dur(nights7.sum / nights7.n)} a night, ${nights7.n} ${nights7.n === 1 ? 'night' : 'nights'}`, value: dur(nights7.sum) })
       : row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(tot.inbed ? [row({ id: 'sleep', key: 'inbed', icon: '🛏️', title: 'In bed, awake', sub: `${dur(tot.inbed / 7)} a day, beyond Watch sleep`, value: dur(tot.inbed) })] : [], unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
     ${note(pgLinked() ? 'Sleep, duty and study come straight from PG27.' : '')}
     ${related([['day', { d: today() }, '🗺️', 'Today on the Map'], ['study', null, '📚', 'NEET PG study']])}`;
 } };
 
-SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Moment'; }, render(p) {
-  const m = active('moments').find(x => x.id === p.id); if (!m) return '<div class="empty">Not a moment any more.</div>';
+SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Group'; }, render(p) {
+  const m = active('moments').find(x => x.id === p.id); if (!m) return '<div class="empty">Not a group any more.</div>';
   const L = days(14), v = L.map(d => tracked(d) || d === today() ? paint(d).totals[m.id] || 0 : null), a = avg(v.slice(0, -1).filter(x => x != null));
+  const entries = m.vault ? [] : S.blocks.filter(b => b.c === m.id).sort((x, y) => y.a - x.a).slice(0, 30);
+  const entCard = entries.length ? `${sec('Today & recent entries', 'mo-eh')}<div class="card flush" data-key="mo-ent">${entries.map(b => {
+    const d = dayOf(b.a), mins = Math.max(1, Math.round(((b.b ?? Date.now()) - b.a) / 6e4)), dLab = d === today() ? 'Today' : d === addDays(today(), -1) ? 'Yesterday' : fmtDay(d);
+    const span = `${hm(minOfDay(b.a))}–${b.b == null ? 'now' : hm(minOfDay(b.b))}`;
+    return `<div class="frow" data-key="mo-e-${h(b.id)}"><button class="row" data-act="mo-bedit" data-id="${h(b.id)}" data-d="${d}"><span class="em">${h(m.icon || '⏱')}</span><span class="grow"><div class="t">${h(dLab)} · ${span}</div>${b.note ? `<div class="s">${h(b.note)}</div>` : ''}</span><span class="rv num">${b.b == null ? 'running' : dur(mins)}</span></button><button class="fx" data-act="mo-bdel" data-id="${h(b.id)}" aria-label="Delete entry">×</button></div>`;
+  }).join('')}</div>` : '';
   return `${stats([[dur(v[v.length - 1] || 0), 'today'], [a == null ? '–' : dur(a), 'a day, 2 weeks'], [v.filter(x => x).length, 'days with it']])}
     ${sec('14 days')}${card(bars(v, { dayList: L, color: m.color, fmt: dur }), 'mo-b')}
-    ${related([['hours', null, '⏱️', 'Your week'], ['day', { d: today() }, '🗺️', 'Today on the Map']])}`;
+    ${entCard}
+    ${related([['hours', null, '⏱️', 'Your week'], ['day', { d: today() }, '🗓️', 'Today on the Map']])}`;
 } };
 
 SCREENS.studylink = { title: () => 'Habits vs study', render() {
@@ -206,5 +214,11 @@ ACT['i-review'] = el => openReview(el.dataset.v);
 ACT['i-exp-start'] = el => { startExp(el.dataset.h, el.dataset.t); haptic(2); commit(); toast('Experiment on. Day 1 of 7.'); };
 ACT['i-exp-end'] = el => { endExp(el.dataset.v === '1'); haptic(); commit(); toast(el.dataset.v === '1' ? 'Kept. It\'s part of your plan now.' : 'Experiment ended.'); };
 ACT['i-trig-edit'] = () => openEditor('triggers');
+ACT['mo-bedit'] = el => openBlockEdit(el.dataset.id, el.dataset.d);
+ACT['mo-bdel'] = el => {
+  const b = S.blocks.find(x => x.id === el.dataset.id); if (!b) return;
+  const copy = { ...b }; removeBlock(b.id); haptic(); commit();
+  toast('Entry deleted', () => { delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a); commit(); });
+};
 export const _i = { ICON, sumOn, habit, peekDay };
 ACT['wk-pdf'] = () => import('../report.js').then(m => { haptic(); if (!m.shareReport()) toast('Allow pop-ups to print the report'); });

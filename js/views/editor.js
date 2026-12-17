@@ -11,7 +11,7 @@ export const LISTS = {
   am: ['AM skincare steps', [['name', 'Step']]],
   pm: ['PM skincare steps', [['name', 'Step']]],
   reps: ['Personality reps', [['icon', '', 'emoji'], ['name', 'Rep'], ['xp', 'XP', 'num']]],
-  moments: ['Moments (24h map)', [['icon', '', 'emoji'], ['name', 'Name'], ['alias', 'Stealth name'], ['color', 'Colour', 'color'], ['kind', 'Good, neutral or time sink', 'kind'], ['allow', 'Time sink: minutes a day that are fine', 'num']]],
+  moments: ['Groups', [['icon', '', 'emoji'], ['name', 'Name'], ['alias', 'Stealth name'], ['color', 'Colour', 'color'], ['kind', 'Good, neutral or time sink', 'kind'], ['allow', 'Time sink: minutes a day that are fine', 'num']]],
   habits: ['Watchlist habits', [['icon', '', 'emoji'], ['name', 'Real name'], ['alias', 'Stealth alias'], ['color', 'Colour', 'color'], ['cap', 'Daily cap', 'num'], ['unit', 'Unit (stick / min / ×)'], ['step', '+1 adds', 'num'], ['xp', 'XP if under cap', 'num'], ['cost', 'Default ₹ per unit', 'num'], ['prices', 'Prices ₹ (e.g. 10, 25: one button each)', 'list'], ['mins', 'Minutes per unit', 'num'], ['share', 'Sometimes shared (+ asks who with)', 'bool'], ['backTap', 'Back Tap', 'bool'], ['action', 'Action Button menu', 'bool'], ['vault', 'Vault (PIN, hidden name)', 'bool']]],
   foods: ['Foods', [['icon', '', 'emoji'], ['name', 'Food'], ['p', 'Protein g', 'num'], ['kcal', 'kcal', 'num'], ['cb', 'Carbs g', 'num'], ['ft', 'Fat g', 'num'], ['meal', 'Counts as a real meal', 'bool']]],
   edge: ['Daily edge prompts', [['name', 'Prompt']]],

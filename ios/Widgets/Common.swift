@@ -75,24 +75,31 @@ func glyphSymbol(_ emoji: String, key: String? = nil) -> String {
         "😴": "bed.double.fill", "🔋": "battery.75percent", "🧴": "drop.fill", "📅": "calendar", "🎯": "target", "💰": "indianrupeesign.circle.fill", "🧠": "brain.head.profile",
         "🛁": "bathtub.fill", "🪒": "scissors", "👕": "tshirt.fill", "🧽": "sparkles", "🗑️": "trash.fill", "🚗": "car.fill", "✈️": "airplane", "🎧": "headphones",
         "🍵": "cup.and.saucer.fill", "🥛": "cup.and.saucer.fill", "📱": "iphone", "💻": "laptopcomputer", "🧪": "testtube.2", "🩸": "drop.fill", "🫀": "heart.fill",
-        "❤️": "heart.fill", "⭐": "star.fill", "🔥": "flame.fill", "•": "circle.fill", "▶": "play.fill", "▶︎": "play.fill", "✨": "sparkles", "🏸": "figure.badminton",
+        "❤️": "heart.fill", "⭐": "star.fill", "🔥": "flame.fill", "•": "circle.fill", "▶": "play.fill", "▶︎": "play.fill", "▶️": "play.fill", "✨": "sparkles", "🏸": "figure.badminton",
         "⚽": "figure.soccer", "🏊": "figure.pool.swim", "🚴": "figure.outdoor.cycle", "🧗": "figure.climbing", "🎮": "gamecontroller.fill", "📺": "tv.fill", "🎬": "play.rectangle.fill",
         "🍱": "takeoutbag.and.cup.and.straw.fill", "🍲": "fork.knife", "🍛": "fork.knife", "🥘": "fork.knife", "🍕": "fork.knife", "🍔": "fork.knife", "🥪": "fork.knife", "🍎": "carrot.fill",
         "🏋️": "dumbbell.fill", "🏋": "dumbbell.fill", "💪": "dumbbell.fill", "🚶": "figure.walk", "👣": "shoeprints.fill", "🛏️": "bed.double.fill", "🛏": "bed.double.fill", "🪥": "mouth.fill", "🚿": "shower.fill",
         "🧹": "sparkles", "📚": "books.vertical.fill", "✏️": "pencil", "🩺": "stethoscope", "🧾": "doc.text.fill", "💧": "drop.fill", "☀️": "sun.max.fill", "🌙": "moon.fill", "🌇": "sunset.fill",
-        "📋": "list.clipboard.fill", "🎓": "graduationcap.fill", "⏰": "alarm.fill", "🧑‍⚕️": "stethoscope", "👨‍⚕️": "stethoscope", "🚬": "smoke.fill", "🍺": "wineglass.fill", "☕": "cup.and.saucer.fill"]
+        "📋": "list.clipboard.fill", "🎓": "graduationcap.fill", "⏰": "alarm.fill", "🧑‍⚕️": "stethoscope", "👨‍⚕️": "stethoscope", "🚬": "smoke.fill", "🍺": "wineglass.fill", "☕": "cup.and.saucer.fill",
+        "⏸": "pause.fill", "⏸️": "pause.fill", "🟩": "leaf.fill", "🧯": "shield.lefthalf.filled", "⚠️": "exclamationmark.triangle.fill", "⚠": "exclamationmark.triangle.fill",
+        "📌": "pin.fill", "🪄": "wand.and.stars", "⏱": "timer", "⏱️": "timer", "🛡️": "checkmark.shield.fill", "🛡": "checkmark.shield.fill",
+        "⬆️": "arrow.up", "⬆": "arrow.up", "🫧": "bubbles.and.sparkles.fill", "↩️": "arrow.uturn.backward", "🗒️": "note.text", "✍️": "pencil.line",
+        "🗓": "calendar", "🗓️": "calendar", "⏳": "hourglass", "🏁": "flag.checkered", "✅": "checkmark.circle.fill", "✉️": "envelope.fill",
+        "🔕": "bell.slash.fill", "📍": "mappin.circle.fill", "🏷️": "tag.fill", "⚡": "bolt.fill", "📏": "ruler", "🛵": "scooter"]
     if let s = more[e] { return s }
     return WidgetUISymbols.symbol(forKey: key, emoji: e, fallback: "smallcircle.filled.circle")
 }
 
 /// A tappable pill on a widget.
 struct Pill: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let icon: String
     let label: String
     var color: Color = .white
     var on: Bool = false
     let intent: TapIntent
     var body: some View {
+        let full = mode == .fullColor
         Button(intent: intent) {
             HStack(spacing: 4) {
                 Glyph(emoji: icon, size: 12)
@@ -100,8 +107,9 @@ struct Pill: View {
             }
             .frame(maxWidth: .infinity, minHeight: 30)
             .padding(.horizontal, 4)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(on ? 0.55 : 0.2)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(color.opacity(on ? 0.9 : 0), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(full ? color.opacity(on ? 0.55 : 0.2) : Color.primary.opacity(on ? 0.24 : 0.14)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(full ? color.opacity(on ? 0.9 : 0) : Color.primary.opacity(on ? 0.65 : 0.25), lineWidth: 1))
+            .foregroundStyle(.primary)
         }
         .buttonStyle(.plain)
     }

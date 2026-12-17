@@ -95,7 +95,7 @@ function strip(st) {
   // Exercise and sport per day (the Gym timer, walks, Watch workouts like table tennis): PG27 reads
   // it (read only) and takes it out of "Wasted" as its own slice. Minutes as painted on the day, so
   // never on top of PG27's own study, duty or sleep.
-  try { o.moveDays = moveDays(); } catch (e) { console.warn(e); }
+  try { o.moveDays = moveDays(); o.groupDays = groupDays(); } catch (e) { console.warn(e); }
   return o;
 }
 export function moveDays() {
@@ -103,6 +103,19 @@ export function moveDays() {
   for (let i = 0; i < 45; i++) { const d = addDays(today(), -i), T = paint(d).totals, by = {};
     for (const [id, m] of Object.entries(T)) if (m > 0 && (id === 'gym' || id === 'walk' || id.startsWith('w-'))) by[showName(moment(id) || { name: id })] = m;
     const m = Object.values(by).reduce((a, x) => a + x, 0); if (m) out[d] = { m, by }; }
+  return out;
+}
+export function groupDays() {
+  const out = {};
+  for (let i = 0; i < 45; i++) {
+    const d = addDays(today(), -i), T = paint(d).totals, by = {};
+    for (const [id, m] of Object.entries(T)) {
+      if (!(m > 0) || ['sleep', 'inbed', 'duty', 'study', 'screen'].includes(id)) continue;
+      const mo = moment(id); if (mo?.vault) continue;
+      by[showName(mo || { name: id })] = { m, c: mo?.color || '#64748b', i: mo?.icon || '•', k: mo?.kind || 'neutral', id };
+    }
+    if (Object.keys(by).length) out[d] = by;
+  }
   return out;
 }
 /* Three-way merge: what both devices last agreed on (the sync base, kept for the last 3 weeks)

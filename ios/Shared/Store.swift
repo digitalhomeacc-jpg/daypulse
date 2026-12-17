@@ -191,6 +191,11 @@ enum Store {
         return o
     }
     static func snap(_ app: String) -> J { J(snapObject(app)) }
+    static func isStale(_ s: J, now: Date = Date()) -> Bool {
+        if let de = s["de"].num, de > 0 { return now.timeIntervalSince1970 * 1000 >= de }
+        if let d = s["d"].str { return d < DateFormatter.dmDay.string(from: now) }
+        return false
+    }
     static func setSnap(_ app: String, _ obj: [String: Any]) {
         guard JSONSerialization.isValidJSONObject(obj), let d = try? JSONSerialization.data(withJSONObject: obj) else { return }
         Box.set("snap.\(app)", d)
@@ -291,17 +296,22 @@ enum Optimistic {
         var s = Store.snapObject("dp")
         // A snapshot from yesterday (no app open since midnight): today's counts start from zero.
         // "de" is when the snapshot's day ends: midnight, or later when a night shift keeps it on.
-        let nowMs = Date().timeIntervalSince1970 * 1000
-        let stale: Bool = {
-            if let de = s["de"] as? Double, de > 0 { return nowMs >= de }
-            if let d = s["d"] as? String { return d < DateFormatter.dmDay.string(from: Date()) }
-            return false
-        }()
+        let stale = Store.isStale(J(s))
         if stale {
             if var b = s["btn"] as? [[String: Any]] { for i in b.indices where (b[i]["ty"] as? String) == "c" { b[i]["cnt"] = 0 }; s["btn"] = b }
             if var f = s["fuel"] as? [String: Any] { f["w"] = 0; s["fuel"] = f }
             if var fl = s["floor"] as? [[String: Any]] { for i in fl.indices { fl[i]["ok"] = 0 }; s["floor"] = fl }
             if var hb = s["hab"] as? [[String: Any]] { for i in hb.indices { hb[i]["cnt"] = 0; hb[i]["ub"] = 0; hb[i]["sp"] = 0 }; s["hab"] = hb }
+            if var rts = s["rt"] as? [[String: Any]] {
+                for ri in rts.indices {
+                    rts[ri]["ok"] = 0; rts[ri]["ms"] = 0
+                    if var rs = rts[ri]["s"] as? [[String: Any]] { for j in rs.indices { rs[j]["ok"] = 0 }; rts[ri]["s"] = rs }
+                }
+                s["rt"] = rts
+            }
+            s["pl"] = NSNull()
+            if var tl = s["tl"] as? [[String: Any]] { for i in tl.indices { tl[i]["ok"] = 0; tl[i]["run"] = 0; tl[i]["ms"] = 0 }; s["tl"] = tl }
+            if var dl = s["day"] as? [[String: Any]] { for i in dl.indices { dl[i]["ok"] = 0; dl[i]["run"] = 0; dl[i]["tk"] = 0 }; s["day"] = dl }
             s["d"] = DateFormatter.dmDay.string(from: Date())
             s["de"] = (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))?.timeIntervalSince1970 ?? 0) * 1000
         }
@@ -332,14 +342,18 @@ enum Optimistic {
             while nx < st.count && ["done", "skip"].contains(st[nx]["st"] as? String ?? "") { nx += 1 }
             if nx >= st.count {
                 s["pl"] = NSNull()
-                if let ri { rts[ri]["ok"] = 1 }
-                if var tl = s["tl"] as? [[String: Any]], let i = tl.firstIndex(where: { ($0["k"] as? String) == src }) { tl[i]["ok"] = 1; s["tl"] = tl }
+                let allDone = st.allSatisfy { ($0["st"] as? String) == "done" }
+                if allDone {
+                    if let ri { rts[ri]["ok"] = 1 }
+                    if var tl = s["tl"] as? [[String: Any]], let i = tl.firstIndex(where: { ($0["k"] as? String) == src }) { tl[i]["ok"] = 1; s["tl"] = tl }
+                }
             } else {
                 pl["s"] = st; pl["cur"] = nx; pl["a"] = now; pl["e"] = 0; s["pl"] = pl
             }
             if !rts.isEmpty { s["rt"] = rts }
         }
         let key = note.split(separator: "@").first.map(String.init) ?? ""
+        let rawKind = kind
         // Arriving at or leaving a place ("start:gym" / "stop:gym"): a toggle, but only one way.
         var kind = kind
         if let c = kind.firstIndex(of: ":"), ["start", "stop", "away"].contains(String(kind[..<c])) {
@@ -351,9 +365,13 @@ enum Optimistic {
         // Water with an amount ("water:500", Siri's and the Water widget's): that many ml.
         var val = val
         if kind.hasPrefix("water:"), let ml = Double(kind.dropFirst(6)) { val = ml; kind = "water" }
-        // A habit logged at a price ("cigs:10", "cigs:25"): the count moves like a plain +1.
-        if let c = kind.firstIndex(of: ":"), Double(kind[kind.index(after: c)...]) != nil,
-           btn.contains(where: { ($0["k"] as? String) == String(kind[..<c]) && ($0["ty"] as? String) == "c" }) { kind = String(kind[..<c]) }
+        // A habit logged at a price ("cigs:10", "cigs:25"): the count moves like a plain +1, and sp rises by that price.
+        var price: Double = 0
+        if let c = kind.firstIndex(of: ":"), let pr = Double(kind[kind.index(after: c)...]),
+           btn.contains(where: { ($0["k"] as? String) == String(kind[..<c]) && ($0["ty"] as? String) == "c" }) {
+            price = pr
+            kind = String(kind[..<c])
+        }
         // A bare "Urge beaten" (an old button or Shortcut) goes to the habit the app guessed for now.
         if kind == "urge_resisted", let g = s["ug"] as? String, !g.isEmpty { kind = "urge_resisted:" + g }
         // The Habit widget's numbers and the Next move list move with the tap too.
@@ -364,7 +382,9 @@ enum Optimistic {
                 // "+1", or a price button ("cigs:10": one at that price).
                 if kind == id || kind.hasPrefix(id + ":") {
                     let by = kind == id && val > 0 ? val : 1
+                    let tapPrice = price > 0 ? price : (kind.hasPrefix(id + ":") ? (Double(kind.dropFirst(id.count + 1)) ?? 0) : 0)
                     hab[i]["cnt"] = (J(hab[i])["cnt"].num ?? 0) + by; hab[i]["la"] = now; hab[i]["nx"] = NSNull()
+                    if tapPrice > 0 { hab[i]["sp"] = (J(hab[i])["sp"].num ?? 0) + tapPrice }
                     // What's left on pace goes down with it (it read "7 / 15 · 9 left" after a tap).
                     if let l = J(hab[i])["left"].num { hab[i]["left"] = max(0, l - by) }
                 }
@@ -375,8 +395,8 @@ enum Optimistic {
         }
         if let mv = s["mv"] as? [[String: Any]] {
             s["mv"] = mv.filter { m in
-                let t = J(m)["tap"]
-                return !(t["k"].str == kind && (t["n"].isNil || t["n"].str == key))
+                let t = J(m)["tap"], tk = t["k"].str
+                return !((tk == rawKind || tk == kind) && (t["n"].isNil || t["n"].str == key))
             }
         }
         if kind.hasPrefix("toggle:") {
@@ -468,7 +488,7 @@ enum Optimistic {
             var ex = (g["ex"] as? [[String: Any]]) ?? []
             // Siri's set sends "exercise|kg|reps"; the widget sends the exercise alone; "" = the one on now.
             let xid = String(note.split(separator: "|", omittingEmptySubsequences: false).first ?? "")
-            let cur = J(g)["cur"].int
+            let cur = J(g)["cur"].isNil ? -1 : J(g)["cur"].int
             if let i = xid.isEmpty ? (cur >= 0 && cur < ex.count ? cur : nil) : ex.firstIndex(where: { ($0["x"] as? String) == xid }) {
                 ex[i]["s"] = J(ex[i])["s"].int + 1; ex[i]["la"] = now; ex[i]["up"] = 0
                 g["ex"] = ex; g["sets"] = J(g)["sets"].int + 1
@@ -477,17 +497,37 @@ enum Optimistic {
                 s["gym"] = g
             }
         } else if kind.hasPrefix("meal:") {
-            // One of your foods: its protein goes on the Food widget straight away.
-            let p = ((s["food"] as? [[String: Any]]) ?? []).first { ($0["k"] as? String) == kind }.flatMap { J($0)["p"].num } ?? 0
+            // One of your foods: its protein & calories go on the Food widget straight away, and nx advances.
+            let foods = (s["food"] as? [[String: Any]]) ?? []
             var f = (s["fuel"] as? [String: Any]) ?? [:]
-            f["p"] = (J(f)["p"].num ?? 0) + p
+            let match = foods.first { ($0["k"] as? String) == kind }
+            let nxMatch = (J(f)["nx"]["k"].str ?? "") == kind ? J(f)["nx"] : nil
+            let p = match.flatMap { J($0)["p"].num } ?? nxMatch?["p"].num ?? 0
+            let kc = match.flatMap { J($0)["kc"].num } ?? nxMatch?["kc"].num ?? 0
+            let newP = (J(f)["p"].num ?? 0) + p
+            let pg = J(f)["pg"].num ?? 140
+            f["p"] = newP
+            f["k"] = (J(f)["k"].num ?? 0) + kc
             f["n"] = J(f)["n"].int + 1; f["la"] = now
-            if (J(f)["nx"]["k"].str ?? "") == kind { f["nx"] = NSNull() }
+            if nxMatch != nil {
+                if newP >= pg - 10 {
+                    f["nx"] = NSNull()
+                    f["nxs"] = []
+                } else if var nxs = f["nxs"] as? [[String: Any]], !nxs.isEmpty {
+                    f["nx"] = nxs.removeFirst()
+                    f["nxs"] = nxs
+                } else if let alt = foods.first(where: { ($0["k"] as? String) != kind && (J($0)["p"].num ?? 0) > 0 }) {
+                    f["nx"] = ["k": alt["k"] ?? "", "n": alt["n"] ?? "", "p": J(alt)["p"].num ?? 0, "kc": J(alt)["kc"].num ?? 0, "w": ""]
+                } else {
+                    f["nx"] = NSNull()
+                }
+            }
             s["fuel"] = f
         } else if kind == "shutdown" {
             var sh = (s["shut"] as? [String: Any]) ?? [:]
             sh["done"] = 1
             s["shut"] = sh
+            timersOff(); s["run"] = NSNull(); s["pl"] = NSNull(); endLive(done: false, key: "*")
         }
         // The Timeline widget's rows follow: ticked, or the one now running.
         if var tl = s["tl"] as? [[String: Any]] {

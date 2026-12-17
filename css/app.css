@@ -9,19 +9,24 @@
   --glass: rgba(22, 22, 24, .78);
   --r: 18px; --tabbar: 54px;
   --display: -apple-system, "SF Pro Display", BlinkMacSystemFont, system-ui, sans-serif;
-  --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom);
+  --ios-sat: 0px; --ios-sab: 0px;
+  --sat: max(env(safe-area-inset-top, 0px), var(--ios-sat)); --sab: max(env(safe-area-inset-bottom, 0px), var(--ios-sab));
   --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --spring: cubic-bezier(.22, 1, .36, 1);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html { background: var(--bg); -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; touch-action: manipulation; scroll-padding-top: calc(var(--sat) + 12px); }
 html.locked { overflow: hidden; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
   font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
   letter-spacing: -.01em; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none; overscroll-behavior-y: none; user-select: none; -webkit-user-select: none;
+}
+body::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); z-index: 25; pointer-events: none;
+  background: linear-gradient(to bottom, #000 72%, rgba(0, 0, 0, 0));
 }
 input, textarea, select { user-select: text; -webkit-user-select: text; font: inherit; color: inherit; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }

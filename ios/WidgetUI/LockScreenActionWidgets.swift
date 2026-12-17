@@ -165,9 +165,15 @@ public struct UrgeBeatenAccessoryCircularView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .widgetAccentable()
-                Text(input.badge ?? "+1")
-                    .font(.system(size: input.badge == nil ? 8 : 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary)
+                if let badge = input.badge, !badge.isEmpty {
+                    Image(systemName: WidgetUISymbols.symbol(forKey: nil, emoji: badge, fallback: "smallcircle.filled.circle"))
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("+1")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .accessibilityLabel("\(input.label) \(input.beatenToday) today, tap to log one")

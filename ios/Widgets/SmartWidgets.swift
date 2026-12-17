@@ -71,8 +71,10 @@ struct Hab {
     }
     func inWindow(_ now: Date) -> Bool {
         guard let f = wFrom else { return false }
+        let t = wTo ?? ((f + 2) % 24)
         let h = Calendar.current.component(.hour, from: now)
-        return h == f || h == (f + 1) % 24
+        if f == t { return h == f }
+        return f < t ? (h >= f && h < t) : (h >= f || h < t)
     }
 }
 
@@ -121,10 +123,11 @@ private func habitStatus(_ h: Hab, _ now: Date) -> (Text, Color) {
 private struct HabitButton: View {
     let text: String, symbol: String, color: Color
     var filled = false
+    var minH: CGFloat = 30
     @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
-            .frame(maxWidth: .infinity, minHeight: 30)
+            .frame(maxWidth: .infinity, minHeight: minH)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.9 : 0.22)))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
             .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
@@ -155,20 +158,20 @@ struct HabitView: View {
     }
 
     /// +1, or one button per price when the habit has two or more (₹10 / ₹25: the money is right).
-    @ViewBuilder private func logBtn(_ h: Hab) -> some View {
+    @ViewBuilder private func logBtn(_ h: Hab, minH: CGFloat = 30) -> some View {
         if h.prices.count >= 2 {
             HStack(spacing: 4) {
                 ForEach(h.prices.prefix(2), id: \.self) { p in
-                    Button(intent: QuickTapIntent(kind: "\(h.id):\(p)")) { HabitButton(text: "₹\(p)", symbol: "plus", color: h.c) }.buttonStyle(.plain)
+                    Button(intent: QuickTapIntent(kind: "\(h.id):\(p)")) { HabitButton(text: "₹\(p)", symbol: "plus", color: h.c, minH: minH) }.buttonStyle(.plain)
                 }
             }
         } else {
-            Button(intent: QuickTapIntent(kind: h.id)) { HabitButton(text: "+1", symbol: "plus", color: h.c) }.buttonStyle(.plain)
+            Button(intent: QuickTapIntent(kind: h.id)) { HabitButton(text: "+1", symbol: "plus", color: h.c, minH: minH) }.buttonStyle(.plain)
         }
     }
-    private func urgeBtn(_ h: Hab, short: Bool) -> some View {
+    private func urgeBtn(_ h: Hab, short: Bool, minH: CGFloat = 30) -> some View {
         Button(intent: QuickTapIntent(kind: "urge_resisted:\(h.id)")) {
-            HabitButton(text: short ? "Beat urge" : "Urge beaten", symbol: "checkmark.shield.fill", color: WidgetUIPalette.positive, filled: true)
+            HabitButton(text: short ? "Beat urge" : "Urge beaten", symbol: "checkmark.shield.fill", color: WidgetUIPalette.positive, filled: true, minH: minH)
         }.buttonStyle(.plain)
     }
 
@@ -176,8 +179,19 @@ struct HabitView: View {
         let st = habitStatus(h, e.date), status = st.0, sc = st.1
         switch family {
         case .accessoryCircular:
-            Gauge(value: min(h.cnt, max(h.cap, 1)), in: 0...max(h.cap, 1)) { Glyph(emoji: h.i, size: 12) } currentValueLabel: { Text(h.count) }
-                .gaugeStyle(.accessoryCircular).widgetAccentable()
+            if h.cap > 0 {
+                Gauge(value: min(h.cnt, h.cap), in: 0...h.cap) { Glyph(emoji: h.i, size: 12) } currentValueLabel: { Text(h.count) }
+                    .gaugeStyle(.accessoryCircular).widgetAccentable()
+            } else {
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 0) {
+                        Glyph(emoji: h.i, size: 12)
+                        Text(h.count).font(.system(size: 16, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                }
+                .widgetAccentable()
+            }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) { Glyph(emoji: h.i, size: 13); Text(h.n).font(.system(size: 13, weight: .semibold)).lineLimit(1) }.widgetAccentable()
@@ -209,24 +223,32 @@ struct HabitView: View {
                 .frame(width: 118)
             }
         default:
-            VStack(alignment: .leading, spacing: 4) {
-                head(h)
+            let split = h.prices.count >= 2
+            VStack(alignment: .leading, spacing: split ? 3 : 4) {
+                head(h, size: split ? 24 : 30)
                 status.font(.system(size: 11, weight: .semibold)).foregroundColor(sc).lineLimit(1).minimumScaleFactor(0.75)
-                if h.beaten > 0 { Text("🛡️ \(h.beaten) beaten today").font(.system(size: 10)).foregroundStyle(.secondary) }
+                if !split && h.beaten > 0 { HStack(spacing: 3) { Image(systemName: "checkmark.shield.fill").font(.system(size: 9)); Text("\(h.beaten) beaten today").font(.system(size: 10)) }.foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
-                HStack(spacing: 6) { logBtn(h); urgeBtn(h, short: true) }
+                if split {
+                    VStack(spacing: 4) {
+                        logBtn(h, minH: 25)
+                        urgeBtn(h, short: false, minH: 25)
+                    }
+                } else {
+                    HStack(spacing: 6) { logBtn(h); urgeBtn(h, short: true) }
+                }
             }
         }
     }
 
-    private func head(_ h: Hab) -> some View {
+    private func head(_ h: Hab, size: CGFloat = 30) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Glyph(emoji: h.i, size: 14)
                 Text(h.n).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                DMBig(text: h.count, size: 30)
+                DMBig(text: h.count, size: size)
                 if h.cap > 0 { Text("/ \(h.capText)").font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary) }
             }
         }
@@ -235,8 +257,14 @@ struct HabitView: View {
     private func facts(_ h: Hab) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             if let l = h.last { (Text("Last one ") + Text(l, style: .relative) + Text(" ago")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
-            let bits = [h.beaten > 0 ? "🛡️ \(h.beaten) beaten" : nil, h.gums > 0 ? "\(h.gums) gum" : nil, h.spent > 0 ? "₹\(Int(h.spent)) today" : nil].compactMap { $0 }
-            if !bits.isEmpty { Text(bits.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+            let bits = [h.beaten > 0 ? "\(h.beaten) beaten" : nil, h.gums > 0 ? "\(h.gums) gum" : nil, h.spent > 0 ? "₹\(Int(h.spent)) today" : nil].compactMap { $0 }
+            if !bits.isEmpty {
+                HStack(spacing: 3) {
+                    if h.beaten > 0 { Image(systemName: "checkmark.shield.fill").font(.system(size: 9)) }
+                    Text(bits.joined(separator: " · ")).font(.system(size: 11)).lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -294,10 +322,10 @@ struct MoveView: View {
 
     var body: some View {
         let all = e.s["mv"].arr.map(Move.init).filter { !$0.t.isEmpty }
-        // Moves are worked out when the app last saved; after 3 hours they may be stale.
+        // Moves are worked out when the app last saved; show cached moves with a refresh cue after 3h.
         let fresh = (e.s["at"].num ?? 0) > (e.date.timeIntervalSince1970 - 3 * 3600) * 1000
         let n = family == .systemLarge ? 3 : 2
-        if !fresh {
+        if e.s["mv"].isNil || (all.isEmpty && !fresh) {
             Need(text: "Open DoctorMe to work out your next move")
         } else if all.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -312,7 +340,7 @@ struct MoveView: View {
             switch family {
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(all[0].i) \(all[0].tag.isEmpty ? "Next move" : all[0].tag)").font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
+                    HStack(spacing: 4) { Glyph(emoji: all[0].i, size: 11); Text(all[0].tag.isEmpty ? "Next move" : all[0].tag).font(.system(size: 12, weight: .semibold)).lineLimit(1) }.widgetAccentable()
                     Text(all[0].t).font(.system(size: 13)).lineLimit(2).minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,23 +355,28 @@ struct MoveView: View {
                     MoveButton(m: all[0])
                 }
             default:
-                VStack(alignment: .leading, spacing: family == .systemLarge ? 10 : 6) {
-                    DMKicker(text: "Next move", color: dmTeal)
+                let big = family == .systemLarge
+                VStack(alignment: .leading, spacing: big ? 8 : 4) {
+                    DMKicker(text: fresh ? "Next move" : "Next move · tap to refresh", color: dmTeal)
                     ForEach(Array(all.prefix(n).enumerated()), id: \.offset) { idx, m in
                         if idx > 0 { Divider() }
-                        HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .center, spacing: big ? 10 : 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .top, spacing: 5) {
                                     Glyph(emoji: m.i, size: 14)
-                                    Text(m.t).font(.system(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
+                                    Text(m.t).font(.system(size: 13, weight: .bold)).lineLimit(big ? 2 : 1).minimumScaleFactor(0.8)
                                 }
-                                if !m.tag.isEmpty { Text(m.tag).font(.system(size: 10, weight: .semibold)).foregroundStyle(dmTeal).lineLimit(1) }
-                                if idx == 0 || family == .systemLarge {
-                                    Text(m.why).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(family == .systemLarge ? 3 : 2)
+                                if big {
+                                    if !m.tag.isEmpty { Text(m.tag).font(.system(size: 10, weight: .semibold)).foregroundStyle(dmTeal).lineLimit(1) }
+                                    Text(m.why).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                                } else if idx == 0 && !m.why.isEmpty {
+                                    Text(m.why).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                                } else if !m.tag.isEmpty {
+                                    Text(m.tag).font(.system(size: 10, weight: .semibold)).foregroundStyle(dmTeal).lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 0)
-                            MoveButton(m: m).frame(width: 96)
+                            MoveButton(m: m).frame(width: big ? 96 : 86)
                         }
                     }
                     Spacer(minLength: 0)

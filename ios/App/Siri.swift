@@ -296,7 +296,7 @@ struct GymSetIntent: LiveActivityIntent {
         }
     }
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let g = Snap.dp["gym"], ex = g["ex"].arr, cur = g["cur"].int
+        let g = Snap.dp["gym"], ex = g["ex"].arr, cur = g["cur"].isNil ? -1 : g["cur"].int
         let x = lift?.id ?? (cur >= 0 && cur < ex.count ? ex[cur]["x"].str : nil) ?? ""
         let e = ex.first { $0["x"].str == x }
         let k = kg ?? e?["kg"].num, r = reps ?? e?["r"].int
@@ -443,7 +443,7 @@ struct GymNextIntent: AppIntent {
     static var description = IntentDescription("The next set in today's workout, at its target weight and reps.")
     static var openAppWhenRun = false
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let g = Snap.dp["gym"], ex = g["ex"].arr, cur = g["cur"].int
+        let g = Snap.dp["gym"], ex = g["ex"].arr, cur = g["cur"].isNil ? -1 : g["cur"].int
         guard !ex.isEmpty else { return .result(dialog: "No workout loaded today.\(g["np"]["n"].str.map { " Next in your rotation: \($0)." } ?? "")") }
         guard cur >= 0 && cur < ex.count else { return .result(dialog: "Workout done: \(g["sets"].int) sets.") }
         let e = ex[cur], kg = e["kg"].num

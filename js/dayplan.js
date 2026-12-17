@@ -3,8 +3,8 @@
 // to lights out, each at its usual length. Meals keep to their hours (no dinner in the morning).
 // Nothing is invented and nothing lands in the past. Private things never appear.
 import { today, peekDay, minOfDay, hm, dur, day, stampDay } from './core.js';
-import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon } from './tasks.js';
-import { pgDay, dutyPlanned, pgLinked } from './pg27.js';
+import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf } from './tasks.js';
+import { pgDay, dutyPlanned, pgLinked, pgFlow } from './pg27.js';
 import { ideal, dutyOf, lightsOutFor } from './ideal.js';
 import { calEvents, calKind } from './cal.js';
 import { isPriv } from './ai.js';
@@ -14,6 +14,7 @@ const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(
 const up5 = m => Math.ceil(m / 5) * 5;
 // The hours a meal or a night thing belongs to: [earliest, latest start] in minutes after midnight.
 const WINDOW = [
+  [/\bmorning\b|wake ?up|get ?up/i, [4 * 60, 13 * 60]],
   [/breakfast|nashta/i, [5 * 60, 11 * 60]],
   [/lunch/i, [12 * 60, 15 * 60 + 30]],
   [/snack/i, [16 * 60, 19 * 60]],
@@ -30,14 +31,21 @@ export function restOfDay(d = today(), now = Date.now()) {
   if (bed - M < 15) return { rows: [], left: [], free: 0, used: 0, bed, M };
   const busy = [], rows = [];
   const take = (a, b, x) => { if (b <= M || b <= a) return; busy.push([Math.max(a, M), b]); rows.push({ ...x, at: Math.max(a, M), len: b - Math.max(a, M), fixed: 1 }); };
-  // Duty: PG27's shift for today, else the written week; the part still ahead.
-  const pd = pgDay(d)?.duty?.segs?.filter(([a, b]) => b > a) || [];
-  const segs = pd.length ? pd : (D => D ? [D] : [])(ideal() ? dutyOf(d, dutyPlanned(d), pgLinked()) : null);
+  // Duty: PG27's shift for today (skip if missed or on leave), else the written week.
+  const att = pgDay(d)?.att, offDuty = att === 'missed' || att === 'leave';
+  const pd = offDuty ? [] : (pgDay(d)?.duty?.segs?.filter(([a, b]) => b > a) || []);
+  const segs = offDuty ? [] : pd.length ? pd : (D => D ? [D] : [])(ideal() ? dutyOf(d, dutyPlanned(d), pgLinked()) : null);
   for (const [a, b] of segs) take(a, b, { name: 'Duty', icon: '🏥', key: 'duty' });
+  // PG27 study blocks for today that still have time left.
+  for (const b of pgFlow(d)) {
+    if ((+b.got || 0) >= (+b.m || 0) * 0.8) continue;
+    let a = toMin(b.from); if (a == null) continue; if (a < 240) a += 1440;
+    take(a, a + Math.round(+b.m), { name: b.t || 'PG27 study', icon: '📚', key: `pgb:${b.id || a}` });
+  }
   // Calendar events (not all-day); a duty event is the duty above when there is one.
   for (const e of calEvents(d)) if (!e.all && !(segs.length && calKind(e) === 'duty')) take(e.at, e.at + e.len, { name: e.t, icon: '📅', key: `cal:${e.id}` });
-  // Open to-dos (not the Floor's small ticks or reps), never a private one.
-  const T = tasksOn(d).filter(t => t.kind !== 'floor' && t.kind !== 'rep' && !timerOf(t.it)?.vault && !isPriv(t.name) && !isDone(d, t.key) && !r?.c?.[`x:${t.key}`]);
+  // Open to-dos (not Floor/reps/auto-tracking/missed), never a private one.
+  const T = tasksOn(d).filter(t => t.kind !== 'floor' && t.kind !== 'rep' && !autoOf(t.it) && !timerOf(t.it)?.vault && !isPriv(t.name) && !isDone(d, t.key) && !r?.c?.[`x:${t.key}`] && r?.c?.[`v:${t.key}`] !== 'miss');
   const flex = [];
   for (const t of T) {
     // A time after midnight (12:30a night routine) is tonight's, not this morning's.
@@ -54,11 +62,11 @@ export function restOfDay(d = today(), now = Date.now()) {
   if (c < bed) gaps.push([c, bed]);
   const free = gaps.reduce((s, [a, b]) => s + Math.max(0, b - a), 0);
   // Night things last, meals in their hours, the rest in list order.
-  const w0 = x => windowOf(x.t.name)?.[0] ?? -1;
+  const w0 = x => (windowOf(x.t.name) || (x.t.wake ? [4 * 60, 13 * 60] : null))?.[0] ?? -1;
   flex.sort((a, b) => w0(a) - w0(b));
   const left = [];
   for (const x of flex) {
-    const W = windowOf(x.t.name), from = Math.max(M, W ? W[0] : 0), to = W ? Math.min(bed, W[1] + x.len) : bed;
+    const W = windowOf(x.t.name) || (x.t.wake ? [4 * 60, 13 * 60] : null), from = Math.max(M, W ? W[0] : 0), to = W ? Math.min(bed, W[1] + x.len) : bed;
     const g = gaps.find(([a, b]) => Math.min(b, to) - Math.max(a, from) >= x.len);
     if (!g) { left.push(x.t.name); continue; }
     const a = up5(Math.max(g[0], from)), b = a + x.len;
