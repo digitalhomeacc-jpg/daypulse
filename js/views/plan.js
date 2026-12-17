@@ -8,7 +8,7 @@ import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
 import { pgToday, pgLinked, internBalance } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
-import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt } from '../tasks.js';
+import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, isRoutine, routineMin, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt } from '../tasks.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -110,12 +110,21 @@ export function planCard(d = today()) {
     ${H >= 17 ? tomorrowRow(d) : ''}</div>
   ${weekCard(d)}`;
 }
-// The goals that tick themselves, at a glance: tap one for its page.
+// The goals that tick themselves, at a glance: a tidy grid of tiles, each with its progress; tap
+// one for its menu. Water has its own + (a glass) so the commonest log is one tap from here.
 function autoLine(d, L) {
   if (!L.length) return '';
   const IC = { steps: '👣', water: '💧', protein: '🍗', study: '📚', sleep: '😴', gym: '🏋️', duty: '🩺' };
-  const it = L.map(t => { const p = autoProg(t.it, d); return p ? `<button class="chip${p.done ? ' on' : ''}" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}>${p.done ? '✓ ' : ''}${IC[autoOf(t.it)?.k] || h(taskIcon(t))} ${h(p.text)}</button>` : ''; }).join('');
-  return it ? `<div class="chips flat tk-auto" data-key="tk-auto"><span class="faint small">Ticks itself</span>${it}</div>` : '';
+  const it = L.map(t => {
+    const p = autoProg(t.it, d), k = autoOf(t.it)?.k; if (!p) return '';
+    const add = k === 'water' && d === today() && !p.done ? `<button class="ta-add" data-act="water" aria-label="Log a glass of water">＋${+S.settings.glass || 250}</button>` : '';
+    return `<div class="ta${p.done ? ' on' : ''}" data-key="ta-${h(t.key)}"><button class="ta-b" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}>
+      <span class="ta-i">${p.done ? '✓' : IC[k] || h(taskIcon(t))}</span><span class="ta-t"><b>${h(t.name)}</b><small class="num">${h(p.text.replace(/ steps$/, ''))}</small></span>
+      <i class="ta-bar"><i style="width:${Math.round((p.frac || 0) * 100)}%"></i></i></button>${add}</div>`;
+  }).join('');
+  if (!it) return '';
+  const n = L.filter(t => autoProg(t.it, d)?.done).length;
+  return `<div class="tk-auto" data-key="tk-auto"><div class="ta-h"><span>Ticks itself</span><span class="faint num">${n} of ${L.length}</span></div><div class="ta-g">${it}</div></div>`;
 }
 // One Start for what's next: the run of tasks back to back (or what's playing now).
 export function runRow(d) {
@@ -225,7 +234,7 @@ SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="li
 const lastDone = (rp, d) => { for (let i = 0; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return i; } return null; };
 SCREENS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
   const d = today(), R = repeats(), have = new Set(R.map(r => r.name.toLowerCase()));
-  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', rp.est ? dur(rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : '', rp.at && orderOf(rp) ? `🛵 order ${orderOf(rp)} min before` : ''].filter(Boolean).join(' · ');
+  const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', (isRoutine(rp) ? routineMin(rp) : rp.est) ? dur(isRoutine(rp) ? routineMin(rp) : rp.est) : '', rp.items?.length ? `${rp.items.length} Floor items` : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : '', rp.at && orderOf(rp) ? `🛵 order ${orderOf(rp)} min before` : ''].filter(Boolean).join(' · ');
   const rate = rp => { let due = 0, dn = 0; for (let i = 1; i <= 28; i++) { const x = addDays(d, -i); if (x < (rp.start || S.settings.start)) break; const u = dueOn(rp, x, true); if (u && u.since === x) { due++; if (isDone(x, `r:${rp.id}`)) dn++; } } return due >= 3 ? Math.round(dn / due * 100) : null; };
   const val = rp => { const r = rate(rp); if (r != null) return `<span class="num ${r >= 80 ? 'good-t' : r >= 50 ? 'warn-t' : 'bad-t'}">${r}%</span>`; const n = lastDone(rp, d); return n == null ? '' : n === 0 ? '<span class="good-t">✓ today</span>' : n === 1 ? 'yesterday' : `${n}d ago`; };
   const grp = (title, list, key) => group(title, list.map(rp => row({ act: 'rp-edit', data: `data-id="${rp.id}" data-menu="r:${rp.id}"`, key: `rp-${rp.id}`, icon: h(rp.icon || '🔁'), title: h(rp.name), sub: sub(rp), value: val(rp), chev: true })), key);

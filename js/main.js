@@ -27,7 +27,7 @@ import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
 import * as insightsV from './views/insights.js';
 import './views/day.js';
-import { autoStart } from './tasks.js';
+import { autoStart, autoTicks } from './tasks.js';
 import './views/plan.js';
 import './views/ideal.js';
 import './menu.js';
@@ -177,6 +177,8 @@ setInterval(() => {
 
 // A task's time (or you getting up, for first-thing ones): its timer starts by itself and asks.
 function autoGo() {
+  // A goal that ticks itself (8k steps, 3 L water, Study 3h…) gets its tick time the moment it's reached.
+  try { const L = autoTicks(); if (L.length) { changeSrc(`Ticked itself: ${L.map(t => t.name).join(' · ')}`, 'auto'); save(); haptic(2); toast(`✓ ${L.map(t => t.name).join(' · ')} · ticked itself`); } } catch (e) { console.warn(e); }
   try { const x = autoStart(); if (x) { changeSrc(`Timer started by itself: ${x.t.name}`, 'auto'); save(); haptic(2); setTimeout(() => toast(`${x.t.name}: timer on. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
 }
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */

@@ -5,7 +5,7 @@ import { S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk, dur, hm, sho
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep } from './tasks.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
 
@@ -25,7 +25,7 @@ const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 
 // The task behind a key on a day, even a repeat that isn't due that day.
 function taskOf(d, key) {
   const t = taskBy(d, key); if (t) return t;
-  if (key.startsWith('r:')) { const rp = (S.lists.repeats || []).find(x => `r:${x.id}` === key); if (rp) return { key, kind: 'repeat', it: rp, name: rp.name, est: +rp.est || null, at: rp.at || null, wake: rp.when === 'wake' }; }
+  if (key.startsWith('r:')) { const rp = (S.lists.repeats || []).find(x => `r:${x.id}` === key); if (rp) return { key, kind: 'repeat', it: rp, name: rp.name, est: isRoutine(rp) ? routineMin(rp, d) : +rp.est || null, at: rp.at || null, wake: rp.when === 'wake' }; }
   return null;
 }
 // Where its length lives: the day's task, the repeat, the Floor item or the rep.
@@ -70,7 +70,8 @@ function view() {
   if (t.kind === 'repeat') rows.push(['tm-delrep', '🗑', 'Delete repeat', 'Its past ticks stay in your history', '', ' bad']);
   return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
-    ${hd && !pg && measured ? `<div class="lbl">${t.kind === 'repeat' ? 'Length · every time' : t.kind === 'plan' ? 'Length · planned' : 'Length · usually'}</div>
+    ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
+    ${hd && !pg && measured && !(t.kind === 'repeat' && isRoutine(hd)) ? `<div class="lbl">${t.kind === 'repeat' ? 'Length · every time' : t.kind === 'plan' ? 'Length · planned' : 'Length · usually'}</div>
     <div class="chips flat tm-len" data-key="tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${dur(n)}</button>`).join('')}<label class="chip mins${est && !LENS.includes(est) ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${est && !LENS.includes(est) ? est : ''}" placeholder="Other"> min</label></div>` : ''}
     ${t.kind === 'plan' ? subBlock(d, it) : ''}
     ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
@@ -78,6 +79,16 @@ function view() {
     ${t.kind === 'plan' && !past ? `<div class="chips flat tm-x" data-key="tm-x">${!it.note && !M.note ? '<button class="chip" data-act="tm-addnote">📝 Note</button>' : ''}${!it.sub?.length && !M.sub ? '<button class="chip" data-act="tm-addsub">☑️ Checklist</button>' : ''}${d !== T ? '<button class="chip" data-act="tm-today">Do it today</button>' : ''}<label class="chip tpick">📅 Move to a day<input type="date" data-ch="tm-move" min="${T}" aria-label="Move to a day"></label></div>` : ''}
     <div class="card flush tm-list" data-key="tm-list">${rows.map(([a, i, ti, s, chev, c = '']) => `<button class="row" data-act="${a}"><span class="em">${h(i)}</span><span class="grow"><div class="t${c ? ' bad-t' : ''}">${h(ti)}</div><div class="s">${h(s)}</div></span>${chev ? `<span class="faint">${chev}</span>` : ''}</button>`).join('')}</div>`;
 }
+// A routine's steps right in its menu: each one's time and length (− / +); the routine's length is
+// their sum. Add, reorder or remove them in Edit repeat.
+function routineSteps(d, rp) {
+  const L = stepTimes(rp, d), sum = L.reduce((a, x) => a + x.min, 0), first = L[0]?.at;
+  return `<div class="lbl">Steps · ${dur(sum)}${first != null ? ` · ${hm(first)}–${hm(first + sum)}` : ''}</div>
+    <div class="card flush tm-steps" data-key="tm-steps">${L.map((x, i) => `<div class="row" data-key="tms-${i}-${h(x.f || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div>${x.at != null ? `<div class="s num">${hm(x.at)}</div>` : ''}</span>
+      <span class="rp-mn"><button class="iconbtn sm" data-act="tm-smin" data-i="${i}" data-v="-1" aria-label="A minute less">−</button><b class="num">${x.min}m</b><button class="iconbtn sm" data-act="tm-smin" data-i="${i}" data-v="1" aria-label="A minute more">+</button></span></div>`).join('')}
+      <button class="row" data-act="tm-edit"><span class="em faint">＋</span><span class="grow"><span class="link">Add, reorder or remove steps</span></span><span class="faint">›</span></button></div>`;
+}
+ACT['tm-smin'] = el => { const c = cur(); const rp = c?.t && holder(c.d, c.t); if (!rp || !bumpStep(rp, +el.dataset.i, +el.dataset.v)) return; touch('lists'); haptic(); commit(); refreshSheet(); };
 // A one-off task's checklist: tick the steps, add one, hold the × to remove. Ticking the last one
 // asks whether the task is done.
 function subBlock(d, it) {

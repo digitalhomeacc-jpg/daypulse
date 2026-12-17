@@ -1489,3 +1489,21 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .brief .br-r p { margin: 0; flex: 1; line-height: 1.4; }
 .brief .br-go { font-size: 20px; opacity: .6; }
 .dw .dw-pg { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; padding: 8px 0 0; }
+/* 9.27.2: the goals that tick themselves, as a tidy two-column grid of tiles with progress */
+.tk-auto { padding: 10px 12px 12px; border-top: .5px solid var(--line); }
+.ta-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 4px 8px; letter-spacing: .01em; }
+.ta-g { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ta { position: relative; background: var(--surface-2); border-radius: 14px; min-width: 0; }
+.ta-b { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto 4px; gap: 6px 8px; align-items: center; width: 100%; padding: 10px 10px 10px; text-align: left; background: none; border: 0; color: inherit; font: inherit; }
+.ta-i { font-size: 17px; text-align: center; }
+.ta.on .ta-i { color: var(--accent-2); font-weight: 700; }
+.ta-t { min-width: 0; display: flex; flex-direction: column; }
+.ta-t b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-t small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; display: block; }
+.ta-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .4s ease; }
+.ta.on .ta-bar i { background: var(--accent-2); }
+.ta:has(.ta-add) .ta-t { padding-right: 56px; }
+.ta-add { position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: 600; padding: 4px 7px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); border: 0; }
+.ta-g > .ta:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tm-steps .rp-mn { margin-left: auto; }

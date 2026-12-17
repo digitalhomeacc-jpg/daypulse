@@ -11,6 +11,7 @@ import { S, today, addDays, dayOf, dayStart, minOfDay, parseD, active, moment, h
 import { paint } from './ledger.js';
 import { pgDay, pgCache, sleepHours } from './pg27.js';
 import { slipEvents, trig } from './coach.js';
+import { stepsSrc } from './tasks.js';
 
 const DAYS = 28;
 // Measured from Screen Time, never guessed.
@@ -167,7 +168,7 @@ evidence.up = d => {
   if (duty) why = `Duty at ${hm(duty[0])}`;
   if (!why) { const b = S.blocks.filter(x => x.a >= lo && x.a < hi && !['sleep', 'screen'].includes(x.c)).sort((x, y) => x.a - y.a)[0]; if (b) why = `${showName(moment(b.c))} at ${clock(b.a)}`; }
   if (!why) { const ml = eventsOn(d, 'meal').find(x => x.at >= lo); if (ml) why = `Meal at ${clock(ml.at)}`; }
-  if (!why && (+S.health[d]?.steps || 0) >= 1500) why = `${(+S.health[d].steps).toLocaleString('en-IN')} steps`;
+  if (!why && stepsSrc(d).v >= 1500) why = `${stepsSrc(d).v.toLocaleString('en-IN')} steps`;
   upMemo.m.set(d, why); return why;
 };
 

@@ -11,7 +11,7 @@ import { tlCard, runsBlock } from './map.js';
 import { trig, slipEvents, studyWeek, mondayOf } from '../coach.js';
 import { night } from './health.js';
 import { planGroup } from './plan.js';
-import { tookOf } from '../tasks.js';
+import { tookOf, stepsSrc } from '../tasks.js';
 import { people } from './life.js';
 import { MOODS, COACH, edgeFor } from './today.js';
 
@@ -128,7 +128,7 @@ function dutyRow(d) {
   return row({ key: 'dduty', icon: '🩺', title: 'Duty', sub, value: a ? `<span class="${a[1]}">${a[0]}</span>` : pl ? `<span class="${d < today() ? 'warn-t' : ''}">${d < today() ? 'No answer' : dur(pl.mins)}</span>` : '', chev: false });
 }
 function bodyRows(d) {
-  const n = night(d), sl = sleepHours(d), { hrv, rhr } = hrvRhr(d), ms = meals(d), wt = peekDay(d)?.weight ?? S.health[d]?.weight, steps = S.health[d]?.steps;
+  const n = night(d), sl = sleepHours(d), { hrv, rhr } = hrvRhr(d), ms = meals(d), wt = peekDay(d)?.weight ?? S.health[d]?.weight, steps = stepsSrc(d).v || null;
   const wg = +S.settings.waterGoal || 3000, pg = +S.settings.proteinGoal || 140;
   return group('Body', [
     row({ id: 'sleep', key: 'dsleep', icon: '🌙', title: d === today() ? 'Last night' : 'The night before',

@@ -7,7 +7,7 @@
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
 import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked } from './core.js';
-import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl } from './pg27.js';
+import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, INPUT, CHANGE, commit, app } from './act.js';
@@ -51,7 +51,7 @@ export const nameMins = n => { const m = /(\d+)\s*\+?\s*-?\s*min/i.exec(n || '')
 export function tasksOn(d) {
   const r = peekDay(d), out = [];
   const rs = repeats().map(rp => ({ rp, due: dueOn(rp, d) })).filter(x => x.due).sort((a, b) => (a.rp.at || '99') < (b.rp.at || '99') ? -1 : 1);
-  for (const { rp, due } of rs) out.push({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name, est: +rp.est || null, since: due.since, at: rp.at || null, wake: rp.when === 'wake' });
+  for (const { rp, due } of rs) out.push({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name, est: isRoutine(rp) ? routineMin(rp, d) : +rp.est || null, since: due.since, at: rp.at || null, wake: rp.when === 'wake' });
   for (const t of r?.tasks || []) out.push({ key: `t:${t.id}`, kind: 'plan', it: t, name: t.name, est: +t.est || null, at: t.at || null, wake: t.when === 'wake' });
   out.push(...pgItems(d));
   for (const f of floorOn(d)) out.push({ key: `f:${f.id}`, kind: 'floor', it: f, name: f.name, est: +f.est || nameMins(f.name) });
@@ -514,6 +514,22 @@ export function stepsOf(rp, d = today()) {
 }
 // Make the steps editable: the list written out, minutes included.
 const ownSteps = R => { if (!R.steps?.length) R.steps = stepsOf(R).map(s => s.f ? { f: s.f, min: s.min } : { n: s.n, min: s.min }); return R.steps; };
+// A routine (a repeat with steps) is as long as its steps: its length is never set by hand.
+export const isRoutine = rp => !!(rp?.items?.length || rp?.steps?.length);
+export const routineMin = (rp, d = today()) => stepsOf(rp, d).reduce((a, x) => a + x.min, 0) || null;
+// Each step's clock time, from the routine's start (its time, or when you got up), one after another.
+export function stepTimes(rp, d = today()) {
+  const L = stepsOf(rp, d), w = rp.when === 'wake' ? wakeAt(d) : null;
+  let m = rp.at ? hhmm(rp.at) : w ? minOfDay(w) : null;
+  return L.map(x => { const o = { ...x, at: m }; if (m != null) m += x.min; return o; });
+}
+// A step a minute longer or shorter (from the task menu or Edit repeat); the routine's length follows.
+export function bumpStep(rp, i, dv) {
+  const L = ownSteps(rp), x = L[i]; if (!x) return false;
+  x.min = Math.max(1, Math.min(120, (+x.min || stepsOf(rp)[i]?.min || 5) + dv));
+  rp.est = routineMin(rp); rp.autoEst = 1; rp.items = L.filter(y => y.f).map(y => y.f);
+  return true;
+}
 
 /* ---------- habits that track themselves ---------- */
 // From the name ("Study 3h", "8k steps", "140g protein", "3L water", "Gym", "Duty", "Sleep 7h"),
@@ -536,12 +552,30 @@ export function autoOf(it) {
   return null;
 }
 const loc = n => Math.round(n).toLocaleString('en-IN');
+// Steps: the most any source counted (the Watch via the Health Shortcut, PG27's Health, or the
+// iPhone's own step counter, which needs no Apple Health).
+export function stepsSrc(d) {
+  const o = S.health[d] || {}, L = [[+o.steps || 0, 'Apple Watch'], [+pgDay(d)?.steps || 0, 'PG27 Health'], [+o.psteps || 0, 'iPhone']].sort((a, b) => b[0] - a[0]);
+  return { v: L[0][0], src: L[0][0] ? L[0][1] : 'iPhone' };
+}
+// The goals that tick themselves (steps, water, protein, study, gym, duty, sleep): the moment one
+// is reached it gets its tick time, once, so Flow and History show when. Returns the new ones.
+export function autoTicks(d = today()) {
+  const out = []; let r = null;
+  for (const t of tasksOn(d)) {
+    if (!['plan', 'repeat'].includes(t.kind) || timerOf(t.it)?.vault || !autoOf(t.it)) continue;
+    if (peekDay(d)?.c?.[`dt:${t.key}`] || peekDay(d)?.c?.[`x:${t.key}`] || !autoProg(t.it, d)?.done) continue;
+    r = r || day(d); r.c[`dt:${t.key}`] = Date.now(); out.push(t);
+  }
+  if (r) stampDay(d);
+  return out;
+}
 export function autoProg(it, d) {
   const a = autoOf(it); if (!a) return null;
   const P = (have, need, text, src) => ({ have, need, done: need ? have >= need : have > 0, text, src, frac: need ? Math.min(1, have / need) : have > 0 ? 1 : 0 });
   switch (a.k) {
     case 'study': { const m = paint(d).totals.study || 0; return P(m, a.v, `${dur(m)} of ${dur(a.v)}`, 'PG27 + timers'); }
-    case 'steps': { const v = +S.health[d]?.steps || 0; return P(v, a.v, `${loc(v)} of ${loc(a.v)} steps`, 'Apple Watch'); }
+    case 'steps': { const s = stepsSrc(d); return P(s.v, a.v, `${loc(s.v)} of ${loc(a.v)} steps`, s.src); }
     case 'protein': { const v = protein(d); return P(v, a.v, `${v} of ${a.v} g`, 'your meals'); }
     case 'water': { const v = water(d); return P(v, a.v, `${(v / 1000).toFixed(1)} of ${(a.v / 1000).toFixed(1)} L`, 'your water'); }
     case 'sleep': { const s = sleepHours(d), v = s ? Math.round(s.h * 60) : 0; return P(v, a.v, s ? `${dur(v)} of ${dur(a.v)}` : 'No night yet', s?.src || 'Apple Watch'); }
@@ -657,6 +691,7 @@ function cleanRepeat(R, name = R.name) {
   delete x.iconPick; delete x.pausePick;
   if (!x.at) { delete x.at; delete x.alarm; delete x.order; } if (!(+x.order > 0)) delete x.order; if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm;
   if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
+  if (isRoutine(x)) { x.est = routineMin(x); x.autoEst = 1; }
   if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
   return x;
 }
@@ -695,29 +730,29 @@ function repeatView() {
     ${R.at ? `<div class="chips flat" style="margin:0 0 8px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => chip(alarmOf(R) === v, 'rp-alarm', v, l)).join('')}</div>` : ''}
     ${R.at && (MEALISH.test(R.name || '') || +R.order) ? orderBox(R.order, 'rp-order') : ''}
     ${R.at || R.when === 'wake' ? `<label class="tgl-row"><span>Start its timer by itself${R.at ? ` at ${hm(hhmm(R.at))}` : ' when you\'re up'}, and ask if you're on it</span><button class="chip${R.noauto ? '' : ' on'}" data-act="rp-auto">${R.noauto ? 'Off' : 'On'}</button></label>` : ''}
-    <div class="lbl">How long</div>
-    <div class="chips flat" style="margin:8px 0 12px">${EST.map(n => chip(+R.est === n, 'rp-est', n, dur(n))).join('')}<label class="chip mins${nE ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="rp-mins" value="${nE ? R.est : ''}" placeholder="Other"> min</label></div>
+    ${R.items?.length || R.steps?.length ? stepsBox(R) : ''}
+    ${R.items?.length || R.steps?.length ? '' : `<div class="lbl">How long</div>
+    <div class="chips flat" style="margin:8px 0 12px">${EST.map(n => chip(+R.est === n, 'rp-est', n, dur(n))).join('')}<label class="chip mins${nE ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="rp-mins" value="${nE ? R.est : ''}" placeholder="Other"> min</label></div>`}
     <div class="lbl">Its timer on the Map</div>
     <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No timer')}</div>
-    <div class="lbl">Covers these Floor items (a routine)</div>
+    <div class="lbl">${R.items?.length || R.steps?.length ? 'Floor items in it' : 'Make it a routine: pick its Floor items'}</div>
     <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
-    ${R.items?.length || R.steps?.length ? stepsBox(R) : ''}
-    ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your Watch steps', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
+    ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your steps (iPhone, Watch or PG27)', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
 }
 // The steps, in the order the player runs them: minutes each, move, remove, add a plain one.
 function stepsBox(R) {
-  const L = stepsOf(R), sum = L.reduce((a, x) => a + x.min, 0);
-  return `<div class="lbl">Steps, in order · ${dur(sum)}</div>
-    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div></span>
+  const L = stepTimes(R), sum = L.reduce((a, x) => a + x.min, 0), first = L[0]?.at;
+  return `<div class="lbl">Steps, each with its length · ${dur(sum)}${first != null ? ` · ${hm(first)}–${hm(first + sum)}` : ''}</div>
+    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div>${x.at != null ? `<div class="s num">${hm(x.at)}</div>` : ''}</span>
       <span class="rp-mn"><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="-1" aria-label="A minute less">−</button><b class="num">${x.min}m</b><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="1" aria-label="A minute more">+</button></span>
       <span class="rp-mv"><button class="iconbtn sm" data-act="rp-sup" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button class="iconbtn sm" data-act="rp-srm" data-i="${i}" aria-label="Remove ${h(x.n)}">✕</button></span></div>`).join('')}
       <div class="row rp-sadd"><span class="em faint">＋</span><input class="in" data-in="rp-sn" maxlength="40" placeholder="Add a step: Make bed, Drink water…" autocomplete="off" enterkeyhint="done"><button class="btn sm" data-act="rp-sadd">Add</button></div></div>
-    <p class="hint">${R.id && isLive() ? '▶ Start it from Today: one step at a time, Next ticks each one.' : 'The player runs these one at a time: Next ticks each step (and its Floor item).'} ${R.est && Math.abs(R.est - sum) > 2 ? `<button class="link small" data-act="rp-sest">Set its length to ${dur(sum)}</button>` : ''}</p>`;
+    <p class="hint">${R.id && isLive() ? '▶ Start it from Today: one step at a time, Next ticks each one.' : 'The player runs these one at a time: Next ticks each step (and its Floor item).'} Its length is the sum: ${dur(sum)}.</p>`;
 }
-const stepsChanged = R => { const sum = stepsOf(R).reduce((a, x) => a + x.min, 0); if (!R.est || R.autoEst) { R.est = sum; R.autoEst = 1; } R.items = R.steps.filter(x => x.f).map(x => x.f); };
-ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), x = L[+el.dataset.i]; if (!x) return; x.min = Math.max(1, Math.min(120, (+x.min || stepsOf(rdraft)[+el.dataset.i]?.min || 5) + +el.dataset.v)); stepsChanged(rdraft); haptic(); rr(); };
+const stepsChanged = R => { R.est = routineMin(R); R.autoEst = 1; R.items = R.steps.filter(x => x.f).map(x => x.f); };
+ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); if (!bumpStep(rdraft, +el.dataset.i, +el.dataset.v)) return; haptic(); rr(); };
 ACT['rp-sup'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i; if (i < 1) return; [L[i - 1], L[i]] = [L[i], L[i - 1]]; stepsChanged(rdraft); haptic(); rr(); };
 ACT['rp-srm'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft); L.splice(+el.dataset.i, 1); stepsChanged(rdraft); haptic(); rr(); };
 ACT['rp-sadd'] = () => {
@@ -756,7 +791,7 @@ const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]'
 ACT['rp-est'] = el => { if (!rdraft) return; delete rdraft.autoEst; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
 CHANGE['rp-mins'] = el => { if (!rdraft) return; const v = Math.round(+el.value); rdraft.est = v >= 1 ? Math.min(600, v) : null; haptic(); rr(); };
 ACT['rp-m'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v) rdraft.m = el.dataset.v; else delete rdraft.m; haptic(); rr(); };
-ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v, on = rdraft.items?.includes(v); rdraft.items = on ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; if (rdraft.steps) { rdraft.steps = on ? rdraft.steps.filter(x => x.f !== v) : [...rdraft.steps, { f: v }]; if (rdraft.autoEst) rdraft.est = stepsOf(rdraft).reduce((a, x) => a + x.min, 0); } haptic(); rr(); };
+ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v, on = rdraft.items?.includes(v); rdraft.items = on ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; if (rdraft.steps) { rdraft.steps = on ? rdraft.steps.filter(x => x.f !== v) : [...rdraft.steps, { f: v }]; } rdraft.est = routineMin(rdraft); rdraft.autoEst = 1; haptic(); rr(); };
 CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; haptic(); rr(); };
 ACT['rp-save'] = () => {
   if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
