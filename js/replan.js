@@ -261,6 +261,27 @@ export function applyPlan(R) {
   return { moved, later: n, undo };
 }
 
+/* ---------- swipe left on Today ---------- */
+// The first free gap after its own slot (or now) that fits it, else tomorrow; one Undo puts it back.
+export function snoozeItem(d, key) {
+  const P = pool(d), x = P.find(y => y.key === key), undo = snap([d, addDays(d, 1)]);
+  if (!x) {
+    // Not something a plan may touch (a wake-up to-do, say): a one-off can still wait for tomorrow.
+    const t = tasksOn(d).find(y => y.key === key);
+    if (!t || isDone(d, key) || t.kind === 'pg' || !key.startsWith('t:') || isPriv(t.name)) return null;
+    later(d, { key, name: t.name }); stampDay(d); stampDay(addDays(d, 1)); commit();
+    return { name: t.name, to: dayLab(addDays(d, 1)), undo };
+  }
+  if (x.run) return null;
+  const rest = P.filter(y => y !== x), s0 = startOf(d), from = Math.max(s0, x.at != null ? x.at + x.len + PAD : s0);
+  const busy = [...anchorsOf(d, s0, rest), ...rest.filter(y => !y.fixed && !y.run && y.at != null && y.at + y.len > s0).map(y => ({ a: y.at, b: y.at + need(y) }))];
+  const at = d === today() ? take(gapsOf(busy, from, bedOf(d)), need(x)) : null;
+  if (at != null) place(d, x, at); else later(d, x);
+  stampDay(d); if (at == null) stampDay(addDays(d, 1));
+  commit();
+  return { name: x.name, to: at != null ? hm(at % 1440) : dayLab(addDays(d, 1)), undo };
+}
+
 /* ---------- 2. Inbox → gap slotting ---------- */
 let slotFor = null, gapFor = null;
 const gapTxt = ([a, b]) => `${hm(a)}–${hm(b)} · ${dur(b - a)}`;

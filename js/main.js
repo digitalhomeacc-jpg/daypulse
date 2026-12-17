@@ -37,6 +37,8 @@ import './templates.js';
 import './views/blocks.js';
 import * as flowV from './views/flow.js';
 import { paintChrome, openQuickSheet } from './livepill.js';
+import { bindSwipes } from './gestures.js';
+bindSwipes(document);
 import * as extra from './views/extra.js';
 import './views/body.js';
 import './views/build.js';

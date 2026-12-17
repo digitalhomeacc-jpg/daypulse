@@ -3,7 +3,7 @@
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
 import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin, active, floorOn, floorDone } from '../core.js';
-import { CHECK, haptic, toast, openSheet, closeSheet, ICON } from '../ui.js';
+import { CHECK, haptic, toast, openSheet, closeSheet, ICON, ii } from '../ui.js';
 import { SCREENS, replace, push, current } from '../nav.js';
 import { ACT, app, commit } from '../act.js';
 import { note, related } from './kit.js';
@@ -238,14 +238,14 @@ function renderFlowBody(d) {
     // M is already in this day's frame (past 1440 only while a night carries it).
     const Mx = M, fromB = isT && end != null ? Math.max(end, Mx) : null;
     if (fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
-    if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bed)}</span><i>🌙</i><span class="faint small">Bed</span></div>`);
+    if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bed)}</span><i>${ii('moon')}</i><span class="faint small">Bed</span></div>`);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
     const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, done = B.timed.filter(x => x.done).length + wake.filter(x => x.done).length;
     return `<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
-      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
-      ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">📅 ${allDay.map(e => `${calKind(e) === 'exam' ? '📝 ' : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
+      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
+      ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${isT ? ancLine(d) : ''}
       ${d >= T ? proBar(d) + energyStrip(d).replace('<b class="num">⚡ ', `<b class="num">${ICON.bolt} `) : ''}
       ${inboxPill(d, tray)}
@@ -292,7 +292,7 @@ function screenRuns(d) {
 function scrRow(r) {
   const apps = Object.entries(r.apps).filter(([k]) => k && k !== 'App').sort((p, q) => q[1] - p[1]).slice(0, 2).map(([k]) => h(k));
   const dev = r.dev.has(2) && !r.dev.has(1) ? 'iPad' : r.dev.has(2) ? 'iPhone + iPad' : '';
-  return `<div class="fl-scr" data-key="fl-s-${r.a}"><span class="fl-tm num">${hm(r.am)}</span><i style="height:${Math.round(Math.max(14, Math.min(64, 10 + r.mins * 0.5)))}px"></i><span class="fl-st">📱 Screen time · ${r.est ? '~' : ''}${dur(r.mins)} <small>${hm(r.am)}–${hm(r.bm)}${apps.length ? ` · ${apps.join(', ')}` : ''}${dev ? ` · ${dev}` : ''}</small></span></div>`;
+  return `<div class="fl-scr" data-key="fl-s-${r.a}"><span class="fl-tm num">${hm(r.am)}</span><i style="height:${Math.round(Math.max(14, Math.min(64, 10 + r.mins * 0.5)))}px"></i><span class="fl-st">${ii('phone')} Screen time · ${r.est ? '~' : ''}${dur(r.mins)} <small>${hm(r.am)}–${hm(r.bm)}${apps.length ? ` · ${apps.join(', ')}` : ''}${dev ? ` · ${dev}` : ''}</small></span></div>`;
 }
 // A PG27 study block: its kind's colour, what's in it, how much got done. Opens it in PG27.
 const PGC = { lectures: '#4cc9c0', new: '#4cc9c0', revision: '#8b5cf6', rev: '#8b5cf6', mis: '#f59e0b', anki: '#3b82f6', qbank: '#3b82f6', pyq: '#3b82f6', notes: '#3b82f6', blk: '#3b82f6' };
@@ -348,7 +348,7 @@ function dutyRow(d, x, M, cur) {
     if (x.i === 0 && shift) sub += ` · shift ${shift}${x.at - x.pa > 10 ? ` · <span class="v-late">${lateW(x.at - x.pa)} late</span>` : ''}`;
     if (x.live && x.pb != null) sub += x.pb > M ? ` · ends ${hm(x.pb % 1440)}, ${dur(x.pb - M)} left` : ` · ${dur(M - x.pb)} past the shift`;
     if (!x.live && x.i === x.n - 1 && x.pb != null && (d < today() || M > b) && x.pb - b > 10) sub += ` · <span class="v-late">left ${lateW(x.pb - b)} early</span>`;
-    if (x.scr) sub += ` · 📱 ${dur(x.scr)} on screens`;
+    if (x.scr) sub += ` · ${ii('phone')} ${dur(x.scr)} on screens`;
     if (x.i === 0 && lab) sub += ` · <span class="${vc}">${lab}</span>`;
   }
   const C = callOf(d), R = rotOn(d), K = kitOf(d);
