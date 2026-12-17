@@ -1,7 +1,7 @@
 // Planned vs actual: today's plan on Today, each day's on its Day page, and the screen that
 // learns how long things really take you.
 import { studyWeek } from '../coach.js';
-import { S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid, minOfDay, nowMin } from '../core.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid, minOfDay, nowMin } from '../core.js';
 import { CHECK, ICON, haptic, toast } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { ACT, app, commit } from '../act.js';
@@ -34,10 +34,10 @@ export function passedOf(d, t, live = liveTask()) {
   if (d !== today() || isDone(d, t.key) || t.wake || t.kind === 'pg' || (live?.key === t.key && live.d === d)) return null;
   const at = atOf(d, t); if (!at) return null;
   const v = peekDay(d)?.c?.[`v:${t.key}`]; if (v === 'miss') return 'miss'; if (v || tookOf(d, t.key)) return null;
-  const M = nowMin(); return M >= mins(at) + Math.max(10, t.est || 30) ? 'ask' : null;
+  const M = nowMin(); return M >= slot(mins(at)) + Math.max(10, t.est || 30) ? 'ask' : null;
 }
 // First-thing tasks, then timed ones by their time, then the rest; done ones sink.
-const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? mins(atOf(d, a)) : 1e4) - (atOf(d, b) ? mins(atOf(d, b)) : 1e4)));
+const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? slot(mins(atOf(d, a))) : 1e4) - (atOf(d, b) ? slot(mins(atOf(d, b))) : 1e4)));
 // "45m planned · took 52m (+7m)", or the live timer, or which timer it runs.
 // A gym to-do: where the session is ("Upper A · 2 of 6 · next Biceps curl 3×10"), or the workout it will load.
 function gymBit(d, t) {

@@ -1,7 +1,7 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
 import { stopRoutine, routineOwns } from '../player.js';
-import { day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay, iso } from '../core.js';
+import { slot, day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay, iso } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
@@ -75,7 +75,7 @@ export function moves(now = new Date()) {
   // The next things back to back (or a routine that's due): one Start, and Next does the rest.
   if (!playing() && !liveTask()) {
     const L = chainFrom(d), f0 = L[0], rt = f0 && f0.kind === 'repeat' && (f0.it.steps?.length || f0.it.items?.length);
-    const a0 = f0 ? (peekDay(d)?.c?.[`l:${f0.key}`] || f0.at) : null, am = a0 ? +a0.slice(0, 2) * 60 + +a0.slice(3) : null;
+    const a0 = f0 ? (peekDay(d)?.c?.[`l:${f0.key}`] || f0.at) : null, am = a0 ? slot(+a0.slice(0, 2) * 60 + +a0.slice(3)) : null;
     const due = f0 && (am != null ? am - M <= 15 && M - am <= 90 : f0.wake && H >= 4 && H < 13) && !dueNow(now.getTime()).some(x => x.t.key === f0.key && x.how !== 'missed');
     // In the morning, a planned start beats the generic Get-Up Reset (78).
     if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tag: rt ? `${(f0.it.steps || f0.it.items).length} steps` : `${L.length} in a row`,

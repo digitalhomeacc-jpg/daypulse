@@ -6,7 +6,7 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
+import { slot, minIn, S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
@@ -534,7 +534,7 @@ export const routineMin = (rp, d = today()) => stepsOf(rp, d).reduce((a, x) => a
 // Each step's clock time, from the routine's start (its time, or when you got up), one after another.
 export function stepTimes(rp, d = today()) {
   const L = stepsOf(rp, d), w = rp.when === 'wake' ? wakeAt(d) : null;
-  let m = rp.at ? hhmm(rp.at) : w ? minOfDay(w) : null;
+  let m = rp.at ? slot(hhmm(rp.at)) : w ? minIn(d, w) : null;
   return L.map(x => { const o = { ...x, at: m }; if (m != null) m += x.min; return o; });
 }
 // A step a minute longer or shorter (from the task menu or Edit repeat); the routine's length follows.
@@ -660,7 +660,7 @@ export function widgetTasks(d = today()) {
   const at = t => { const a = laterOf(d, t.key) || t.at; return a ? hhmm(a) : null; };
   // In the day's order: after-midnight times (a 12:30a night routine) go at the end of the day, not
   // the top; ones whose time is well past (missed) come after what's still ahead.
-  const M = d === today() ? nowMin() : -1, ord = x => x.at == null ? 9999 : x.at < 240 ? x.at + 1440 : x.at;
+  const M = d === today() ? nowMin() : -1, ord = x => x.at == null ? 9999 : slot(x.at);
   const missed = x => !x.ok && x.at != null && M >= 240 && ord(x) + Math.max(30, x.e || 0) + 30 < M;
   return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
     .map(x => missed(x) ? { ...x, ms: 1 } : x)
@@ -856,16 +856,16 @@ ACT['rp-edit'] = el => openRepeat(el.dataset.id);
 ACT['rp-skip'] = el => { const d = today(), r = day(d); r.c[`x:${el.dataset.k}`] = 1; stampDay(d); haptic(); commit(); toast('Skipped today', () => { delete day(d).c[`x:${el.dataset.k}`]; stampDay(d); commit(); }); };
 
 // The to-do a Map timer runs now: due now first, then the next by its time, then one with no time.
-// A night routine at 00:30 counts as tonight once it's afternoon. Duty and Sleep stay timers.
+// A night routine at 00:30 is tonight's (the end of the day). Duty and Sleep stay timers.
 const vaultIn = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
 export function chunkTask(mid, d = today(), now = Date.now()) {
   if (mid === 'duty' || mid === 'sleep') return null;
-  const M = minOfDay(now), vw = vaultIn(), rc = peekDay(d)?.c || {};
+  const M = minIn(d, now), vw = vaultIn(), rc = peekDay(d)?.c || {};
   const L = tasksOn(d).filter(t => ['repeat', 'plan', 'pg'].includes(t.kind) && timerOf(t.it)?.id === mid && !timerOf(t.it)?.vault
     && !isDone(d, t.key) && !rc[`x:${t.key}`] && !vw.some(w => String(t.name).toLowerCase().includes(w)));
   let best = null;
   for (const t of L) {
-    let a = t.at ? hhmm(rc[`l:${t.key}`] || t.at) : null; if (a != null && a < 240 && M >= 720) a += 1440;
+    const a = t.at ? slot(hhmm(rc[`l:${t.key}`] || t.at)) : null;
     const len = Math.max(+t.est || 30, 30);
     const s = a == null ? (t.wake && M < 720 ? 0.5 : 2) : M >= a - 30 && M < a + len + 60 ? 0 : a > M ? 1 + (a - M) / 1440 : 3;
     if (!best || s < best.s) best = { t, s };
@@ -945,17 +945,17 @@ const laterOf = (d, key) => { const v = peekDay(d)?.c?.[`l:${key}`]; return /^\d
 // The tasks that are due now by the clock (their time, or the later time you moved them to) or by
 // waking (first thing), and the ones that didn't happen: { t, how: 'at' | 'wake' | 'missed', a }.
 export function dueNow(now = Date.now()) {
-  const d = today(), M = minOfDay(now), lt = liveTask(), w = wakeAt(d), out = [];
+  const d = today(), M = minIn(d, now), lt = liveTask(), w = wakeAt(d), out = [];
   for (const t of tasksOn(d)) {
     if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`]) continue;
     const at = laterOf(d, t.key) || t.at;
     if (at) {
-      const a = hhmm(at), win = Math.max(+t.est || 30, 30) + 30;
+      const a = slot(hhmm(at)), win = Math.max(+t.est || 30, 30) + 30;
       if (M >= a - 5 && M < a + win) out.push({ t, how: 'at', a });
       else if (M >= a + win && M < a + win + 300) out.push({ t, how: 'missed', a });
     } else if (t.wake) {
-      if (w && now - w < 4 * 36e5) out.push({ t, how: 'wake', a: minOfDay(w) });
-      else if (w && M < 22 * 60) out.push({ t, how: 'missed', a: minOfDay(w) });
+      if (w && now - w < 4 * 36e5) out.push({ t, how: 'wake', a: minIn(d, w) });
+      else if (w && M < 22 * 60) out.push({ t, how: 'missed', a: minIn(d, w) });
     }
   }
   return out;
@@ -1058,7 +1058,7 @@ export function orderDue(now = Date.now()) {
 ACT['tk-ordered'] = el => {
   const d = el.dataset.d || today(), key = el.dataset.k, t = taskBy(d, key); if (!t) return;
   const r = day(d); r.c[`o:${key}`] = Date.now(); stampDay(d); haptic(2); commit();
-  const at = laterOf(d, key) || t.at, eta = at ? Math.max(hhmm(at), nowMin() + orderOf(t.it)) : null;
+  const at = laterOf(d, key) || t.at, eta = at ? Math.max(slot(hhmm(at)), nowMin() + orderOf(t.it)) : null;
   toast(`🛵 Ordered · ${t.name}${eta ? `, here around ${hm(eta % 1440)}` : ''}`);
 };
 ACT['tk-unorder'] = el => { const d = el.dataset.d || today(), key = el.dataset.k, r = peekDay(d); if (!r?.c?.[`o:${key}`]) return; delete day(d).c[`o:${key}`]; stampDay(d); haptic(); commit(); toast('Not ordered yet'); };
@@ -1075,7 +1075,7 @@ export function alarmsAhead(now = Date.now()) {
     if (t.kind === 'floor' || t.kind === 'rep' || t.kind === 'pg') continue;
     const at = laterOf(d, t.key) || t.at, b = alarmOf(t.it); if (!at || b < 0) continue;
     if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`]) continue;
-    const ms = dayStart(d) + (hhmm(at) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+    const ms = dayStart(d) + (slot(hhmm(at)) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|${t.key}|${at}|${b}`, x = new Date(ms);
     out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
   }
@@ -1084,7 +1084,7 @@ export function alarmsAhead(now = Date.now()) {
     if (t.kind !== 'plan' && t.kind !== 'repeat') continue;
     const o = orderOf(t.it), at = laterOf(d, t.key) || t.at; if (!o || !at) continue;
     if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || orderedAt(d, t.key)) continue;
-    const ms = dayStart(d) + (hhmm(at) - o) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+    const ms = dayStart(d) + (slot(hhmm(at)) - o) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|o:${t.key}|${at}|${o}`, x = new Date(ms), nm = String(t.name).replace(/\|/g, '/');
     out.push({ id, d, key: t.key, name: `🛵 Order ${t.name}`, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `Order ${nm} now (${hm(hhmm(at))})`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
   }

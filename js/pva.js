@@ -2,7 +2,7 @@
 // (when it really started, how long it took, whether it got done, moved or dropped).
 // A task you plan by hand is new each day, so it's followed by its name; repeats, Floor items and
 // reps by their own key.
-import { S, today, addDays, peekDay, dayOf, minOfDay, minIn, parseD, active } from './core.js';
+import { slot, S, today, addDays, peekDay, dayOf, minOfDay, minIn, parseD, active } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, taskIcon, orderOf, orderedAt, autoOf, doneAt } from './tasks.js';
 
 export const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -83,7 +83,7 @@ export function dayPlan(d) {
   const items = L.map(t => {
     const at = r?.c?.[`l:${t.key}`] || t.at || null, st = startOf(d, t.key), took = tookOf(d, t.key), done = isDone(d, t.key);
     const dt = done ? doneAt(d, t.key) : null, dm = dt ? minIn(d, dt) : null; // past 1440 when done after midnight (a night shift, or late)
-    return { t, at: at ? hhmm(at) : null, st: st ? minOfDay(st) : null, took, done, dt: dm, est: t.est || null, late: at && st ? Math.round(minOfDay(st) - hhmm(at)) : null };
+    return { t, at: at ? slot(hhmm(at)) : null, st: st ? minIn(d, st) : null, took, done, dt: dm, est: t.est || null, late: at && st ? Math.round(minIn(d, st) - slot(hhmm(at))) : null };
   }).filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg' || x.done || x.took);
   // Kept inside the day's own 24 hours (a timer that ran on past midnight is cut at it, never drawn backwards).
   const cl = m => Math.max(0, Math.min(1440, m));

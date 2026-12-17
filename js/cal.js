@@ -5,7 +5,7 @@
 // - Reminders, both ways: today's to-dos sit in a "DayPulse" list in Reminders. Tick either one and
 //   the other ticks; add a reminder (Siri, the Watch, a Mac) and it lands on today.
 // The private habit and anything named like it never leave the app.
-import { S, today, addDays, dayOf, dayStart, minOfDay, day, peekDay, stampDay } from './core.js';
+import { slot, S, today, addDays, dayOf, dayStart, minOfDay, day, peekDay, stampDay } from './core.js';
 import { tasksOn, isDone, setDone, addTask, timerOf } from './tasks.js';
 import { pgFlow } from './pg27.js';
 import { isPriv } from './ai.js';
@@ -45,7 +45,7 @@ export function calBlocks() {
     const d0 = dayStart(d);
     for (const t of tasksOn(d)) {
       if (!['repeat', 'plan', 'pg'].includes(t.kind) || !(+t.est > 0)) continue;
-      const m = toMin(t.at); if (m == null) continue;
+      const m = slot(toMin(t.at)); if (m == null) continue;
       if (timerOf(t.it)?.vault || isPriv(t.name)) continue;
       out.push({ k: `${d}|${t.key}`, n: t.name, a: d0 + m * 6e4, b: d0 + (m + +t.est) * 6e4, ok: isDone(d, t.key) ? 1 : 0 });
     }

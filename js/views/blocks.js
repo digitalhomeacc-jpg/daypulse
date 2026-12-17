@@ -2,7 +2,7 @@
 // it's meant to happen (its length = its height), PG27 duty is a band behind them, a thin rail on the
 // right shows when the timers really ran, and a red line is now. Tap a block to say how it went:
 // on time, late (by how much) or missed. A timer that ran answers for you; you can always change it.
-import { S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin } from '../core.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, commit, app, later } from '../act.js';
@@ -66,7 +66,7 @@ SCREENS.blocks = {
     const duty = (pgDay(d)?.planned?.segs || []).map(([a, b]) => ({ a, b }));
     const real = B.dp.blocks.filter(b => b.b > b.a);
     const lo = Math.max(0, Math.min(6 * 60, ...B.timed.map(x => Math.floor(x.at / 60) * 60), ...duty.map(x => Math.floor(x.a / 60) * 60), ...real.map(x => Math.floor(x.a / 60) * 60)));
-    const hi = Math.min(1440, Math.max(23 * 60, ...B.timed.map(x => Math.ceil((x.at + x.len) / 60) * 60), ...duty.map(x => Math.ceil(x.b / 60) * 60)));
+    const hi = Math.min(1440 + 360, Math.max(23 * 60, ...B.timed.map(x => Math.ceil((x.at + x.len) / 60) * 60), ...duty.map(x => Math.ceil(x.b / 60) * 60)));
     const y = m => ((m - lo) * PX).toFixed(1);
     const hrs = []; for (let m = lo; m <= hi; m += 60) hrs.push(`<div class="bl-h" style="top:${y(m)}px"><span>${hm(m % 1440)}</span></div>`);
     const nav = (x, lab) => `<button class="btn sm" data-act="bl-day" data-d="${x}">${lab}</button>`;

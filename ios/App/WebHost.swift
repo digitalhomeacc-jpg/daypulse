@@ -77,9 +77,15 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         } else {
             views[s] = make(s, url: url)
         }
+        let was = side
         side = s
         for (k, v) in views { v.isHidden = k != s }
-        if let w = views[s] { view.bringSubviewToFront(w) }
+        if let w = views[s] {
+            view.bringSubviewToFront(w)
+            // Back on this side: the page takes in what the other one just changed (PG27's plan in
+            // DayPulse's card), since a hidden web view never gets a visibility change of its own.
+            if was != s { w.evaluateJavaScript("window.dispatchEvent(new Event('dm-shown'))", completionHandler: nil) }
+        }
     }
 
     /// Loads the other app out of sight, so its widgets and timers have data without opening it first.

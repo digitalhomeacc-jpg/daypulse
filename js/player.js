@@ -6,7 +6,7 @@
 // • Starting marks the schedule: a step with a time is on time (within 10 min) or late by how much.
 // • Closing the player keeps it running: a bar above the tabs shows the step, time left and Next.
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
-import { S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
+import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf } from './tasks.js';
@@ -17,7 +17,7 @@ const R = 92, C = 2 * Math.PI * R;
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const clock = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), x = s % 60; return `${m}:${String(x).padStart(2, '0')}`; };
 const NOAUTO = ['steps', 'protein', 'water', 'sleep', 'duty', 'study', 'gym'];
-const atOf = (d, t) => { const v = peekDay(d)?.c?.[`l:${t.key}`] || t.at; return v ? hhmm(v) : null; };
+const atOf = (d, t) => { const v = peekDay(d)?.c?.[`l:${t.key}`] || t.at; return v ? slot(hhmm(v)) : null; };
 const minOf = (d, t) => +t.est || usualOf(t.key, d) || guessMin(t.name);
 
 /* ---------- what to play ---------- */
