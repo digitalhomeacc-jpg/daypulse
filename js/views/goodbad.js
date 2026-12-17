@@ -1,7 +1,7 @@
 // Good and bad habits (9.20): every timer is good, neutral or a time sink, your choice. Time sinks get
 // a daily allowance; past it, the day score drops and "What makes a good day" marks them. Counted
 // habits (cigarettes, J's…) are bad habits with caps; the Floor and reps are the good ones.
-import { S, h, today, active, habit, moment, showName, kindOf, allowOf, countOn, dur, plural, touch } from '../core.js';
+import { S, h, today, active, habit, moment, showName, kindOf, allowOf, ownCap, countOn, dur, plural, touch } from '../core.js';
 import { SCREENS } from '../nav.js';
 import { ACT, commit } from '../act.js';
 import { openSheet, refreshSheet, toast, haptic } from '../ui.js';
@@ -27,9 +27,9 @@ SCREENS.gb = {
     const sinkAvg = D.length ? F.reduce((a, y) => a + (y.sink || 0), 0) / D.length : 0, over = F.filter(y => y.sinkOver > 0).length;
     const s = splitBy(metricOf('score'), factorOf('sink'));
     const line = s.ok ? ` On days past an allowance your day score averaged <b class="bad-t">${Math.round(s.a)}</b>, against <b>${Math.round(s.b)}</b> on days with none.` : '';
-    const tm = m => { const r = mins(m.id), al = allowOf(m), isBad = kindOf(m) === 'bad' && m.id !== 'screen';
+    const tm = m => { const r = mins(m.id), al = allowOf(m), isBad = kindOf(m) === 'bad' && !ownCap(m.id);
       return row({ act: 'gb-open', data: `data-v="${h(m.id)}"`, key: `gb-${m.id}`, icon: h(m.icon || '⏺'), title: h(showName(m)),
-        sub: `Today ${dur(r.t)}${isBad ? ` of ${al ? dur(al) : 'none'} allowed` : m.id === 'screen' && kindOf(m) === 'bad' ? ` · cap ${dur(+S.settings.screenCap || 90)}` : ''} · ${dur(r.avg)} a day, 2 weeks`,
+        sub: `Today ${dur(r.t)}${isBad ? ` of ${al ? dur(al) : 'none'} allowed` : m.id === 'screen' && kindOf(m) === 'bad' ? ` · cap ${dur(+S.settings.screenCap || 90)}` : m.id === 'idle' && kindOf(m) === 'bad' ? ` · in Idle / Drift's cap` : ''} · ${dur(r.avg)} a day, 2 weeks`,
         value: isBad && r.t > al ? `<b class="bad-t">+${dur(r.t - al)}</b>` : '', chev: true }); };
     const by = k => M.filter(m => kindOf(m) === k);
     const hb = active('habits');
@@ -52,8 +52,9 @@ function sheet() {
     <p class="lead">Today ${dur(r.t)} · ${dur(r.avg)} a day over ${plural(r.n, 'day')} · on ${r.any} of them · longest ${dur(r.max)}</p>
     <div class="lbl">This timer is…</div>
     <div class="seg" data-key="gb-seg">${['good', 'neutral', 'bad'].map(v => `<button data-act="gb-kind" data-v="${v}" aria-pressed="${k === v}" aria-label="${h(showName(m))}: ${KIND[v][1].toLowerCase()}" class="${k === v ? 'on' : ''}">${KIND[v][0]} ${KIND[v][1]}</button>`).join('')}</div>
-    ${k === 'bad' && m.id !== 'screen' ? `<div class="lbl" style="margin-top:14px">Fine up to, a day</div><div class="chips flat" data-key="gb-al">${ALLOW.map(v => `<button class="chip${al === v ? ' on' : ''}" data-act="gb-allow" data-v="${v}" aria-pressed="${al === v}" aria-label="${h(showName(m))}: ${v ? `${dur(v)} a day is fine` : 'no allowance'}">${v ? dur(v) : 'None'}</button>`).join('')}</div>
+    ${k === 'bad' && !ownCap(m.id) ? `<div class="lbl" style="margin-top:14px">Fine up to, a day</div><div class="chips flat" data-key="gb-al">${ALLOW.map(v => `<button class="chip${al === v ? ' on' : ''}" data-act="gb-allow" data-v="${v}" aria-pressed="${al === v}" aria-label="${h(showName(m))}: ${v ? `${dur(v)} a day is fine` : 'no allowance'}">${v ? dur(v) : 'None'}</button>`).join('')}</div>
       <p class="hint">Past this, the day score drops, more the further past you go.${r.n ? ` Over the last 2 weeks: past ${al ? dur(al) : 'zero'} on ${r.v.filter(v => v > al).length} of ${r.n} days.` : ''}</p>` : ''}
+    ${k === 'bad' && m.id === 'idle' ? `<p class="hint">Idle time already counts in Idle / Drift (cap ${dur(+habit('drift')?.cap || 0)} a day), so the time-sink part of the score leaves it out.</p>` : ''}
     ${k === 'bad' && m.id === 'screen' ? '<p class="hint">Screen Time already counts against its own cap (Settings → Screen Time cap), so the time-sink part of the score leaves it out.</p>' : ''}
     ${eff ? `<p class="hint" style="margin-top:12px">${eff}</p>` : ''}`;
 }
@@ -61,8 +62,8 @@ const save = (msg) => { touch('lists'); commit(); refreshSheet(); haptic(); toas
 ACT['gb-open'] = el => { openId = el.dataset.v; openSheet(sheet); };
 ACT['gb-kind'] = el => {
   const m = moment(openId); if (!m || kindOf(m) === el.dataset.v) return;
-  m.kind = el.dataset.v; if (m.kind === 'bad' && m.allow == null && m.id !== 'screen') m.allow = 60;
-  save(`${showName(m)}: ${KIND[m.kind][1].toLowerCase()}${m.kind === 'bad' && m.id !== 'screen' ? ` · ${allowOf(m) ? `${dur(allowOf(m))} a day is fine` : 'none is fine'}` : ''}`);
+  m.kind = el.dataset.v; if (m.kind === 'bad' && m.allow == null && !ownCap(m.id)) m.allow = 60;
+  save(`${showName(m)}: ${KIND[m.kind][1].toLowerCase()}${m.kind === 'bad' && !ownCap(m.id) ? ` · ${allowOf(m) ? `${dur(allowOf(m))} a day is fine` : 'none is fine'}` : ''}`);
 };
 ACT['gb-allow'] = el => { const m = moment(openId); if (!m || allowOf(m) === +el.dataset.v) return; m.allow = +el.dataset.v; save(`${showName(m)}: ${m.allow ? `${dur(m.allow)} a day is fine` : 'no allowance'}`); };
 ACT['gb'] = () => import('../nav.js').then(n => n.push('gb'));

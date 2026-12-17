@@ -34,6 +34,9 @@ function mover() {
 function driftWindow(now) {
   const hs = Array(24).fill(0); let n = 0;
   for (const d of past(14)) for (const e of eventsOn(d, 'drift')) { hs[new Date(e.at).getHours()] += +e.v || 1; n++; }
+  // Idle from the check-in: its minutes, hour by hour.
+  const P = new Set(past(14));
+  for (const b of S.blocks) if (b.c === 'idle' && b.b && P.has(dayOf(b.a))) { n++; for (let t = b.a; t < b.b; t += 6e4) hs[new Date(t).getHours()]++; }
   if (n < 6) return null;
   let best = 0, at = 0; for (let h = 0; h < 24; h++) { const v = hs[h] + hs[(h + 1) % 24]; if (v > best) { best = v; at = h; } }
   const tot = hs.reduce((a, b) => a + b, 0); if (best / tot < 0.3) return null;
