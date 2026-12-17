@@ -222,13 +222,14 @@ addEventListener('pointermove', e => {
   SW.r.dataset.sw = SW.dx > 0 ? (done ? 'undo' : 'done') : d === today() ? 'later' : 'skip';
   const arm = Math.abs(SW.dx) >= MARK * 0.98 && can; if (arm !== !!SW.arm) { SW.arm = arm; SW.r.classList.toggle('sw-arm', arm); if (arm) haptic(); }
 }, { passive: true });
-const swEnd = e => {
+const swEnd = (e, cancelled = false) => {
   if (!SW || e.pointerId !== SW.id) return; const { r, on, arm, dx } = SW; SW = null; if (!on) return;
   swallow = Date.now(); r.classList.remove('sw-on', 'sw-arm'); r.classList.add('sw-back'); r.style.setProperty('--sx', '0px');
   setTimeout(() => { r.classList.remove('sw-back'); delete r.dataset.sw; }, 260);
-  if (!arm) return; const d = r.dataset.d || today(), key = r.dataset.menu;
+  // Taken away by the system (a call, a scroll it claimed): springs back, does nothing.
+  if (!arm || cancelled) return; const d = r.dataset.d || today(), key = r.dataset.menu;
   if (dx > 0) ACT['tk-tick']?.(fake(d === today() ? { k: key } : { k: key, d }));
   else if (d === today()) openLater(key);
   else { const x = day(d); x.c[`x:${key}`] = 1; stampDay(d); haptic(); commit(); toast(`Skipped ${fmtDay(d)}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); }); }
 };
-addEventListener('pointerup', swEnd); addEventListener('pointercancel', e => { if (SW?.on) swEnd(e); else SW = null; });
+addEventListener('pointerup', swEnd); addEventListener('pointercancel', e => { if (SW?.on) swEnd(e, true); else SW = null; });

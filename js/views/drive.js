@@ -209,10 +209,12 @@ export function driveMoves(add, d, H, M) {
 // One picture of the week: study, duty, gym, the Floor, focus score and each habit against its cap.
 // The private habit is never drawn; under Stealth habits show by their alias.
 export function weekImage(mon = mondayOf(addDays(today(), -1))) {
+  // A week that hasn't started yet: last week instead (never an empty picture).
+  if (mon > today()) mon = mondayOf(addDays(today(), -1));
   const D = [...Array(7)].map((_, i) => addDays(mon, i)).filter(x => x <= today());
   const study = D.map(x => paint(x).totals.study || 0), fl = D.map(x => tracked(x) ? floorPct(x) : null).filter(x => x != null);
   const gym = D.filter(x => S.blocks.some(b => b.c === 'gym' && b.a >= dayStart(x) && b.a < dayStart(addDays(x, 1)))).length;
-  const du = dutyLog(14).rows.filter(r => r.d >= mon && r.d <= D[D.length - 1]), din = du.filter(r => r.a === 'in').length, dm = du.filter(r => r.a === 'missed').length;
+  const du = dutyLog(Math.max(14, Math.round((dayStart(today()) - dayStart(mon)) / 864e5) + 1)).rows.filter( /* far enough back for any week */r => r.d >= mon && r.d <= D[D.length - 1]), din = du.filter(r => r.a === 'in').length, dm = du.filter(r => r.a === 'missed').length;
   const fs = D.map(x => focusScore(x)?.score).filter(x => x != null);
   const TD = D.filter(x => tracked(x));
   const hab = !TD.length ? [] : active('habits').filter(hb => !hb.vault && !hb.quiet && hb.unit !== 'min' && +hb.cap > 0).slice(0, 4).map(hb => ({ n: hb.alias || showName(hb), icon: hb.icon || '•', v: Math.round(TD.reduce((a, x) => a + countOn(x, hb.id), 0)), cap: +hb.cap * TD.length }));
@@ -229,8 +231,9 @@ export function weekImage(mon = mondayOf(addDays(today(), -1))) {
 }
 export async function shareWeek(mon) {
   const cv = weekImage(mon), blob = await new Promise(r => cv.toBlob(r, 'image/png')), name = `week-${mon || 'last'}.png`;
+  if (!blob) return 'failed'; // the phone couldn't make the picture (low memory)
   const file = new File([blob], name, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'My week' }); return 'shared'; } catch { return 'cancelled'; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); return 'saved';
+  const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); return 'saved';
 }
-ACT['wk-img'] = el => { shareWeek(el.dataset.mon || undefined).then(r => { if (r === 'saved') toast('Saved the week as an image'); }); };
+ACT['wk-img'] = el => { shareWeek(el.dataset.mon || undefined).then(r => { if (r === 'saved') toast('Saved the week as an image'); else if (r === 'failed') toast("Couldn't make the picture. Try again."); }); };

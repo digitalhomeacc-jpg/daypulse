@@ -19,8 +19,11 @@ const ICONS = [[0, '☀️', 'clear'], [1, '🌤', 'mostly clear'], [2, '⛅', '
 export const wxIcon = code => (ICONS.find(([c]) => code <= c) || ICONS[ICONS.length - 1]);
 const wet = code => code >= 51 && code !== 77;
 
+let lastTry = 0;
 export async function wxFetch(force = false) {
   const s = wxSet(); if (!wxOn() || busy) return W;
+  // Offline: one try every 5 minutes, not one each time Today redraws.
+  if (!force && Date.now() - lastTry < 5 * 6e4) return W; lastTry = Date.now();
   if (!force && W.at && Date.now() - W.at < 50 * 6e4 && W.lat === s.lat && W.lon === s.lon) return W;
   busy = true;
   try {

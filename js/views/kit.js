@@ -96,7 +96,8 @@ function touch(vals, { dayList = null, tip = v => v, open = null, label = null, 
   });
   return ` data-act="ch" data-sc="${h(JSON.stringify(o))}"`;
 }
-const scOf = el => el._sc || (el._sc = JSON.parse(el.dataset.sc));
+// Read again whenever the chart's data changes (a redraw keeps the element, with new numbers).
+const scOf = el => { const s = el.dataset.sc; if (el._scs !== s) { el._scs = s; el._sc = JSON.parse(s); } return el._sc; };
 const plot = el => el.querySelector('.scp') || el;
 function idx(el, x) {
   const d = scOf(el), r = plot(el).getBoundingClientRect(), n = d.l.length, f = (x - r.left) / r.width;
@@ -117,7 +118,9 @@ function show(el, i) {
   tipEl.innerHTML = `<b>${h(d.l[i])}</b><span>${h(d.v[i])}</span>${d.o[i] ? ICON.chev : ''}`;
   tipEl.hidden = false; tipFor = d.o[i];
   const w = tipEl.offsetWidth, left = Math.max(8 + w / 2, Math.min(innerWidth - 8 - w / 2, cx));
-  tipEl.style.cssText = `left:${left}px;top:${Math.max(8, cy - 10)}px`;
+  // Above the point; below it when there's no room above (a chart at the top of the screen).
+  const hgt = tipEl.offsetHeight, below = cy - 10 - hgt < 8;
+  tipEl.style.cssText = below ? `left:${left}px;top:${cy + 14 + hgt}px` : `left:${left}px;top:${cy - 10}px`;
   dotEl.hidden = !(d.y && d.y[i] != null); dotEl.style.cssText = `left:${cx}px;top:${cy}px`;
   const bs = plot(el).querySelectorAll(':scope > i');
   bs.forEach((b, j) => b.classList.toggle('sel', j === i));
@@ -135,7 +138,8 @@ ACT.ch = (el, e) => {
 };
 ACT['ch-tip'] = () => { const o = tipFor; hide(true); if (o) push(o[0], o[1]); };
 let T = null;
-addEventListener('pointerdown', e => { const el = e.target.closest?.('[data-sc]'); T = el && (e.pointerType !== 'mouse' || e.button === 0) ? { el, x: e.clientX, y: e.clientY, on: false, id: e.pointerId } : null; }, { passive: true });
+// Not from the left edge: that's the swipe back.
+addEventListener('pointerdown', e => { const el = e.target.closest?.('[data-sc]'); T = el && e.clientX > 24 && (e.pointerType !== 'mouse' || e.button === 0) ? { el, x: e.clientX, y: e.clientY, on: false, id: e.pointerId } : null; }, { passive: true });
 addEventListener('pointermove', e => {
   if (!T || e.pointerId !== T.id) return;
   const dx = e.clientX - T.x, dy = e.clientY - T.y;

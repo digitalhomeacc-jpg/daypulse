@@ -509,7 +509,8 @@ if (inApp) {
   };
   // Calendar and Reminders: after a change here (a tick, a new to-do), and whatever came back.
   onSave(calSoon);
-  onSave(follow);
+  onSave(follow); follow(); // the state at open is the baseline: the first Study start after it plays
+  document.addEventListener('dp:render', follow); // a timer started from the Watch or another device too
   calOnChange(ch => { if (ch) save(); document.dispatchEvent(new Event('dp:render')); });
   window.addEventListener('dm-foreground', wake);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });

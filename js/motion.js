@@ -59,6 +59,9 @@ export function swipe(underHtml, underY) {
   const top = ghost(); if (!top) return null;
   const W = innerWidth, A = layer(top, scrollY, 32), B = layer(underHtml, underY, 31);
   A.classList.add('mo-edge'); hide(true);
+  // Registered at once: anything that moves the page mid-swipe clears these layers (settle()).
+  const me = { done: () => { hide(false); A.remove(); B.remove(); } };
+  live = me;
   const set = dx => { const p = Math.max(0, Math.min(1, dx / W)); A.style.transform = `translate3d(${dx}px,0,0)`; B.style.transform = `translate3d(${-W * 0.3 * (1 - p)}px,0,0)`; B.lastChild.style.opacity = String(1 - p); };
   set(0);
   return {
@@ -68,8 +71,7 @@ export function swipe(underHtml, underY) {
       const an = go
         ? [A.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: `translate3d(${W}px,0,0)` }], o), B.animate([{ transform: B.style.transform }, { transform: 'translate3d(0,0,0)' }], o), B.lastChild.animate([{ opacity: 1 - p }, { opacity: 0 }], o)]
         : [A.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(0,0,0)' }], o), B.animate([{ transform: B.style.transform }, { transform: `translate3d(${-W * 0.3}px,0,0)` }], o), B.lastChild.animate([{ opacity: 1 - p }, { opacity: 1 }], o)];
-      const me = { done: () => { hide(false); A.remove(); B.remove(); } };
-      live = me;
+      if (live !== me) { if (go) after?.(); return; } // already cleared by a page move
       Promise.all(an.map(a => a.finished)).catch(() => {}).then(() => {
         if (go) after?.();
         // Two frames: the real page underneath has rendered before the layers go.

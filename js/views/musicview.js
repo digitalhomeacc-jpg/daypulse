@@ -42,7 +42,7 @@ ACT['mu-nz'] = el => { S.settings.sleepNoise = el.dataset.k; if (S.settings.nois
 ACT['mu-fade'] = el => { S.settings.noiseFade = +el.dataset.v; touch('settings'); haptic(); commit(); };
 CHANGE['mu-set'] = el => { M()[el.dataset.k] = el.checked; touch('settings'); haptic(); commit(); };
 INPUT['mu-sp'] = el => {
-  const v = el.value.trim(), ok = !v || /^https:\/\/open\.spotify\.com\/(playlist|album)\/[A-Za-z0-9]+/.test(v);
+  const v = el.value.trim(), ok = !v || /^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/[A-Za-z0-9]+/i.test(v); // a shared link can carry /intl-xx/
   if (!ok) return;
   const m = M(); m.sp = v; if (v) { delete m.pl; delete m.pn; if (m.on == null) m.on = true; }
   touch('settings'); clearTimeout(INPUT._ms); INPUT._ms = setTimeout(() => { commit(); if (v) toast('Spotify playlist saved'); }, 600);

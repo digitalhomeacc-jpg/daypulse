@@ -2,7 +2,7 @@
 // export, one-time tips, the app badge, accent colour and "what's new". Stealth rules hold
 // everywhere: names come from showName (the vault habit stays an alias), journal words stay blurred
 // in lists while Stealth is on.
-import { S, P, h, today, addDays, fmtDay, parseD, peekDay, dur, plural, showName, active, floorPct, touch, DOW } from '../core.js';
+import { S, P, h, today, addDays, fmtDay, parseD, peekDay, dur, plural, showName, active, floorPct, touch, DOW, save } from '../core.js';
 import { openSheet, closeSheet, haptic, toast, sheetOpen, toastBusy } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { ACT, INPUT, commit, app } from '../act.js';
@@ -55,10 +55,11 @@ SCREENS.search = {
   },
 };
 let sqT = 0;
-INPUT.sq = el => { Q = el.value; clearTimeout(sqT); sqT = setTimeout(() => { const r = document.querySelector('#view [data-key="sq-res"]'); if (r) r.innerHTML = results(Q) || ''; }, 120); };
+// Cleared: the Go to list and recent searches come back (a full redraw, as on open).
+INPUT.sq = el => { Q = el.value; clearTimeout(sqT); sqT = setTimeout(() => { const r = document.querySelector('#view [data-key="sq-res"]'), hit = results(Q); if (!hit) { app.render(); return; } if (r) r.innerHTML = hit; }, 120); };
 ACT['sq-q'] = el => { Q = el.dataset.v; app.render(); };
 ACT['sq-tab'] = el => app.go(el.dataset.tab);
-document.addEventListener('click', e => { if (Q.trim().length >= 2 && e.target.closest?.('#view [data-key="sq-res"] [data-act]')) { S.ui.sq = [Q.trim(), ...(S.ui.sq || []).filter(x => x !== Q.trim())].slice(0, 8); } }, true);
+document.addEventListener('click', e => { if (Q.trim().length >= 2 && e.target.closest?.('#view [data-key="sq-res"] [data-act]')) { S.ui.sq = [Q.trim(), ...(S.ui.sq || []).filter(x => x !== Q.trim())].slice(0, 8); save({ quiet: true }); } }, true);
 
 /* ---------- achievements ---------- */
 // Earned from what really happened. Each has a goal; the first time it's met: confetti, once.
@@ -142,11 +143,11 @@ SCREENS.year = {
     let pr = 0, prBest = 0, run = 0; const PG = +S.settings.proteinGoal || 140;
     for (const d of [...since()].reverse()) { if (d === T) break; run = fx(d).protein >= PG ? run + 1 : 0; prBest = Math.max(prBest, run); } pr = run;
     const hs = Array(24).fill(0);
-    for (const d of days(42)) { for (const [a, b] of pgDay(d)?.study?.blocks || []) for (let m = a; m < b; m += 15) hs[Math.floor(m / 60) % 24] += 15; }
+    for (const d of days(42)) { for (const [a, b] of pgDay(d)?.study?.blocks || []) for (let m = a; m < b; m += 15) hs[Math.floor(m / 60) % 24] += Math.min(15, b - m); } // the last piece only as long as it is
     const best = hs.indexOf(Math.max(...hs));
     return `${stats([[avgV ?? '–', 'average score', scoreTone(avgV)], [got.filter(v => v >= 75).length, 'days 75+', 'good-t'], [pr, `protein days in a row · best ${prBest}`], [Math.max(...hs) ? `${best % 12 || 12}${best < 12 ? 'a' : 'p'}` : '–', 'best study hour']])}
       ${card(`<div class="yr" data-key="yr"><div class="yr-m">${months.join('')}</div><div class="yr-g">${cells.join('')}</div></div><div class="yr-k"><span>Less</span><i class="y1"></i><i class="y2"></i><i class="y3"></i><i class="y4"></i><span>More</span></div>`, 'yr-c')}
-      ${sec('Day score, week by week', 'yr-w', '12 weeks')}${card(line(W, { color: 'var(--accent)', fmt: v => v }), 'yr-wl')}
+      ${sec('Day score, week by week', 'yr-w', '12 weeks')}${card(line(W, { color: 'var(--accent)', fmt: v => v, label: i => i === 11 ? 'This week' : `Week to ${fmtDay(addDays(T, -7 * (11 - i)))}` }), 'yr-wl')}
       ${Math.max(...hs) ? `${sec('When you study', 'yr-h', 'PG27, 6 weeks')}${card(hours(hs, { color: 'var(--blue)', tip: v => dur(v) }), 'yr-hh')}` : ''}
       ${note(`Each square is a day's score (sleep, duty, study, gym, food, the Floor, habits, screens). Tap one for the day. ${Math.max(...hs) ? `Your most-studied hour is ${best % 12 || 12}${best < 12 ? ' am' : ' pm'}: guard it.` : ''}`)}
       ${related([['ach', null, '🏆', 'Achievements'], ['self', null, '🪞', 'Self-analysis']])}`;

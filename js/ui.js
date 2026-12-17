@@ -17,7 +17,7 @@ function morphChildren(cur, next) {
   for (let n = next.firstChild; n;) {
     const after = n.nextSibling, k = keyOf(n);
     let m = null;
-    if (k) m = keyed.get(k) || null;
+    if (k) { m = keyed.get(k) || null; if (m && !same(m, n)) m = null; } // same key, another kind of element: replaced, never patched into it
     else if (pos && !keyOf(pos) && same(pos, n)) m = pos;
     if (m) {
       if (k) keyed.delete(k);
@@ -38,6 +38,8 @@ function update(cur, next) {
     else if (!focused && cur.type !== 'file') { const v = next.getAttribute('value') ?? ''; if (cur.value !== v) cur.value = v; }
     return;
   }
+  // A dropdown shows the option the new HTML selects (unless you're in it right now).
+  if (cur.tagName === 'SELECT') { morphChildren(cur, next); if (!focused) { const o = next.querySelector('option[selected]') || next.querySelector('option'); const v = o ? (o.getAttribute('value') ?? o.textContent) : ''; if (cur.value !== v) cur.value = v; } return; }
   if (cur.tagName === 'TEXTAREA') { if (!focused && cur.value !== next.textContent) cur.value = next.textContent; return; }
   if (cur.hasAttribute('data-keep')) return; // owned by JS (e.g. a live timer canvas)
   morphChildren(cur, next);
@@ -78,12 +80,15 @@ export function toast(msg, undo, ms = 3200) {
   toastEl.innerHTML = `<span></span>${undo ? `<button type="button">${lab}</button>` : ''}`;
   toastEl.firstChild.textContent = msg;
   // The toast goes and the tap is felt at once; the work runs just after that frame is painted.
-  if (undo) { const b = toastEl.querySelector('button'); let done = false; const go = e => { if (e) e.preventDefault(); if (done) return; done = true; hide(); haptic(1, lab === 'Undo' ? 'undo' : undefined); const ent = toastLog.n === id ? toastLog.entry : null; requestAnimationFrame(() => setTimeout(() => toastHooks.run(undo, ent), 0)); }; b.addEventListener('pointerup', go); b.onclick = go; }
+  if (undo) { const b = toastEl.querySelector('button'); let done = false; const go = e => { if (e) { e.preventDefault(); e.stopPropagation(); } if (done) return; ghost = Date.now(); done = true; hide(); haptic(1, lab === 'Undo' ? 'undo' : undefined); const ent = toastLog.n === id ? toastLog.entry : null; requestAnimationFrame(() => setTimeout(() => toastHooks.run(undo, ent), 0)); }; b.addEventListener('pointerup', go); b.onclick = go; }
   toastEl.classList.add('on');
   const hide = () => toastEl.classList.remove('on');
   toastTimer = setTimeout(hide, undo ? Math.max(ms, 4500) : ms);
 }
 
+// The click that follows an Undo tap never lands on what was under the toast.
+let ghost = 0;
+document.addEventListener('click', e => { if (Date.now() - ghost < 400 && !e.target.closest?.('.toast')) { e.preventDefault(); e.stopPropagation(); } }, true);
 export const toastBusy = () => !!toastEl?.classList.contains('on');
 
 /* ---------- bottom sheet: spring in, drag down to dismiss ---------- */
@@ -121,28 +126,35 @@ function build() {
 export const sheetOpen = () => !!current;
 export const currentSheet = () => current ? { render: current, opts: curOpts } : null;
 // opts.back ('Settings'): opened from another sheet; it gets a ‹ back button to that sheet.
-let backTo = null;
-export function sheetBack() { const b = backTo; backTo = null; if (b) openSheet(b.render, b.opts); else closeSheet(); }
+// The sheets under this one, each with its way back (a step in from a step in goes back one at a time).
+let backTo = [];
+export function sheetBack() { const b = backTo.pop(); if (b) openSheet(b.render, { ...b.opts, restore: true }); else closeSheet(); }
 export function openSheet(render, opts = {}) {
   if (!root) build();
-  const was = !!current;
-  if (opts.back && current && current.r0 === render) render = current; // the same sheet again: keep its way back
-  else if (opts.back && current && current !== render) { const r0 = render; backTo = { render: current, opts: curOpts }; render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
-  else if (!opts.back) backTo = null;
-  current = render; curOpts = opts; onClose = opts.onClose || null;
+  const was = !!current, prev = current;
+  if (opts.restore) { /* going back: the sheet as it was, back button and all */ }
+  else if (opts.back && current && current.r0 === render) render = current; // the same sheet again: keep its way back
+  else if (opts.back && current && current !== render) { const r0 = render; backTo.push({ render: current, opts: curOpts }); render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
+  else if (!opts.back) backTo = [];
+  // Another sheet in its place (not a step in that keeps a way back), or a step back out of one: the
+  // one it replaces is closed properly.
+  const prevCb = onClose; if (was && prevCb && (!opts.back || opts.restore) && prev !== render && prev?.r0 !== render) { onClose = null; try { prevCb(); } catch (e) { console.warn(e); } }
+  current = render; curOpts = opts; onClose = opts.onClose || null; body.inert = false;
   panel.className = `sheet ${opts.cls || ''}`;
   morph(body, render());
-  if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('shown'))); document.documentElement.classList.add('locked'); }
+  if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => { if (current) root.classList.add('shown'); })); document.documentElement.classList.add('locked'); }
   else body.scrollTop = 0;
 }
 export function refreshSheet() { if (current) morph(body, current()); }
 export function closeSheet() {
   if (!current) return;
-  backTo = null;
+  const under = backTo.map(x => x.opts?.onClose).filter(Boolean).reverse(); backTo = []; // the sheets it was opened from close too
   const cb = onClose; current = null; onClose = null;
-  root.classList.remove('shown'); document.documentElement.classList.remove('locked');
+  // Closing (its 380 ms slide): a tap on it does nothing, so no button acts on a sheet that's gone.
+  body.inert = true; root.classList.remove('shown'); document.documentElement.classList.remove('locked');
   setTimeout(() => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
   if (cb) cb();
+  for (const f of under) if (f !== cb) { try { f(); } catch (e) { console.warn(e); } }
 }
 
 /* ---------- clipboard ---------- */

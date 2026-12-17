@@ -116,7 +116,7 @@ toastHooks.run = (fn, e) => {
   try { fn(); } finally { undoEnd(); }
   if (c.e) linkUndo(e, c.e);
 };
-later.wrap = (label, fn) => withUndo('later', { getAttribute: () => label }, fn);
+later.wrap = (label, fn) => withUndo('later', { getAttribute: () => label || null, querySelector: () => null, innerText: label || '', dataset: {} }, fn);
 // Only the circle ticks: a tap anywhere else on a to-do, PG27 lecture, Floor item, habit rep or
 // checklist step never marks it done. It opens the item instead (its menu), or says where to tap.
 const TICKS = /^(tk-tick|floor|rep|tm-sub|fo-sub|sh-have)$/;
@@ -195,9 +195,12 @@ function playFrom(r) {
 }
 function route() {
   const q0 = new URLSearchParams(location.search);
-  if (q0.has('health_sync') || q0.has('health')) { const p = Object.fromEntries(q0); const hm = applyHealthPayload(p); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); history.replaceState(null, '', location.pathname); }
-  const raw = decodeURIComponent(location.hash.slice(1)); if (!raw) return;
-  const [name, qs] = raw.split('?'), q = new URLSearchParams(qs || '');
+  // The query is Health data; the hash (read after) still says where to go.
+  if (q0.has('health_sync') || q0.has('health')) { const p = Object.fromEntries(q0); const hm = applyHealthPayload(p); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); history.replaceState(null, '', location.pathname + location.hash); }
+  // Split before decoding, so an encoded value can't break it; a stray % never throws.
+  const dec = s => { try { return decodeURIComponent(s); } catch { return s; } }, h0 = location.hash.slice(1); if (!h0) return;
+  const raw = h0.includes('?') ? h0 : dec(h0), i = raw.indexOf('?');
+  const name = dec(i < 0 ? raw : raw.slice(0, i)), q = new URLSearchParams(i < 0 ? '' : raw.slice(i + 1));
   history.replaceState(null, '', location.pathname);
   if (name === 'quick') {
     const kind = q.get('kind') || '';

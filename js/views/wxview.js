@@ -47,6 +47,6 @@ ACT['wx-here'] = async () => {
   refreshSheet();
 };
 let qt = null;
-INPUT['wx-q'] = el => { clearTimeout(qt); const v = el.value.trim(); if (v.length < 3) return; qt = setTimeout(async () => { try { found = await wxCity(v); why = ''; } catch { why = 'No connection'; } refreshSheet(); }, 500); };
+INPUT['wx-q'] = el => { clearTimeout(qt); const v = el.value.trim(); if (v.length < 3) { if (found || why) { found = null; why = ''; refreshSheet(); } return; } /* cleared: old results go */ qt = setTimeout(async () => { try { found = await wxCity(v); why = ''; } catch { why = 'No connection'; } refreshSheet(); }, 500); };
 ACT['wx-pick'] = el => { const x = found?.[+el.dataset.i]; if (!x) return; found = null; haptic(); setPlace(x.lat, x.lon, x.n); refreshSheet(); };
 CHANGE['s-wx'] = el => { S.settings.wx = { ...wxSet(), on: el.checked }; touch('settings'); haptic(); commit(); if (el.checked) wxFetch(true); };

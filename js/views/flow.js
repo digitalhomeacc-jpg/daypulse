@@ -27,11 +27,12 @@ const pillH = len => { const z = Z(); return Math.round(Math.max(40, Math.min(z.
 const fillOf = (got, plan) => plan > 0 && got > 0 ? `<i class="fl-fill" style="height:${Math.round(Math.min(1, got / plan) * 100)}%"></i>` : '';
 const overOf = (got, plan) => plan > 0 && got > plan + 2 ? `<i class="fl-over" style="height:${Math.round(Math.max(6, Math.min(240, (got - plan) * Z().f)))}px"></i>` : '';
 const vsCls = (got, plan) => !plan || !got ? '' : got <= plan * 1.1 ? 'v-ok' : got <= plan * 1.25 ? 'v-late' : 'v-miss';
-let pinch = 1;
-document.addEventListener('gesturestart', e => { if (e.target?.closest?.('.fl-list')) { e.preventDefault(); pinch = 1; } }, { passive: false });
-document.addEventListener('gesturechange', e => { if (e.target?.closest?.('.fl-list')) { e.preventDefault(); pinch = e.scale; } }, { passive: false });
-document.addEventListener('gestureend', e => {
-  if (!e.target?.closest?.('.fl-list')) return;
+// A pinch that began on the list counts even if the fingers drift off it.
+let pinch = 1, pinching = false;
+document.addEventListener('gesturestart', e => { if (e.target?.closest?.('.fl-list')) { e.preventDefault(); pinch = 1; pinching = true; } }, { passive: false });
+document.addEventListener('gesturechange', e => { if (pinching) { e.preventDefault(); pinch = e.scale; } }, { passive: false });
+document.addEventListener('gestureend', () => {
+  if (!pinching) return; pinching = false;
   const d = pinch > 1.25 ? 1 : pinch < 0.8 ? -1 : 0; pinch = 1; if (!d) return;
   const z = Math.max(0, Math.min(3, zoomI() + d)); if (z !== zoomI()) { S.ui.flZoom = z; commit(); }
 });
@@ -135,7 +136,8 @@ SCREENS.flow = {
     const bed = bedMin();
     const bedM = bed < 240 ? bed + 1440 : bed;
     // What's left before bed, counted from now once now is past the last thing.
-    const Mx = M < 240 ? M + 1440 : M, fromB = isT && end != null ? Math.max(end, Mx) : null;
+    // M is already in this day's frame (past 1440 only while a night carries it).
+    const Mx = M, fromB = isT && end != null ? Math.max(end, Mx) : null;
     if (fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
     if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bed)}</span><i>🌙</i><span class="faint small">Bed</span></div>`);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
@@ -290,11 +292,11 @@ function curBox(d, x, M, lt, P, len) {
 ACT['fl-next'] = el => {
   const d = today(), k = el.dataset.k, lt = liveTask(), t = taskBy(d, k);
   if (lt?.key === k) stopTask(true); else if (!isDone(d, k)) setDone(d, k, true);
-  const nx = chainFrom(d)[0], M = nowMin(), at = nx ? (peekDay(d)?.c?.[`l:${nx.key}`] || nx.at) : null, atM = at ? +at.slice(0, 2) * 60 + +at.slice(3) : null;
+  const nx = chainFrom(d)[0], M = nowMin(), at = nx ? (peekDay(d)?.c?.[`l:${nx.key}`] || nx.at) : null, am = /^(\d{1,2}):(\d{2})/.exec(at || ''), atM = am ? +am[1] * 60 + +am[2] : null; // '9:30' as well as '09:30'
   haptic(2);
   if (nx && (atM == null || atM - M <= 30)) { startTask(nx.key); markStart(d, nx.key); commit(); toast(`✓ ${t?.name || 'Done'} · next: ${nx.name}, timer on`); return; }
   commit(); toast(nx ? `✓ ${t?.name || 'Done'}. Next: ${nx.name} at ${hm(atM)}` : `✓ ${t?.name || 'Done'}. Nothing else on the clock.`);
 };
 ACT['fl-add'] = el => import('../tasks.js').then(m => m.openAdd(el.dataset.d || today(), { keep: 1, d: el.dataset.d || today(), when: 'at', at: el.dataset.at }));
-ACT['fl-day'] = el => { haptic(); jump = true; replace('flow', { d: el.dataset.d }); };
+ACT['fl-day'] = el => { jump = true; replace('flow', { d: el.dataset.d }); }; // replace() gives the tap its haptic
 ACT['fl-nowgo'] = () => { haptic(); document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
