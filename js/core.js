@@ -61,7 +61,7 @@ function defaultLists() {
       { id: 'poker', name: 'Playing Poker', alias: 'Game Night', icon: '🃏', color: '#eab308', kind: 'bad', allow: 30 },
       { id: 'sleep', name: 'Sleep & Nap', alias: 'Sleep', icon: '🌙', color: '#64748b', kind: 'neutral' },
       { id: 'routine', name: 'Hygiene / Room / Meals', alias: 'Routine', icon: '🚿', color: '#14b8a6', kind: 'good' },
-      { id: 'screen', name: 'Screen Time · scrolling', alias: 'Screen', icon: '📱', color: '#f472b6', kind: 'bad' },
+      { id: 'screen', name: 'Screen Time · scrolling', alias: 'Screen', icon: '📱', color: '#f472b6', kind: 'bad', archived: 1 },
     ],
     habits: [
       { id: 'cigs', name: 'Cigarettes', alias: 'Air Break · C', icon: '💨', color: '#f43f5e', cap: 3, xp: 15, cost: 10, prices: [10, 25], mins: 7, unit: 'stick', step: 1, backTap: true, action: true },
@@ -192,6 +192,12 @@ export function mergeState(raw) {
   }
   // 9.26.8: Screen Time out of Idle / Drift (the phone's open/close signals miss too much); the
   // hourly check-in asks what the untimed time was instead. Once: you can turn it back on.
+  // 9.27.1: the Screen timer is gone from Map (the hourly check-in covers untimed time). Its past
+  // blocks keep their name.
+  if (!raw.settings?.scrGone) {
+    if ((lists.moments || []).some(m => m.id === 'screen' && !m.archived)) { lists.moments = lists.moments.map(m => m.id === 'screen' ? { ...m, archived: 1 } : m); t.lists = Date.now(); }
+    settings.scrGone = true; t.settings = Date.now();
+  }
   if (!raw.settings?.ckSeeded) { settings.screenAsDrift = false; settings.ckSeeded = true; t.settings = Date.now(); }
   // 9.17.2: "Later · in 30 min" briefly stored display text ("2:30p") as the new time, read as 2 am or
   // not at all. Drop any such value: the task goes back to its own time.
