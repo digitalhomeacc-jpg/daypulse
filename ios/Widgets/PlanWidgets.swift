@@ -164,7 +164,7 @@ private struct StepRow: View {
                 if isNow && live {
                     if at < end {
                         HStack(spacing: 6) {
-                            Text(timerInterval: start...end, countsDown: true).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color).frame(width: 44, alignment: .leading)
+                            Text(timerInterval: start...end, countsDown: true).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).foregroundStyle(color).frame(width: 44, alignment: .leading)
                             ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color)
                         }
                     } else {
@@ -398,12 +398,11 @@ private struct TLRowView: View {
 /// with when that free time is. Worked out at each redraw, so it shrinks as the day goes.
 struct DayLeft {
     let end: Date, src: String
-    let left: Double, study: Double, free: Double
+    let left: Double, study: Double, free: Double, overplanned: Double
     let windows: [(Date, Date)]
     /// Now falls in a free stretch: the free time runs down live.
     let inFree: Bool
 
-    private static let studyK: Set<String> = ["rev", "block1", "block2", "studyA", "studyB"]
     private static let dutyK: Set<String> = ["duty", "duty2"]
 
     init?(_ s: J, now: Date) {
@@ -411,31 +410,35 @@ struct DayLeft {
         guard let e = x["e"].num, let b = x["b"].num else { return nil }
         end = Date(ms: e); src = x["src"].str ?? "bed"
         let n = now.timeIntervalSince1970 * 1000
-        var busy: [(Double, Double)] = [], st: [(Double, Double)] = []
+        var busy: [(Double, Double)] = [], pgBusy: [(Double, Double)] = []
         let pgPlan = !x["st"].arr.isEmpty
-        for r in s["tl"].arr where !r["ok"].bool {
+        for r in s["tl"].arr where !r["ok"].bool && !r["ms"].bool && !r["un"].bool {
             let m = max(5, r["m"].num ?? 30) * 6e4
             var a = b + (r["a"].num ?? 0) * 6e4, z = a + m
             if r["run"].bool, let ra = r["ra"].num, ra > 0 { a = ra; z = max(n, ra + m) }
-            busy.append((a, z)); if r["ty"].str == "pg" && !pgPlan { st.append((a, z)) }
+            busy.append((a, z)); if r["ty"].str == "pg" { pgBusy.append((a, z)) }
         }
-        // PG27's own study blocks for today: what's still to do of each counts, wherever it sits,
-        // so it reads as PG27's plan does. The ideal day's study blocks only stand in without one.
+        // PG27's own study blocks and open tasks for today: strictly from PG27 (never ideal-day placeholders).
         var planned: Double? = nil
         if pgPlan {
             var left = 0.0
             for p in x["st"].arr {
                 let m = p["m"].num ?? 0, got = p["got"].num ?? 0, rest = max(0, m - got)
                 left += rest
-                if rest > 0, let a0 = p["a"].num { let a = b + (a0 + got) * 6e4; busy.append((a, a + rest * 6e4)) }
+                if rest > 0, let a0 = p["a"].num {
+                    let a = b + (a0 + got) * 6e4, span = (a, a + rest * 6e4)
+                    busy.append(span); pgBusy.append(span)
+                }
             }
             planned = left
         }
-        for p in s["idl"]["ph"].arr {
-            let k = p["k"].str ?? ""
-            guard Self.studyK.contains(k) || Self.dutyK.contains(k), let a = p["a"].num, let z = p["b"].num else { continue }
-            if pgPlan && Self.studyK.contains(k) { continue }
-            busy.append((a, z)); if Self.studyK.contains(k) { st.append((a, z)) }
+        let hasDutyRow = s["tl"].arr.contains { $0["ty"].str == "d" }
+        if !hasDutyRow && !x["off"].bool {
+            for p in s["idl"]["ph"].arr {
+                let k = p["k"].str ?? ""
+                guard Self.dutyK.contains(k), let a = p["a"].num, let z = p["b"].num else { continue }
+                busy.append((a, z))
+            }
         }
         /// Clipped to now...lights out, overlaps merged (a lecture inside Block 1 counts once).
         func merged(_ L: [(Double, Double)]) -> [(Double, Double)] {
@@ -445,17 +448,27 @@ struct DayLeft {
             }
             return out
         }
-        let B = merged(busy), S = merged(st)
+        let B = merged(busy), PGB = merged(pgBusy)
         left = max(0, (e - n) / 6e4)
-        study = planned ?? S.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
-        free = max(0, left - B.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4)
-        var w: [(Date, Date)] = [], from = n
-        for (a, z) in B + [(e, e)] {
-            if a - from >= 15 * 6e4 { w.append((Date(ms: from), Date(ms: a))) }
-            from = max(from, z)
+        let pgLeft = x["pgLeft"].num ?? 0
+        let scheduledPgFuture = PGB.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
+        study = max(planned ?? 0, pgLeft)
+        let unscheduledPg = max(0, study - scheduledPgFuture)
+        let rawFree = max(0, left - B.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4)
+        let netFree = rawFree - unscheduledPg
+        free = max(0, netFree)
+        overplanned = max(0, -netFree)
+        if overplanned > 0 {
+            windows = []
+        } else {
+            var w: [(Date, Date)] = [], from = n
+            for (a, z) in B + [(e, e)] {
+                if a - from >= 15 * 6e4 { w.append((Date(ms: from), Date(ms: a))) }
+                from = max(from, z)
+            }
+            windows = w
         }
-        windows = w
-        inFree = B.first.map { $0.0 > n } ?? true
+        inFree = overplanned == 0 && (B.first.map { $0.0 > n } ?? true)
     }
     /// Every moment the picture changes: a free stretch starts or ends.
     var marks: [Date] { windows.flatMap { [$0.0, $0.1] } + [end] }
@@ -478,14 +491,29 @@ private struct DayLeftHeader: View {
             if L.left > 0 {
                 HStack(spacing: 4) {
                     Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.72)
                         .foregroundStyle(dmTeal).frame(maxWidth: 66, alignment: .leading)
-                    Group {
-                        if L.inFree && L.free > 0 { Text("left · 📚 \(dur(L.study)) · 🟢 ") + Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free") }
-                        else { Text("left · 📚 \(dur(L.study)) · 🟢 \(dur(L.free)) free") }
+                    Text("left ·").font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "books.vertical.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: "#818cf8"))
+                    Text(dur(L.study)).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1)
+                    Text("·").font(.system(size: 11, weight: .semibold))
+                    if L.overplanned > 0 {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetUIPalette.danger)
+                        Text("Over \(dur(L.overplanned))").font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(WidgetUIPalette.danger)
+                    } else {
+                        Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(WidgetUIPalette.positive)
+                        if L.inFree && L.free > 0 {
+                            (Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free"))
+                                .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
+                        } else {
+                            Text("\(dur(L.free)) free").font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                        }
                     }
-                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 }
-                if let w = L.windows.first {
+                if L.overplanned > 0 {
+                    Text("Overplanned by \(dur(L.overplanned)) · till \(L.src) \(clockOf(L.end))")
+                        .font(.system(size: 10)).foregroundStyle(WidgetUIPalette.danger.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8)
+                } else if let w = L.windows.first {
                     Text("Free \(clockOf(w.0))–\(clockOf(w.1))\(L.windows.count > 1 ? " · +\(L.windows.count - 1) more" : "") · till \(L.src) \(clockOf(L.end))")
                         .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
@@ -499,6 +527,7 @@ private struct DayLeftHeader: View {
             HStack(spacing: 4) {
                 if L.left > 0 {
                     Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.72)
                         .foregroundStyle(dmTeal).frame(maxWidth: 80, alignment: .leading)
                     Text("left till \(L.src) \(clockOf(L.end))").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                 } else {
@@ -507,15 +536,19 @@ private struct DayLeftHeader: View {
             }
             if L.left > 0 {
                 HStack(spacing: 10) {
-                    Label { Text("\(dur(L.study)) study planned").monospacedDigit() } icon: { Text("📚") }
-                    Label {
-                        // In a free stretch it runs down live; inside a plan it waits.
-                        if L.inFree && L.free > 0 { Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true).monospacedDigit() + Text(" free") }
-                        else { Text("\(dur(L.free)) free").monospacedDigit() }
-                    } icon: { Text("🟢") }
+                    Label { Text("\(dur(L.study)) study planned").monospacedDigit().lineLimit(1) } icon: { Image(systemName: "books.vertical.fill").foregroundStyle(Color(hex: "#818cf8")) }
+                    if L.overplanned > 0 {
+                        Label { Text("Overplanned by \(dur(L.overplanned))").monospacedDigit().lineLimit(1) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(WidgetUIPalette.danger)
+                    } else {
+                        Label {
+                            // In a free stretch it runs down live; inside a plan it waits.
+                            if L.inFree && L.free > 0 { Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72) + Text(" free") }
+                            else { Text("\(dur(L.free)) free").monospacedDigit().lineLimit(1) }
+                        } icon: { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(WidgetUIPalette.positive) }
+                    }
                 }
                 .font(.system(size: 11, weight: .semibold)).labelStyle(TightLabel())
-                if !L.windows.isEmpty {
+                if L.overplanned == 0 && !L.windows.isEmpty {
                     let shown = L.windows.prefix(4)
                     Text("Free " + shown.map { "\(clockOf($0.0))–\(clockOf($0.1))" }.joined(separator: " · ") + (L.windows.count > shown.count ? " · +\(L.windows.count - shown.count)" : ""))
                         .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -572,7 +605,7 @@ struct DayTimelineView: View {
                     Text("Today").font(.system(size: 12, weight: .semibold)).widgetAccentable()
                     Text("\(all.filter(\.ok).count) of \(all.count) done").font(.system(size: 14, weight: .bold))
                     if let L = DayLeft(e.s, now: e.date), L.left > 0 {
-                        (Text(timerInterval: e.date...L.end, countsDown: true) + Text(" left · \(dur(L.free)) free")).font(.system(size: 11)).monospacedDigit().lineLimit(1)
+                        (Text(timerInterval: e.date...L.end, countsDown: true) + Text(L.overplanned > 0 ? " left · Over \(dur(L.overplanned))" : " left · \(dur(L.free)) free")).font(.system(size: 11)).monospacedDigit().lineLimit(1)
                     }
                 }
             }
