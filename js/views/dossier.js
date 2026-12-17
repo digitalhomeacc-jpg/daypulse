@@ -51,7 +51,7 @@ function hourView() {
   const ev = hourEvents(hb.id, HS.h), tt = topTrig(ev), cur = hb.hourPlan?.[HS.h], from = hm(HS.h * 60), to = hm(((HS.h + 1) % 24) * 60);
   const choices = [...new Set([...(tt?.t?.plan ? [tt.t.plan] : []), ...swapChoices()])];
   return `<h3>${from}–${to}</h3><p class="lead">${ev.length ? `<b>${plural(ev.length, 'log')}</b> of ${h(showName(hb))} in this hour, last 30 days${tt ? `; mostly <b>${h(tt.t.icon)} ${h(tt.t.name.toLowerCase())}</b>` : ''}.` : `Nothing in this hour in 30 days.`}</p>
-    ${cur ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">YOUR IF–THEN</div><div style="margin-top:4px"><b>If</b> it's ${from} and the urge comes, <b>then</b> ${h(cur)}.</div><p class="hint" style="margin:6px 0 0">Now shows this 30 minutes before ${from}, and the phone reminds you.</p></div>` : ''}
+    ${cur ? `<div class="card glow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">YOUR IF–THEN</div><div style="margin-top:4px"><b>If</b> it's ${from} and the urge comes, <b>then</b> ${h(String(cur).replace(/\.+$/, ''))}.</div><p class="hint" style="margin:6px 0 0">Now shows this 30 minutes before ${from}, and the phone reminds you.</p></div>` : ''}
     <div class="sec">${cur ? 'Change the swap' : 'Set an If–Then swap for this hour'}</div>
     <div class="vstack">${choices.map((c, i) => `<button class="btn block swapb${cur === c ? ' primary' : ''}" data-act="ds-plan" data-i="${i}">${h(c)}</button>`).join('')}</div>
     <div class="btns" style="margin-top:12px">${cur ? '<button class="btn" data-act="ds-plan-off">Remove</button>' : ''}<button class="btn" data-act="ds-wave">🛡️ Ride the wave now</button></div>`;
@@ -124,3 +124,13 @@ ACT['ds-start'] = el => {
   if (v.startsWith('go:')) push(v.slice(3));
 };
 export const _ds = { app, chk, addDays };
+
+/* ---------- a 30-day sparkline with an optional baseline ---------- */
+export function spark(vals, { base = null, color = 'var(--accent)', h: H = 64 } = {}) {
+  const v = vals.map(x => +x || 0), n = v.length; if (n < 2) return '';
+  const mx = Math.max(1, ...v, base || 0), W = 320, y = x => (H - 4 - (x / mx) * (H - 10)).toFixed(1), xs = i => (i / (n - 1) * W).toFixed(1);
+  const pts = v.map((x, i) => `${xs(i)},${y(x)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="30 days">
+    <polygon points="0,${H} ${pts} ${W},${H}" fill="${color}" opacity=".14"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    ${base != null ? `<line x1="0" x2="${W}" y1="${y(base)}" y2="${y(base)}" stroke="rgba(214,226,236,.45)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : ''}</svg>`;
+}
