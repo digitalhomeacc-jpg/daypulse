@@ -183,40 +183,43 @@ export function mergeState(raw) {
   delete settings.baseline;
   // v7: nicotine gum as a swap, added once (deleting it afterwards keeps it deleted).
   const t = { ...base.t, ...raw.t };
+  // A one-off fix-up is stamped just past what it changed, never "now": an old copy opened on
+  // another device must not win over newer settings or lists synced since.
+  const bump = k => (+t[k] || 0) + 1;
   if (!raw.settings?.nrtSeeded) {
     if (!(lists.swaps || []).some(x => x.id === 'nrt')) lists.swaps = [{ ...NRT }, ...(lists.swaps || [])];
-    settings.nrtSeeded = true; t.lists = t.settings = Date.now();
+    settings.nrtSeeded = true; t.lists = bump('lists'); t.settings = bump('settings');
   }
   // 9.5: carbs and fat on the starter foods (only where they're missing).
   if (!raw.settings?.macroSeeded) {
     const M = { shake: [80, 24], amul: [12, 3], tandoori: [6, 24], eggs: [26, 24], mess: [88, 14], paneer: [10, 32] };
-    if ((lists.foods || []).some(f => M[f.id] && f.cb == null)) { lists.foods = lists.foods.map(f => M[f.id] && f.cb == null ? { ...f, cb: M[f.id][0], ft: M[f.id][1] } : f); t.lists = Date.now(); }
-    settings.macroSeeded = true; t.settings = Date.now();
+    if ((lists.foods || []).some(f => M[f.id] && f.cb == null)) { lists.foods = lists.foods.map(f => M[f.id] && f.cb == null ? { ...f, cb: M[f.id][0], ft: M[f.id][1] } : f); t.lists = bump('lists'); }
+    settings.macroSeeded = true; t.settings = bump('settings');
   }
   // 9.5: a J is sometimes shared, so + asks who with (alone, or your share of a group's).
   if (!raw.settings?.shareSeeded) {
-    if ((lists.habits || []).some(x => x.id === 'joints' && x.share == null)) { lists.habits = lists.habits.map(x => x.id === 'joints' && x.share == null ? { ...x, share: true } : x); t.lists = Date.now(); }
-    settings.shareSeeded = true; t.settings = Date.now();
+    if ((lists.habits || []).some(x => x.id === 'joints' && x.share == null)) { lists.habits = lists.habits.map(x => x.id === 'joints' && x.share == null ? { ...x, share: true } : x); t.lists = bump('lists'); }
+    settings.shareSeeded = true; t.settings = bump('settings');
   }
   // 9.20: timers are good, neutral or time sinks. Your own timers keep what you chose; the
   // built-in ones get theirs once (the gang and poker as time sinks with an allowance).
   if (!raw.settings?.kindSeeded) {
     const D = Object.fromEntries(base.lists.moments.map(m => [m.id, m]));
-    if ((lists.moments || []).some(m => D[m.id] && m.kind == null)) { lists.moments = lists.moments.map(m => D[m.id] && m.kind == null ? { ...m, kind: D[m.id].kind, ...(D[m.id].allow != null && m.allow == null ? { allow: D[m.id].allow } : {}) } : m); t.lists = Date.now(); }
-    settings.kindSeeded = true; t.settings = Date.now();
+    if ((lists.moments || []).some(m => D[m.id] && m.kind == null)) { lists.moments = lists.moments.map(m => D[m.id] && m.kind == null ? { ...m, kind: D[m.id].kind, ...(D[m.id].allow != null && m.allow == null ? { allow: D[m.id].allow } : {}) } : m); t.lists = bump('lists'); }
+    settings.kindSeeded = true; t.settings = bump('settings');
   }
   // 9.26.8: Screen Time out of Idle / Drift (the phone's open/close signals miss too much); the
   // hourly check-in asks what the untimed time was instead. Once: you can turn it back on.
   // 9.27.1: the Screen timer is gone from Map (the hourly check-in covers untimed time). Its past
   // blocks keep their name.
   if (!raw.settings?.scrGone) {
-    if ((lists.moments || []).some(m => m.id === 'screen' && !m.archived)) { lists.moments = lists.moments.map(m => m.id === 'screen' ? { ...m, archived: 1 } : m); t.lists = Date.now(); }
-    settings.scrGone = true; t.settings = Date.now();
+    if ((lists.moments || []).some(m => m.id === 'screen' && !m.archived)) { lists.moments = lists.moments.map(m => m.id === 'screen' ? { ...m, archived: 1 } : m); t.lists = bump('lists'); }
+    settings.scrGone = true; t.settings = bump('settings');
   }
-  if (!raw.settings?.ckSeeded) { settings.screenAsDrift = false; settings.ckSeeded = true; t.settings = Date.now(); }
+  if (!raw.settings?.ckSeeded) { settings.screenAsDrift = false; settings.ckSeeded = true; t.settings = bump('settings'); }
   // 9.17.2: "Later · in 30 min" briefly stored display text ("2:30p") as the new time, read as 2 am or
   // not at all. Drop any such value: the task goes back to its own time.
-  for (const r of Object.values(raw.days || {})) for (const k of Object.keys(r?.c || {})) if (k.startsWith('l:') && !/^\d{1,2}:\d{2}$/.test(r.c[k])) { delete r.c[k]; r.t = Date.now(); }
+  for (const r of Object.values(raw.days || {})) for (const k of Object.keys(r?.c || {})) if (k.startsWith('l:') && !/^\d{1,2}:\d{2}$/.test(r.c[k])) { delete r.c[k]; r.t = (+r.t || 0) + 1; }
   return { ...base, ...raw, settings, lists, t, weeks: raw.weeks && typeof raw.weeks === 'object' ? raw.weeks : {}, ui: { ...base.ui, ...raw.ui } };
 }
 // A copy that has never been saved (a new phone, the DoctorMe app's first open) starts from the
@@ -461,6 +464,7 @@ export const moment = id => S.lists.moments.find(x => x.id === id);
 // Events indexed by day, rebuilt only when the list changes: every count on screen is a lookup,
 // not a scan of months of logs.
 let evVer = 0, idx = null, idxVer = -1, idxRef = null;
+export const evVersion = () => evVer;
 export const eventsChanged = () => { evVer++; };
 function byDay() {
   if (idxVer !== evVer + dayHooks.ver * 1e9 || idxRef !== S.events) {
@@ -479,7 +483,7 @@ export function addEvent(k, v = 1, extra = {}) {
   return e;
 }
 // The last log of a kind (any day), for "last one 12 min ago" next to every log button.
-export const lastLog = k => { for (let i = S.events.length - 1; i >= 0; i--) if (S.events[i].k === k) return S.events[i]; return null; };
+export const lastLog = k => { let best = null; for (const e of S.events) if (e.k === k && (!best || e.at >= best.at)) best = e; return best; };
 export function removeEvent(id) {
   const i = S.events.findIndex(e => e.id === id);
   if (i < 0) return null;
@@ -706,14 +710,14 @@ export function startMoment(c, at = Date.now()) {
   // A late tap (a widget tap taken in after another timer started): never end the running one
   // before it began, and never start the new one inside it.
   if (r && at < r.a + 60000) at = Math.min(Math.max(at, r.a + 60000), Math.max(Date.now(), r.a + 60000));
-  if (r) { r.b = at; ended(r); }
-  const b = { id: uid(), c, a: at, b: null };
+  if (r) { r.b = at; r.u = Date.now(); ended(r); }
+  const b = { id: uid(), c, a: at, b: null, u: Date.now() };
   // What it cut off, so a slip of the finger on another tile can hand the time back (toggleMoment).
   if (r && !r.task && r.c !== c) b.prev = r.c;
   S.blocks.push(b); return b;
 }
 export function stopMoment(at = Date.now(), o = {}) {
-  const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); ended(r); }
+  const r = running(); if (r) { r.b = Math.max(r.a + 60000, at); r.u = Date.now(); ended(r); }
   // You stopped what you started on duty (Study between patients): Duty carries on, if the shift is
   // still on (hooks.dutyOn says so) and you haven't left the hospital.
   if (o.resume && r && r.prev === 'duty' && r.c !== 'duty' && moment('duty') && hooks.dutyOn?.(r.b)) { const b = startMoment('duty', r.b); b.back = 1; b.u = Date.now(); }

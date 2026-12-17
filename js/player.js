@@ -6,7 +6,7 @@
 // • Starting marks the schedule: a step with a time is on time (within 10 min) or late by how much.
 // • Closing the player keeps it running: a bar above the tabs shows the step, time left and Next.
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
-import { S, h, today, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
+import { S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf } from './tasks.js';
@@ -54,7 +54,9 @@ const stepsFor = (d, tasks) => tasks.flatMap(t => isRoutine(t) ? routineSteps(d,
 /* ---------- state ---------- */
 // day.play: { id, name, icon, src ('r:…' | 'run'), steps, i, a (this step's start), e (seconds
 // banked before a pause), p (paused), t0, log: { [i]: { s, st: 'done' | 'skip' } } }
-export const playing = () => { const P = peekDay(today())?.play; return P?.steps?.length ? P : null; };
+// The day it's kept on: a routine started before midnight carries on after it, on its own day.
+export const playDay = () => { for (const d of [today(), addDays(today(), -1)]) if (peekDay(d)?.play?.steps?.length) return d; return today(); };
+export const playing = () => { const P = peekDay(playDay())?.play; return P?.steps?.length ? P : null; };
 const keyOf = x => x?.g || x?.k || null; // the task whose timer runs during this step
 // A plain step ("Drink water") is done when Next was tapped on it (x.ok).
 const stepDone = (d, x) => x.f ? !!active('floor').find(f => f.id === x.f && floorDone(d, f)) : x.k ? isDone(d, x.k) : !!x.ok;
@@ -91,7 +93,7 @@ export function widgetRoutines(d = today()) {
 }
 // The one playing: each step with how it went, the current one, and when it started.
 export function widgetPlay() {
-  const P = playing(), d = today(); if (!P) return null;
+  const P = playing(), d = playDay(); if (!P) return null;
   return { src: P.src, n: P.name, i: P.icon || '▶', cur: P.i, a: P.a || Date.now(), e: Math.round(P.e || 0), p: P.p ? 1 : 0,
     s: P.steps.map((x, j) => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), st: P.log?.[j]?.st || (j !== P.i && stepDone(d, x) ? 'done' : '') })) };
 }
@@ -119,7 +121,7 @@ function finishStep(d, P, st) {
   } else if (x.k) { const lt = liveTask(); if (lt?.key === x.k) stopTask(false); }
 }
 function goTo(d, P, i) {
-  const prev = keyOf(P.steps[P.i]); P.i = i; P.a = Date.now(); P.e = 0; delete P.p;
+  const prev = keyOf(P.steps[P.i]); P.i = i; P.a = Date.now(); P.e = 0; delete P.p; delete P.rang;
   // Leaving a routine's last step: its timer stops (ticking it only when every step of it is done).
   const k = keyOf(P.steps[i]); if (prev && prev !== k) { const lt = liveTask(); if (lt?.key === prev) stopTask(P.steps.filter(x => keyOf(x) === prev).every(x => stepDone(d, x))); }
   runStep(d, P);
@@ -127,24 +129,24 @@ function goTo(d, P, i) {
 // Next open step after i (wrapping to skipped ones only at the very end).
 const nextOpen = (d, P, i) => { for (let j = i + 1; j < P.steps.length; j++) if (!stepDone(d, P.steps[j])) return j; return -1; };
 function next(st = 'done') {
-  const d = today(), P = playing(); if (!P) return;
+  const d = playDay(), P = playing(); if (!P) return;
   finishStep(d, P, st);
   const j = nextOpen(d, P, P.i);
   if (j < 0) { end(d, P, true); return; }
   goTo(d, P, j); stampDay(d); haptic(st === 'done' ? 2 : 1); commit(); refreshSheet();
 }
 function back() {
-  const d = today(), P = playing(); if (!P || P.i < 1) return;
+  const d = playDay(), P = playing(); if (!P || P.i < 1) return;
   const i = P.i - 1, x = P.steps[i];
   if (x.f && stepDone(d, x)) setDone(d, `f:${x.f}`, false);
   delete x.ok;
   if (x.k && isDone(d, x.k)) setDone(d, x.k, false);
   if (P.log) delete P.log[i];
   const cur = keyOf(P.steps[P.i]); if (x.k && cur !== x.k) { const lt = liveTask(); if (lt?.key === cur) stopTask(false); }
-  P.i = i; P.a = Date.now(); P.e = 0; delete P.p; runStep(d, P); stampDay(d); haptic(); commit(); refreshSheet();
+  P.i = i; P.a = Date.now(); P.e = 0; delete P.p; delete P.rang; runStep(d, P); stampDay(d); haptic(); commit(); refreshSheet();
 }
 function pause() {
-  const d = today(), P = playing(); if (!P) return;
+  const d = playDay(), P = playing(); if (!P) return;
   if (P.p) { P.a = Date.now(); delete P.p; runStep(d, P); toast('Back on it'); }
   else { P.e = secsOf(P); P.p = 1; const lt = liveTask(); if (lt && P.steps.some(x => keyOf(x) === lt.key)) stopTask(false); }
   stampDay(d); haptic(); commit(); refreshSheet();
@@ -171,7 +173,7 @@ const closeIt = () => { if (sheetOpen() && document.querySelector('.sheet.play')
 /* ---------- the screen ---------- */
 export const open = () => { if (!playing() && !fin) return; openSheet(view, { cls: 'focus play', onClose: () => { fin = null; setTimeout(() => paintBar(), 0); } }); paintBar(); };
 function state() {
-  const P = playing(); if (!P) return null; const d = today(), x = P.steps[P.i]; if (!x) return null;
+  const P = playing(); if (!P) return null; const d = playDay(), x = P.steps[P.i]; if (!x) return null;
   const s = secsOf(P), goal = x.min * 60, k = keyOf(x), lt = liveTask(), on = !P.p && lt?.key === k;
   const left = P.steps.slice(P.i + 1).filter(y => !stepDone(d, y)).reduce((a, y) => a + y.min * 60, 0) + Math.max(0, goal - s);
   return { P, x, s, goal, on, left, over: s > goal, frac: Math.min(1, s / goal) };
@@ -179,7 +181,7 @@ function state() {
 function view() {
   if (fin) return finView();
   const st = state(); if (!st) { setTimeout(closeSheet, 0); return ''; }
-  const { P, x, s, goal, left } = st, d = today(), nx = nextOpen(d, P, P.i), N = P.steps.length;
+  const { P, x, s, goal, left } = st, d = playDay(), nx = nextOpen(d, P, P.i), N = P.steps.length;
   const rows = P.steps.map((y, i) => { const dn = stepDone(d, y), sk = P.log?.[i]?.st === 'skip' && !dn, cur = i === P.i;
     return `<button class="row pl-r${dn ? ' on done' : ''}${cur ? ' cur' : ''}${sk ? ' sk' : ''}" data-act="pl-go" data-i="${i}"><span class="chk">${CHECK}</span><span class="em">${h(y.icon)}</span><span class="grow"><div class="t">${h(y.n)}</div>${y.g && P.src === 'run' && (i === 0 || P.steps[i - 1].g !== y.g) ? `<div class="s">${h(y.gn)}</div>` : ''}</span><span class="faint num small">${dn && P.log?.[i] ? clock(P.log[i].s) : sk ? 'skipped' : `${y.min}m`}</span></button>`; }).join('');
   const done = new Date(Date.now() + left * 1000), H = done.getHours() * 60 + done.getMinutes();
@@ -231,8 +233,10 @@ export function paintBar(st = state()) {
   const show = !!st && !sheetOpen();
   document.documentElement.classList.toggle('has-play', !!st);
   bar.classList.toggle('on', show); if (!st) return;
-  const { P, x, s, goal } = st, html = `<button class="pl-bo" data-act="pl-open"><span class="em">${h(x.icon)}</span><span class="grow"><b>${h(x.n)}</b><small>${h(P.name)} · ${P.i + 1}/${P.steps.length} · ${P.p ? 'paused' : s > goal ? `+${clock(s - goal)}` : `${clock(goal - s)} left`}</small></span></button><button class="btn sm primary" data-act="pl-next">${nextOpen(today(), P, P.i) >= 0 ? 'Next' : 'Finish'}</button>`;
-  if (bar.innerHTML !== html) bar.innerHTML = html;
+  const { P, x, s, goal } = st, html = `<button class="pl-bo" data-act="pl-open"><span class="em">${h(x.icon)}</span><span class="grow"><b>${h(x.n)}</b><small>${h(P.name)} · ${P.i + 1}/${P.steps.length} · <span data-pl-bt></span></small></span></button><button class="btn sm primary" data-act="pl-next">${nextOpen(playDay(), P, P.i) >= 0 ? 'Next' : 'Finish'}</button>`;
+  // Built once per step; each second only the time changes (a tap on the bar is never lost to a redraw).
+  if (bar._h !== html) { bar.innerHTML = html; bar._h = html; }
+  const bt = bar.querySelector('[data-pl-bt]'), tx = P.p ? 'paused' : s > goal ? `+${clock(s - goal)}` : `${clock(goal - s)} left`; if (bt && bt.textContent !== tx) bt.textContent = tx;
   const fr = Math.min(1, s / goal); bar.style.setProperty('--f', fr.toFixed(3));
 }
 setInterval(() => { if (document.visibilityState === 'visible' && (playing() || bar?.classList.contains('on'))) tick(); }, 1000);
@@ -245,13 +249,13 @@ ACT['pl-next'] = () => next('done');
 ACT['pl-skip'] = () => next('skip');
 ACT['pl-back'] = () => back();
 ACT['pl-pause'] = () => pause();
-ACT['pl-end'] = () => { const P = playing(); if (P) end(today(), P, false); };
+ACT['pl-end'] = () => { const P = playing(); if (P) end(playDay(), P, false); };
 // Stop from the Lock Screen or a widget while a routine plays: the routine ends (its timer with it).
-export function stopRoutine() { const P = playing(); if (!P) return false; end(today(), P, false); return true; }
+export function stopRoutine() { const P = playing(); if (!P) return false; end(playDay(), P, false); return true; }
 // Whether the timer running now is the routine's (a routine step's to-do).
 export const routineOwns = key => { const P = playing(); return !!P && P.steps.some(x => keyOf(x) === key); };
 ACT['pl-go'] = el => {
-  const d = today(), P = playing(); if (!P) return; const i = +el.dataset.i, x = P.steps[i]; if (!x || i === P.i) return;
+  const d = playDay(), P = playing(); if (!P) return; const i = +el.dataset.i, x = P.steps[i]; if (!x || i === P.i) return;
   if (stepDone(d, x)) { toast(`${x.n} is done. ‹ goes back a step to redo it.`); return; }
   finishStep(d, P, 'skip'); goTo(d, P, i); stampDay(d); haptic(); commit(); refreshSheet();
 };

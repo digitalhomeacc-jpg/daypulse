@@ -6,8 +6,8 @@
 //   Or say you're only starting: its timer starts, and the task ticks itself when you stop it.
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
-import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin } from './core.js';
-import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay } from './pg27.js';
+import { S, h, eventsOn, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
+import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache } from './pg27.js';
 import { paint } from './ledger.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, INPUT, CHANGE, commit, app } from './act.js';
@@ -152,23 +152,25 @@ export function startTask(key, at = Date.now()) {
   if (m) { if (running()?.c === m.id) { const x = stopMoment(at); x.u = Date.now(); } const b = startMoment(m.id, at); b.task = key; b.u = Date.now(); }
   // A planned gym session: its workout loads (exercises, sets, reps, rest between sets) and the
   // Gym timer runs the whole session. Unplanned, the Gym tile is just the timer.
+  // No Map timer fits it: its own timer runs (only then, so the minutes are never counted twice).
   if (m?.id === 'gym') gymPlanFor(t, d, true);
-  else { day(d).run = { k: key, a: at }; stampDay(d); }
+  else if (!m) { day(d).run = { k: key, a: at }; stampDay(d); }
   return t;
 }
-function endRun(done) {
+function endRun(done, at = Date.now()) {
   const x = runOf(); if (!x) return;
-  const r = day(x.d); delete r.run; addTook(x.d, x.k, (Date.now() - x.a) / 6e4);
-  if (done) tick(x.d, x.k);
+  const r = day(x.d); delete r.run; addTook(x.d, x.k, (Math.max(at, x.a + 6e4) - x.a) / 6e4);
+  if (done) tick(x.d, x.k, true, at);
   stampDay(x.d);
 }
 // From the Home Screen widget (through the Shortcut inbox): finish a task at the time you tapped.
 export function finishTask(key, at = Date.now()) {
+  // Its timer is running: stopped, whichever day it started on (a task begun before midnight).
+  const r = running();
+  if (r?.task === key) { const t = taskBy(dayOf(r.a), key) || taskBy(today(), key); const x = stopMoment(Math.max(at, r.a + 6e4)); if (x) x.u = Date.now(); return t; }
+  const x = runOf(); if (x?.k === key) { const t = taskBy(x.d, key); endRun(true, at); return t; }
   const d = dayOf(at); if (d !== today()) return null;
   const t = taskBy(d, key); if (!t) return null;
-  const r = running();
-  if (r?.task === key) { const x = stopMoment(Math.max(at, r.a + 6e4)); if (x) x.u = Date.now(); return t; }
-  const x = runOf(); if (x?.k === key) { endRun(true); return t; }
   if (!isDone(d, key)) tick(d, key, true, at);
   return t;
 }
@@ -211,7 +213,10 @@ export function addTask(d, name, est, m, x = {}) {
 export function dropTask(d, id) { const r = day(d), t0 = (r.tasks || []).find(t => t.id === id);
   // Linked to a reminder: remember it, so the next Reminders sync doesn't bring the to-do back.
   if (t0?.rem && t0.rem !== 'x') { const g = S.settings.calGone || (S.settings.calGone = []); if (!g.includes(t0.rem)) g.push(t0.rem); if (g.length > 200) g.splice(0, g.length - 200); }
-  r.tasks = (r.tasks || []).filter(t => t.id !== id); for (const k of ['c', 'tm']) if (r[k]) delete r[k][`t:${id}`]; if (r.run?.k === `t:${id}`) delete r.run; stampDay(d); }
+  r.tasks = (r.tasks || []).filter(t => t.id !== id); for (const k of ['c', 'tm']) if (r[k]) delete r[k][`t:${id}`]; if (r.run?.k === `t:${id}`) delete r.run;
+  // Its Map timer keeps running, as a plain timer (no longer the deleted task's).
+  const rb = running(); if (rb?.task === `t:${id}`) { delete rb.task; rb.u = Date.now(); }
+  stampDay(d); }
 // Not done yesterday (or the day before): carried to today, keeping where it started.
 export const leftFrom = (d = today()) => [addDays(d, -1), addDays(d, -2)].flatMap(x => (peekDay(x)?.tasks || []).filter(t => !t.moved && !chk(x, `t:${t.id}`)).map(t => ({ ...t, d: x })));
 export function carry(d = today()) {
@@ -602,7 +607,7 @@ export function autoProg(it, d) {
 export const PILLARS = [['duty', '🩺', 'Duty'], ['gym', '🏋️', 'Gym'], ['fuel', '🍗', 'Fuel'], ['sleep', '😴', 'Sleep'], ['study', '📚', 'Study'], ['clean', '🧼', 'Clean']];
 const wkMemo = { key: '', v: null };
 export function doctorWeek(d = today()) {
-  const key = `${d}|${S.events.length}|${S.blocks.length}|${Object.keys(S.days).length}|${S.days[d]?.t || 0}|${S.settings.kcalGoal}|${S.settings.proteinGoal}|${Math.floor(Date.now() / 6e5)}`;
+  const key = `${d}|${evVersion()}|${pgCache()?.at || 0}|${S.events.length}|${S.blocks.length}|${Object.keys(S.days).length}|${S.days[d]?.t || 0}|${S.settings.kcalGoal}|${S.settings.proteinGoal}|${Math.floor(Date.now() / 6e5)}`;
   if (wkMemo.key === key) return wkMemo.v;
   const mon = addDays(d, -((parseD(d).getDay() + 6) % 7)), cur = week(mon, d), prev = week(addDays(mon, -7), addDays(mon, -1));
   wkMemo.key = key; wkMemo.v = { ...cur, last: prev.score };
@@ -1070,7 +1075,7 @@ export function alarmsAhead(now = Date.now()) {
     if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`]) continue;
     const ms = dayStart(d) + (hhmm(at) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|${t.key}|${at}|${b}`, x = new Date(ms);
-    out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${d} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
+    out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
   }
   // Food you order: one more alarm, when it's time to order.
   for (const d of [today(), addDays(today(), 1)]) for (const t of tasksOn(d)) {
@@ -1079,7 +1084,7 @@ export function alarmsAhead(now = Date.now()) {
     if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || orderedAt(d, t.key)) continue;
     const ms = dayStart(d) + (hhmm(at) - o) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|o:${t.key}|${at}|${o}`, x = new Date(ms), nm = String(t.name).replace(/\|/g, '/');
-    out.push({ id, d, key: t.key, name: `🛵 Order ${t.name}`, ms, at: x.toISOString(), local: `${d} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `Order ${nm} now (${hm(hhmm(at))})`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
+    out.push({ id, d, key: t.key, name: `🛵 Order ${t.name}`, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `Order ${nm} now (${hm(hhmm(at))})`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
   }
   return out.sort((a, b) => a.ms - b.ms);
 }

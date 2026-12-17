@@ -85,7 +85,9 @@ export function dayPlan(d) {
     const dt = done ? doneAt(d, t.key) : null, dm = dt ? minIn(d, dt) : null; // past 1440 when done after midnight (a night shift, or late)
     return { t, at: at ? hhmm(at) : null, st: st ? minOfDay(st) : null, took, done, dt: dm, est: t.est || null, late: at && st ? Math.round(minOfDay(st) - hhmm(at)) : null };
   }).filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg' || x.done || x.took);
-  const blocks = S.blocks.filter(b => b.task && dayOf(b.a) === d).map(b => ({ a: minIn(d, b.a), b: b.b ? Math.min(1440, minIn(d, b.a) + (b.b - b.a) / 6e4) : minIn(d, Date.now()), key: b.task }));
+  // Kept inside the day's own 24 hours (a timer that ran on past midnight is cut at it, never drawn backwards).
+  const cl = m => Math.max(0, Math.min(1440, m));
+  const blocks = S.blocks.filter(b => b.task && dayOf(b.a) === d).map(b => { const a = cl(minIn(d, b.a)); return { a, b: Math.max(a, cl(minIn(d, b.b ?? Date.now()))), key: b.task }; });
   const planned = items.filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg');
   return {
     items, blocks, planned,
