@@ -28,6 +28,7 @@ import { paint } from './ledger.js';
 import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
 import { checkAlarms, answerFrom } from './checkin.js';
+import { workoutStart, workoutEnd, motionIn } from './sensed.js';
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;
@@ -45,7 +46,7 @@ export function nativeSnap() {
     const h7 = k => Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return k === 'water' ? water(d) : countOn(d, k); });
     // Timers you start and stop are your to-dos' timers: each tile names the to-do it runs now (the
     // Routine tile is "Morning routine" in the morning), with what's due first. Never Screen or a private one.
-    const nowM = minOfDay(Date.now()), P = playing(), tl = active('moments').filter(m => !m.vault && m.id !== 'screen').map((m, i) => {
+    const nowM = minOfDay(Date.now()), P = playing(), tl = active('moments').filter(m => !m.vault && m.id !== 'screen' && !m.noTimer).map((m, i) => {
       const on = r?.c === m.id, ct = on ? null : chunkTask(m.id, t), rt = on && r.task ? taskBy(t, r.task) : null, pl = on && P && (!r.task || r.task.startsWith('f:') || P.src === r.task || (P.steps || []).some(x => x.f && `f:${x.f}` === r.task));
       const n = pl ? P.name : rt && rt.key.startsWith('f:') ? showName(m) : rt ? rt.name : ct ? ct.t.name : showName(m);
       const i0 = pl ? P.icon : rt && !rt.key.startsWith('f:') ? taskIcon(rt) : ct ? taskIcon(ct.t) : m.icon;
@@ -294,6 +295,9 @@ function allowAlarm(r, rm) {
 const atTime = (at, fn) => { const real = Date.now; Date.now = () => at; try { return fn(); } finally { Date.now = real; } };
 function custom(x, at) {
   const k = String(x.kind || ''), d = today(), note = String(x.note || '');
+  // An Apple Watch workout started or ended (the Workout action in a Shortcuts automation).
+  if (k === 'wk_start') return workoutStart(note, at);
+  if (k === 'wk_end') return workoutEnd(note, at);
   // A Timers tile (or a Control) starts the to-do its timer runs now, so the time lands on that
   // to-do and its Map timer together; a routine plays step by step. Stopping is the plain toggle.
   if (k.startsWith('toggle:') && !note && running()?.c !== k.slice(7)) {
@@ -385,6 +389,8 @@ window.__dmSteps = map => {
   }
   if (n) { save(); document.dispatchEvent(new Event('dp:render')); }
 };
+// The iPhone's motion (Core Motion): walking, running, cycling, in a vehicle, last 7 days.
+window.__dmMotion = list => { if (motionIn(list)) { save(); document.dispatchEvent(new Event('dp:render')); } };
 window.__dmOpen = act => { try { ACT[act]?.(); } catch { /* not on this screen */ } };
 window.__dmTaps = list => {
   let seen; try { seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]')); } catch { seen = new Set(); }

@@ -146,17 +146,24 @@ function studioView() {
       <ol class="steps"><li>New shortcut <b>DayPulse</b>.</li><li><b>Get Contents of URL</b> → Menu URL, POST, JSON: <b>k</b> = your key.</li><li><b>Choose from List</b> → Contents of URL.</li><li><b>Get Contents of URL</b> → Log URL, POST, JSON: <b>k</b> = key, <b>kind</b> = <b>menu</b>, <b>note</b> = <b>Chosen Item</b>.</li><li><b>If</b> Contents of URL <b>begins with</b> https → <b>Open URLs</b> (Contents of URL). Otherwise → <b>Vibrate Device</b>.</li><li>Settings → <b>Action Button</b> → Shortcut → DayPulse.</li></ol>
       <p class="hint">Items that open the app (Get-Up Reset, SOS, Debrief) come back as a link, so step 5 opens DayPulse right on that screen.</p></div>`;
   if (SEC === 'health') {
-    const tpl = `{"k":"${key || '<your key>'}","payload":{"move":"<Active Energy>","exercise":"<Exercise Minutes>","stand":"<Stand Hours>","steps":"<Steps>","hrv":"<HRV>","rhr":"<Resting HR>","vo2":"<VO2 Max>","spo2":"<Blood Oxygen>","weight":"<Weight>","workouts":"<Workouts>","ss":"<Sleep starts>","se":"<Sleep ends>"}}`;
+    const tpl = `{"k":"${key || '<your key>'}","payload":{"move":"<Active Energy>","exercise":"<Exercise Minutes>","stand":"<Stand Hours>","steps":"<Steps>","hrv":"<HRV>","rhr":"<Resting HR>","vo2":"<VO2 Max>","spo2":"<Blood Oxygen>","weight":"<Weight>","workouts":"<Workouts>","wk":"<Workout lines>","ss":"<Sleep starts>","se":"<Sleep ends>"}}`;
     sec = `<div class="card"><h2>One silent nightly automation</h2>
       <div class="field"><span>URL</span><code>${h(U('daypulse_health_push'))}</code></div>${cp(U('daypulse_health_push'), 'URL')}
       <div class="field" style="margin-top:12px"><span>JSON body</span><code>${h(tpl)}</code></div>
       <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>Time of Day</b> 11:45 PM, Daily → <b>Run Immediately</b>, Notify off.</li>
         <li>For <b>Steps, Active Energy, Exercise Minutes, Stand Hours</b>: <b>Find Health Samples</b> (Start Date is today, Group by Day) → <b>Calculate Statistics</b> Sum.</li>
         <li>For <b>HRV, Resting Heart Rate, VO₂ Max, Blood Oxygen, Weight</b>: Find Health Samples (last 1 day, sorted latest first, Limit 1).</li>
-        <li>For <b>Workouts</b>: Find Health Samples → Workouts today → their names.</li>
+        <li>For <b>Workouts</b>: Find Health Samples → Workouts today → their names. For <b>wk</b> (each on your Map at its times): Repeat with Each → <b>Text</b> "Name|Start Date|End Date" (dates as ISO 8601) → Combine Text with New Lines. If Workouts isn't in the Type list on your iPhone, the live automation below does it instead.</li>
         <li><b>Sleep</b>: Find Health Samples → Sleep Analysis, last 2 days → <b>Start Date</b> and <b>End Date</b> → Format Date ISO 8601 → into <b>ss</b> and <b>se</b>. (Already have PG27's Health Shortcut? Reuse its ss/se steps.)</li>
         <li><b>Dictionary</b> with the keys above → <b>Get Contents of URL</b>: POST, JSON, <b>k</b> = key, <b>payload</b> = Dictionary.</li></ol>
-      <p class="hint">Sleep, HRV and RHR in this push are also written to PG27's health row in PG27's own format, so this one automation replaces PG27's separate Health Shortcut. Any field can be left out.</p></div>`;
+      <p class="hint">Workouts in <b>wk</b> fill only time no timer covered; a sport gets its own timer the first time (Table tennis, Running…), counted as good time.</p>
+      <p class="hint">Sleep, HRV and RHR in this push are also written to PG27's health row in PG27's own format, so this one automation replaces PG27's separate Health Shortcut. Any field can be left out.</p></div>
+    <div class="card"><h2>Watch workouts, live</h2>
+      <p class="hint" style="margin-top:0">Your sport's timer starts when you start a workout on your Apple Watch and stops when you end it, to the minute. Needs DoctorMe 1.0.27 or later.</p>
+      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>Apple Watch Workout</b> → <b>Starts</b>, pick the workout (Table Tennis…, or Any) → <b>Run Immediately</b>.</li>
+        <li>Add the DoctorMe action <b>Watch workout</b> → Event <b>started</b>, Workout: the same name (Table Tennis).</li>
+        <li>Again for <b>Ends</b> → Watch workout → Event <b>ended</b>, same name.</li></ol>
+      <p class="hint">With <b>Any</b>, leave the name empty: it lands as Workout, and Ends stops whichever Watch workout is running. The iPhone's own motion (walks, runs, rides, time in a vehicle) fills untimed time by itself, with Motion &amp; Fitness allowed.</p></div>`;
   }
   if (SEC === 'screen') sec = `<div class="card"><h2>Ready-made</h2><p class="hint" style="margin:0 0 10px">Needs DP Core. On the iPad too: DP Core notices it's an iPad, and both devices are added together.</p>
       <div class="btns">${extraGet(0)}${extraGet(1)}</div>

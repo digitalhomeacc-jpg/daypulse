@@ -7,6 +7,7 @@
 import { S, today, day, peekDay, stampDay, dayStart, minOfDay, eventsOn, addEvent, active, showName, uid, hm, dur } from './core.js';
 import { ideal, wakeFor, lightsOutFor } from './ideal.js';
 import { dutyPlanned } from './pg27.js';
+import { sensedOn } from './sensed.js';
 
 const H = 60, MIN_GAP = 15;
 // Up from: the wake you logged today, else the ideal day's wake, else 7a.
@@ -22,6 +23,8 @@ const outAt = d => { const o = ideal() ? lightsOutFor(d) : null; return o ?? 25 
 function covered(d, a, b) {
   const d0 = dayStart(d), now = Date.now(), iv = [];
   for (const x of S.blocks) { const s = (x.a - d0) / 6e4, e = ((x.b ?? now) - d0) / 6e4; if (e > a && s < b) iv.push([Math.max(a, s), Math.min(b, e)]); }
+  // What the Watch or the iPhone sensed (a workout, a walk, a ride) answers that time already.
+  for (const [x, y] of sensedOn(d)) { const s = (x - d0) / 6e4, e = (y - d0) / 6e4; if (e > a && s < b) iv.push([Math.max(a, s), Math.min(b, e)]); }
   iv.sort((p, q) => p[0] - q[0]); const out = [];
   for (const x of iv) { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push([...x]); }
   return out;

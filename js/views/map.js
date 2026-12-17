@@ -15,7 +15,7 @@ import { go } from './kit.js';
 import { chunkTask, isRoutine, startTask, taskBy } from '../tasks.js';
 import { startRoutine, playing } from '../player.js';
 
-const SRC = ['', 'PG27', '', 'Screen'];
+const SRC = ['', 'PG27', '', 'Screen', 'Watch / iPhone'];
 // The unmapped hours as guesses from your usual day: drop any that are wrong, fill the rest.
 function guessBlock(d, G) {
   return `<p class="hint" style="margin:10px 0 6px">From your usual days, the unmapped hours were probably:</p>
@@ -39,7 +39,7 @@ function nowView() {
   ${pgBits.length || sc.total || G.length ? `<div class="card" data-key="auto"><h2>Mapped for you <span class="end">${pgBits.length ? '<span class="pill pg">PG27</span>' : ''}</span></h2>
     ${pgBits.length || sc.total ? `<button class="small linkrow" ${go('day', { d })}>${[...pgBits, sc.total ? `Screen ${sc.est ? '~' : ''}${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}<span class="faint">${ICON.chev}</span></button>` : ''}
     ${G.length ? guessBlock(d, G) : `<p class="hint">Only the hours left over are yours to map. ${dur(L.unmapped)} unmapped so far.</p>`}</div>` : !sync.account() && !pgLinked() ? `<div class="card" data-key="auto"><h2>Link PG27</h2><p class="hint" style="margin:0">Sign in once (Settings → Cloud & PG27) and your Watch sleep, duty shifts and study sessions paint themselves here.</p></div>` : ''}
-  <div class="tiles" data-key="tiles">${cats.map(c => {
+  <div class="tiles" data-key="tiles">${cats.filter(c => !c.noTimer).map(c => {
     const live = r?.c === c.id, mins = L.totals[c.id] || 0, auto = ['duty', 'study', 'sleep'].includes(c.id) && pgLinked();
     // The to-do this timer runs now (its time lands on both): named under it, started by the tap.
     const ct = !live && d === today() ? chunkTask(c.id, d) : null, rt = live && r.task ? taskBy(d, r.task) : null, P = live && (!r.task || r.task.startsWith('f:')) ? playing() : null;

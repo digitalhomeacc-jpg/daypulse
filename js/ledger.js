@@ -2,6 +2,7 @@
 // order), then the moments you mapped in DayPulse fill what's left. Unmapped = still yours to name.
 import { S, today, dayStart, addDays, dayOf, moment, active, screenSessions } from './core.js';
 import { sleepSegs, pgDay, pgLive, nightSpan } from './pg27.js';
+import { sensedOn } from './sensed.js';
 
 // Your Sleep moment (Shutdown → the wake brief) is time in bed. On a night the Watch recorded, the
 // Watch says when you were asleep; the rest of the moment is this, so the map never pads sleep.
@@ -11,7 +12,7 @@ const onWatchNight = (a, b) => [dayOf(a), addDays(dayOf(a), 1)].some(w => { cons
 export function paint(d, now = Date.now()) {
   const t = today(), upTo = d === t ? Math.floor((now - dayStart(d)) / 6e4) : d > t ? 0 : 1440;
   const cats = [...active('moments'), INBED], idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
-  const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time
+  const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time, 4 Watch / iPhone
   const put = (segs, cat, s, limit = 1440) => {
     const i = idx[cat]; if (i == null) return;
     for (const [a, b] of segs) for (let m = Math.max(0, Math.round(a)); m < Math.min(limit, Math.round(b)); m++) if (slot[m] < 0) { slot[m] = i; src[m] = s; }
@@ -30,6 +31,8 @@ export function paint(d, now = Date.now()) {
     const seg = [(Math.max(b.a, d0) - d0) / 6e4, (Math.min(end, d1) - d0) / 6e4];
     if (b.c === 'sleep' && onWatchNight(b.a, end)) bed.push(seg); else put([seg], b.c, 2, upTo);
   }
+  // What the Watch and the iPhone sensed (workouts, walks, rides) fills what no timer covered.
+  for (const [a, b, c] of sensedOn(d)) put([[(Math.max(a, d0) - d0) / 6e4, (Math.min(b, d1) - d0) / 6e4]], c, 4, upTo);
   // Screen Time sessions (from the App automations) fill what's still unmapped: the phone in bed
   // shows as Screen, the rest of the time in bed as In bed, awake.
   put(screenSessions(d).map(x => [(x.a - d0) / 6e4, (x.b - d0) / 6e4]), 'screen', 3, upTo);
