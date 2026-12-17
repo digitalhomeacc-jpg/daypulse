@@ -13,6 +13,7 @@ import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow } from '../pg27.js';
 import { chainFrom, playing, markStart } from '../player.js';
 import { bedMin } from './today.js';
 import { callOf, kitOf, rotOn } from './duty.js';
+import { calEvents, calKind } from '../cal.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -92,7 +93,9 @@ SCREENS.flow = {
       : segs.map(([a, b]) => { const x = { duty: 1, at: a, len: b - a }; x.st = dutyState(d, x, M); return x; });
     // PG27's study blocks, where they are (planned there; minutes done come from its timers).
     const pgb = pgFlow(d).map(b => ({ pg: b, at: toMin(b.from), len: +b.m }));
-    const L = [...B.timed, ...duty, ...pgb].sort((a, b) => a.at - b.at);
+    // Your calendar (duty rosters, exams, classes): fixed blocks in the day. All-day ones on top.
+    const CE = calEvents(d), cev = CE.filter(e => !e.all && !(duty.length && calKind(e) === 'duty')).map(e => ({ cal: e, at: e.at, len: e.len })), allDay = CE.filter(e => e.all);
+    const L = [...B.timed, ...duty, ...pgb, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
     const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
@@ -122,7 +125,9 @@ SCREENS.flow = {
       // A shift going on now carries the now line itself, so the day doesn't look like it's past it.
       const dCur = x.duty && !off && isT && !nowPut && M >= x.at && M < x.at + (x.span || x.len);
       if (dCur) nowPut = true;
-      out.push(x.duty ? dutyRow(d, x, M, dCur) : x.pg ? pgRow(d, x, M) : item(d, x, M, cur, lt, P));
+      // So does an event from your calendar going on now (a class, a meeting).
+      if (x.cal && isT && !nowPut && M >= x.at && M < x.at + x.len) nowPut = true;
+      out.push(x.duty ? dutyRow(d, x, M, dCur) : x.pg ? pgRow(d, x, M) : x.cal ? calRow(d, x, M) : item(d, x, M, cur, lt, P));
       if (!off) end = Math.max(end ?? 0, x.at + (x.span || x.len));
     }
     if (!nowPut) { flushScr(M); out.push(nowRow(L.length ? 'the plan is behind you' : '')); }
@@ -139,6 +144,7 @@ SCREENS.flow = {
     const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, done = B.timed.filter(x => x.done).length + wake.filter(x => x.done).length;
     return `<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">📱 ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
+      ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">📅 ${allDay.map(e => `${calKind(e) === 'exam' ? '📝 ' : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : ''}
       ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
@@ -170,6 +176,13 @@ function pgRow(d, x, M) {
   const lab = { done: `<span class="v-ok">✓ ${dur(got)} done</span>`, part: `<span class="v-late">◐ ${dur(got)} of ${dur(b.m)}</span>`, miss: '<span class="v-miss">✗ missed</span>', now: `<span class="v-ok">now${got ? ` · ${dur(got)} done` : ''}</span>`, next: '' }[s];
   return `<div class="fl-i fl-pg s-${s === 'done' ? 'done' : s === 'miss' ? 'miss' : s === 'part' ? 'late' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pg-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${PGC[b.kind] || '#3b82f6'};height:${pillH(x.len)}px">${fillOf(got, b.m)}<span>${PGI[b.kind] || '📚'}</span></div>
     <div class="fl-b"><a class="fl-n" href="${pgUrl(`blk:${b.id}`)}"><b>${h(b.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(b.m)}${lab ? ` · ${lab}` : ''}${b.what ? ` · ${h(b.what)}` : ''} · <span class="faint">PG27</span></small></a></div><span></span></div>`;
+}
+// An event from your calendar: fixed, in its calendar's colour; duty and exams marked.
+function calRow(d, x, M) {
+  const e = x.cal, a = x.at, z = a + x.len, isT = d === today(), k = calKind(e);
+  const s = d < today() || (isT && M >= z) ? 'done' : isT && M >= a ? 'now' : '';
+  return `<div class="fl-i fl-cal${s === 'done' ? ' s-done' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-c-${h(e.id)}"><div class="fl-tm num">${hm(a)}<small>${hm(z % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${h(e.c || '#64748b')};height:${pillH(x.len)}px"><span>${k === 'duty' ? '🩺' : k === 'exam' ? '📝' : '📅'}</span></div>
+    <div class="fl-b"><div class="fl-n"><b>${h(e.t || 'Event')}</b><small>${hm(a)}–${hm(z % 1440)} · ${dur(x.len)}${s === 'now' ? ' · <span class="v-ok">now</span>' : ''}${e.loc ? ` · ${h(e.loc)}` : ''} · <span class="faint">${h(e.cal || 'Calendar')}</span></small></div></div><span></span></div>`;
 }
 function gapRow(d, a, free, word = 'free') {
   return `<button class="fl-gap" data-key="fl-g-${a}" data-act="fl-add" data-d="${d}" data-at="${toHM(a % 1440)}"><span class="fl-tm num">${hm(a)}</span><i${Z().f >= 2 ? ` style="height:${Math.round(Math.max(26, Math.min(400, free * Z().f * 0.6)))}px"` : ''}></i><span class="fl-gt">${dur(free)} ${word} <b>＋</b></span></button>`;

@@ -24,6 +24,7 @@ import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
 import { startRest, resting, restFor, upNext } from './rest.js';
 import { ACT } from './act.js';
+import { calSync, calSoon, calOnChange } from './cal.js';
 import { paint } from './ledger.js';
 import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
@@ -267,14 +268,18 @@ function shiftEnd(t, now) {
   const D = !segs.length && ideal() ? dutyOf(t, dutyPlanned(t), pgLinked()) : null;
   return D && D[1] > M ? dayStart(t) + D[1] * 6e4 : 0;
 }
+// What comes after the one running, for the Lock Screen's second line ("then Call home 9:00p").
+function thenNext(t, k) {
+  try { const x = widgetTasks(t).find(y => !y.ok && y.k !== k); return x ? ` · then ${x.n}${x.at != null ? ` ${hm(x.at)}` : ''}` : ''; } catch { return ''; }
+}
 function liveList(t, r, rm, w) {
   const now = Date.now(), out = [];
   if (w.task && rm?.id !== 'sleep') {
     const k = w.task.k, e = Math.max(+w.task.e || 0, +peekDay(t)?.xt?.[k] || 0);
-    out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: e ? `To-do · ${e} min planned` : 'To-do', a: w.task.a, g: e,
+    out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: `${e ? `${e} min planned` : 'To-do'}${thenNext(t, k)}`, a: w.task.a, g: e,
       b: [B('Done', 'checkmark', 'task_done', '*'), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', '*')] });
   } else if (r && rm && !rm.vault && rm.id !== 'sleep') {
-    const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: 'DayPulse', a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', 'stop')] };
+    const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', 'stop')] };
     if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
     if (rm.id === 'duty') {
       const end = shiftEnd(t, now);
@@ -446,7 +451,10 @@ if (inApp) {
   document.documentElement.classList.add('in-app');
   onSave(push);
   document.addEventListener('dp:live', () => { clearTimeout(tm); tm = setTimeout(() => { try { post('snap', { app: 'dp', snap: nativeSnap() }); } catch (e) { console.warn(e); } }, 50); });
-  const wake = () => { post('drain', { app: 'dp' }); push(); };
+  const wake = () => { post('drain', { app: 'dp' }); push(); calSync(); };
+  // Calendar and Reminders: after a change here (a tick, a new to-do), and whatever came back.
+  onSave(calSoon);
+  calOnChange(ch => { if (ch) save(); document.dispatchEvent(new Event('dp:render')); });
   window.addEventListener('dm-foreground', wake);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   // The next to-do and the reminders move with the clock, not only with taps.
