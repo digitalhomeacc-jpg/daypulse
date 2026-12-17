@@ -737,7 +737,7 @@ function repeatView() {
     <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No timer')}</div>
     <div class="lbl">${R.items?.length || R.steps?.length ? 'Floor items in it' : 'Make it a routine: pick its Floor items'}</div>
     <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
-    ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your steps (iPhone, Watch or PG27)', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'a workout or the Gym timer', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
+    ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your steps (iPhone, Watch or PG27)', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'the Gym timer, your sets, or a Watch workout (or tap ✓ Done)', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
 }

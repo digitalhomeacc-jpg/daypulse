@@ -117,7 +117,9 @@ function autoLine(d, L) {
   const IC = { steps: '👣', water: '💧', protein: '🍗', study: '📚', sleep: '😴', gym: '🏋️', duty: '🩺' };
   const it = L.map(t => {
     const p = autoProg(t.it, d), k = autoOf(t.it)?.k; if (!p) return '';
-    const add = k === 'water' && d === today() && !p.done ? `<button class="ta-add" data-act="water" aria-label="Log a glass of water">＋${+S.settings.glass || 250}</button>` : '';
+    // Water: a glass in one tap. Gym (and any goal no sensor can see): ticked by hand in one tap.
+    const add = d === today() && !p.done ? (k === 'water' ? `<button class="ta-add" data-act="water" aria-label="Log a glass of water">＋${+S.settings.glass || 250}</button>`
+      : k === 'gym' ? `<button class="ta-add" data-act="tk-tick" data-k="${h(t.key)}" aria-label="Done: ${h(t.name)}">✓ Done</button>` : '') : '';
     return `<div class="ta${p.done ? ' on' : ''}" data-key="ta-${h(t.key)}"><button class="ta-b" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}>
       <span class="ta-i">${p.done ? '✓' : IC[k] || h(taskIcon(t))}</span><span class="ta-t"><b>${h(t.name)}</b><small class="num">${h(p.text.replace(/ steps$/, ''))}</small></span>
       <i class="ta-bar"><i style="width:${Math.round((p.frac || 0) * 100)}%"></i></i></button>${add}</div>`;
