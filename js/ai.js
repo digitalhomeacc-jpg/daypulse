@@ -25,7 +25,23 @@ export const isPriv = n => { const s = String(n || '').toLowerCase(); return pri
 // stealth names or what they are.
 const habWords = () => [...active('habits').flatMap(x => [x.name, x.alias]), 'cigarette', 'ciggie', 'smok', 'joint', 'nicotine', 'tobacco']
   .filter(w => w && w.length >= 3).map(w => String(w).toLowerCase());
-const isHab = n => { const s = String(n || '').toLowerCase(); return habWords().some(w => s.includes(w)); };
+// Whole words only (from a word's start: "smok" still catches smoking), and a body part's joint
+// ("knee joint", "joint pain") is anatomy, not a J.
+const ANAT = /\b(knee|hip|shoulder|elbow|ankle|wrist|finger|toe|jaw|spine|spinal|sacroiliac|tm|synovial|facet|ball[- ]and[- ]socket)s?\s+joints?\b|\bjoints?\s+(pain|space|line|capsule|effusion|fluid|stiffness|swelling|replacement|disease|injury|aspiration)\b|\bjoint[- ]?(ly)\b/g;
+const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const isHab = n => {
+  const s = String(n || '').toLowerCase().replace(ANAT, ' ');
+  return habWords().some(w => new RegExp(`(^|[^a-z0-9])${esc(w)}`).test(s));
+};
+// A line that names a counted habit loses only the sentences or items that do ("Patterns from the
+// last weeks: …" keeps its other findings); a line left with nothing but its heading goes.
+const scrub = line => {
+  if (!isHab(line)) return line;
+  const m = /^([^:]{1,40}:\s*)([\s\S]*)$/.exec(line), head = m ? m[1] : '', body = m ? m[2] : line;
+  if (isHab(head)) return '';
+  const kept = body.split(/(?<=[.;])\s+|,\s+(?=[A-Z])/).filter(x => x.trim() && !isHab(x));
+  return kept.length ? `${head}${kept.join(' ')}` : '';
+};
 const safeMoment = id => { const m = moment(id); return m && !m.vault && !isPriv(m.name) && !isPriv(m.alias) ? m : null; };
 const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -103,7 +119,7 @@ export function facts(d = today(), o = {}) {
   // What the data says over the last weeks (the Brief's patterns), for advice.
   // Only when asked (a question about your days): never habit counts (the brief's habit lines).
   if (o.patterns) { try { const B = brief(new Date(), 6).filter(b => !b.hab && b.go !== 'watch' && !(b.go === 'pattern' && b.p?.k !== 'sleep')).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
-  return L.filter(x => !isPriv(x) && !isHab(x)).join('\n').slice(0, 3200);
+  return L.filter(x => !isPriv(x)).map(scrub).filter(Boolean).join('\n').slice(0, 3200);
 }
 const span = ([a, b]) => `${hm(a % 1440)}–${hm(b % 1440)}`;
 function fixedFacts(x, label) {
@@ -141,11 +157,17 @@ export function weekFacts(d = today()) {
 /* ---------- the model, through the app ---------- */
 const H = () => window.webkit?.messageHandlers?.dm;
 export const inApp = () => !!H();
-let STATE = { ok: false, why: 'Open DayPulse in the DoctorMe app on an iPhone with Apple Intelligence.' }, asked = false;
+let STATE = { ok: false, why: 'Open DayPulse in the DoctorMe app on an iPhone with Apple Intelligence.' }, askedAt = 0;
 const waiting = new Map();
 window.__dmAIState = s => { STATE = { ok: !!s?.ok, why: String(s?.why || '') }; document.dispatchEvent(new Event('dp:render')); };
 window.__dmAI = (id, res) => { const f = waiting.get(id); if (f) { waiting.delete(id); f(res || { ok: false, err: 'No answer' }); } };
-export function aiState() { if (!asked && H()) { asked = true; try { H().postMessage({ t: 'aiq', d: {} }); } catch { /* no app */ } } return STATE; }
+// Asked once when ready; while it isn't (Apple Intelligence still downloading, or switched off), asked
+// again at most once a minute and each time the app comes back to the front.
+export function aiState() {
+  if (H() && (!askedAt || (!STATE.ok && Date.now() - askedAt > 60e3))) { askedAt = Date.now(); try { H().postMessage({ t: 'aiq', d: {} }); } catch { /* no app */ } }
+  return STATE;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !STATE.ok) askedAt = 0; });
 // Ask the model. kind: 'text' (an answer) or 'entries' (a check-in typed in your words → a list of
 // { what, start "HH:MM", mins }). Resolves { ok, text } or { ok, false, err }.
 export function ask(prompt, { inst = '', kind = 'text', timeout = 60000 } = {}) {
@@ -154,8 +176,18 @@ export function ask(prompt, { inst = '', kind = 'text', timeout = 60000 } = {}) 
   return new Promise(res => {
     waiting.set(id, res);
     setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); res({ ok: false, err: 'The model took too long' }); } }, timeout);
-    try { H().postMessage({ t: 'ai', d: { id, prompt: String(prompt).slice(0, 6000), inst: String(inst).slice(0, 1500), kind } }); } catch { waiting.delete(id); res({ ok: false, err: 'The app went away' }); }
+    try { H().postMessage({ t: 'ai', d: { id, prompt: fit(prompt), inst: String(inst).slice(0, 1500), kind } }); } catch { waiting.delete(id); res({ ok: false, err: 'The app went away' }); }
   });
+}
+
+// The prompt within 6000 characters: its last part (the question and how to answer) is always kept
+// whole; the facts before it are what gets cut.
+function fit(prompt, max = 6000) {
+  const P = String(prompt); if (P.length <= max) return P;
+  const q = P.lastIndexOf('\n\nQuestion:'), cut = q >= 0 ? q : P.lastIndexOf('\n\n');
+  const tail = cut > 0 ? P.slice(cut) : '';
+  if (!tail || tail.length > max / 2) return P.slice(0, max);
+  return `${P.slice(0, max - tail.length - 2).replace(/\n[^\n]*$/, '')}\n…${tail}`;
 }
 
 /* ---------- what it's used for ---------- */

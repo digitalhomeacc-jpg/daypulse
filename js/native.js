@@ -2,7 +2,7 @@
 // and Lock Screen widgets, the Lock Screen timer and the reminders what they show, and takes in what
 // was tapped on a widget while the app was closed: each tap is applied at the time it was made,
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
-import { hooks, dayHooks, iso, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn, nowMin, slot, minIn } from './core.js';
+import { evVersion, hooks, dayHooks, iso, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn, nowMin, slot, minIn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
 // Counted habits a widget may name: never the private one or a quiet one.
 const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
@@ -31,7 +31,7 @@ import { wakeHooks, ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayP
 import { rise } from './audio.js';
 import { checkAlarms, answerFrom } from './checkin.js';
 import { workoutStart, workoutEnd, motionIn } from './sensed.js';
-import { facts, isPriv } from './ai.js';
+import { facts, weekFacts, isPriv } from './ai.js';
 import { restOfDay } from './dayplan.js';
 import { stepsSrc, addTask, setDone } from './tasks.js';
 import { planList, allEx } from './body.js';
@@ -41,6 +41,15 @@ export const inApp = !!H;
 const post = (t, d) => { try { H.postMessage({ t, d }); } catch { /* the app went away */ } };
 
 // What the widgets show. Names as on the Lock Screen (stealth names), never the private habit.
+// The model's facts are a few kB of work: made again only when something was saved, the day turned,
+// or 10 minutes passed (they name the time now and the free windows left), not on every push.
+let aiSaves = 0; onSave(() => { aiSaves++; });
+const aiMemo = new Map();
+function memoAI(name, t, make) {
+  const key = `${t}|${evVersion()}|${aiSaves}|${Math.floor(Date.now() / 6e5)}`, m = aiMemo.get(name);
+  if (m && m.key === key) return m.v;
+  const v = make(); aiMemo.set(name, { key, v }); return v;
+}
 export function nativeSnap() {
   const st = S.settings.stealth; S.settings.stealth = true;
   try {
@@ -286,7 +295,9 @@ function glance(t) {
   safe('plans', () => planList().map(p => ({ k: p[0], n: p[1], u: p[3] ? 1 : 0 })));
   safe('lifts', () => { const seen = new Set(); const L = []; for (let i = 0; i < 60 && L.length < 40; i++) for (const e of gymOn(addDays(t, -i))) if (!seen.has(e.x)) { seen.add(e.x); L.push({ x: e.x, n: exOf(e.x)?.n || e.x }); } for (const e of allEx()) { const id = Array.isArray(e) ? e[0] : e.id; if (L.length < 60 && id && !seen.has(id)) { seen.add(id); L.push({ x: id, n: exOf(id)?.n || id }); } } return L; });
   // The on-device model's facts for Siri's "Ask" and "Review my day" (no private habit in them).
-  safe('ai', () => facts(t, { patterns: false }));
+  safe('ai', () => memoAI('ai', t, () => facts(t, { patterns: false })));
+  // The last 7 days, one line each, for Siri's questions about the week.
+  safe('aw', () => memoAI('aw', t, () => weekFacts(t)));
   safe('pv', () => {
     const P = dayPlan(t), A = allTasks(28).filter(x => x.both), e = A.reduce((a, x) => a + x.est, 0), tk = A.reduce((a, x) => a + x.took, 0);
     const D = (out.day || []), dn = D.filter(x => x.ok && x.e && x.tk);

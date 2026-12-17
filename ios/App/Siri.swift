@@ -459,15 +459,20 @@ struct AskCoachIntent: AppIntent {
     static var openAppWhenRun = false
     @Parameter(title: "Question", requestValueDialog: "What would you like to know?") var question: String?
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let facts = Snap.dp["ai"].str ?? ""
+        let facts = Snap.dp["ai"].str ?? "", week = Snap.dp["aw"].str ?? ""
         guard !facts.isEmpty else { return .result(dialog: "Open DayPulse once today so I can see your day.") }
+        // Facts from a while ago (DayPulse not opened since): the answer says as of when, and the model
+        // is told, so it doesn't call an old "now" the present.
+        let asOf = Snap.asOf, stale = !asOf.isEmpty
+        let note = stale ? "\n(These facts were written\(asOf); things may have changed since.)" : ""
+        let weekPart = week.isEmpty ? "" : "\n\nMy last 7 days:\n\(week)"
         let q = question?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let prompt = q.isEmpty
-            ? "Facts about my day:\n\(facts)\n\nReview my day so far in at most 4 sentences: what went well, what slipped and why, and the one change for tomorrow with a time."
-            : "Facts about my day:\n\(facts)\n\nQuestion: \(q)\nAnswer from the facts only. If they don't say, say so."
-        let r = await AI.ask(prompt, inst: AI.coach)
-        if r.ok { return .result(dialog: "\(r.text)") }
-        return .result(dialog: "\(r.text) Here's today: \(facts.split(separator: "\n").dropFirst().prefix(4).joined(separator: " "))")
+            ? "Facts about my day:\n\(facts)\(note)\n\nReview my day so far in at most 4 sentences: what went well, what slipped and why, and the one change for tomorrow with a time."
+            : "Facts about my day:\n\(facts)\(note)\(weekPart)\n\nQuestion: \(q)\nAnswer from the facts only. If they don't say, say so."
+        let r = await AI.ask(prompt.count > 6000 ? AI.shorten(prompt) : prompt, inst: AI.coach)
+        if r.ok { return .result(dialog: "\(r.text)\(asOf)") }
+        return .result(dialog: "\(r.text) Here's today\(asOf): \(facts.split(separator: "\n").dropFirst().prefix(4).joined(separator: " "))")
     }
 }
 
