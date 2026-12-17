@@ -456,7 +456,7 @@ struct BatteryWidget: Widget {
         StaticConfiguration(kind: "dm.battery", provider: DPSnapProvider()) { e in
             gate(e) { BatteryView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#s/ready"))
         }
         .configurationDisplayName("Battery")
         .description("How full you are today, 1 to 5, in one tap, and your last 7 days. It feeds what DayPulse learns about your days.")

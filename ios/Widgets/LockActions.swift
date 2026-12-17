@@ -83,7 +83,7 @@ private func lockWidget(_ a: LockAction, name: String, about: String) -> some Wi
     StaticConfiguration(kind: "dm.lock.\(a.rawValue)", provider: DPSnapProvider()) { e in
         LockActionView(action: a, e: e)
             .containerBackground(for: .widget) { Color.clear }
-            .widgetURL(URL(string: "doctorme://dp"))
+            .widgetURL(URL(string: a == .water ? "doctorme://dp#s/water" : "doctorme://dp#today"))
     }
     .configurationDisplayName(name)
     .description(about)
@@ -98,7 +98,7 @@ struct UrgeLockWidget: Widget {
         AppIntentConfiguration(kind: "dm.lock.urge", intent: UrgeConfig.self, provider: UrgeProvider()) { e in
             LockActionView(action: .urge, e: e)
                 .containerBackground(for: .widget) { Color.clear }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(habitURL(Hab.pick(e.s, e.pick)?.id))
         }
         .configurationDisplayName("Urge beaten")
         .description("Urges beaten today for one habit, named on the widget. Tap when you've ridden one out. Edit Widget picks the habit.")

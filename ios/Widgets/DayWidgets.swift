@@ -232,7 +232,7 @@ struct TodayWidget: Widget {
         StaticConfiguration(kind: "dm.today", provider: DPSnapProvider()) { e in
             gate(e) { if e.s["day"].isNil { Need(text: "Open DoctorMe once to fill this in") } else { TodayView(e: e) } }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#today"))
         }
         .configurationDisplayName("Today")
         .description("Your to-dos and the Floor. Tap one: Starting now runs its timer, Already done ticks it. Planned against what it took.")
@@ -316,7 +316,7 @@ struct NowWidget: Widget {
         StaticConfiguration(kind: "dm.now", provider: NowProvider()) { e in
             gate(e) { if e.s["day"].isNil { Need(text: "Open DoctorMe once to fill this in") } else { NowView(e: e) } }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#s/ideal"))
         }
         .configurationDisplayName("Now")
         .description("Small: what's running, or what's next. Medium and large: your ideal day as it happens, the part you're in, what's next, a tap for it, and today's strip.")
@@ -410,7 +410,7 @@ struct LogWidget: Widget {
         AppIntentConfiguration(kind: "dm.log", intent: LogConfig.self, provider: LogProvider()) { e in
             gate(e) { LogView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#s/logs"))
         }
         .configurationDisplayName("Log")
         .description("One tap each, with today's count. Edit Widget picks the buttons: water, habits, urge beaten, foods, timers, the shutdown.")
@@ -473,7 +473,7 @@ struct DayWidget: Widget {
         StaticConfiguration(kind: "dm.day", provider: DPSnapProvider()) { e in
             gate(e) { if e.s["day"].isNil { Need(text: "Open DoctorMe once to fill this in") } else { DayView(e: e) } }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#s/day"))
         }
         .configurationDisplayName("Day")
         .description("Today's score, what you planned against what it took, and how far over plan you usually run. Large adds your Doctor mode week.")

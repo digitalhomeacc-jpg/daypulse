@@ -241,12 +241,18 @@ struct HabitView: View {
     }
 }
 
+/// A habit's own page in DayPulse (its progress), else Today.
+func habitURL(_ id: String?) -> URL? {
+    guard let id, !id.isEmpty, let q = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return URL(string: "doctorme://dp#today") }
+    return URL(string: "doctorme://dp#s/hprog?id=\(q)")
+}
+
 struct HabitWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "dm.habit", intent: HabitConfig.self, provider: HabitProvider()) { e in
             gate(e) { HabitView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(habitURL(Hab.pick(e.s, e.pick)?.id))
         }
         .configurationDisplayName("Habit")
         .description("One habit: today against its cap, when the next fits your pace, its risky hours. Log one, or beat its urge, in one tap.")
@@ -352,7 +358,7 @@ struct MoveWidget: Widget {
         StaticConfiguration(kind: "dm.move", provider: DPSnapProvider()) { e in
             gate(e) { MoveView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#today"))
         }
         .configurationDisplayName("Next move")
         .description("What matters most right now, from your own patterns, with its one-tap action: a slip just now, a risky hour, the next to-do, a meal, water.")

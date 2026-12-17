@@ -254,7 +254,7 @@ struct DMGlanceWidget: Widget {
         StaticConfiguration(kind: "dm.glance", provider: DPSnapProvider()) { e in
             gate(e) { DMGlanceView(e: e) }
                 .containerBackground(for: .widget) { Color.clear }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#today"))
         }
         .configurationDisplayName("At a glance")
         .description("Your score, water, how much is done, and planned against what it took. Above the clock or under it.")

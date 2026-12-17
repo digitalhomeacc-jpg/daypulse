@@ -58,6 +58,14 @@ function checkLine(d, key, b, a) {
 }
 export function describe(c) {
   const [k, id, f, ...more] = c.p, b = c.b, a = c.a;
+  if ((k === 'events' || k === 'blocks') && !id && (Array.isArray(a) || Array.isArray(b))) {
+    // The whole list in one change (the first log of an empty list, or the last one gone): name
+    // what came and went by id, as a single log would be.
+    const A = Array.isArray(a) ? a : [], B = Array.isArray(b) ? b : [], ids = L => new Set(L.map(x => x?.id));
+    const add = A.filter(x => !ids(B).has(x?.id)), gone = B.filter(x => !ids(A).has(x?.id));
+    const L = [...add.map(x => describe({ p: [k, `@${x.id}`], a: x })), ...gone.map(x => describe({ p: [k, `@${x.id}`], b: x }))];
+    return L.length ? L.slice(0, 3).join(' · ') + (L.length > 3 ? ` +${L.length - 3}` : '') : `${k === 'events' ? 'Logs' : 'Timers'}: reordered`;
+  }
   if (k === 'events') {
     const e = (f ? null : a || b) || S.events.find(x => `@${x.id}` === id) || {};
     const amt = !f ? evAmt(a || b) : '', hb = habit(e.k);

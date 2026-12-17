@@ -311,7 +311,7 @@ struct RoutineWidget: Widget {
         AppIntentConfiguration(kind: "dm.routine", intent: RoutineConfig.self, provider: RoutineProvider()) { e in
             gate(e) { RoutineView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#rt"))
         }
         .configurationDisplayName("Routine")
         .description("A routine step by step: each step's minutes and time, the one now counting down, done ones crossed off. Start, Done and Skip right here.")
@@ -649,7 +649,7 @@ struct TimelineWidget: Widget {
         StaticConfiguration(kind: "dm.timeline", provider: DayTimelineProvider()) { e in
             gate(e) { DayTimelineView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .dayPulse) }
-                .widgetURL(URL(string: "doctorme://dp"))
+                .widgetURL(URL(string: "doctorme://dp#s/flow"))
         }
         .configurationDisplayName("Timeline")
         .description("Today on one rail: the time left till lights out running live, study planned, how much is free and when. To-dos, routines, PG27 lectures and duty at their times. Start or tick the one now.")

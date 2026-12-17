@@ -218,7 +218,7 @@ struct ExamWidget: Widget {
         StaticConfiguration(kind: "dm.exams", provider: ExamProvider()) { e in
             gate(e) { ExamView(e: e) }
                 .containerBackground(for: .widget) { WidgetUIBackground(app: .pg27) }
-                .widgetURL(URL(string: "doctorme://pg"))
+                .widgetURL(URL(string: "doctorme://pg?open=mis"))
         }
         .configurationDisplayName("Exams")
         .description("Every exam ahead counting down live, days then hours, minutes and seconds. The next GT rehearsal, and whether your revisions fit.")
