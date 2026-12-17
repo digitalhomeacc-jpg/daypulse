@@ -110,14 +110,39 @@ enum Live {
         for a in all where want[a.attributes.app] == nil { await a.end(nil, dismissalPolicy: .immediate) }
         for (key, st) in want {
             let mine = all.filter { $0.attributes.app == key }
-            // An allowance turns red once it's used up: the card is redrawn then (stale).
-            let stale = [st.dp, st.pg].compactMap { $0 }.filter { $0.al && !$0.p }.map { $0.a.addingTimeInterval($0.g * 60) }.filter { $0 > Date() }.min()
+            // The card is redrawn at its next milestone (stale): an allowance at 80% and 100%, a rest or
+            // a routine step reaching 0:00, a PG27 sprint's 50 minutes.
+            let stale = milestones(st).first
             if let a = mine.first {
                 if a.content.state != st { await a.update(ActivityContent(state: st, staleDate: stale)) }
                 for extra in mine.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
             } else {
                 _ = try? Activity.request(attributes: TimerAttributes(app: key), content: ActivityContent(state: st, staleDate: stale), pushType: nil)
             }
+        }
+    }
+
+    /// The moments a card's look changes by itself, soonest first (only those still ahead).
+    static func milestones(_ st: TimerAttributes.ContentState) -> [Date] {
+        var out: [Date] = []
+        for x in [st.dp, st.pg].compactMap({ $0 }) where !x.p {
+            if x.al && x.g > 0 { out += [x.a.addingTimeInterval(x.g * 48), x.a.addingTimeInterval(x.g * 60)] }
+            if let cd = x.cd { out.append(cd) }
+            if let end = x.end { out.append(end) }
+            if x.app == "pg" && !x.al && x.g > 0 { out.append(x.a.addingTimeInterval(x.g * 60)) }
+        }
+        let now = Date()
+        return out.filter { $0 > now.addingTimeInterval(1) }.sorted()
+    }
+
+    /// Cards whose source has gone: the to-do/timer card once nothing runs, the routine card once
+    /// nothing plays (Stop on a routine, its last step done, a to-do ticked from a widget).
+    static func prune(_ s: [String: Any], _ list: [[String: Any]]) -> [[String: Any]] {
+        list.filter { x in
+            let id = x["id"] as? String ?? ""
+            if id == "dp" && J(s["run"]).isNil && (J(s["lt"]).isNil) { return false }
+            if id == "routine" && J(s["pl"]).isNil { return false }
+            return true
         }
     }
 
@@ -135,7 +160,7 @@ enum Live {
         let j = J(x)
         switch f {
         case "end":
-            list.remove(at: i); s["live"] = list; Store.setSnap(app, s); return
+            list.remove(at: i); s["live"] = prune(s, list); Store.setSnap(app, s); return
         case "pause":
             if j["p"].bool { x["a"] = now - (j["el"].num ?? 0) * 1000; x["p"] = 0 }
             else { x["el"] = max(0, (now - (j["a"].num ?? now)) / 1000); x["p"] = 1 }
@@ -144,17 +169,15 @@ enum Live {
         case "set":
             x["n"] = j["n"].int + 1
             x["cd"] = now + (j["rs"].num ?? 90) * 1000; x["cdl"] = "Rest"
-        case "next":
-            let k = j["k"].int + 1
-            if k > j["of"].int { list.remove(at: i); s["live"] = list; Store.setSnap(app, s); return }
-            x["k"] = k; x["t"] = "Next step"; x["cd"] = NSNull()
-            // The step now on (the routine in the snapshot has already moved to it).
+        case "next", "skip":
+            // The routine in the snapshot has already moved on (Optimistic.apply runs first, past any
+            // step already done): the card shows that step, or goes when nothing is left to play.
             let pl = J(s["pl"]), st = pl["s"].arr, c = pl["cur"].int
-            if !pl.isNil, c < st.count {
-                x["t"] = st[c]["n"].str ?? "Next step"; x["i"] = st[c]["i"].str ?? (j["i"].str ?? "▶"); x["a"] = now
-                if let m = st[c]["m"].num, m > 0 { x["cd"] = now + m * 60_000; x["cdl"] = "Step" }
-            }
-            x["sub"] = "\(pl["n"].str.map { $0 + " · " } ?? "")step \(k) of \(j["of"].int)"
+            if pl.isNil || c >= st.count { list.remove(at: i); s["live"] = prune(s, list); Store.setSnap(app, s); return }
+            x["k"] = c + 1; x["of"] = st.count
+            x["t"] = st[c]["n"].str ?? "Next step"; x["i"] = st[c]["i"].str ?? (j["i"].str ?? "▶"); x["a"] = now; x["cd"] = NSNull()
+            if let m = st[c]["m"].num, m > 0 { x["cd"] = now + m * 60_000; x["cdl"] = "Step" }
+            x["sub"] = "\(pl["n"].str.map { $0 + " · " } ?? "")step \(c + 1) of \(st.count)"
         case "+5":
             let el = ((now - (j["a"].num ?? now)) / 60000).rounded(.up)
             let g = max(j["g"].num ?? 0, el) + 5
@@ -163,7 +186,7 @@ enum Live {
             x = ["id": id, "t": "Break · 10 min", "i": "☕", "c": "#94a3b8", "sub": "Stand up, water, look far away", "a": now, "g": 10, "cd": now + 600_000, "cdl": "Break",
                  "b": [["l": "Next sprint", "s": "play.fill", "k": "focus-next", "n": "", "fx": "sprint"], ["l": "Done", "s": "checkmark", "k": "focus-stop", "n": "", "fx": "end"]]]
         case "sprint":
-            let kind = J(s["focus"])["kind"].str ?? "qbank"
+            let kind = J(s["focus"])["kind"].str ?? (s["focusLast"] as? String) ?? "qbank"
             var b: [[String: Any]] = [["l": "Pause", "s": "pause.fill", "k": "focus-toggle", "n": "", "fx": "pause"], ["l": "Finish", "s": "checkmark", "k": "focus-finish", "n": "", "fx": "end"]]
             if kind == "qbank" || kind == "pyq" {
                 b += [["l": "Right", "s": "checkmark.circle", "k": "focus-right", "n": "", "fx": "r"], ["l": "Wrong", "s": "xmark.circle", "k": "focus-wrong", "n": "", "fx": "w"]]
@@ -171,7 +194,7 @@ enum Live {
             x = ["id": id, "kind": kind, "t": "\(PG.kindName(kind)) · next sprint", "i": "📚", "c": "#818cf8", "sub": "PG27", "a": now, "g": 50, "b": b]
         default: return
         }
-        list[i] = x; s["live"] = list; Store.setSnap(app, s)
+        list[i] = x; s["live"] = prune(s, list); Store.setSnap(app, s)
     }
 
     /// A tap on a Home Screen widget or a Control (not on the card itself): the timers card follows it.
@@ -188,11 +211,13 @@ enum Live {
                 let a = pl["a"].num ?? now
                 var x: [String: Any] = ["id": "routine", "t": st[c]["n"].str ?? "Step", "i": st[c]["i"].str ?? (pl["i"].str ?? "▶"), "c": "#a78bfa",
                                         "sub": "\(pl["n"].str.map { $0 + " · " } ?? "")step \(c + 1) of \(st.count)", "a": a, "k": c + 1, "of": st.count,
-                                        "b": [["l": "Next step", "s": "forward.end.fill", "k": "routine_next", "n": "", "fx": "next"], ["l": "Stop", "s": "stop.fill", "k": "routine_end", "n": "", "fx": "end"]]]
+                                        "b": [["l": "Next step", "s": "forward.end.fill", "k": "routine_next", "n": "", "fx": "next"], ["l": "Skip", "s": "arrow.uturn.forward", "k": "routine_skip", "n": "", "fx": "skip"], ["l": "Stop", "s": "stop.fill", "k": "routine_end", "n": "", "fx": "end"]]]
                 if let m = st[c]["m"].num, m > 0 { x["cd"] = a + m * 60_000; x["cdl"] = "Step" }
                 list.insert(x, at: 0)
             }
-            if !J(s["run"]).isNil, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) { list.append(old) }
+            // Another timer still going alongside the routine keeps its card (a to-do's own step timer doesn't:
+            // the routine card is its card).
+            if !J(s["run"]).isNil, !J(s["run"])["task"].bool, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) { list.append(old) }
         } else if app == "dp" {
             let run = J(s["run"])
             // Sleep never gets a Lock Screen card.
@@ -204,7 +229,7 @@ enum Live {
                     ? [["l": "Done", "s": "checkmark", "k": "task_done", "n": tk, "fx": "end"], ["l": "Stop", "s": "stop.fill", "k": "task_stop", "n": tk, "fx": "end"]]
                     : [["l": "Stop", "s": "stop.fill", "k": stopK, "n": "", "fx": "end"]]
                 var x: [String: Any] = ["id": "dp", "t": run["n"].str ?? "Timer", "i": run["i"].str ?? "⏱", "c": run["c"].str ?? "#4cc9c0", "sub": task ? "To-do" : "DayPulse",
-                             "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" ? 1 : 0, "b": b]
+                             "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" || kind == "start:study" ? 1 : 0, "b": b]
                 // Duty: counts down to the end of the shift, as the app's own card does.
                 if !task, let end = run["end"].num, end > now {
                     let d = Date(ms: end), c = Calendar.current
@@ -214,7 +239,12 @@ enum Live {
                     x["b"] = [["l": "Off duty now", "s": "figure.walk", "k": "stop:duty", "n": "", "fx": "end"]]
                 }
                 list.insert(x, at: 0)
-            } else if !run.isNil, let old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) {
+            } else if !run.isNil, var old = ((s["live"] as? [[String: Any]]) ?? []).first(where: { ($0["id"] as? String) == "dp" }) {
+                // + Set on the Gym widget: the card counts the set and the rest countdown starts at once.
+                if kind == "gym_set" {
+                    let o = J(old)
+                    old["n"] = o["n"].int + 1; old["cd"] = now + (o["rs"].num ?? 90) * 1000; old["cdl"] = "Rest"
+                }
                 list.insert(old, at: 0)
             }
         } else {
@@ -233,7 +263,7 @@ enum Live {
                              "p": f["run"].bool ? 0 : 1, "el": f["el"].num ?? 0, "g": f["goal"].num ?? 50, "b": b], at: 0)
             }
         }
-        s["live"] = list
+        s["live"] = prune(s, list)
         Store.setSnap(app, s)
     }
 }

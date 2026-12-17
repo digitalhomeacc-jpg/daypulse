@@ -144,6 +144,13 @@ struct NowIntent: LiveActivityIntent {
     static var openAppWhenRun = false
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let s = Store.snap("dp")
+        // A routine playing (its player is up, no single to-do timing): Stop ends the routine itself,
+        // so the player, its timer and its Live Activity all stop together.
+        if !s["pl"].isNil && s["lt"].isNil && s["pl"]["src"].str != "run" {
+            let n = s["pl"]["n"].str ?? "The routine"
+            await recordTap(app: "dp", kind: "routine_end", val: 1, note: "")
+            return .result(dialog: "\(n) stopped.")
+        }
         if !s["run"].isNil {
             let n = s["lt"]["n"].str ?? s["run"]["n"].str ?? "The timer"
             await recordTap(app: "dp", kind: s["lt"].isNil ? "stop" : "task_stop", val: 1, note: s["lt"].isNil ? "" : "*")

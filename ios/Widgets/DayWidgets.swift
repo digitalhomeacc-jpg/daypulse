@@ -197,11 +197,14 @@ struct TodayView: View {
     @Environment(\.widgetFamily) private var family
     let e: PickEntry
     var body: some View {
-        let all = Today.items(e.s), live = Today.live(e.s), ask = Ask.get()
+        let all = Today.items(e.s), live = Today.live(e.s)
         let rest = all.filter { $0.k != live?.k }
         let done = all.filter(\.ok).count
         let room = family == .systemLarge ? (live == nil ? 10 : 8) : (live == nil ? 4 : 2)
-        let open = rest.filter { !$0.ok }, shown = Array((open + rest.filter(\.ok)).prefix(ask == nil ? room : room - 1))
+        let open = rest.filter { !$0.ok }
+        // The question goes once its item has started or is done (it is then the live row, or ticked).
+        let ask = Ask.get().flatMap { k in open.contains { $0.k == k } ? k : nil }
+        let shown = Array((open + rest.filter(\.ok)).prefix(ask == nil ? room : room - 1))
         let pv = e.s["pv"]
         VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 4) {
             HStack(alignment: .firstTextBaseline) {

@@ -218,7 +218,7 @@ enum Store {
         var a = rawTaps()
         let now = Date().timeIntervalSince1970 * 1000
         // A double tap on Stop, Next or a timer within 0.6 s counts once (never a 0-second block or a toggle back).
-        let once = ["stop", "task_stop", "task_done", "routine_next", "routine_end", "focus-toggle", "focus-finish", "focus-stop"].contains(kind) || kind.hasPrefix("toggle:") || kind.hasPrefix("stop:") || kind.hasPrefix("start:")
+        let once = ["stop", "task_stop", "task_done", "routine_next", "routine_skip", "routine_end", "focus-next", "focus-toggle", "focus-finish", "focus-stop"].contains(kind) || kind.hasPrefix("toggle:") || kind.hasPrefix("stop:") || kind.hasPrefix("start:")
         if once, let l = a.last(where: { ($0["app"] as? String) == app && ($0["kind"] as? String) == kind && ($0["note"] as? String ?? "") == note }),
            now - ((l["at"] as? Double) ?? 0) < 600 { return "" }
         if once, let t = lastOnce[app + "|" + kind + "|" + note], now - t < 600 { return "" }
@@ -267,7 +267,13 @@ enum Optimistic {
                 f = ["kind": k, "n": PG.kindName(k), "run": 1, "a": now, "el": 0]
             } else if kind == "focus-finish" || kind == "focus-stop" || kind == "focus-break" {
                 // Finished (or asking for the question count in PG27): the timer leaves the widgets at once.
+                // Its mode is kept, so "Next sprint" after a break starts the same one.
+                if let k = J(f)["kind"].str { s["focusLast"] = k }
                 f = nil
+            } else if kind == "focus-next" {
+                // Next sprint from the break card: the same mode, from now.
+                let k = J(f)["kind"].str ?? (s["focusLast"] as? String) ?? "qbank"
+                f = ["kind": k, "n": PG.kindName(k), "run": 1, "a": now, "el": 0]
             } else if kind == "focus-toggle", var x = f {
                 if J(x)["run"].bool { x["el"] = max(0, (now - (J(x)["a"].num ?? now)) / 1000); x["run"] = 0; x["a"] = 0 }
                 else { x["a"] = now - (J(x)["el"].num ?? 0) * 1000; x["run"] = 1 }
@@ -313,6 +319,26 @@ enum Optimistic {
             }
         }
         func timersOff() { for i in btn.indices where (btn[i]["ty"] as? String) == "t" { btn[i]["on"] = 0 } }
+        /// The player moves past the step it's on (done or skipped) to the next one not done yet; past
+        /// the last, it ends. Live.applyFx reads the result, so the card and the widgets agree.
+        func advance(done: Bool) {
+            guard var pl = s["pl"] as? [String: Any], var st = pl["s"] as? [[String: Any]] else { return }
+            let c = J(pl)["cur"].int, src = pl["src"] as? String ?? ""
+            if c < st.count { st[c]["st"] = done ? "done" : "skip" }
+            var rts = (s["rt"] as? [[String: Any]]) ?? []
+            let ri = rts.firstIndex { ($0["k"] as? String) == src }
+            if done, let ri, var rs = rts[ri]["s"] as? [[String: Any]], c < rs.count { rs[c]["ok"] = 1; rts[ri]["s"] = rs }
+            var nx = c + 1
+            while nx < st.count && ["done", "skip"].contains(st[nx]["st"] as? String ?? "") { nx += 1 }
+            if nx >= st.count {
+                s["pl"] = NSNull()
+                if let ri { rts[ri]["ok"] = 1 }
+                if var tl = s["tl"] as? [[String: Any]], let i = tl.firstIndex(where: { ($0["k"] as? String) == src }) { tl[i]["ok"] = 1; s["tl"] = tl }
+            } else {
+                pl["s"] = st; pl["cur"] = nx; pl["a"] = now; pl["e"] = 0; s["pl"] = pl
+            }
+            if !rts.isEmpty { s["rt"] = rts }
+        }
         let key = note.split(separator: "@").first.map(String.init) ?? ""
         // Arriving at or leaving a place ("start:gym" / "stop:gym"): a toggle, but only one way.
         var kind = kind
@@ -378,14 +404,25 @@ enum Optimistic {
             if k.hasPrefix("f:"), let i = floor.firstIndex(where: { ($0["k"] as? String) == fk }) { floor[i]["ok"] = 1 }
             endLive(done: true, key: k)
             if key == "*" || (run?["k"] as? String) == k { timersOff(); s["run"] = NSNull() }
+            // Ticked while it plays (Timeline, Today, the card): the player goes to its next step, or ends,
+            // so its Lock Screen card never outlives it.
+            let pl = J(s["pl"]), cs = pl["s"].arr, c = pl["cur"].int
+            if !pl.isNil, c < cs.count, cs[c]["k"].str == k || (pl["src"].str == "run" && cs.count == 1) { advance(done: true) }
         } else if kind == "task", s["pl"] == nil || s["pl"] is NSNull,
                   let t = todo.first(where: { ($0["k"] as? String) == key }) ?? dayL.first(where: { ($0["k"] as? String) == key }) {
             // A to-do has no timer of its own any more: it runs in the player, step by step, as a
             // routine does. Shown at once; the app fills in the rest of its mini plan when it wakes.
+            timersOff(); endLive(done: false, key: "*")
             let e = J(t)["e"].num ?? J(t)["u"].num ?? 30
             s["pl"] = ["src": "run", "n": t["n"] ?? "To-do", "i": t["i"] ?? "▶", "cur": 0, "a": now, "e": 0, "p": 0,
-                       "s": [["n": t["n"] ?? "To-do", "i": t["i"] ?? "•", "m": e, "st": ""] as [String: Any]]] as [String: Any]
+                       "s": [["n": t["n"] ?? "To-do", "i": t["i"] ?? "•", "m": e, "st": "", "k": key] as [String: Any]]] as [String: Any]
+            // Its step timer runs as the app will run it, so Today's live row, Now and the Action button
+            // all see it straight away (they read run and lt).
+            let before = dayL.first(where: { ($0["k"] as? String) == key }).flatMap { J($0)["tk"].num } ?? 0
+            s["run"] = ["i": t["i"] ?? "⏱", "n": t["n"] ?? "To-do", "c": "#4cc9c0", "a": now, "task": 1, "k": key, "e": e] as [String: Any]
+            s["lt"] = ["k": key, "i": t["i"] ?? "⏱", "n": t["n"] ?? "To-do", "a": now, "e": e, "b": before] as [String: Any]
             for i in dayL.indices { dayL[i]["run"] = (dayL[i]["k"] as? String) == key ? 1 : 0 }
+            if let i = dayL.firstIndex(where: { ($0["k"] as? String) == key }) { dayL[i]["b"] = before }
         } else if kind == "task_legacy" {
             if let t = todo.first(where: { ($0["k"] as? String) == key }) ?? dayL.first(where: { ($0["k"] as? String) == key }) {
                 timersOff(); endLive(done: false, key: "*")
@@ -405,24 +442,8 @@ enum Optimistic {
                            "s": st.map { ["n": $0["n"] ?? "", "i": $0["i"] ?? "•", "m": $0["m"] ?? 0, "st": J($0)["ok"].bool ? "done" : ""] as [String: Any] }] as [String: Any]
             }
         } else if kind == "routine_next" || kind == "routine_skip" {
-            // Ticks (or skips) the step you're on and starts the next; the last one ends the routine.
-            if var pl = s["pl"] as? [String: Any], var st = pl["s"] as? [[String: Any]] {
-                let c = J(pl)["cur"].int, src = pl["src"] as? String ?? ""
-                if c < st.count { st[c]["st"] = kind == "routine_next" ? "done" : "skip" }
-                var rts = (s["rt"] as? [[String: Any]]) ?? []
-                let ri = rts.firstIndex { ($0["k"] as? String) == src }
-                if kind == "routine_next", let ri, var rs = rts[ri]["s"] as? [[String: Any]], c < rs.count { rs[c]["ok"] = 1; rts[ri]["s"] = rs }
-                var nx = c + 1
-                while nx < st.count && (st[nx]["st"] as? String ?? "") == "done" { nx += 1 }
-                if nx >= st.count {
-                    s["pl"] = NSNull()
-                    if let ri { rts[ri]["ok"] = 1 }
-                    if var tl = s["tl"] as? [[String: Any]], let i = tl.firstIndex(where: { ($0["k"] as? String) == src }) { tl[i]["ok"] = 1; s["tl"] = tl }
-                } else {
-                    pl["s"] = st; pl["cur"] = nx; pl["a"] = now; pl["e"] = 0; s["pl"] = pl
-                }
-                s["rt"] = rts
-            }
+            // Ticks (or skips) the step you're on and starts the next not done; the last one ends the routine.
+            advance(done: kind == "routine_next")
         } else if kind == "routine_end" {
             // Stop on the routine's card: the routine and its step's timer end together.
             s["pl"] = NSNull(); timersOff(); s["run"] = NSNull(); endLive(done: false, key: "*")
