@@ -387,7 +387,8 @@ struct LogView: View {
         }
         // Your picks; otherwise water, your counters and urge beaten.
         let keys = e.picks.isEmpty ? btn.filter { $0["ty"].str == "c" }.compactMap { $0["k"].str } : e.picks
-        return keys.compactMap(tile)
+        var seen = Set<String>()
+        return keys.compactMap(tile).filter { seen.insert($0.k).inserted }
     }
     var body: some View {
         let n = family == .systemSmall ? 4 : 8, cols = family == .systemSmall ? 2 : 4
@@ -396,7 +397,7 @@ struct LogView: View {
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 ForEach(rows.indices, id: \.self) { r in
                     GridRow {
-                        ForEach(rows[r], id: \.k) { t in
+                        ForEach(Array(rows[r].enumerated()), id: \.offset) { _, t in
                             // A timer needs the app (it starts the Lock Screen timer); everything else logs right here.
                             if t.k.hasPrefix("toggle:") {
                                 // What the tile showed decides it: start when it was off, stop when it was on.
@@ -439,16 +440,17 @@ struct DayView: View {
             Gauge(value: sc ?? 0, in: 0...100) { Text("Day") } currentValueLabel: { Text(sc.map { "\(Int($0))" } ?? "–") }
                 .gaugeStyle(.accessoryCircular).widgetAccentable()
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 14) {
+            let big = family == .systemLarge
+            VStack(alignment: .leading, spacing: big ? 6 : 8) {
+                HStack(spacing: big ? 12 : 14) {
                     ZStack {
-                        DMRing(progress: (sc ?? 0) / 100, width: 9)
+                        DMRing(progress: (sc ?? 0) / 100, width: big ? 8 : 9)
                         VStack(spacing: 0) {
-                            DMBig(text: sc.map { "\(Int($0))" } ?? "–", size: 24)
+                            DMBig(text: sc.map { "\(Int($0))" } ?? "–", size: big ? 21 : 24)
                             Text("score").font(.system(size: 9)).foregroundStyle(.secondary)
                         }
                     }
-                    .frame(width: 74, height: 74)
+                    .frame(width: big ? 64 : 74, height: big ? 64 : 74)
                     VStack(alignment: .leading, spacing: 3) {
                         DMKicker(text: "Plan vs actual", color: dmTeal)
                         Text("\(all.filter(\.ok).count) of \(all.count) done").font(.system(size: 14, weight: .bold))
@@ -467,9 +469,9 @@ struct DayView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                if family == .systemLarge {
+                if big {
                     Divider()
-                    DMDoctorView(e: e)
+                    DMDoctorView(e: e, compact: true)
                     Spacer(minLength: 0)
                 }
             }

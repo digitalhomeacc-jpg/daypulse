@@ -276,7 +276,7 @@ struct IdealNowView: View {
                 ProgressView(value: min(1, pv / pgl)).tint(WidgetUIPalette.positive).widgetAccentable()
             }
         case "gym":
-            let g = s["gym"], ex = g["ex"].arr, cur = g["cur"].int
+            let g = s["gym"], ex = g["ex"].arr, cur = g["cur"].isNil ? -1 : g["cur"].int
             if cur >= 0 && cur < ex.count { contextLine("🏋️", ex[cur]["n"].str ?? "", "\(g["sets"].int) sets so far") }
         default:
             EmptyView()

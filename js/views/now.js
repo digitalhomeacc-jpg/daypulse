@@ -78,7 +78,7 @@ export function moves(now = new Date()) {
     const a0 = f0 ? (peekDay(d)?.c?.[`l:${f0.key}`] || f0.at) : null, am = a0 ? slot(+a0.slice(0, 2) * 60 + +a0.slice(3)) : null;
     const due = f0 && (am != null ? am - M <= 15 && M - am <= 90 : f0.wake && H >= 4 && H < 13) && !dueNow(now.getTime()).some(x => x.t.key === f0.key && x.how !== 'missed');
     // In the morning, a planned start beats the generic Get-Up Reset (78).
-    if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tag: rt ? `${(f0.it.steps || f0.it.items).length} steps` : `${L.length} in a row`,
+    if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tap: rt ? { k: 'routine_start', n: f0.key, l: 'Start', live: 1 } : { k: 'task', n: f0.key, l: 'Start', live: 1 }, tag: rt ? `${(f0.it.steps || f0.it.items).length} steps` : `${L.length} in a row`,
       title: rt ? `Start ${f0.name}` : `Start: ${L.slice(0, 3).map(t => t.name).join(' → ')}${L.length > 3 ? ' …' : ''}`,
       why: 'One Start. Each step counts down; Next ticks it, its Floor item too, and starts the next. Your time blocks mark themselves on time or late.',
       go: ['Start', () => rt ? startRoutine(f0.key) : startRun()], alt: ['Not now', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`run-${d}`]: Date.now() + 30 * 6e4 }; commit(); }] });
@@ -97,7 +97,7 @@ export function moves(now = new Date()) {
   }
   // A moment left running far past its usual length: probably forgot to stop it.
   const ov = overrun();
-  if (ov) add({ k: `over-${ov.r.id}`, pri: 92, icon: '⏱️', tag: `Running ${dur(ov.el)}`, title: `Still on ${showName(ov.m)}?`,
+  if (ov) add({ k: `over-${ov.r.id}`, pri: 92, icon: '⏱️', tap: { k: 'stop', l: 'Stop timer', live: 1 }, tag: `Running ${dur(ov.el)}`, title: `Still on ${showName(ov.m)}?`,
     why: ov.end ? `Started ${clock(ov.r.a)}. It usually lasts about ${dur(ov.med)}, so it may have been left running.` : `Started ${clock(ov.r.a)}. That's a long stretch: it may have been left running.`,
     go: ov.end ? [`End it at ${clock(ov.end)}`, () => endAt(ov, ov.end)] : ['Stop it now', () => endAt(ov, Date.now())],
     alt: ['Still going', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`over-${ov.r.id}`]: Date.now() + 3 * 36e5 }; commit(); toast('OK. Asking again in 3 hours.'); }] });
@@ -126,7 +126,7 @@ export function moves(now = new Date()) {
   const started = (pgDay(d)?.duty?.segs || []).find(([a, b]) => a + 10 <= M && b > M), snz = `duty-late-${d}`;
   if (started && !dutyAttend(d) && !S.blocks.some(b => b.c === 'duty' && dayOf(b.a) === d) && running()?.c !== 'duty' && !(S.ui.snooze?.[snz] > Date.now())) {
     const B = internBalance();
-    add({ k: snz, pri: 94, icon: '🩺', tag: `Duty started ${dur(M - started[0])} ago`, title: 'Get to duty',
+    add({ k: snz, pri: 94, icon: '🩺', tap: { k: 'start:duty', l: 'Start duty', live: 1 }, tag: `Duty started ${dur(M - started[0])} ago`, title: 'Get to duty',
       why: `PG27 has duty from ${hm(started[0])} to ${hm(started[1])}.${B ? ` ${B.leaves} of ${B.limit} allowed leaves used${B.missed ? ` · ${plural(B.missed, 'missed day')}` : ''}.` : ''} ${B?.end ? `Missing today moves your last day of internship from ${fmtDay(B.end)} to ${fmtDay(addDays(B.end, 1))}.` : 'Every unapproved missed day adds a day to your internship.'}`,
       go: ['I\'m at the hospital', () => { startMoment('duty'); commit(); haptic(2); toast('Duty started. Say yes in PG27 so it counts.'); }],
       alt: ['On my way', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [snz]: Date.now() + 30 * 6e4 }; commit(); toast('Go. Asking again in 30 minutes.'); }] });
@@ -141,7 +141,7 @@ export function moves(now = new Date()) {
   for (const { t, a, o, from, late } of orderDue(now.getTime())) {
     const k = `order-${t.key}-${d}`; if (S.ui.snooze?.[k] > Date.now()) continue;
     const eta = Math.max(a, M + o), lateBy = eta - a;
-    add({ k, pri: 93, icon: '🛵', tag: `${t.name} at ${hm(a)}`, title: `Order ${t.name.toLowerCase()} now`,
+    add({ k, pri: 93, icon: '🛵', tap: { k: 'ordered', n: t.key, l: 'Ordered' }, tag: `${t.name} at ${hm(a)}`, title: `Order ${t.name.toLowerCase()} now`,
       why: M < from ? `In ${dur(from - M)}: it takes about ${dur(o)} to come.` : lateBy >= 5 ? `Ordered now it comes around ${hm(eta % 1440)}, ${dur(lateBy)} after the plan. Still worth it: eat before you study.` : `It takes about ${dur(o)} to come, so ordered now it's here by ${hm(a)}.`,
       go: ['Ordered', () => ACT['tk-ordered']({ dataset: { d, k: t.key } })], alt: ['In 10 min', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [k]: Date.now() + 10 * 6e4 }; commit(); }] });
   }
@@ -164,7 +164,7 @@ export function moves(now = new Date()) {
         go: M - a >= 5 ? [`Yes, since ${hm(a)}`, goNow({ since: atMs })] : ['Start', goNow()],
         alt: M - a >= 5 ? ['Starting now', goNow()] : ['Not now', () => openLater(t.key)] });
     } else {
-      add({ k: `miss-${t.key}-${d}`, pri: 63, icon: '↩️', tag: "Didn't happen yet", title: t.name,
+      add({ k: `miss-${t.key}-${d}`, pri: 63, icon: '↩️', tap: { k: 'task', n: t.key, l: 'Start', live: 1 }, tag: "Didn't happen yet", title: t.name,
         why: `Planned ${t.wake ? 'for first thing' : `for ${hm(a)}`}. Today still counts: ${dur(sh)} is enough, or give it a new time.`,
         go: [`${dur(sh)} now`, goNow({ short: sh })], alt: ['New time', () => openLater(t.key)] });
     }
@@ -176,7 +176,7 @@ export function moves(now = new Date()) {
   const duty = (pgDay(d)?.duty?.segs || []).find(([a]) => a > M && a - M <= 120);
   if (duty) {
     const todo = ['shower', 'am'].map(id => floor.find(f => f.id === id)).filter(f => f && !fd(f));
-    if (todo.length) add({ k: `duty-${d}-${duty[0]}`, pri: 85, icon: '🩺', tag: `Duty in ${dur(duty[0] - M)}`, title: `${todo[0].name}, before duty`,
+    if (todo.length) add({ k: `duty-${d}-${duty[0]}`, pri: 85, icon: '🩺', tap: { k: `floor:${todo[0].id}`, l: 'Done' }, tag: `Duty in ${dur(duty[0] - M)}`, title: `${todo[0].name}, before duty`,
       why: `PG27 has you on duty at ${hm(duty[0])}.${todo[1] ? ` Then ${todo[1].name}.` : ''}`, go: [`Done: ${todo[0].name}`, () => tickFloor(todo[0].id)] });
   }
   // Shutdown: 30 minutes before your time, then "past shutdown" until 4 am.
@@ -185,15 +185,15 @@ export function moves(now = new Date()) {
     const nn = sinceNoon(M), at = sinceNoon(T), ss = shutdownStats(7), rate = ss.nights ? ` ${ss.ok} of your last ${ss.nights} nights on time.` : '';
     const next = (pgDay(H < 12 ? d : addDays(d, 1))?.duty?.segs || [])[0];
     const dbAlt = peekDay(H < 5 ? addDays(d, -1) : d)?.debrief?.at ? null : ['Night Debrief first', openDebrief];
-    if (nn >= at - 30 && nn < at) add({ k: `sd-${tn}`, pri: 72, icon: '🌙', tag: `In ${at - nn} min`, title: `Shutdown at ${hm(T)}`, why: `Alarm set, phone on the charger across the room, lights down.${rate}`, go: ['Shut down', openShutdown], alt: dbAlt });
-    else if (nn >= at && nn < 16 * 60) add({ k: `late-${tn}`, pri: 75, icon: '😴', tag: `${dur(nn - at)} past shutdown`, title: 'Phone down. Bed.',
+    if (nn >= at - 30 && nn < at) add({ k: `sd-${tn}`, pri: 72, icon: '🌙', tap: { k: 'shutdown', l: 'Shut down', live: 1 }, tag: `In ${at - nn} min`, title: `Shutdown at ${hm(T)}`, why: `Alarm set, phone on the charger across the room, lights down.${rate}`, go: ['Shut down', openShutdown], alt: dbAlt });
+    else if (nn >= at && nn < 16 * 60) add({ k: `late-${tn}`, pri: 75, icon: '😴', tap: { k: 'shutdown', l: 'Shut down', live: 1 }, tag: `${dur(nn - at)} past shutdown`, title: 'Phone down. Bed.',
       why: next && H < 12 ? `PG27 has duty at ${hm(next[0])}: bed now still leaves at most ${dur(Math.max(0, next[0] - M - 20))} of sleep.${rate}` : `Every minute now comes out of tomorrow.${rate}`,
       go: ['Shut down now', openShutdown], alt: dbAlt });
   }
   // Late night (no shutdown time set): every minute up now comes out of tomorrow.
   if (T == null && H < 4 && !onDuty && running()?.c !== 'sleep') {
     const next = (pgDay(d)?.duty?.segs || []).find(([a]) => a > M);
-    add({ k: `late-${d}`, pri: 75, icon: '😴', tag: `It's ${clock(Date.now())}`, title: 'Phone down. Bed.',
+    add({ k: `late-${d}`, pri: 75, icon: '😴', tap: { k: 'start:sleep', l: 'Start sleep', live: 1 }, tag: `It's ${clock(Date.now())}`, title: 'Phone down. Bed.',
       why: next ? `PG27 has duty at ${hm(next[0])}: bed now still leaves at most ${dur(next[0] - M - 20)} of sleep.` : `Your sleep goal is ${S.settings.sleepGoal} h. Brown noise helps you drop off.`,
       go: ['Brown noise + map Sleep', sleepNow], alt: peekDay(addDays(d, -1))?.debrief?.at ? null : ['Night Debrief first', openDebrief] });
   }
@@ -204,7 +204,7 @@ export function moves(now = new Date()) {
   const up = floor.find(f => f.id === 'up');
   if (up && !fd(up) && !onDuty && H >= 4 && H < 14) {
     const sl = sleepHours(d), short = sl && sl.h < (+S.settings.sleepGoal || 7.5) - 1;
-    add({ k: `up-${d}`, pri: 78, icon: '🌅', tag: 'Start here', title: '5-Min Get-Up Reset',
+    add({ k: `up-${d}`, pri: 78, icon: '🌅', tap: { k: 'floor:up', l: "I'm up" }, tag: 'Start here', title: '5-Min Get-Up Reset',
       why: sl ? `Last night: ${dur(sl.h * 60)} of sleep (${sl.src}).${short ? ' Short night: today is a Low-Battery day. Floor only.' : ''}` : 'One prompt a minute for five minutes. Out of bed is ticked when it ends.',
       go: ['Start the Reset', openReset] });
   }
@@ -301,7 +301,7 @@ export function moves(now = new Date()) {
   const timeOk = f => f.id === 'pm' ? H >= 19 || H < 3 : f.id === 'am' ? H < 15 : true;
   // Don't miss twice: a Floor item missed yesterday comes before the rest of the Floor.
   const tw = floor.find(f => !fd(f) && f.id !== 'up' && f.auto !== 'fuel' && timeOk(f) && missedYesterday(f, d));
-  if (tw) add({ k: `twice-${tw.id}-${d}`, pri: 53, icon: tw.icon || '•', tag: "Don't miss twice", title: tw.name, why: 'Missed yesterday. One miss is nothing; two in a row is how habits fade. The smallest version counts.', go: ['Done', () => tickFloor(tw.id)] });
+  if (tw) add({ k: `twice-${tw.id}-${d}`, pri: 53, icon: tw.icon || '•', tap: { k: `floor:${tw.id}`, l: 'Done' }, tag: "Don't miss twice", title: tw.name, why: 'Missed yesterday. One miss is nothing; two in a row is how habits fade. The smallest version counts.', go: ['Done', () => tickFloor(tw.id)] });
   const nf = floor.filter(f => f !== tw && !fd(f) && f.id !== 'up' && f.auto !== 'fuel').find(timeOk);
   if (nf) add({ k: `floor-${nf.id}-${d}`, pri: 50 - floor.indexOf(nf), icon: nf.icon || '•', tap: { k: `floor:${nf.id}`, l: 'Done' }, tag: `Floor ${nDone}/${floor.length}`, title: nf.name, why: nf.sub ? active(nf.sub).map(s => s.name).join(' → ') : `${floor.length - nDone} left for a 100% day.`, go: ['Done', () => tickFloor(nf.id)] });
   // Study (PG27 + DayPulse), evenings when duty is over.
@@ -316,7 +316,7 @@ export function moves(now = new Date()) {
   if (tm >= 60) add({ k: `fill-${d}-${Math.floor(M / 120)}`, pri: H >= 17 && tm >= 120 ? 64 : 48, icon: '🪄', tag: 'One tap', title: `Fill ${dur(tm)} from your usual day`, why: `${guessLine(tg)}. Fix any on the Map.`, go: ['Fill it in', () => fillNow(d)], alt: ['Check first', () => { S.ui.map = 'day'; S.ui.mapDay = null; app.go('map'); }] });
   // The moment you're usually in right now, if nothing is running.
   const un = usualNow(now);
-  if (un) add({ k: `usual-${un.c}-${d}-${H}`, pri: 44, icon: un.m.icon || '•', tag: 'Usual now', title: `${showName(un.m)} now?`, why: `You're usually on ${showName(un.m)} at this time. One tap maps it from here.`, go: [`Start ${showName(un.m)}`, () => { startMoment(un.c); commit(); haptic(2); toast(`${showName(un.m)} started`); }] });
+  if (un) add({ k: `usual-${un.c}-${d}-${H}`, pri: 44, icon: un.m.icon || '•', tap: { k: `start:${un.c}`, l: `Start ${showName(un.m)}`, live: 1 }, tag: 'Usual now', title: `${showName(un.m)} now?`, why: `You're usually on ${showName(un.m)} at this time. One tap maps it from here.`, go: [`Start ${showName(un.m)}`, () => { startMoment(un.c); commit(); haptic(2); toast(`${showName(un.m)} started`); }] });
   // The 24-hour rule: a message written in SOS gets one honest look a day later.
   if (P.sosDraft && P.sosAt && Date.now() - P.sosAt >= 24 * 36e5) add({ k: `held-${P.sosAt}`, pri: 66, icon: '✉️', tag: '24 hours later', title: S.settings.stealth ? 'A 24-hour check-in' : 'The message you wrote yesterday',
     why: S.settings.stealth ? 'One small thing to decide. It takes a minute.' : 'You held it a full day. Read it once more: does it still need sending? Most of the time, the answer has changed.',

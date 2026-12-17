@@ -76,10 +76,11 @@ enum DMSnap {
         }
     }
     static let days = ["M", "T", "W", "T", "F", "S", "S"]
-    /// The last seven days' first letters, ending today.
-    static func lastSeven() -> [String] {
+    /// The last seven days' first letters, ending on the snapshot's waking day (4 AM rollover).
+    static func lastSeven(for s: J = J(nil)) -> [String] {
         let cal = Calendar.current, letters = ["S", "M", "T", "W", "T", "F", "S"]
-        return (0..<7).map { i in letters[cal.component(.weekday, from: cal.date(byAdding: .day, value: i - 6, to: Date()) ?? Date()) - 1] }
+        let end = s["d"].str.flatMap { DateFormatter.dmDay.date(from: $0) } ?? Date().addingTimeInterval(-4 * 3600)
+        return (0..<7).map { i in letters[cal.component(.weekday, from: cal.date(byAdding: .day, value: i - 6, to: end) ?? end) - 1] }
     }
     static func tick(_ ok: Bool) -> String { ok ? "checkmark.circle.fill" : "circle" }
 }
@@ -179,9 +180,10 @@ struct TimersProvider: AppIntentTimelineProvider {
 struct DMDoctorView: View {
     @Environment(\.widgetFamily) private var family
     let e: PickEntry
+    var compact = false
     /// 1 done, 2 halfway, 0 missed, 3 today still open, 4 leave, 5 no answer in PG27, nil nothing due.
     private func dot(_ v: Double?, _ c: Color) -> some View {
-        let size: CGFloat = family == .systemLarge ? 16 : 11
+        let size: CGFloat = !compact && family == .systemLarge ? 16 : compact ? 13 : 11
         let n = v.map { Int($0) } ?? -1
         return ZStack {
             switch n {
@@ -199,27 +201,30 @@ struct DMDoctorView: View {
     private static let colors: [String: String] = ["duty": "#64d2ff", "gym": "#ff9f0a", "fuel": "#30d158", "sleep": "#bf5af2", "study": "#4cc9c0", "clean": "#ffd60a"]
 
     var body: some View {
-        let W = e.s["dw"], big = family == .systemLarge
-        VStack(alignment: .leading, spacing: big ? 10 : 4) {
+        let W = e.s["dw"], big = !compact && family == .systemLarge
+        VStack(alignment: .leading, spacing: big ? 10 : compact ? 5 : 4) {
             HStack {
                 DMKicker(text: "Doctor mode · week", color: dmTeal)
                 Spacer()
-                Text(W["s"].num.map { "\(Int($0))%" } ?? "–").font(.system(size: big ? 22 : 15, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(W["s"].num.map { "\(Int($0))%" } ?? "–").font(.system(size: big ? 22 : compact ? 18 : 15, weight: .bold, design: .rounded)).monospacedDigit()
             }
             HStack(spacing: 0) {
-                Text("").frame(width: big ? 86 : 64, alignment: .leading)
+                Text("").frame(width: big ? 86 : compact ? 74 : 64, alignment: .leading)
                 ForEach(0..<7, id: \.self) { i in Text(DMSnap.days[i]).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
                 Text("").frame(width: 30)
             }
             ForEach(Array(W["p"].arr.enumerated()), id: \.offset) { _, p in
                 let c = Color(hex: Self.colors[p["k"].str ?? ""] ?? "#4cc9c0"), v = p["v"].arr
                 HStack(spacing: 0) {
-                    HStack(spacing: 3) { Glyph(emoji: p["i"].str ?? "", size: big ? 13 : 11); Text(p["n"].str ?? "").font(.system(size: big ? 13 : 11, weight: .semibold)).lineLimit(1) }.frame(width: big ? 86 : 64, alignment: .leading)
+                    HStack(spacing: 3) { Glyph(emoji: p["i"].str ?? "", size: big ? 13 : 11); Text(p["n"].str ?? "").font(.system(size: big ? 13 : compact ? 12 : 11, weight: .semibold)).lineLimit(1) }.frame(width: big ? 86 : compact ? 74 : 64, alignment: .leading)
                     ForEach(0..<7, id: \.self) { i in dot(i < v.count ? v[i].num : nil, c).frame(maxWidth: .infinity) }
                     Text("\(Int(p["got"].num ?? 0))/\(Int(p["goal"].num ?? 0))").font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
                 }
             }
-            if big { Spacer(minLength: 0); Text("Filled: done · faded: halfway · red: missed · ring: today, still open").font(.system(size: 10)).foregroundStyle(.secondary) }
+            if big || compact {
+                if big { Spacer(minLength: 0) }
+                Text("Filled: done · faded: halfway · red: missed · ring: today, still open").font(.system(size: compact ? 9 : 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
     }
 }

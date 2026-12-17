@@ -229,7 +229,10 @@ struct GymView: View {
                             upTimer(on).lineLimit(1).minimumScaleFactor(0.72)
                         }.font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(gymColor)
                     }
-                    ForEach(Array(g.ex.prefix(family == .systemLarge ? 8 : 4).enumerated()), id: \.offset) { i, x in
+                    let limit = family == .systemLarge ? 8 : 4
+                    let start = g.cur >= 0 ? max(0, min(g.cur - 1, g.ex.count - limit)) : 0
+                    let slice: [(offset: Int, element: GymEx)] = g.ex.isEmpty ? [] : Array(Array(g.ex.enumerated())[start..<min(g.ex.count, start + limit)])
+                    ForEach(slice, id: \.offset) { i, x in
                         HStack(spacing: 5) {
                             Image(systemName: x.done ? "checkmark.circle.fill" : i == g.cur ? "arrow.right.circle.fill" : "circle")
                                 .font(.system(size: 12)).foregroundStyle(x.done ? WidgetUIPalette.positive : i == g.cur ? gymColor : .secondary)
@@ -297,7 +300,9 @@ private struct FuelBar: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.2))
-                    Capsule().fill(color).frame(width: max(4, geo.size.width * min(1, max(0, frac)))).widgetAccentable()
+                    if frac > 0 {
+                        Capsule().fill(color).frame(width: max(4, geo.size.width * min(1, frac))).widgetAccentable()
+                    }
                 }
             }.frame(height: 6)
         }
@@ -434,9 +439,38 @@ struct BatteryView: View {
         case .accessoryCircular:
             Gauge(value: Double(v), in: 0...5) { Image(systemName: "battery.75percent") } currentValueLabel: { Text(v > 0 ? "\(v)" : "–") }.gaugeStyle(.accessoryCircular).widgetAccentable()
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) { Image(systemName: "battery.75percent").font(.system(size: 11, weight: .semibold)); Text(v > 0 ? "Battery \(v)/5 · \(moodWords[v])" : "How full are you?").font(.system(size: 12, weight: .semibold)).lineLimit(1) }.widgetAccentable()
-                HStack(spacing: 3) { ForEach(1...5, id: \.self) { n in MoodButton(n: n, on: n == v) } }
+                if v == 0 {
+                    HStack(spacing: 5) {
+                        ForEach([(2, "Low"), (3, "OK"), (5, "Full")], id: \.0) { n, label in
+                            Button(intent: QuickTapIntent(kind: "mood:\(n)")) {
+                                Text(label).font(.system(size: 12, weight: .bold, design: .rounded)).lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 28)
+                                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.16)))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                    HStack(spacing: 5) {
+                        Button(intent: QuickTapIntent(kind: "mood:\(max(1, v - 1))")) {
+                            Image(systemName: "minus").font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(v <= 1 ? 0.08 : 0.16)))
+                        }.buttonStyle(.plain).disabled(v <= 1)
+                        Button(intent: QuickTapIntent(kind: "mood:\(v)")) {
+                            Text("\(v)/5").font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.28)))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.primary.opacity(0.7), lineWidth: 1.2))
+                        }.buttonStyle(.plain)
+                        Button(intent: QuickTapIntent(kind: "mood:\(min(5, v + 1))")) {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity, minHeight: 28)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(v >= 5 ? 0.08 : 0.16)))
+                        }.buttonStyle(.plain).disabled(v >= 5)
+                    }
+                }
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
@@ -450,7 +484,7 @@ struct BatteryView: View {
                         ForEach(0..<7, id: \.self) { i in
                             VStack(spacing: 2) {
                                 Capsule().fill(m7[i] > 0 ? moodColors[m7[i]] : Color.secondary.opacity(0.2)).frame(height: max(4, CGFloat(m7[i]) * 5))
-                                Text(DMSnap.lastSeven()[i]).font(.system(size: 8)).foregroundStyle(.secondary)
+                                Text(DMSnap.lastSeven(for: e.s)[i]).font(.system(size: 8)).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -562,7 +596,8 @@ struct PGListView: View {
                         Text("No revisions or lectures due today.").font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     } else {
-                        ForEach(Array(items.prefix(family == .systemLarge ? 8 : 3).enumerated()), id: \.offset) { _, x in
+                        let ordered = left + items.filter(\.ok)
+                        ForEach(Array(ordered.prefix(family == .systemLarge ? 8 : 3).enumerated()), id: \.offset) { _, x in
                             PGItemRow(x: x, compact: family != .systemLarge && items.count > 2)
                         }
                         Spacer(minLength: 0)

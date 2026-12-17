@@ -488,7 +488,7 @@ enum Optimistic {
             var ex = (g["ex"] as? [[String: Any]]) ?? []
             // Siri's set sends "exercise|kg|reps"; the widget sends the exercise alone; "" = the one on now.
             let xid = String(note.split(separator: "|", omittingEmptySubsequences: false).first ?? "")
-            let cur = J(g)["cur"].int
+            let cur = J(g)["cur"].isNil ? -1 : J(g)["cur"].int
             if let i = xid.isEmpty ? (cur >= 0 && cur < ex.count ? cur : nil) : ex.firstIndex(where: { ($0["x"] as? String) == xid }) {
                 ex[i]["s"] = J(ex[i])["s"].int + 1; ex[i]["la"] = now; ex[i]["up"] = 0
                 g["ex"] = ex; g["sets"] = J(g)["sets"].int + 1
