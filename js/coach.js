@@ -155,7 +155,8 @@ export function expStatus(x = S.exp) {
   const hb = habit(x.hb); if (!hb) return null;
   const span = (from, n) => { const r = { days: 0, total: 0, trig: 0, logs: 0, tagged: 0 }; for (let i = 0; i < n; i++) { const d = addDays(from, i); if (d >= today() || !tracked(d)) continue; r.days++; r.total += countOn(d, hb.id); } return r; };
   const before = span(addDays(x.start, -7), 7), during = span(x.start, 7);
-  const inRange = (e, a, b) => { const d = new Date(e.at); const s = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; return s >= a && s < b; };
+  // The same days the totals count (finished days only, never today).
+  const inRange = (e, a, b) => { const s = dayOf(e.at); return s >= a && s < b && s < today(); };
   for (const e of S.events) {
     if (e.k !== hb.id) continue;
     for (const [r, a, b] of [[before, addDays(x.start, -7), x.start], [during, x.start, addDays(x.start, 7)]]) {
@@ -209,7 +210,8 @@ export function studyWeek(d = today()) {
   const mon = mondayOf(d), goal = Math.max(1, +S.settings.studyWeek || 14) * 60, days = [];
   for (let i = 0; i < 7; i++) { const x = addDays(mon, i); days.push({ d: x, m: x > d ? null : paint(x).totals.study || 0 }); }
   const done = days.reduce((a, x) => a + (x.m || 0), 0), H = new Date().getHours();
-  const elapsed = days.filter(x => x.d < d).length + Math.min(1, Math.max(0, (H - 8) / 15));
+  // Today counts as far through as the clock is (8 am to 11 pm); a past week is all done.
+  const elapsed = days.filter(x => x.d < d).length + (d === today() ? Math.min(1, Math.max(0, (H - 8) / 15)) : 1);
   return { mon, goal, done, days, pace: goal * elapsed / 7 };
 }
 // What moves your study, from your own days: short nights, and each habit (only clear gaps).

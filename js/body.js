@@ -232,7 +232,7 @@ export function addCustomLift(name, m = 'Other') {
 export function proteinPlan(d = today(), now = new Date()) {
   const goal = +S.settings.proteinGoal || 140, have = Math.round(meals(d).reduce((a, e) => a + (+e.p || 0), 0)), gap = goal - have;
   if (gap <= 10) return null;
-  const H = now.getHours(), foods = (S.lists.foods || []).filter(f => !f.gone && (+f.p || 0) > 0), mess = foods.find(f => f.meal), eaten = meals(d).filter(e => e.meal).length;
+  const H = now.getHours(), foods = (S.lists.foods || []).filter(f => !f.archived && !f.gone && (+f.p || 0) > 0), mess = foods.find(f => f.meal), eaten = meals(d).filter(e => e.meal).length;
   const out = []; let left = gap;
   if (mess) { const due = (H < 15 && eaten < 1 ? 1 : 0) + (H < 22 && eaten < 2 ? 1 : 0); for (let i = 0; i < due; i++) { out.push({ f: mess, when: i === 0 && H < 15 && eaten < 1 ? 'lunch' : 'dinner' }); left -= +mess.p || 0; } }
   for (const f of foods.filter(f => !f.meal).sort((a, b) => (+b.p || 0) - (+a.p || 0))) { if (left <= 5 || out.length >= 4) break; out.push({ f }); left -= +f.p || 0; }

@@ -34,9 +34,13 @@ async function runtimes() {
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const shiftMins = x => { let n = hhmm(x.to) - hhmm(x.from); if (n <= 0) n += 1440; return n; };
 const shiftsOf = x => Array.isArray(x) ? x : x && typeof x === 'object' ? [x] : [];
-function dutyOn(duty, d) {
+// The hours you gave in PG27 for a day you were on duty (in for part of the shift), as a shift.
+const hoursOf = am => am?.s === 'in' && /^\d\d:\d\d$/.test(am.from || '') && /^\d\d:\d\d$/.test(am.to || '') ? { from: am.from, to: am.to } : null;
+function dutyOn(duty, d, attend = {}) {
   const raw = []; let untimed = 0;
-  const x = duty?.[d], y = duty?.[addDays(d, -1)];
+  // Yesterday's night shift runs into today only if you went: missed or on leave, nothing spills
+  // over; on duty for part of it, the hours you gave decide where it ends.
+  const yd = addDays(d, -1), ya = attend?.[yd], x = duty?.[d], y = ya?.s === 'missed' || ya?.s === 'leave' ? null : hoursOf(ya) || duty?.[yd];
   if (typeof x === 'number') untimed = x * 60;
   let over = 0; // how far past midnight the day's own shift runs (a night shift)
   for (const z of shiftsOf(x)) { const a = hhmm(z.from), e = a + shiftMins(z); raw.push([a, Math.min(1440, e)]); if (e > 1440) over = Math.max(over, e - 1440); }
@@ -54,7 +58,16 @@ function studyByDay(st, rt, from) {
     if (d < from) return;
     const o = out[d] || (out[d] = { blocks: [], total: 0 });
     o.total += m;
-    if (t) { const e = new Date(t); if (iso(e) === d) { const end = e.getHours() * 60 + e.getMinutes(); o.blocks.push([Math.max(0, Math.round(end - m)), end]); } }
+    // Painted where it really ran, split at midnight (a session that began before midnight, or one
+    // that ended after it on a night shift, shows on both days; its minutes count on its own day).
+    const e = t ? new Date(t).getTime() : NaN; if (!(e > 0) || !(m > 0)) return;
+    const s0 = e - m * 6e4, ed = iso(new Date(e));
+    if (ed !== d && ed !== addDays(d, 1)) return;
+    for (let dd = iso(new Date(s0)); dd <= ed; dd = addDays(dd, 1)) {
+      if (dd < from) continue;
+      const d0 = dayStart(dd), a = Math.max(0, Math.round((s0 - d0) / 6e4)), b = Math.min(1440, Math.round((e - d0) / 6e4));
+      if (b > a) (out[dd] || (out[dd] = { blocks: [], total: 0 })).blocks.push([a, b]);
+    }
   };
   const btr = Object.fromEntries((st.btrVideos || []).filter(v => v?.id).map(v => [v.id, +v.mins || +v.sheetMins || 0]));
   for (const [vid, p] of Object.entries(st.progress || {})) {
@@ -69,7 +82,7 @@ function build(st, rt) {
   const from = addDays(today(), -60), to = addDays(today(), 7), days = {};
   const study = studyByDay(st, rt, from);
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    const hl = st.health?.[d] || {}, du = dutyOn(st.duty, d), sy = study[d], am = st.attend?.[d], att = am?.s || null;
+    const hl = st.health?.[d] || {}, du = dutyOn(st.duty, d, st.attend), sy = study[d], am = st.attend?.[d], att = am?.s || null;
     if (!du.mins && !sy && !att && hl.sleep == null && !hl.slp && hl.hrv == null) continue;
     const shift = du.segs.length || du.untimed ? { segs: du.segs, untimed: du.untimed, mins: du.mins, over: du.over } : null;
     // On duty for part of the shift: the hours you gave in PG27 replace the planned ones.
