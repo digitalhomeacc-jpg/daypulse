@@ -12,6 +12,7 @@ import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun } from '../player.js';
 import { bedMin } from './today.js';
+import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { calEvents, calKind } from '../cal.js';
 
@@ -78,7 +79,7 @@ const isRoutine = t => t.kind === 'repeat' && (t.it.steps?.length || t.it.items?
 
 let jump = true;
 SCREENS.flow = {
-  title: () => 'Flow',
+  title: p => (p?.d && p.d !== today() ? dayName(p.d) : 'Flow'),
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) {
     const d = p.d || today(), T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
@@ -151,10 +152,12 @@ SCREENS.flow = {
       ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
       ${!L.length && !wake.length ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
-      ${note('Tap a block to start it, move it, or say how it went. Done · next ticks it and starts what comes next, so the day keeps rolling.')}
-      ${related([['plan', null, '⏱', 'How long things really take']])}`;
+      ${note('Tap a block to start it, move it, or say how it went. Start plays it step by step with what comes next, so the day keeps rolling.')}
+      ${d > T ? related([['plan', null, '⏱', 'How long things really take']]) : dayMore(d)}`;
   },
 };
+// One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
+SCREENS.day = SCREENS.flow;
 function screenRuns(d) {
   const ss = screenSessions(d).slice().sort((p, q) => p.a - q.a), R = [];
   for (const x of ss) {

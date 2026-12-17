@@ -155,6 +155,17 @@ function mindRows(d) {
     x.first ? row({ key: 'dfirst', icon: '➡️', title: h(x.first), sub: 'First move for the next morning', chev: false }) : ''];
   return rows.some(Boolean) ? group('Mind', rows, 'dmind') : d < today() ? group('Mind', [row({ key: 'dnodb', icon: '📝', title: 'No debrief that night', sub: 'Tonight\'s takes 60 seconds', chev: false })], 'dmind') : '';
 }
+// Everything else about a day, under Flow's timeline (Flow and the day's page are one page now):
+// how it scored, the 24 hours, the Floor, habits, work, body, screens, mind, and hour by hour.
+export function dayMore(d) {
+  if (d > today()) return '';
+  return `${sec(d === today() ? 'The day so far' : 'The day', 'dmore')}${hero(d)}${grid(d)}
+      <button class="btn block rc-day" data-act="rc-open" data-d="${d}" data-key="rc-day">✍️ Fill in what didn't get logged</button>
+      ${sec('24 hours', 'd24')}${tlCard(d).replace('style="margin-top:12px"', '')}
+      ${floorRows(d)}${habitRows(d)}${workRows(d)}${bodyRows(d)}${screenRows(d)}${mindRows(d)}
+      ${sec('Hour by hour', 'dhh')}${runsBlock(d)}
+      ${related([['plan', null, '⏱', 'How long things really take'], ['week', { w: mondayOf(d) }, '📅', mondayOf(d) === mondayOf(today()) ? 'This week' : `Week of ${short(mondayOf(d))}`], ['calendar', { m: d.slice(0, 7) }, '🗓️', 'All your days']])}`;
+}
 SCREENS.day = {
   title: p => dayName(p.d || today()),
   action: p => `<button class="link" ${go('calendar', { m: (p.d || today()).slice(0, 7) })} aria-label="Calendar">${ICON.cal}</button>`,
@@ -175,7 +186,7 @@ addEventListener('touchstart', e => { const el = e.target.closest?.('.dswipe'); 
 addEventListener('touchend', e => {
   if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, d = sw.d; sw = null;
   if (Math.abs(dx) < 70 || Math.abs(dy) > 45) return;
-  const n = addDays(d, dx < 0 ? 1 : -1); if (n <= today()) replace('day', { d: n });
+  const n = addDays(d, dx < 0 ? 1 : -1); if (n <= today()) replace('flow', { d: n });
 }, { passive: true });
 
 /* ---------- every day: a calendar ---------- */
