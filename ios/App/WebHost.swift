@@ -210,6 +210,14 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             n.interruptionLevel = .timeSensitive
             n.userInfo = ["app": "dp"]
             c.add(UNNotificationRequest(identifier: "dmrest", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: s, repeats: false)))
+        case "cal":
+            // Calendar and Reminders: one round (access, events, the plan's calendar, reminders both ways).
+            let web = m.webView
+            Task { @MainActor [weak web] in
+                let r = await Cal.run(d)
+                guard let data = try? JSONSerialization.data(withJSONObject: r), let js = String(data: data, encoding: .utf8) else { return }
+                web?.evaluateJavaScript("window.__dmCal && window.__dmCal(\(js))", completionHandler: nil)
+            }
         case "aiq":
             // Can this iPhone run Apple's on-device model? The page shows the reason when it can't.
             let st = AI.state()

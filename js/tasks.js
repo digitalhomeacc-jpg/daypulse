@@ -204,7 +204,7 @@ export function addTask(d, name, est, m, x = {}) {
   const r = day(d), t = { id: uid(), name: String(name).trim().slice(0, 80), est: est ? Math.round(+est) : null };
   if (m) t.m = m; if (!t.est) delete t.est;
   if (x.at) t.at = x.at; if (x.when === 'wake') t.when = 'wake'; if (x.pg) t.pg = x.pg; if (x.icon) t.icon = x.icon;
-  if (x.note) t.note = String(x.note).slice(0, 600); if (x.star) t.star = 1; if (x.sub?.length) t.sub = x.sub.map(y => ({ ...y }));
+  if (x.rem) t.rem = x.rem; if (x.note) t.note = String(x.note).slice(0, 600); if (x.star) t.star = 1; if (x.sub?.length) t.sub = x.sub.map(y => ({ ...y }));
   if (d > today()) t.made = today(); // planned the day before: the morning brings it up
   r.tasks = [...(r.tasks || []), t]; stampDay(d); return t;
 }

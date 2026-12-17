@@ -1527,3 +1527,8 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .ai-t { margin-top: 10px; } .ai-t p { margin: 0 0 6px; line-height: 1.45; }
 .ai-q { border-top: 1px solid var(--line, rgba(255,255,255,.08)); padding-top: 8px; }
 .ai-ask { display: flex; gap: 8px; margin-top: 10px; } .ai-ask .in { flex: 1; }
+/* Today: the rest of today's calendar in one line */
+.cal-s { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; color: var(--text); }
+.cal-s .em { font-size: 18px; }
+.cal-s b { font-weight: 600; }
+.fl-cal .fl-p { opacity: .85; }

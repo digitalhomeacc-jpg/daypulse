@@ -56,6 +56,9 @@ targets:
         NSLocationWhenInUseUsageDescription: To set your hospital and gym in Places.
         NSMotionUsageDescription: Counts your steps on this iPhone so your steps goal in DayPulse ticks itself.
         NSLocationAlwaysAndWhenInUseUsageDescription: So arriving at or leaving your hospital or gym starts or ends Duty or Strength in DayPulse, with the app closed.
+        NSCalendarsFullAccessUsageDescription: Shows your duty rosters, exams and classes in DayPulse, and puts your plan on a DayPulse calendar if you switch that on.
+        NSCalendarsWriteOnlyAccessUsageDescription: Puts your DayPulse plan on a DayPulse calendar.
+        NSRemindersFullAccessUsageDescription: Keeps today's DayPulse to-dos and a DayPulse list in Reminders ticked together.
         NSAlarmKitUsageDescription: So your reminders can ring through silent mode, like the Clock app.
         NSHealthUpdateUsageDescription: Saves the meals (calories, protein, carbs, fat) and water you log in DayPulse to Apple Health.
         NSHealthShareUsageDescription: "DoctorMe doesn't read your Health data. It only saves the meals and water you log."
