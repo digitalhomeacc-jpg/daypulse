@@ -132,6 +132,43 @@ struct QuickLogControl: ControlWidget {
     }
 }
 
+/// Start or stop what's due: one button for the Action button, Control Center or the Lock Screen.
+struct NowState { let name: String; let running: Bool }
+
+struct NowValue: ControlValueProvider {
+    var previewValue: NowState { NowState(name: "Next to-do", running: false) }
+    func currentValue() async throws -> NowState {
+        let s = Store.snap("dp")
+        if !s["run"].isNil { return NowState(name: s["lt"]["n"].str ?? s["run"]["n"].str ?? "Timer", running: true) }
+        return NowState(name: s["si"]["nx"]["n"].str ?? "", running: false)
+    }
+}
+
+struct NowControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dm.control.now", provider: NowValue()) { st in
+            ControlWidgetButton(action: NowIntent()) {
+                if st.running {
+                    Label("Stop \(st.name)", systemImage: "stop.circle.fill")
+                } else if st.name.isEmpty {
+                    Label("All done", systemImage: "checkmark.circle")
+                } else {
+                    Label("Start \(st.name)", systemImage: "play.circle.fill")
+                }
+            }
+        }
+        .displayName("Start or stop what's due")
+        .description("Stops what's running, else starts the next to-do. Made for the Action button.")
+    }
+}
+
+/// More Controls (a group holds at most ten).
+struct MoreControls: WidgetBundle {
+    var body: some Widget {
+        NowControl()
+    }
+}
+
 // A bundle's builder takes a limited number of entries, so they come in groups.
 @main
 struct DoctorMeWidgets: WidgetBundle {
@@ -142,6 +179,7 @@ struct DoctorMeWidgets: WidgetBundle {
         PlanWidgets().body
         BodyWidgets().body
         AllControls().body
+        MoreControls().body
     }
 }
 

@@ -97,6 +97,30 @@ export function answer(h, a, d = today()) {
   stampDay(d);
   return msg;
 }
+// Several things in one hour, from the on-device model reading what you typed ("anatomy till 2:20
+// then nap"): each piece takes its own minutes of the hour's untimed gaps. [{ what, start, mins }]
+export function answerSplit(h, list, d = today()) {
+  const o = openHours(d).find(x => x.h === h); if (!o?.m || !list?.length) return null;
+  const r = day(d), d0 = dayStart(d), end = d0 + (h + H) * 6e4, said = [];
+  let used = 0;
+  for (const it of list) {
+    // The model may write 2:00 for 14:00, or 00:30 for past midnight: take the reading nearest the hour.
+    const [hh, mm] = String(it.start).split(':').map(Number), s0 = (hh % 24) * 60 + (mm || 0);
+    const s = [s0, s0 + 720, s0 + 1440, s0 - 720].reduce((x, y) => Math.abs(y - h - 30) < Math.abs(x - h - 30) ? y : x);
+    const e = s + Math.max(1, Math.round(+it.mins || 0));
+    const parts = o.gaps.map(([a, b]) => [Math.max(a, s), Math.min(b, e)]).filter(([a, b]) => b > a);
+    const m = mins(parts); if (!m) continue;
+    let a = matchAnswer(it.what); if (!a) continue;
+    if (a.k === 'new') { const ex = driftKinds().find(x => norm(x.name) === norm(a.name)); a = ex ? { k: 'd', id: ex.id } : (() => { const x = { id: uid(), name: a.name }; S.lists.driftKinds.push(x); return { k: 'd', id: x.id }; })(); }
+    if (a.k === 'm') { for (const [x, y] of parts) S.blocks.push({ id: uid(), c: a.id, a: d0 + x * 6e4, b: d0 + y * 6e4, src: 'ck', u: Date.now() }); said.push(`${dur(m)} ${showName(active('moments').find(x => x.id === a.id) || { name: a.id })}`); }
+    else { const dk = a.k === 'd' ? driftKinds().find(x => x.id === a.id) : null; addEvent('drift', m, { at: Math.min(end, d0 + parts[parts.length - 1][1] * 6e4) - 6e4, src: 'ck', ...(dk ? { note: dk.name, dk: dk.id } : {}) }); said.push(`${dur(m)} ${dk ? dk.name : 'idle'}`); }
+    used += m;
+  }
+  if (!used) return null;
+  (r.ck || (r.ck = {}))[h] = { k: 'ai', m: used };
+  stampDay(d);
+  return said.join(' · ');
+}
 // An answer from the notification: "m:study", "d:<kind id>", "idle" or "t:<typed text>".
 export function answerFrom(d, h, v) {
   v = String(v || ''); if (!v) return null;

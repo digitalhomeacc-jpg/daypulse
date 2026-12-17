@@ -182,6 +182,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
                 Health.sync()
             }
             if app == "dp", let w = m.webView { sendSteps(to: w) }
+            if app == "dp" { Spotlight.refresh() }
             Task { await Live.sync() }
             reloadSoon()
         case "drain":
@@ -209,6 +210,25 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             n.interruptionLevel = .timeSensitive
             n.userInfo = ["app": "dp"]
             c.add(UNNotificationRequest(identifier: "dmrest", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: s, repeats: false)))
+        case "aiq":
+            // Can this iPhone run Apple's on-device model? The page shows the reason when it can't.
+            let st = AI.state()
+            let o: [String: Any] = ["ok": st.ok, "why": st.why]
+            guard let data = try? JSONSerialization.data(withJSONObject: o), let js = String(data: data, encoding: .utf8) else { return }
+            m.webView?.evaluateJavaScript("window.__dmAIState && window.__dmAIState(\(js))", completionHandler: nil)
+        case "ai":
+            // One question to the on-device model; the answer goes back to the page by its id.
+            guard let id = d["id"] as? String, let prompt = d["prompt"] as? String else { return }
+            let inst = (d["inst"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? AI.coach
+            let kind = (d["kind"] as? String) ?? "text"
+            let web = m.webView
+            Task { @MainActor [weak web] in
+                let r = await AI.ask(prompt, inst: inst, kind: kind)
+                let o: [String: Any] = r.ok ? ["ok": true, "text": r.text] : ["ok": false, "err": r.text]
+                guard let data = try? JSONSerialization.data(withJSONObject: o), let js = String(data: data, encoding: .utf8),
+                      let idj = try? JSONSerialization.data(withJSONObject: [id]), let ids = String(data: idj, encoding: .utf8) else { return }
+                web?.evaluateJavaScript("window.__dmAI && window.__dmAI(\(ids)[0], \(js))", completionHandler: nil)
+            }
         case "haptic":
             // The page's events (log, done, floor, undo…) play the pattern chosen in Settings → Haptics.
             Haptics.play((d["k"] as? String) ?? (d["p"] as? String) ?? "log")

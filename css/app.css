@@ -1521,3 +1521,9 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .gy-mini.ok .gy-n { background: var(--accent-2); color: #fff; }
 .gy-now { margin-top: 10px; }
 .gy-fin b { font-size: 17px; }
+/* the coach (on-device AI) */
+.ai-h { display: flex; align-items: center; gap: 8px; }
+.ai-h b { flex: none; } .ai-h .faint { flex: 1; }
+.ai-t { margin-top: 10px; } .ai-t p { margin: 0 0 6px; line-height: 1.45; }
+.ai-q { border-top: 1px solid var(--line, rgba(255,255,255,.08)); padding-top: 8px; }
+.ai-ask { display: flex; gap: 8px; margin-top: 10px; } .ai-ask .in { flex: 1; }

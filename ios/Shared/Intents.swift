@@ -123,3 +123,24 @@ struct FocusToggleIntent: SetValueIntent, LiveActivityIntent {
         return .result()
     }
 }
+
+/// The Action button, its Control and Siri ("Start next in DoctorMe"): stops what's running, else starts
+/// what's due next (the picture DayPulse last sent names it, under si.nx).
+struct NowIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start or stop what's due"
+    static var description = IntentDescription("Made for the Action button: starts what's next in DayPulse, or stops what's running.")
+    static var openAppWhenRun = false
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let s = Store.snap("dp")
+        if !s["run"].isNil {
+            let n = s["lt"]["n"].str ?? s["run"]["n"].str ?? "The timer"
+            await recordTap(app: "dp", kind: s["lt"].isNil ? "stop" : "task_stop", val: 1, note: s["lt"].isNil ? "" : "*")
+            return .result(dialog: "\(n) stopped.")
+        }
+        let nx = s["si"]["nx"]
+        guard let k = nx["k"].str, let n = nx["n"].str else { return .result(dialog: "Nothing's left for today.") }
+        let isRoutine = s["rt"].arr.contains { $0["k"].str == k }
+        await recordTap(app: "dp", kind: isRoutine ? "routine_start" : "task", val: 1, note: k)
+        return .result(dialog: "\(n) started.")
+    }
+}
