@@ -47,7 +47,8 @@ export function ensureMoment({ id, name, icon, color }, extra = {}) {
 // paused, not ticked done). Ended: it stops.
 export function workoutStart(name, at = Date.now()) {
   const sp = sportOf(name), id = ensureMoment(sp), r = running();
-  if (r?.c === id) return null;
+  // Already on (you started Gym by hand): it becomes the Watch's, so the Watch's end stops it.
+  if (r?.c === id) { r.src = 'watch'; r.u = Date.now(); return `${sp.icon} ${sp.name} · now following your Watch`; }
   if (r?.task) r.pause = 1;
   const b = startMoment(id, at); b.src = 'watch'; b.u = Date.now();
   return `${sp.icon} ${sp.name} started on your Watch · ${hm(minOfDay(at))}`;
@@ -88,6 +89,8 @@ export function motionIn(list) {
 // Everything sensed on day d, as [startMs, endMs, timer id, source], Watch workouts first.
 export function sensedOn(d) {
   const o = S.health[d] || {}, prev = S.health[addDays(d, -1)] || {}, d0 = dayStart(d), d1 = dayStart(addDays(d, 1));
-  const L = [...(o.wk || []), ...(prev.wk || [])].map(x => [x.a, x.b, x.c, 'watch']).concat((o.mo || []).map(([a, b, c]) => [a, b, c, 'iphone']));
+  const L = [...(o.wk || []), ...(prev.wk || [])].map(x => [x.a, x.b, x.c, 'watch'])
+    // iPhone motion is filed by the day it started: a drive from 11:40 pm also belongs to the next morning.
+    .concat([...(o.mo || []), ...(prev.mo || [])].map(([a, b, c]) => [a, b, c, 'iphone']));
   return L.filter(([a, b, c]) => b > d0 && a < d1 && moment(c));
 }

@@ -57,9 +57,10 @@ enum Steps {
             }
             var segs: [(Double, Double, String)] = []
             for (i, a) in list.enumerated() {
-                guard let k = kind(a) else { continue }
+                // The newest record is still going (no record after it yet): it counts once it ends.
+                guard let k = kind(a), i + 1 < list.count else { continue }
                 let s = a.startDate.timeIntervalSince1970 * 1000
-                let e = (i + 1 < list.count ? list[i + 1].startDate : Date()).timeIntervalSince1970 * 1000
+                let e = list[i + 1].startDate.timeIntervalSince1970 * 1000
                 guard e > s else { continue }
                 if let l = segs.last, l.2 == k, s - l.1 < 180_000 { segs[segs.count - 1].1 = max(l.1, e) } else { segs.append((s, e, k)) }
             }

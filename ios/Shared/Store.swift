@@ -196,7 +196,13 @@ enum Store {
         Box.set("snap.\(app)", d)
     }
 
+    /// Taps still to take in. The list is shared by two processes (the app, the widgets) with no lock
+    /// between them, so the app never rewrites it: it remembers what it took in on its own side.
     static func taps() -> [[String: Any]] {
+        let done = Set(UserDefaults.standard.stringArray(forKey: "taps.acked") ?? [])
+        return rawTaps().filter { !done.contains(($0["id"] as? String) ?? "") }
+    }
+    private static func rawTaps() -> [[String: Any]] {
         guard let d = Box.data("taps"),
               let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return [] }
         return a
@@ -209,7 +215,7 @@ enum Store {
     static func addTap(app: String, kind: String, val: Double, note: String) -> String {
         lock.lock(); defer { lock.unlock() }
         let id = UUID().uuidString.lowercased()
-        var a = taps()
+        var a = rawTaps()
         let now = Date().timeIntervalSince1970 * 1000
         // A double tap on Stop, Next or a timer within 0.6 s counts once (never a 0-second block or a toggle back).
         let once = ["stop", "task_stop", "task_done", "routine_next", "routine_end", "focus-toggle", "focus-finish", "focus-stop"].contains(kind) || kind.hasPrefix("toggle:") || kind.hasPrefix("stop:") || kind.hasPrefix("start:")
@@ -217,14 +223,25 @@ enum Store {
            now - ((l["at"] as? Double) ?? 0) < 600 { return "" }
         if once, let t = lastOnce[app + "|" + kind + "|" + note], now - t < 600 { return "" }
         if once { lastOnce[app + "|" + kind + "|" + note] = now }
-        a.append(["id": id, "app": app, "kind": kind, "val": val, "note": note, "at": now])
+        let tap: [String: Any] = ["id": id, "app": app, "kind": kind, "val": val, "note": note, "at": now]
+        a.append(tap)
         setTaps(a)
+        // The other process may have written its own list at the same moment: check ours is in, else add it again.
+        for _ in 0..<3 {
+            var b = rawTaps()
+            if b.contains(where: { ($0["id"] as? String) == id }) { break }
+            usleep(30_000)
+            b = rawTaps(); b.append(tap); setTaps(b)
+        }
         return id
     }
+    /// Taken in by the app: remembered here only (the shared list just keeps its newest 500).
     static func ack(_ ids: [String]) {
         lock.lock(); defer { lock.unlock() }
-        let s = Set(ids)
-        setTaps(taps().filter { !s.contains(($0["id"] as? String) ?? "") })
+        var done = UserDefaults.standard.stringArray(forKey: "taps.acked") ?? []
+        let have = Set(done)
+        done.append(contentsOf: ids.filter { !have.contains($0) })
+        UserDefaults.standard.set(Array(done.suffix(1500)), forKey: "taps.acked")
     }
 }
 

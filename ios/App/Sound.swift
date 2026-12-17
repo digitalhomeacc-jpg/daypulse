@@ -107,9 +107,27 @@ enum Sound {
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let t = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             if t == .ended, let e = engine, !e.isRunning {
                 try? AVAudioSession.sharedInstance().setActive(true)
-                try? e.start()
+                do { try e.start() } catch { restart() }
             }
         }
+        // AirPods connecting or dropping out, a speaker, a new sample rate: the engine stops itself.
+        // Build it again on the new output, with the same sound, volume and time left.
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { n in
+            guard let e = engine, (n.object as? AVAudioEngine) === e else { return }
+            restart()
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
+            if engine != nil { restart() }
+        }
+    }
+
+    private static func restart() {
+        let k = kind, v = target, left = endAt?.timeIntervalSinceNow
+        guard !k.isEmpty else { return }
+        if let l = left, l <= 0 { stop(); return }
+        stop(quiet: true)
+        noise(k, vol: v, mins: left.map { max(0.1, $0 / 60) } ?? 0)
+        if engine == nil { onStop?() } // couldn't start again: the page shows it as off
     }
 }
 

@@ -34,7 +34,7 @@ final class SettingsModel: ObservableObject {
     func refresh() {
         ringState = Ring.stateText
         setup = SetupCheck.report()
-        if health == nil { Health.check { ok in self.health = ok } }
+        Health.check { ok in self.health = ok } // asked each time: it can change in iPhone Settings
         Task {
             let st = await UNUserNotificationCenter.current().notificationSettings()
             self.notif = st.authorizationStatus
@@ -100,9 +100,16 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
         }
         .onAppear { m.refresh() }
-        // Reminder and wake changes take effect when the screen closes (by Done or a swipe).
+        // Reminder, quiet-hour and wake changes apply as you make them (and once more on closing).
+        .onChange(of: alarmKey) { _, _ in Alarms.reset() }
         .onDisappear { Alarms.reset() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in m.refresh() }
+        // Back from iPhone Settings (Health, Live Activities, Location turned on there): show it now.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in m.refresh(); tick += 1 }
+    }
+
+    /// Everything the reminders and the wake alarm are built from.
+    private var alarmKey: String {
+        "\(nTodo)\(nOrder)\(nAllow)\(nBlock)\(nDuty)\(nSprint)\(nSound)|\(snooze)|\(quietOn)\(quietFrom)-\(quietTo)|\(wakeOn)\(wakeTime)"
     }
 
     // MARK: Places
