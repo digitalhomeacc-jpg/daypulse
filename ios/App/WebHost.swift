@@ -36,6 +36,18 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         }, Taps.name, nil, .deliverImmediately)
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        pushSafeArea()
+    }
+
+    private func pushSafeArea(to target: WKWebView? = nil) {
+        let ins = view.safeAreaInsets
+        let js = "document.documentElement.style.setProperty('--ios-sat','\(Int(round(ins.top)))px');document.documentElement.style.setProperty('--ios-sab','\(Int(round(ins.bottom)))px');"
+        if let target { target.evaluateJavaScript(js, completionHandler: nil); return }
+        for w in views.values { w.evaluateJavaScript(js, completionHandler: nil) }
+    }
+
     // MARK: - Views
 
     private func make(_ s: Side, url: URL?) -> WKWebView {
@@ -82,6 +94,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         for (k, v) in views { v.isHidden = k != s }
         if let w = views[s] {
             view.bringSubviewToFront(w)
+            pushSafeArea(to: w)
             // Back on this side: the page takes in what the other one just changed (PG27's plan in
             // DayPulse's card), since a hidden web view never gets a visibility change of its own.
             if was != s { w.evaluateJavaScript("window.dispatchEvent(new Event('dm-shown'))", completionHandler: nil) }
@@ -144,6 +157,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     // Back from the background: each page takes in widget taps and sends a fresh snapshot.
     func foreground() {
         setupCheck(force: false)
+        pushSafeArea()
         poke()
         Task { await Live.sync() }
     }
@@ -350,6 +364,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { pushSafeArea(to: webView) }
 
     // No connection and nothing saved yet (the first open, or the site's offline copy was cleared):
     // a plain screen that says so and tries again, instead of a blank black page.
