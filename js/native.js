@@ -180,11 +180,12 @@ function glance(t) {
       const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
       const rt = (out.rt || []).find(y => y.k === x.key); let m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
       // Done (or going) late: the row sits where it really happened, as in Flow.
-      const ok = isDone(t, x.key), s0 = startOf(t, x.key), dt = ok && !s0 ? doneAt(t, x.key) : null;
+      const ok = isDone(t, x.key), live = lt?.key === x.key && lt.d === t, s0 = ok || live ? startOf(t, x.key) : null, dt = ok && !s0 ? doneAt(t, x.key) : null;
       /* A time before 4 am is the end of the day (the 00:30 night routine is tonight's, not last night's). */
       let a = slot(mm(at)), len = m;
-      if (s0 && Math.abs(minIn(t, s0) - a) > 10) { a = minIn(t, s0); len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
-      else if (dt && dayOf(dt) === t && minIn(t, dt) - m - a > 10) a = Math.max(0, minIn(t, dt) - Math.round(m));
+      const sm = s0 ? slot(minIn(t, s0)) : null, dm = dt ? minIn(t, dt) : null;
+      if (sm != null && Math.abs(sm - a) > 10) { a = sm; len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
+      else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) a = Math.max(0, slot(dm) - Math.round(m));
       m = len;
       const isPg = x.kind === 'pg' || (x.kind === 'plan' && x.it.pg);
       rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ty: rt ? 'r' : isPg ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(isPg ? { pk: pgFocusKind(x.pg) } : {}) });

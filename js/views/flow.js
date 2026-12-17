@@ -43,23 +43,25 @@ const colorOf = t => timerOf(t.it)?.color || 'var(--accent)';
 const lateW = m => { m = Math.round(m); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`; };
 // Where a thing really happened: its timer's start (for as long as it ran), or, ticked with no
 // timer, its length before the tick. Null if it hasn't happened.
-function realOf(x) {
-  if (x.st != null) return { a: x.st, l: Math.max(5, Math.round(x.took || 0)) };
+function realOf(x, live) {
+  if ((x.done || live) && x.st != null) return { a: x.st, l: Math.max(5, Math.round(x.took || 0)) };
   if (x.done && x.dt != null) { const l = Math.max(5, x.est || 30); return { a: Math.max(0, x.dt - l), l }; }
   return null;
 }
 // Things that happened go where they happened: a block done 2 hours late sits 2 hours down the day,
 // with its planned time and how late on it. Ones with no time that got done go in where they did.
-function placed(B) {
+function placed(B, lt, d) {
   const out = [], rest = [];
   for (const x of B.timed) {
+    const live = lt?.key === x.t.key && lt.d === d;
     // Your own answer ("on time", "late by 40m") places it when no timer ran.
     const you = x.st == null && x.v?.by === 'you';
-    const r = you ? (x.v.s === 'late' && x.v.late ? { a: x.at + x.v.late, l: x.len } : null) : realOf(x);
+    const r = you ? (x.done && x.v.s === 'late' && x.v.late ? { a: x.at + x.v.late, l: x.len } : null) : realOf(x, live);
     out.push(r && Math.abs(r.a - x.at) > 10 ? { ...x, plan: x.at, at: r.a, span: Math.max(x.len, r.l) } : x);
   }
   for (const x of B.open) {
-    const r = realOf(x);
+    const live = lt?.key === x.t.key && lt.d === d;
+    const r = realOf(x, live);
     if (r) out.push({ ...x, len: Math.max(10, x.est || r.l), real: 1, at: r.a, span: Math.max(10, r.l) }); else rest.push(x);
   }
   return { timed: out, open: rest };
@@ -83,7 +85,7 @@ SCREENS.flow = {
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) {
     const d = p.d || today(), T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
-    const B = { ...B0, ...placed(B0) };
+    const B = { ...B0, ...placed(B0, lt, d) };
     const wake = B.open.filter(x => x.t.wake), tray = B.open.filter(x => !x.t.wake);
     // Duty: where you really were (the Duty timer's stretches, with the gaps you were away), the
     // planned shift as the frame; else the planned shift.

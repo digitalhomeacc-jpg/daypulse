@@ -6,7 +6,7 @@
 // • Starting marks the schedule: a step with a time is on time (within 10 min) or late by how much.
 // • Closing the player keeps it running: a bar above the tabs shows the step, time left and Next.
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
-import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
+import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, minIn, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, floorOwner, runner } from './tasks.js';
@@ -97,7 +97,10 @@ const secsOf = P => (P.e || 0) + (P.p ? 0 : Math.max(0, (Date.now() - P.a) / 100
 export function markStart(d, key) {
   const t = taskBy(d, key); if (!t) return; const at = atOf(d, t); if (at == null) return;
   const r = day(d); if (r.c[`v:${key}`]) return;
-  const L = nowMin() - at; r.c[`v:${key}`] = L <= 10 ? 'ok' : 'late'; if (L > 10) r.c[`vm:${key}`] = L; else delete r.c[`vm:${key}`];
+  const L = Math.round(slot(minIn(d, Date.now())) - at);
+  if (L > 10) { r.c[`v:${key}`] = 'late'; r.c[`vm:${key}`] = L; }
+  else if (L >= -10) { r.c[`v:${key}`] = 'ok'; delete r.c[`vm:${key}`]; }
+  else { r.c[`v:${key}`] = 'done'; delete r.c[`vm:${key}`]; }
 }
 // The step's task timer: the routine's (one for all its steps) or the task's own.
 function runStep(d, P) {

@@ -108,8 +108,18 @@ function tick(d, key, on = true, at = Date.now()) {
   const r = day(d);
   if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
-  // A routine (brush + shower + skincare) done = each of its Floor items done.
-  if (on && key.startsWith('r:')) { const rp = repeats().find(x => `r:${x.id}` === key); for (const id of rp?.items || []) if (active('floor').some(f => f.id === id)) tick(d, `f:${id}`); }
+  // A routine (brush + shower + skincare) done = each of its steps & Floor items done (marked rtw: so untick restores cleanly).
+  if (on && key.startsWith('r:')) {
+    const rp = repeats().find(x => `r:${x.id}` === key);
+    for (const s of stepsOf(rp, d)) {
+      const sk = `rs:${key}:${s.f || s.n}`;
+      if (!r.c[sk]) r.c[sk] = Math.round(at);
+      if (s.f) {
+        const f = active('floor').find(x => x.id === s.f);
+        if (f && !floorDone(d, f)) { tick(d, `f:${s.f}`, true, at); r.c[`rtw:${key}:${s.f}`] = 1; }
+      }
+    }
+  }
   // Its Floor twin goes with it (and only a tick made this way is undone with it).
   if (key.startsWith('t:')) { const t = (r.tasks || []).find(x => `t:${x.id}` === key), tw = t && !t.items ? floorTwin(t.name) : null;
     if (tw) { if (on && !r.c[`f:${tw.id}`]) { tick(d, `f:${tw.id}`); r.c[`tw:${key}`] = 1; } else if (!on && r.c[`tw:${key}`]) { delete r.c[`tw:${key}`]; tick(d, `f:${tw.id}`, false); } } }
@@ -139,6 +149,21 @@ export function setDone(d, key, on = true, at = Date.now()) { if (on) tick(d, ke
 export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; return v > 0 ? v : null; }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
+  if (r.c) {
+    delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`dt:${key}`];
+    for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`)) delete r.c[k];
+    if (key.startsWith('r:')) {
+      for (const k of Object.keys(r.c)) if (k.startsWith(`rtw:${key}:`)) {
+        const id = k.slice(`rtw:${key}:`.length); delete r.c[k];
+        if (r.c[`f:${id}`]) tick(d, `f:${id}`, false);
+      }
+      const rp = repeats().find(x => `r:${x.id}` === key);
+      for (const s of stepsOf(rp, d)) {
+        const f = s.f && active('floor').find(x => x.id === s.f);
+        if (f && floorOwner(d, s.f) === key && floorDone(d, f)) tick(d, `f:${s.f}`, false);
+      }
+    }
+  }
   if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
   stampDay(d);
 }
@@ -295,7 +320,7 @@ ACT['tk-tick'] = el => {
   if (beforeTick(d, key)) return;
   if (key.startsWith('pg:') && !chk(d, key) && pgDone(d, key.slice(3))) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
   if (!key.startsWith('pg:') && taskBy(d, key)?.it?.pg && !chk(d, key) && pgDone(d, taskBy(d, key).it.pg)) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
-  const was = isDone(d, key); tick(d, key, !was); haptic(); commit(); afterTick(d, key, was);
+  const was = isDone(d, key); if (was) untick(d, key); else tick(d, key, true); haptic(); commit(); afterTick(d, key, was);
   if (!was && d === today() && key.startsWith('t:')) { const L = tasksOn(d).filter(t => t.kind === 'plan'); if (L.length >= 2 && L.every(t => isDone(d, t.key))) setTimeout(() => { haptic(2); confetti(); toast(`Everything you planned today: done. ${L.length} of ${L.length}.`); }, 450); }
 };
 ACT['tk-play'] = el => {

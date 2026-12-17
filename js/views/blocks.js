@@ -28,10 +28,16 @@ export function verdict(d, x) {
   /* A 'missed' saved for a block whose time is still ahead today is stale (an end-of-day routine read as last night's): ignore it. */
   const stale = v === 'miss' && d === today() && x.at != null && nowMin() < x.at;
   if (v && !stale) return { s: v, late: v === 'late' ? +c[`vm:${k}`] || null : null, by: 'you' };
-  const lt = liveTask(), auto = lt?.auto && lt.key === k && lt.d === d;
-  if (x.st != null && x.at != null && !auto) { const L = x.st - x.at; return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'timer' }; }
+  const lt = liveTask(), auto = lt?.auto && lt.key === k && lt.d === d, live = lt?.key === k && lt.d === d;
+  if ((x.done || live) && x.st != null && x.at != null && !auto) {
+    const L = Math.round(slot(x.st) - x.at);
+    return Math.abs(L) <= 10 ? { s: 'ok', by: 'timer' } : L > 10 ? { s: 'late', late: L, by: 'timer' } : { s: 'done', early: -L, by: 'timer' };
+  }
   // Ticked with no timer: it ended at the tick, so it started about its length before.
-  if (x.done && x.dt != null && x.at != null) { const L = Math.round(x.dt - (x.est || 30) - x.at); return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'tick' }; }
+  if (x.done && x.dt != null && x.at != null) {
+    const L = Math.round(slot(x.dt) - (x.est || 30) - x.at);
+    return Math.abs(L) <= 10 ? { s: 'ok', by: 'tick' } : L > 10 ? { s: 'late', late: L, by: 'tick' } : { s: 'done', early: -L, by: 'tick' };
+  }
   if (x.done) return { s: 'done', by: 'tick' };
   const end = x.at + (x.est || 30), M = d === today() ? nowMin() : d < today() ? 1e5 : -1;
   if (M >= x.at && M < end) return { s: 'now' };
@@ -145,7 +151,14 @@ ACT['bl-v'] = el => {
   if (K == null) setTimeout(nextAsk, 380, c.d);
 };
 ACT['bl-late'] = el => { const c = cur(); if (!c) return; mark('late', +el.dataset.v); closeSheet(); toast(`${dur(+el.dataset.v)} late · ${c.x.t.name}`); setTimeout(nextAsk, 380, c.d); };
-CHANGE['bl-st'] = el => { const c = cur(); if (!c || !el.value || c.x.at == null) return; const L = hhmm(el.value) - c.x.at; mark(L <= 10 ? 'ok' : 'late', L > 10 ? L : null); closeSheet(); toast(L <= 10 ? `On time · ${c.x.t.name}` : `${dur(L)} late · ${c.x.t.name}`); setTimeout(nextAsk, 380, c.d); };
+CHANGE['bl-st'] = el => {
+  const c = cur(); if (!c || !el.value || c.x.at == null) return;
+  const L = slot(hhmm(el.value)) - c.x.at;
+  if (L > 10) { mark('late', L); toast(`${dur(L)} late · ${c.x.t.name}`); }
+  else if (L >= -10) { mark('ok', null); toast(`On time · ${c.x.t.name}`); }
+  else { mark('done', null); toast(`Done (${dur(-L)} early) · ${c.x.t.name}`); }
+  closeSheet(); setTimeout(nextAsk, 380, c.d);
+};
 ACT['bl-clear'] = () => { const c = cur(); if (!c) return; const r = day(c.d); delete r.c[`v:${c.key}`]; delete r.c[`vm:${c.key}`]; stampDay(c.d); commit(); refreshSheet(); };
 CHANGE['bl-at'] = el => {
   const c = cur(); if (!c || !el.value) return; const { d, x } = c, r = day(d);
