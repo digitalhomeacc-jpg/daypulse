@@ -1,7 +1,7 @@
 // Rules for tomorrow (9.21): something decided the night before ("from tomorrow, no J's with
 // people, only darts") is written down, shown first thing the next day, checked against what
 // you actually log, and counted. The private habit can never be picked or named here.
-import { S, h, today, addDays, fmtDay, parseD, plural, dur, clock, uid, touch, day, peekDay, stampDay, dayStart, running, active, showName, habit, moment, eventsOn, withOf, shareTxt, tracked } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, plural, dur, clock, uid, touch, day, peekDay, stampDay, dayStart, running, active, showName, habit, moment, eventsOn, withOf, shareTxt, tracked, lateNight } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen, sheetBack } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { ACT, INPUT, app, commit } from '../act.js';
@@ -12,8 +12,8 @@ import { ladRules } from './ladder.js';
 export const rules = () => S.lists.rules || [];
 const nowH = () => new Date().getHours();
 // After midnight and before 4 am it's still last night: "tomorrow" is the day you wake into.
-export const tonightOf = () => nowH() < 4 ? addDays(today(), -1) : today();
-export const tomorrowOf = () => nowH() < 4 ? today() : addDays(today(), 1);
+export const tonightOf = () => lateNight() ? addDays(today(), -1) : today();
+export const tomorrowOf = () => lateNight() ? today() : addDays(today(), 1);
 export const onDay = (r, d) => r.from <= d && (!r.to || d <= r.to);
 export const rulesOn = (d = today()) => [...rules().filter(r => onDay(r, d)), ...ladRules(d)];
 const findRule = id => rules().find(x => x.id === id) || ladRules().find(x => x.id === id);

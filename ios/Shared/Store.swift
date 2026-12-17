@@ -279,12 +279,20 @@ enum Optimistic {
         }
         var s = Store.snapObject("dp")
         // A snapshot from yesterday (no app open since midnight): today's counts start from zero.
-        if let d = s["d"] as? String, d < DateFormatter.dmDay.string(from: Date()) {
+        // "de" is when the snapshot's day ends: midnight, or later when a night shift keeps it on.
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        let stale: Bool = {
+            if let de = s["de"] as? Double, de > 0 { return nowMs >= de }
+            if let d = s["d"] as? String { return d < DateFormatter.dmDay.string(from: Date()) }
+            return false
+        }()
+        if stale {
             if var b = s["btn"] as? [[String: Any]] { for i in b.indices where (b[i]["ty"] as? String) == "c" { b[i]["cnt"] = 0 }; s["btn"] = b }
             if var f = s["fuel"] as? [String: Any] { f["w"] = 0; s["fuel"] = f }
             if var fl = s["floor"] as? [[String: Any]] { for i in fl.indices { fl[i]["ok"] = 0 }; s["floor"] = fl }
             if var hb = s["hab"] as? [[String: Any]] { for i in hb.indices { hb[i]["cnt"] = 0; hb[i]["ub"] = 0; hb[i]["sp"] = 0 }; s["hab"] = hb }
             s["d"] = DateFormatter.dmDay.string(from: Date())
+            s["de"] = (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))?.timeIntervalSince1970 ?? 0) * 1000
         }
         var btn = (s["btn"] as? [[String: Any]]) ?? []
         var todo = (s["todo"] as? [[String: Any]]) ?? []

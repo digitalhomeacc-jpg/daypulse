@@ -2,7 +2,7 @@
 // it's meant to happen (its length = its height), PG27 duty is a band behind them, a thin rail on the
 // right shows when the timers really ran, and a red line is now. Tap a block to say how it went:
 // on time, late (by how much) or missed. A timer that ran answers for you; you can always change it.
-import { S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, commit, app, later } from '../act.js';
@@ -30,7 +30,7 @@ export function verdict(d, x) {
   // Ticked with no timer: it ended at the tick, so it started about its length before.
   if (x.done && x.dt != null && x.at != null) { const L = Math.round(x.dt - (x.est || 30) - x.at); return { s: L <= 10 ? 'ok' : 'late', late: L > 10 ? L : null, by: 'tick' }; }
   if (x.done) return { s: 'done', by: 'tick' };
-  const end = x.at + (x.est || 30), M = d === today() ? minOfDay(Date.now()) : d < today() ? 1e5 : -1;
+  const end = x.at + (x.est || 30), M = d === today() ? nowMin() : d < today() ? 1e5 : -1;
   if (M >= x.at && M < end) return { s: 'now' };
   if (M >= end) return { s: 'ask' };
   return { s: 'next' };
@@ -62,7 +62,7 @@ SCREENS.blocks = {
   title: () => 'Time blocks',
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) {
-    const d = p.d || today(), T = today(), B = blocksOf(d), M = minOfDay(Date.now());
+    const d = p.d || today(), T = today(), B = blocksOf(d), M = nowMin();
     const duty = (pgDay(d)?.planned?.segs || []).map(([a, b]) => ({ a, b }));
     const real = B.dp.blocks.filter(b => b.b > b.a);
     const lo = Math.max(0, Math.min(6 * 60, ...B.timed.map(x => Math.floor(x.at / 60) * 60), ...duty.map(x => Math.floor(x.a / 60) * 60), ...real.map(x => Math.floor(x.a / 60) * 60)));

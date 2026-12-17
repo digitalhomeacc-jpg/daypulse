@@ -2,7 +2,7 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins } from '../core.js';
+import { S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin } from '../core.js';
 import { CHECK, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, commit } from '../act.js';
@@ -80,7 +80,7 @@ SCREENS.flow = {
   title: () => 'Flow',
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) {
-    const d = p.d || today(), T = today(), isT = d === T, M = isT ? minOfDay(Date.now()) : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
+    const d = p.d || today(), T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
     const B = { ...B0, ...placed(B0) };
     const wake = B.open.filter(x => x.t.wake), tray = B.open.filter(x => !x.t.wake);
     // Duty: where you really were (the Duty timer's stretches, with the gaps you were away), the
@@ -290,7 +290,7 @@ function curBox(d, x, M, lt, P, len) {
 ACT['fl-next'] = el => {
   const d = today(), k = el.dataset.k, lt = liveTask(), t = taskBy(d, k);
   if (lt?.key === k) stopTask(true); else if (!isDone(d, k)) setDone(d, k, true);
-  const nx = chainFrom(d)[0], M = minOfDay(Date.now()), at = nx ? (peekDay(d)?.c?.[`l:${nx.key}`] || nx.at) : null, atM = at ? +at.slice(0, 2) * 60 + +at.slice(3) : null;
+  const nx = chainFrom(d)[0], M = nowMin(), at = nx ? (peekDay(d)?.c?.[`l:${nx.key}`] || nx.at) : null, atM = at ? +at.slice(0, 2) * 60 + +at.slice(3) : null;
   haptic(2);
   if (nx && (atM == null || atM - M <= 30)) { startTask(nx.key); markStart(d, nx.key); commit(); toast(`✓ ${t?.name || 'Done'} · next: ${nx.name}, timer on`); return; }
   commit(); toast(nx ? `✓ ${t?.name || 'Done'}. Next: ${nx.name} at ${hm(atM)}` : `✓ ${t?.name || 'Done'}. Nothing else on the clock.`);

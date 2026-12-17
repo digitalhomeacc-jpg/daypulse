@@ -2,7 +2,7 @@
 // returns a number with how many logs/days it rests on, or says how much more data it needs.
 import { lightsOutFor } from './ideal.js';
 import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon, watchMenu } from './tasks.js';
-import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog } from './core.js';
+import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog, iso } from './core.js';
 import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
@@ -246,7 +246,7 @@ const hhmm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+
 export const shutdownMin = () => { const o = lightsOutFor(tonight()); return o != null ? (o - 15) % 1440 : hhmm(S.settings.shutdown); };
 // A night runs noon to noon, so 11:30 pm comes before 12:30 am.
 export const sinceNoon = m => (m - 720 + 1440) % 1440;
-export const nightOf = ms => { const x = new Date(ms); return x.getHours() < 12 ? addDays(dayOf(ms), -1) : dayOf(ms); };
+export const nightOf = ms => { const x = new Date(ms); return x.getHours() < 12 ? addDays(iso(x), -1) : iso(x); }; // by the clock
 export const tonight = () => nightOf(Date.now());
 export function shutdownEv(night) {
   const ev = [...eventsOn(night, 'shutdown'), ...eventsOn(addDays(night, 1), 'shutdown')].filter(e => nightOf(e.at) === night);

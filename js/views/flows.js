@@ -1,6 +1,6 @@
 // The guided moments: 5-Min Get-Up Reset, 60-second Night Debrief, 90-second Urge Shield,
 // Hard Moment SOS, Shutdown, and the 4-digit PIN for the vault.
-import { S, screenOn, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, removeEvent, habit, showName, vault, touch, clock, hm, dur, running, stopMoment, typicalCost, rupee, dayStart, eventsOn, thisDev, typedScreen, screenMins, DEVICES } from '../core.js';
+import { S, screenOn, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, removeEvent, habit, showName, vault, touch, clock, hm, dur, running, stopMoment, typicalCost, rupee, dayStart, eventsOn, thisDev, typedScreen, screenMins, DEVICES, iso } from '../core.js';
 import { applyQuick } from '../quick.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
@@ -60,7 +60,9 @@ ACT['reset-room'] = () => { closeSheet(); setTimeout(() => document.querySelecto
 
 /* ---------- 60-second Night Debrief ---------- */
 const FIRSTS = ['Feet on floor → cold water → Get-Up Reset, before the phone', 'Shower and AM skincare straight away', '15 min Anki before breakfast', '4 boiled eggs + water, then study block'];
-const debriefDay = () => { const n = new Date(); return n.getHours() < 5 ? addDays(today(), -1) : today(); };
+// Before 5 am it's still last night's debrief (a night shift already keeps yesterday as today).
+const lastNight = () => new Date().getHours() < 5 && today() === iso(new Date());
+const debriefDay = () => lastNight() ? addDays(today(), -1) : today();
 export function openDebrief() { openSheet(debriefView); }
 // Drafted from the day's numbers: tap a line instead of typing it. Tapping again takes it out.
 let DR = null;
@@ -218,7 +220,7 @@ ACT['sos-clear'] = () => { const held = P.sosAt && Date.now() - P.sosAt >= 24 * 
 export function openShutdown() { openSheet(shutdownView); }
 function shutdownView() {
   const T = shutdownMin(), ss = shutdownStats(7), done = shutdownEv(tonight());
-  const pin = peekDay(new Date().getHours() < 5 ? addDays(today(), -1) : today())?.debrief;
+  const pin = peekDay(debriefDay())?.debrief;
   if (done) return `<h3>Shut down at ${clock(done.at)}</h3><p class="lead">That's tonight done. The phone stays on the charger until morning.</p>
     <div class="btns"><button class="btn" data-act="noise" data-v="brown">${audio.playing() ? 'Noise on' : 'Brown noise'}</button><button class="btn primary" data-act="sheet-close">Good night</button></div>`;
   return `<h3>Shutdown${T != null ? ` · ${hm(T)}` : ''}</h3><p class="lead">Two minutes, then the phone is off-limits until morning.${ss.nights ? ` ${ss.ok} of your last ${ss.nights} nights on time.` : ''}</p>

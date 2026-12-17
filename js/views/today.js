@@ -1,6 +1,6 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { lightsOutFor } from '../ideal.js';
-import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD } from '../core.js';
+import { S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { confetti } from '../motion.js';
 import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone } from '../tasks.js';
@@ -36,8 +36,8 @@ function greet(d) {
   const bed = bedMin(), end = bed < 240 ? bed + 1440 : bed < up ? bed + 1440 : bed;
   const m = M < 240 ? M + 1440 : M, frac = Math.max(0, Math.min(1, (m - up) / Math.max(60, end - up))), left = Math.max(0, end - m);
   const P = tasksOn(d).filter(t => t.kind === 'plan' || t.kind === 'repeat'), dn = P.filter(t => isDone(d, t.key)).length;
-  const hi = H < 5 ? 'Still up' : H < 12 ? 'Good morning' : H < 17 ? 'Good afternoon' : 'Good evening';
-  return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${left ? `${dur(left)} of your day left` : 'Time to wind down'}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i></div>`;
+  const duty = running()?.c === 'duty', hi = duty && (H < 5 || H >= 22) ? 'On the night shift' : H < 5 ? 'Still up' : H < 12 ? 'Good morning' : H < 17 ? 'Good afternoon' : 'Good evening';
+  return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${duty && !left ? 'today counts until the shift ends' : left ? `${dur(left)} of your day left` : 'Time to wind down'}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i></div>`;
 }
 export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 export const COACH = {

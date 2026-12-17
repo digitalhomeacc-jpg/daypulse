@@ -1,5 +1,5 @@
 // Calendar & Reminders: the slim line on Today (what's on your calendar next) and its Settings sheet.
-import { S, h, today, hm, minOfDay, touch } from '../core.js';
+import { S, h, today, hm, minOfDay, touch, nowMin } from '../core.js';
 import { haptic, openSheet } from '../ui.js';
 import { ACT, CHANGE, commit } from '../act.js';
 import { go } from './kit.js';
@@ -8,7 +8,7 @@ import { calEvents, calKind, calState, calAt, calSync, calBlocks } from '../cal.
 // Today: the rest of today's calendar in one line (tap for Flow). Nothing when there's nothing.
 export function calStrip(d = today()) {
   if (!S.settings.calRead || d !== today()) return '';
-  const M = minOfDay(Date.now()), L = calEvents(d).filter(e => e.all || e.at + e.len > M).slice(0, 3);
+  const M = nowMin(), L = calEvents(d).filter(e => e.all || e.at + e.len > M).slice(0, 3);
   if (!L.length) return '';
   const one = e => `${calKind(e) === 'duty' ? '🩺' : calKind(e) === 'exam' ? '📝' : ''}<b>${h(e.t)}</b> <span class="faint num">${e.all ? 'all day' : e.at <= M ? `now · till ${hm((e.at + e.len) % 1440)}` : hm(e.at)}</span>`;
   return `<button class="card tap cal-s" data-key="cal-s" ${go('flow')}><span class="em">📅</span><span class="grow small">${L.map(one).join(' · ')}</span></button>`;

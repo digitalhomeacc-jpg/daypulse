@@ -6,7 +6,7 @@
 // • Starting marks the schedule: a step with a time is on time (within 10 min) or late by how much.
 // • Closing the player keeps it running: a bar above the tabs shows the step, time left and Next.
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
-import { S, h, today, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone } from './core.js';
+import { S, h, today, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf } from './tasks.js';
@@ -35,7 +35,7 @@ function openTasks(d) {
 // The run from now: first-thing ones, then timed ones while each starts within 45 min of the last
 // one ending (a long gap ends the run). fromKey puts that task first.
 export function chainFrom(d = today(), fromKey = null) {
-  const L = openTasks(d), M = minOfDay(Date.now());
+  const L = openTasks(d), M = nowMin();
   const wake = new Date().getHours() < 14 ? L.filter(t => t.wake && atOf(d, t) == null) : [];
   const timed = L.filter(t => atOf(d, t) != null).sort((a, b) => atOf(d, a) - atOf(d, b));
   let seq = [...wake], end = seq.length ? M + seq.reduce((a, t) => a + minOf(d, t), 0) : null;
@@ -68,7 +68,7 @@ const secsOf = P => (P.e || 0) + (P.p ? 0 : Math.max(0, (Date.now() - P.a) / 100
 export function markStart(d, key) {
   const t = taskBy(d, key); if (!t) return; const at = atOf(d, t); if (at == null) return;
   const r = day(d); if (r.c[`v:${key}`]) return;
-  const L = minOfDay(Date.now()) - at; r.c[`v:${key}`] = L <= 10 ? 'ok' : 'late'; if (L > 10) r.c[`vm:${key}`] = L; else delete r.c[`vm:${key}`];
+  const L = nowMin() - at; r.c[`v:${key}`] = L <= 10 ? 'ok' : 'late'; if (L > 10) r.c[`vm:${key}`] = L; else delete r.c[`vm:${key}`];
 }
 // The step's task timer: the routine's (one for all its steps) or the task's own.
 function runStep(d, P) {
