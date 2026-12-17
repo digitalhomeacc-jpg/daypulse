@@ -166,6 +166,9 @@ const clockText = ms => { const s = Math.max(0, Math.floor(ms / 1000)), H = Math
 function tick() {
   const now = Date.now();
   for (const el of document.querySelectorAll('[data-since]')) { const t = clockText(now - +el.dataset.since); if (el.textContent !== t) el.textContent = t; }
+  // A clean clock: "14h 22m clean" since the last log. A pace countdown: "in 42m", then its done word.
+  for (const el of document.querySelectorAll('[data-clean]')) { const m = Math.floor((now - +el.dataset.clean) / 6e4), t = m < 1 ? 'just now' : m < 60 ? `${m}m clean` : m < 2880 ? `${Math.floor(m / 60)}h ${m % 60}m clean` : `${Math.floor(m / 1440)}d ${Math.floor(m / 60) % 24}h clean`; if (el.textContent !== t) el.textContent = t; }
+  for (const el of document.querySelectorAll('[data-until]')) { const m = Math.ceil((+el.dataset.until - now) / 6e4), t = m > 0 ? `in ${dur(m)}` : el.dataset.done || 'now'; if (el.textContent !== t) el.textContent = t; }
   for (const el of document.querySelectorAll('[data-ago]')) { const m = (now - +el.dataset.ago) / 6e4, t = m < 1 ? 'just now' : m >= 2880 ? `${Math.floor(m / 1440)}d ago` : `${dur(m)} ago`; if (el.textContent !== t) el.textContent = t; }
 }
 let lastMinute = new Date().getMinutes(), lastDay = today();

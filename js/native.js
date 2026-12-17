@@ -419,7 +419,9 @@ function liveList(t, r, rm, w) {
   if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}${P.p ? ' · paused' : ''}`, a: P.a || now, ...(P.p ? { p: 1, el: P.e } : {}), k: P.k, of: P.of,
     ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next'), B('Skip', 'arrow.uturn.forward', 'routine_skip', '', 'skip'), B('Stop', 'stop.fill', 'routine_end', '', 'end'), ...(sk ? [B('Undo', 'arrow.uturn.backward', 'task_cancel', sk)] : [])] });
   const U = shieldSnap();
-  if (U) out.push({ id: 'urge', t: U.n ? `Urge Shield · ${U.n}` : 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
+  // The Urge Wave: the 90 seconds counting down while you breathe, then the closeout.
+  const ub = U && U.stage === 'breathe' && U.start + 90e3 > now;
+  if (U) out.push({ id: 'urge', t: U.n ? `Urge Wave · ${U.n}` : 'Urge Wave', i: '🛡️', c: '#22c55e', sub: ub ? 'In 4 · hold 4 · out 6. It peaks at 0:45, then falls.' : 'It passed. Log the win.', a: U.start, ...(ub ? { cd: U.start + 90e3, cdl: 'Breathe' } : {}), x: U.start + 20 * 6e4,
     b: [B(U.n ? `Beat it · ${U.n}` : 'I beat it', 'checkmark.shield.fill', U.on ? `urge_resisted:${U.on}` : 'urge_resisted')] });
   const o = orderDue(now)[0];
   if (o) out.push({ id: 'order', t: `Order ${o.t.name} now`, i: '🛵', c: '#f97316', sub: `For ${hm(o.a)}`, a: dayStart(t) + o.from * 6e4, cd: dayStart(t) + o.a * 6e4, cdl: 'Meal', x: dayStart(t) + (o.a + 30) * 6e4,

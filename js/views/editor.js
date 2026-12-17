@@ -6,7 +6,7 @@ import { ACT, INPUT, CHANGE, commit } from '../act.js';
 const COLORS = ['#4cc9c0', '#10b981', '#38bdf8', '#818cf8', '#a78bfa', '#f472b6', '#f43f5e', '#fb923c', '#f59e0b', '#eab308', '#14b8a6', '#64748b'];
 // key → [title, fields]. Field: [prop, label, type]  (type: text, num, emoji, color, bool)
 export const LISTS = {
-  floor: ['The Floor', [['icon', '', 'emoji'], ['name', 'Name'], ['xp', 'XP', 'num']]],
+  floor: ['The Floor', [['icon', '', 'emoji'], ['name', 'Name'], ['xp', 'XP', 'num'], ['minVer', 'Low-Battery version (counts on a hard day)'], ['anchor', 'Anchor: do it after…', 'anchor']]],
   zones: ['Room micro-zones', [['name', 'Zone']]],
   am: ['AM skincare steps', [['name', 'Step']]],
   pm: ['PM skincare steps', [['name', 'Step']]],
@@ -26,6 +26,7 @@ function field(it, i, [p, label, type]) {
   const v = it[p] ?? '';
   if (type === 'bool') return `<label class="toggle"><input type="checkbox" data-ch="ed-bool" data-i="${i}" data-p="${p}" ${v ? 'checked' : ''}><span>${label}</span></label>`;
   if (type === 'kind') return `<div class="field"><span>${label}</span><div class="seg">${[['good', '🌱 Good'], ['neutral', 'Neutral'], ['bad', '⏳ Time sink']].map(([k, n]) => `<button data-act="ed-kind" data-i="${i}" data-v="${k}" aria-pressed="${(v || 'neutral') === k}">${n}</button>`).join('')}</div></div>`;
+  if (type === 'anchor') return `<div class="field"><span>${label}</span><div class="seg">${[['', 'None'], ['morning', 'Morning'], ['duty', 'Off duty'], ['dinner', 'Dinner']].map(([k, n]) => `<button data-act="ed-anchor" data-i="${i}" data-v="${k}" aria-pressed="${(v || '') === k}">${n}</button>`).join('')}</div></div>`;
   if (type === 'color') return `<div class="field"><span>${label}</span><div class="swatches">${COLORS.map(c => `<button style="--c:${c}" data-act="ed-color" data-i="${i}" data-v="${c}" aria-pressed="${v === c}" aria-label="${c}"></button>`).join('')}</div></div>`;
   if (type === 'list') return `<label class="field"><span>${label}</span><input class="in sm" inputmode="decimal" data-in="ed" data-i="${i}" data-p="${p}" value="${h((Array.isArray(v) ? v : []).join(', '))}"></label>`;
   if (p === 'name' && hidden(it)) return `<label class="field"><span>${label}</span><input class="in sm mask" data-in="ed" data-i="${i}" data-p="${p}" value="${h(v)}" autocomplete="off"></label>`;
@@ -59,6 +60,7 @@ INPUT.ed = el => {
 };
 CHANGE['ed-bool'] = el => { const it = S.lists[K][+el.dataset.i]; it[el.dataset.p] = el.checked; haptic(); syncActions(it, el.dataset.p); save(); };
 ACT['ed-kind'] = el => { const it = S.lists[K][+el.dataset.i]; it.kind = el.dataset.v; if (it.kind === 'bad' && it.allow == null && it.id !== 'screen') it.allow = 60; haptic(); save(); refreshSheet(); };
+ACT['ed-anchor'] = el => { const it = S.lists[K][+el.dataset.i]; if (el.dataset.v) it.anchor = el.dataset.v; else delete it.anchor; haptic(); save(); refreshSheet(); };
 ACT['ed-color'] = el => { S.lists[K][+el.dataset.i].color = el.dataset.v; haptic(); save(); refreshSheet(); };
 ACT['ed-mv'] = el => { const L = S.lists[K], i = +el.dataset.i, j = i + +el.dataset.v; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; haptic(); save(); refreshSheet(); };
 ACT['ed-more'] = el => { const it = S.lists[K][+el.dataset.i]; openRow = openRow === it.id ? null : it.id; armed = null; refreshSheet(); };
