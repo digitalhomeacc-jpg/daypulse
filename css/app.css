@@ -1507,3 +1507,4 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .ta-add { position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: 600; padding: 4px 7px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); border: 0; }
 .ta-g > .ta:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tm-steps .rp-mn { margin-left: auto; }
+.tile small.tile-td { display: block; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; margin-top: 2px; }

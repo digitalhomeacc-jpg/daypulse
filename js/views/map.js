@@ -12,6 +12,8 @@ import { dayGuesses, guessedMins, guessAt, dropGuess } from '../guess.js';
 import { fillNow } from './now.js';
 import { SCREENS } from '../nav.js';
 import { go } from './kit.js';
+import { chunkTask, isRoutine, startTask, taskBy } from '../tasks.js';
+import { startRoutine, playing } from '../player.js';
 
 const SRC = ['', 'PG27', '', 'Screen'];
 // The unmapped hours as guesses from your usual day: drop any that are wrong, fill the rest.
@@ -39,9 +41,12 @@ function nowView() {
     ${G.length ? guessBlock(d, G) : `<p class="hint">Only the hours left over are yours to map. ${dur(L.unmapped)} unmapped so far.</p>`}</div>` : !sync.account() && !pgLinked() ? `<div class="card" data-key="auto"><h2>Link PG27</h2><p class="hint" style="margin:0">Sign in once (Settings → Cloud & PG27) and your Watch sleep, duty shifts and study sessions paint themselves here.</p></div>` : ''}
   <div class="tiles" data-key="tiles">${cats.map(c => {
     const live = r?.c === c.id, mins = L.totals[c.id] || 0, auto = ['duty', 'study', 'sleep'].includes(c.id) && pgLinked();
+    // The to-do this timer runs now (its time lands on both): named under it, started by the tap.
+    const ct = !live && d === today() ? chunkTask(c.id, d) : null, rt = live && r.task ? taskBy(d, r.task) : null, P = live && (!r.task || r.task.startsWith('f:')) ? playing() : null;
+    const what = live ? (P ? P.name : rt && !rt.key.startsWith('f:') ? rt.name : '') : ct ? ct.t.name : '';
     return `<button class="tile${live ? ' live' : ''}" style="--c:${c.color}" data-key="t-${c.id}" data-act="m-tap" data-id="${c.id}">
       <span class="em">${h(c.icon)}</span>${auto ? '<span class="pill pg">PG27</span>' : ''}
-      <span><b>${h(showName(c))}</b><br><small class="num">${live ? `<span data-since="${r.a}"></span> live` : mins ? `${dur(mins)} today` : 'Tap to start'}</small></span></button>`;
+      <span><b>${h(showName(c))}</b><br><small class="num">${live ? `<span data-since="${r.a}"></span> live` : mins ? `${dur(mins)} today` : 'Tap to start'}</small>${what ? `<small class="tile-td">${live ? '' : '▶ '}${h(what)}</small>` : ''}</span></button>`;
   }).join('')}</div>
   <div class="btns" style="margin-top:12px" data-key="nowbtns"><button class="btn" data-act="m-past">${ICON.plus} Log a past block</button><button class="btn" data-act="m-edit">${ICON.edit} Moments</button></div>`;
 }
@@ -93,6 +98,11 @@ ACT['m-seg'] = el => { S.ui.map = el.dataset.v; haptic(); app.render(); };
 ACT['m-day'] = el => { const cur = S.ui.mapDay || today(), n = addDays(cur, +el.dataset.v); if (n > today()) return; S.ui.mapDay = n; haptic(); app.render(); };
 ACT['m-tap'] = el => {
   const c = moment(el.dataset.id), was = running();
+  const ct = was?.c !== c.id ? chunkTask(c.id) : null;
+  if (ct) {
+    if (ct.t.kind === 'repeat' && isRoutine(ct.t.it)) startRoutine(ct.t.key); else { if (was?.task && was.task !== ct.t.key) was.pause = 1; startTask(ct.t.key); haptic(); commit(); }
+    toast(`${ct.t.name} started · ${showName(c)}`); return;
+  }
   const r = toggleMoment(c.id); for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
   haptic(); commit();
   if (r) toast(`${showName(c)} started`); else stoppedToast(was, showName(c));

@@ -822,6 +822,24 @@ ACT['rp-new'] = () => openRepeat(null);
 ACT['rp-edit'] = el => openRepeat(el.dataset.id);
 ACT['rp-skip'] = el => { const d = today(), r = day(d); r.c[`x:${el.dataset.k}`] = 1; stampDay(d); haptic(); commit(); toast('Skipped today', () => { delete day(d).c[`x:${el.dataset.k}`]; stampDay(d); commit(); }); };
 
+// The to-do a Map timer runs now: due now first, then the next by its time, then one with no time.
+// A night routine at 00:30 counts as tonight once it's afternoon. Duty and Sleep stay timers.
+const vaultIn = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
+export function chunkTask(mid, d = today(), now = Date.now()) {
+  if (mid === 'duty' || mid === 'sleep') return null;
+  const M = minOfDay(now), vw = vaultIn(), rc = peekDay(d)?.c || {};
+  const L = tasksOn(d).filter(t => ['repeat', 'plan', 'pg'].includes(t.kind) && timerOf(t.it)?.id === mid && !timerOf(t.it)?.vault
+    && !isDone(d, t.key) && !rc[`x:${t.key}`] && !vw.some(w => String(t.name).toLowerCase().includes(w)));
+  let best = null;
+  for (const t of L) {
+    let a = t.at ? hhmm(rc[`l:${t.key}`] || t.at) : null; if (a != null && a < 240 && M >= 720) a += 1440;
+    const len = Math.max(+t.est || 30, 30);
+    const s = a == null ? (t.wake && M < 720 ? 0.5 : 2) : M >= a - 30 && M < a + len + 60 ? 0 : a > M ? 1 + (a - M) / 1440 : 3;
+    if (!best || s < best.s) best = { t, s };
+  }
+  return best;
+}
+
 /* ---------- PG27: today's revisions, lectures and study blocks, both ways ---------- */
 // PG27 hands over its list for the day (revisions due, lectures planned, study blocks, mistakes).
 // Each shows here as a task: done in PG27 = done here; ticked here = marked in PG27 on its next sync.
