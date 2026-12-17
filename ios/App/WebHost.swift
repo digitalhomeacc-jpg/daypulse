@@ -207,6 +207,10 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             guard let data = try? JSONSerialization.data(withJSONObject: map), let js = String(data: data, encoding: .utf8) else { return }
             w?.evaluateJavaScript("window.__dmSteps && window.__dmSteps(\(js))", completionHandler: nil)
         }
+        Steps.motion(force: force) { [weak w] list in
+            guard let data = try? JSONSerialization.data(withJSONObject: list), let js = String(data: data, encoding: .utf8) else { return }
+            w?.evaluateJavaScript("window.__dmMotion && window.__dmMotion(\(js))", completionHandler: nil)
+        }
     }
 
     private func reloadSoon() {

@@ -54,3 +54,26 @@ struct QuickLogIntent: AppIntent {
         return .result()
     }
 }
+
+/// Started or ended, for the Watch workout action.
+enum WorkoutEvent: String, AppEnum {
+    case started, ended
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Workout event"
+    static var caseDisplayRepresentations: [WorkoutEvent: DisplayRepresentation] = [.started: "started", .ended: "ended"]
+}
+
+/// For a Shortcuts automation "When an Apple Watch workout starts / ends": DayPulse starts or stops
+/// that sport's timer at that minute (Table tennis, Running, Strength…), so the time is on the day.
+struct WorkoutIntent: AppIntent {
+    static var title: LocalizedStringResource = "Watch workout"
+    static var description = IntentDescription("Starts or stops a sport's timer in DayPulse when an Apple Watch workout starts or ends. Use it in a Shortcuts automation.")
+    static var openAppWhenRun = false
+    @Parameter(title: "Event", default: .started) var event: WorkoutEvent
+    @Parameter(title: "Workout", description: "Table Tennis, Running, Strength… Leave empty for any workout.") var workout: String?
+    static var parameterSummary: some ParameterSummary { Summary("Workout \(\.$event): \(\.$workout)") }
+    func perform() async throws -> some IntentResult {
+        await recordTap(app: "dp", kind: event == .started ? "wk_start" : "wk_end", val: 1, note: String((workout ?? "").prefix(40)))
+        return .result()
+    }
+}
+
