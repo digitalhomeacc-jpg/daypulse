@@ -444,3 +444,8 @@ enum PG {
 extension Date {
     init(ms: Double) { self.init(timeIntervalSince1970: ms / 1000) }
 }
+
+/// "yyyy-MM-dd" in the phone's time zone: DayPulse's day key (the app and the widgets both use it).
+extension DateFormatter {
+    static let dmDay: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+}
