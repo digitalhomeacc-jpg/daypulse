@@ -167,8 +167,8 @@ function planCard0(hb, big = false) {
   ].filter(Boolean);
   const pending = per === 'day' && cap !== +hb.cap && !W.done;
   const btns = `<div class="lad-b"><button class="btn sm${cap === 0 ? '' : ' primary'}" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">＋ ${h(hb.icon)} ${cap === 0 ? 'Log a slip' : 'Log one'}</button>
-    ${W.gcap != null || nicotine(hb) ? `<button class="btn sm${W.gcap != null ? ' primary' : ''}" data-act="gum-log" data-id="${hb.id}">＋ 🫧 Gum</button>` : ''}
-    ${alt ? `<button class="btn sm" data-act="lad-alt" data-id="${hb.id}">${h(alt.icon)} ${h(showName(alt))} instead</button>` : ''}</div>`;
+    ${W.gcap != null || nicotine(hb) ? `<button class="btn sm${W.gcap != null ? ' primary' : ''}" data-act="gum-log" data-id="${hb.id}" aria-label="Gum instead · ${h(showName(hb))}">＋ 🫧 Gum</button>` : ''}
+    ${alt ? `<button class="btn sm" data-act="lad-alt" data-id="${hb.id}" aria-label="${h(showName(alt))} instead of ${h(showName(hb))}">${h(alt.icon)} ${h(showName(alt))} instead</button>` : ''}</div>`;
   return `<div class="card lad${big ? ' big' : ''}" data-key="lad-${hb.id}" style="--c:${hb.color}">
     <button class="lad-h" ${big ? 'data-act="lad-st" data-id="' + hb.id + '" data-i="' + W.i + '"' : go('quitplan', { id: hb.id })}><span class="em">${h(iconOf(s))}</span><span class="grow"><small>${nm} · stage ${W.n} of ${W.of} · ${wkTxt}</small><b>${h(stName(s))}</b></span>${big ? '<span class="link small">Edit</span>' : '<span class="faint">›</span>'}</button>
     ${track}<p class="lad-n num">${head}</p>${cap > 0 ? `<span class="wbar">${bar(Math.min(1, n / cap), over ? 'bad' : n >= cap ? 'warn' : '')}</span>` : ''}

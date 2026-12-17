@@ -270,7 +270,7 @@ function shareView() {
   const last = lastLog(hb.id), ago = last ? Date.now() - last.at : Infinity, n = countOn(today(), hb.id), cap = +hb.cap || 0;
   const from = Date.now() - 30 * 864e5, ev = S.events.filter(e => e.k === hb.id && e.at >= from), lastW = withOf(ev.filter(e => withOf(e)).pop() || {});
   const cnt = k => ev.filter(e => k === 5 ? withOf(e) >= 5 : withOf(e) === k).length;
-  const opt = k => `<button class="sh-o${lastW === k ? ' last' : ''}" data-act="hb-share" data-n="${k}" data-key="sh-${k}"><span class="sh-e">${k === 1 ? '🧍' : '👥'}</span><b>${k === 1 ? 'Alone' : k === 5 ? '5 or more of us' : `${k} of us`}</b><small class="num">${cnt(k) ? `${plural(cnt(k), 'time')} in 30 days` : k === 1 ? 'just you' : 'with people'}</small></button>`;
+  const opt = k => `<button class="sh-o${lastW === k ? ' last' : ''}" data-act="hb-share" data-n="${k}" data-key="sh-${k}" aria-label="${h(showName(hb))} +1 · ${k === 1 ? 'alone' : k === 5 ? '5 or more of us' : `${k} of us`}"><span class="sh-e">${k === 1 ? '🧍' : '👥'}</span><b>${k === 1 ? 'Alone' : k === 5 ? '5 or more of us' : `${k} of us`}</b><small class="num">${cnt(k) ? `${plural(cnt(k), 'time')} in 30 days` : k === 1 ? 'just you' : 'with people'}</small></button>`;
   return `<div class="tk-h"><span class="em" style="font-size:26px">${h(hb.icon)}</span><span class="grow"><b>${h(showName(hb))}</b><small>Who with? <span class="num">${qty(n)} / ${qty(cap)} today</span>${ago < 15 * 6e4 ? ` · <span class="warn-t">last one ${ago < 6e4 ? 'just now' : `${Math.round(ago / 6e4)} min ago`}</span>` : ''}</small></span></div>
     ${ruleBanner(hb.id)}
     <div class="sh-g">${SHARE_N.map(opt).join('')}</div>

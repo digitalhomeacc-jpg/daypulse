@@ -122,7 +122,7 @@ enum Cal {
             let ev = map[k].flatMap { store.event(withIdentifier: $0) } ?? EKEvent(eventStore: store)
             if ev.title == title && ev.startDate == s && ev.endDate == e && ev.calendar == cal { continue }
             ev.calendar = cal; ev.title = title; ev.startDate = s; ev.endDate = e
-            ev.url = URL(string: "doctorme://dp#flow")
+            ev.url = URL(string: "doctorme://dp#s/flow")
             if (try? store.save(ev, span: .thisEvent, commit: false)) != nil { fresh.append((k, ev)); changed = true }
         }
         for (k, id) in map where !keep.contains(k) {

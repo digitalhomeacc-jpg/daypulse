@@ -6,7 +6,8 @@
 import { S, today, addDays, dayOf, minOfDay, hm, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt } from './tasks.js';
 import { paint } from './ledger.js';
-import { sleepHours, pgDay } from './pg27.js';
+import { sleepHours, pgDay, pgFlow, pgLinked } from './pg27.js';
+import { wakeFor, lightsOutFor, dutyOf } from './ideal.js';
 import { studyWeek } from './coach.js';
 import { setsOn, gymOn, planOf, exOf } from './body.js';
 import { score } from './analysis.js';
@@ -33,6 +34,10 @@ export function facts(d = today(), o = {}) {
   if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
   const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} goal.`);
   const pg = pgDay(d); if (pg?.duty?.mins) L.push(`Hospital duty: ${dur(pg.duty.mins)}.`);
+  // The day's fixed times, today and tomorrow: duty, PG27's study blocks, wake and lights out.
+  // Any time the coach suggests has to fit these (it once made up a bedtime and a morning study
+  // block that sat on top of the shift).
+  if (d === t) for (const x of [d, addDays(d, 1)]) { const f = fixedFacts(x, x === d ? 'Today' : 'Tomorrow'); if (f) L.push(f); }
   const wf = wxFacts(d); if (wf) L.push(wf);
   const CE = calEvents(d); if (CE.length) L.push(`Calendar: ${CE.slice(0, 8).map(e => `${e.t}${e.all ? ' (all day)' : ` ${hm(e.at)}–${hm((e.at + e.len) % 1440)}`}`).join('; ')}.`);
   const st = stepsSrc(d); if (st.v) L.push(`Steps: ${st.v.toLocaleString('en-IN')}.`);
@@ -51,6 +56,20 @@ export function facts(d = today(), o = {}) {
   // Only when asked (a question about your days): never habit counts (the brief's habit lines).
   if (o.patterns) { try { const B = brief(new Date(), 6).filter(b => b.go !== 'watch' && !(b.go === 'pattern' && b.p?.k !== 'sleep')).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
   return L.filter(x => !isPriv(x)).join('\n').slice(0, 3200);
+}
+const span = ([a, b]) => `${hm(a % 1440)}–${hm(b % 1440)}`;
+function fixedFacts(x, label) {
+  const out = [], pd = pgDay(x), segs = (pd?.planned?.segs || pd?.duty?.segs || []).filter(([a, b]) => b > a);
+  const att = pd?.att;
+  if (att === 'leave' || att === 'missed') out.push(`no duty (${att === 'leave' ? 'on leave' : 'missed'})`);
+  else if (segs.length) out.push(`duty ${segs.map(span).join(' and ')}`);
+  else if (pgLinked()) out.push('no duty planned');
+  else { const g = dutyOf(x, null, false); if (g) out.push(`usual duty hours ${span(g)}`); }
+  const F = pgFlow(x); if (F.length) out.push(`PG27 study blocks ${F.map(b => { const a = +b.from.slice(0, 2) * 60 + +b.from.slice(3, 5); return `${span([a, a + +b.m])}${b.t ? ` (${b.t})` : ''}`; }).join(', ')}`);
+  const w = wakeFor(x), o = lightsOutFor(x);
+  if (w != null) out.push(`planned wake ${hm(w)}`);
+  if (o != null) out.push(`lights out ${hm(o % 1440)}`);
+  return out.length ? `${label}'s fixed times: ${out.join('; ')}.` : '';
 }
 // A week as one line a day, for "what changed this week".
 export function weekFacts(d = today()) {
@@ -84,7 +103,7 @@ export function ask(prompt, { inst = '', kind = 'text', timeout = 60000 } = {}) 
 }
 
 /* ---------- what it's used for ---------- */
-const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm.';
+const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every time you suggest (bed, wake, study) must fit around the fixed times given (duty, study blocks, planned wake, lights out) and never overlap duty; prefer the times already given. If the facts give no times for something, say so instead of making a schedule up.';
 const ONE = (d, k) => (S.ai ||= {})[d]?.[k];
 const keep = (d, k, text) => { S.ai ||= {}; S.ai[d] = { ...(S.ai[d] || {}), [k]: { text, at: Date.now() } }; for (const x of Object.keys(S.ai)) if (x < addDays(today(), -30)) delete S.ai[x]; save({ quiet: true }); };
 export const saved = (d, k) => ONE(d, k);
@@ -92,7 +111,7 @@ export const saved = (d, k) => ONE(d, k);
 // The evening review: what went well, what slipped and why (from the times), one change for tomorrow.
 export async function review(d = today()) {
   const f = facts(d);
-  const a = await ask(`Facts about my day:\n${f}\n\nWrite my review of this day in 4 short parts: 1) What went well (1–2 sentences). 2) What slipped and the likely reason, from the times (1–2 sentences). 3) The single most useful change for tomorrow, concrete with a time. 4) One line on sleep tonight (when to be in bed to get 7.5 hours before tomorrow's first commitment, if it can be worked out).`, { inst: COACH });
+  const a = await ask(`Facts about my day:\n${f}\n\nWrite my review of this day in 4 short parts: 1) What went well (1–2 sentences). 2) What slipped and the likely reason, from the times (1–2 sentences). 3) The single most useful change for tomorrow, concrete with a time. 4) One line on sleep tonight: the bedtime that gives 7.5 hours before tomorrow's first fixed time (duty, or the planned wake), from the facts; if tomorrow has no fixed times, the planned lights out.`, { inst: COACH });
   const text = a.ok ? a.text : plainReview(d);
   keep(d, 'review', text); return { ...a, text, ai: a.ok };
 }

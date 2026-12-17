@@ -88,7 +88,7 @@ tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]')
 // Every tap that changes something can be undone. Its toast gets an Undo button; a change made
 // without a toast (outside a sheet) gets one of its own. Ticks that a second tap reverses don't.
 // What the tap was about, in a few words: its label, else its title line, else its first line of text.
-const labelOf = el => (el.getAttribute('aria-label') || el.querySelector('.t, b')?.innerText || (el.innerText || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ') || el.dataset.act || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+const labelOf = el => (el.getAttribute('aria-label') || el.querySelector('.t, b')?.innerText || (el.innerText || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ') || el.dataset.act || '').replace(/\s*\(undo last\)/i, '').replace(/\s+/g, ' ').trim().slice(0, 48);
 const SELF = /^(tk-tick|floor|sub|rep|fd-tick|sp-tick|sh-have|sh-pick|edge-done|pin-done|built-all|why-reveal|pc-tog|nav-back|go|s-rep)$/;
 export function undoNow(e) {
   const l = undoLast(e); app.render(); if (sheetOpen()) refreshSheet(); haptic(1, 'undo');
@@ -210,6 +210,9 @@ function route() {
     return;
   }
   if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { const hm = applyHealthPayload(Object.fromEntries(q)); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); app.go('health'); return; }
+  // The Routine widget: the routine playing, else Flow, where the routines sit with their steps.
+  if (name === 'rt') { closeSheet(); if (playing()) { app.go('today'); setTimeout(openPlayer, 250); } else goTo('today', 'flow', {}); return; }
+  if (name === 'flow') { closeSheet(); goTo('today', 'flow', {}); return; }
   if (name === 'play') { closeSheet(); app.go('today'); setTimeout(() => playFrom(q.get('r') || ''), 350); return; }
   if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
   // Any in-app screen, from a widget: doctorme://dp#s/gym, #s/fuel, #s/habit?id=cigs.
