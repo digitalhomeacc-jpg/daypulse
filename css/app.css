@@ -1918,3 +1918,87 @@ html.has-play.has-rest .qa-fab { bottom: calc(var(--tabbar) + var(--sab) + 132px
 .px-btns .btn { flex: 1; }
 .px-sh .btn.block { margin-top: 12px; }
 .px-sh .btn.block + .btn.block { margin-top: 6px; }
+
+/* ---------- 9.59 Visual pass: Gotham HUD hero, bat emblem, floating glass tab bar, ambient glow ---------- */
+/* Floating capsule tab bar: 60px + 8px off the home indicator. Everything that sat on the tab bar
+   (Live Pill, + button, rest bar, page padding) is offset by --tabbar, so it all clears the capsule. */
+:root { --tabbar: 76px; }
+.tabs {
+  left: 14px; right: 14px; bottom: calc(var(--sab) + 8px); height: 60px; padding: 6px; max-width: 612px; margin: 0 auto;
+  border-radius: 28px; background: rgba(12, 15, 20, .82); border: 1px solid rgba(255, 255, 255, .11); border-top: 1px solid rgba(255, 255, 255, .11);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.tabs button { height: 48px; border-radius: 22px; transition: background-color .22s var(--spring), color .2s; }
+.tabs button svg { width: 23px; height: 23px; }
+.tabs button[aria-current="page"] { background: rgba(76, 201, 192, .14); color: var(--accent); }
+/* Fades the bottom of the page under the capsule so text never sits behind clear glass. */
+body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--sab) + 40px); z-index: 30; pointer-events: none; background: linear-gradient(to top, rgba(0, 0, 0, .9), rgba(0, 0, 0, 0)); }
+
+/* Ambient top glow by the day's vibe, layered under the status-bar fade. */
+body::before {
+  height: 220px;
+  background: linear-gradient(to bottom, #000 0, #000 calc(var(--sat) * .72), rgba(0, 0, 0, 0) var(--sat)), radial-gradient(120% 100% at 50% 0, var(--vibe, rgba(76, 201, 192, .12)), rgba(0, 0, 0, 0) 70%);
+  transition: background .6s;
+}
+html[data-vibe="peak"] { --vibe: rgba(229, 184, 75, .10); }
+html[data-vibe="focus"] { --vibe: rgba(76, 201, 192, .12); }
+html[data-vibe="duty"] { --vibe: rgba(239, 68, 68, .09); }
+html[data-vibe="low"] { --vibe: rgba(148, 163, 184, .08); }
+
+/* Typography & elevation */
+:root { --text: #f3f6fb; --muted: rgba(214, 226, 236, .56); --hair: rgba(255, 255, 255, .06); --line: rgba(255, 255, 255, .06); }
+.card { padding: 16px; border-radius: 18px; border-color: var(--hair); box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset; }
+.card.flush { padding: 6px 0; }
+.num { font-variant-numeric: tabular-nums; }
+.row .t, .card h2, .fl-n b { color: var(--text); font-weight: 650; }
+.row .s, .fl-n small { color: var(--muted); }
+svg.ic.c18, .sec-l > svg.ic, .hero-hi svg.ic, .bb-h svg.ic, .px-et svg.ic, .px-badge svg.ic { width: 18px; height: 18px; stroke-width: 1.9; }
+.sec-l > svg.ic { color: var(--accent); margin-right: 6px; align-self: center; }
+
+/* Hero */
+.card.hero { display: flex; align-items: center; gap: 14px; margin: -2px 0 14px; padding: 16px; background: linear-gradient(160deg, rgba(229, 184, 75, .05), var(--surface) 55%); border-color: rgba(255, 255, 255, .08); }
+.hero-l { flex: 1; min-width: 0; }
+.hero-hi { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+.hero-hi svg.ic { color: var(--gold); }
+.hero-hi b { font-weight: 600; color: var(--muted); }
+.hero-big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.hero-big b { font-size: 32px; font-weight: 700; line-height: 1.05; color: var(--text); letter-spacing: -.03em; }
+.hero-big span { font-size: 13px; color: var(--muted); }
+.card.hero .gr-bar { margin-top: 10px; background: rgba(255, 255, 255, .07); }
+.card.hero .gr-bar i { background: linear-gradient(90deg, var(--accent), var(--gold)); }
+.bat { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 14px; position: relative; }
+.bat::after { content: ''; position: absolute; inset: -4px; }
+.bat svg { width: 68px; height: 42px; display: block; overflow: visible; transition: filter .4s; }
+.bat-fill { transition: y .6s var(--spring), height .6s var(--spring); }
+.bat-crest { fill: rgba(255, 250, 225, .85); animation: batShimmer 2.6s ease-in-out infinite; }
+@keyframes batShimmer { 0% { transform: translateX(0); opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { transform: translateX(92px); opacity: 0; } }
+.bat-pct { font-size: 11px; font-weight: 650; color: var(--gold); letter-spacing: .02em; }
+.bat.bat-full svg { filter: drop-shadow(0 0 12px rgba(229, 184, 75, .65)); }
+.bat.bat-full::before { content: ''; position: absolute; left: 50%; top: 24px; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; background: radial-gradient(circle, rgba(229, 184, 75, .22), rgba(229, 184, 75, 0) 70%); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .bat-crest { animation: none; } }
+.bb-h { display: flex; align-items: center; gap: 8px; }
+.bb-h svg.ic { color: var(--gold); }
+.bb-list .row { min-height: 48px; flex-wrap: wrap; row-gap: 6px; }
+.bb-v { font-weight: 650; }
+.bb-bar { display: block; flex-basis: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.bb-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #E5B84B, #F6D365); border-radius: 2px; }
+.bb-sheet .btn.block { margin-top: 12px; }
+
+/* Flow: now laser, tappable gaps, tinted timed blocks with a rail */
+.fl-now { margin: 4px 0 14px; }
+.fl-now::after { left: 83px; border-top: 0; height: 2px; margin-top: -1px; opacity: 1; background: linear-gradient(90deg, var(--accent), rgba(76, 201, 192, .15)); box-shadow: 0 0 10px rgba(76, 201, 192, .55); }
+.fl-now i { width: 12px; height: 12px; background: var(--accent); box-shadow: 0 0 0 4px rgba(76, 201, 192, .22), 0 0 14px var(--accent); animation: flNowPulse 1.8s ease-in-out infinite; }
+@keyframes flNowPulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(76, 201, 192, .25), 0 0 10px var(--accent); } 50% { box-shadow: 0 0 0 7px rgba(76, 201, 192, .06), 0 0 18px var(--accent); } }
+.fl-now .fl-tm { color: var(--accent); align-items: flex-end; }
+.fl-now .fl-tm b { display: inline-block; padding: 3px 7px; border-radius: 99px; background: rgba(76, 201, 192, .16); color: var(--accent); font-size: 11.5px; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(76, 201, 192, .35); }
+.fl-now .fl-nt { color: var(--accent); font-weight: 650; position: relative; z-index: 1; background: var(--bg); padding-right: 8px; justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .fl-now i { animation: none; } }
+.fl-gap .fl-gt { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border-radius: 99px; border: 1px dashed rgba(255, 255, 255, .14); color: var(--muted); font-size: 13px; transition: border-color .2s, box-shadow .2s, color .2s; }
+.fl-gap .fl-gt b { color: var(--accent); font-weight: 700; }
+.fl-gap:hover .fl-gt, .fl-gap:active .fl-gt, .fl-gap:focus-visible .fl-gt { border-color: rgba(76, 201, 192, .6); color: var(--accent); box-shadow: 0 0 14px rgba(76, 201, 192, .25); }
+.fl-gap { min-height: 44px; }
+.fl-i > .fl-b { position: relative; padding: 6px 10px 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c, var(--accent)) 8%, rgba(255, 255, 255, .015)); border-left: 3px solid var(--c, var(--accent)); }
+.fl-i.s-done > .fl-b, .fl-i.s-miss > .fl-b { background: rgba(255, 255, 255, .025); border-left-color: color-mix(in srgb, var(--c, var(--accent)) 45%, transparent); }
+.fl-i.fl-cur > .fl-b { background: color-mix(in srgb, var(--c, var(--accent)) 13%, rgba(255, 255, 255, .02)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c, var(--accent)) 30%, transparent); }
+.fl-i.fl-duty > .fl-b { --c: #38bdf8; }

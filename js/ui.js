@@ -196,6 +196,11 @@ export const ICON = {
   wave: sv('<path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>'),
   copy: sv('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>'),
   bolt: sv('<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>'),
+  // 9.59 monochrome chrome icons (headers, hero, energy): 18px via .ic.c18
+  spark: sv('<path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
+  shield: sv('<path d="M12 3.5l7 2.6v5.4c0 4.4-3 7.7-7 9-4-1.3-7-4.6-7-9V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/>'),
+  flame: sv('<path d="M12 21c-3.6 0-6-2.5-6-5.8 0-3.6 2.8-5.5 3.6-8.7 1.9 1.2 3 3 3.2 4.9.8-.6 1.4-1.6 1.6-2.8 2 1.6 3.6 4 3.6 6.6 0 3.3-2.4 5.8-6 5.8z"/>'),
+  clock: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   check: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   person: sv('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'),
   key: sv('<circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l2.5 2.5M14 8l2 2"/>'),
