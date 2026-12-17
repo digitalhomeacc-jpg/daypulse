@@ -25,6 +25,10 @@ final class SettingsModel: ObservableObject {
     @Published var placeBanner = Prefs.placeBanner { didSet { Prefs.placeBanner = placeBanner } }
     @Published var notif: UNAuthorizationStatus = .notDetermined
     @Published var ringState = ""
+    /// The last error AlarmKit gave while setting an alarm.
+    @Published var ringError: String?
+    /// What's scheduled, checked against AlarmKit and iOS (the inspector's summary row).
+    @Published var sched: [ScheduledItem] = []
     @Published var setup = SetupCheck.Report(ok: true, head: "", text: "", hasReport: false)
     /// Whether this install may use Apple Health (a free Apple ID through Sideloadly can't).
     @Published var health: Bool? = Health.allowed
@@ -33,7 +37,9 @@ final class SettingsModel: ObservableObject {
 
     func refresh() {
         ringState = Ring.stateText
+        ringError = Ring.lastError
         setup = SetupCheck.report()
+        Task { self.sched = await Alarms.scheduledItems(); self.ringError = Ring.lastError }
         Health.check { ok in self.health = ok } // asked each time: it can change in iPhone Settings
         Task {
             let st = await UNUserNotificationCenter.current().notificationSettings()
@@ -167,6 +173,7 @@ struct SettingsView: View {
             if m.ring && Ring.available && m.ringState.hasPrefix("Turned off") {
                 Button("Allow alarms in the iPhone's Settings", action: openPhoneSettings).foregroundStyle(.orange)
             }
+            scheduledLink
             DisclosureGroup("Which ones, sound, snooze, quiet hours") {
                 if m.remindDP {
                     Toggle("Timed to-dos", isOn: $nTodo)
@@ -190,6 +197,29 @@ struct SettingsView: View {
             Text("Reminders")
         } footer: {
             Text("Each reminder keeps its button (Start, Stop, Ordered, Start break) and has Snooze. Quiet hours hold every reminder except the wake alarm. Replaces the DP Alarms Shortcut and PG27's alarm Shortcut.")
+        }
+    }
+
+    /// Scheduled alarms & reminders: how many really ring, how many in all, and the next one.
+    private var scheduledLink: some View {
+        let ringing = m.sched.filter(\.confirmedInAlarmKit).count
+        let next = m.sched.first { $0.date > Date() }
+        let warn = m.ringError != nil || (m.ring && !Ring.isAuthorized)
+        return NavigationLink {
+            ScheduledAlarmsView(onChange: { m.refresh() })
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Scheduled alarms & reminders")
+                    Text("\(ringing) ringing · \(m.sched.count) total" + (next.map { " · next " + ScheduledAlarmsView.when($0.date) } ?? ""))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Spacer()
+                if warn {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        .accessibilityLabel("Some alarms can't ring")
+                }
+            }
         }
     }
 
@@ -325,6 +355,181 @@ struct SettingsView: View {
     private func minutes(_ m: Binding<Int>) -> Binding<Date> {
         Binding(get: { Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(m.wrappedValue) * 60) },
                 set: { d in let c = Calendar.current.dateComponents([.hour, .minute], from: d); m.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0) })
+    }
+}
+
+// MARK: Scheduled alarms & reminders
+
+/// Every alarm and reminder ahead, checked against what AlarmKit and iOS really hold: armed as a
+/// full-screen alarm, a notification standing in for an alarm that couldn't be set, a plain
+/// notification, or silent in quiet hours. Swipe one to cancel it.
+struct ScheduledAlarmsView: View {
+    var onChange: () -> Void = {}
+    @State private var items: [ScheduledItem] = []
+    @State private var loaded = false
+    @State private var syncing = false
+    @State private var ringState = Ring.stateText
+    @State private var ringError: String? = Ring.lastError
+
+    static let gold = Color(red: 0.96, green: 0.76, blue: 0.20)
+    static let slate = Color(red: 0.47, green: 0.53, blue: 0.62)
+    private static let hm: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
+    private static let day: DateFormatter = { let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("EEE d MMM"); return f }()
+
+    /// "07:15", "Tomorrow 07:15" or "Mon 22 Dec 07:15".
+    static func when(_ d: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return hm.string(from: d) }
+        if cal.isDateInTomorrow(d) { return "tomorrow " + hm.string(from: d) }
+        return day.string(from: d) + " " + hm.string(from: d)
+    }
+
+    var body: some View {
+        List {
+            Section { status }
+            if loaded && items.isEmpty {
+                Section { Text("Nothing scheduled.").foregroundStyle(.secondary) }
+            }
+            ForEach(groups, id: \.0) { g in
+                Section(g.0) {
+                    ForEach(g.1) { item in
+                        ScheduledRow(item: item, showDay: g.0 == "Later")
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    items.removeAll { $0.id == item.id }
+                                    Task { await Alarms.cancelItem(item); await load(); onChange() }
+                                } label: { Label("Cancel", systemImage: "trash") }
+                            }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Scheduled")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private var status: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let ok = Prefs.ring && Ring.isAuthorized
+            if !Ring.available {
+                Label("Needs iOS 26 to ring as alarms: everything comes as a notification.", systemImage: "bell")
+                    .foregroundStyle(.secondary)
+            } else if !Prefs.ring {
+                Label("Ring as alarms is off: everything comes as a notification.", systemImage: "bell")
+                    .foregroundStyle(.secondary)
+            } else {
+                Label("AlarmKit: \(ringState)", systemImage: ok ? "alarm.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ok ? Self.gold : Color.orange)
+                if !ok { Text("Until it's allowed, every reminder keeps its notification sound.").font(.caption).foregroundStyle(.secondary) }
+            }
+            if let e = ringError {
+                Label(e, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
+            Button {
+                syncing = true
+                Task {
+                    await Alarms.resetNow()
+                    await load()
+                    syncing = false
+                    onChange()
+                }
+            } label: {
+                HStack {
+                    Label("Re-sync now", systemImage: "arrow.clockwise")
+                    if syncing { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(syncing)
+        }
+        .font(.subheadline)
+        .padding(.vertical, 2)
+    }
+
+    private var groups: [(String, [ScheduledItem])] {
+        let cal = Calendar.current
+        var today: [ScheduledItem] = [], tomorrow: [ScheduledItem] = [], later: [ScheduledItem] = []
+        for i in items {
+            if i.date < Date() || cal.isDateInToday(i.date) { today.append(i) }
+            else if cal.isDateInTomorrow(i.date) { tomorrow.append(i) }
+            else { later.append(i) }
+        }
+        return [("Today", today), ("Tomorrow", tomorrow), ("Later", later)].filter { !$0.1.isEmpty }
+    }
+
+    private func load() async {
+        let got = await Alarms.scheduledItems()
+        items = got
+        ringState = Ring.stateText
+        ringError = Ring.lastError
+        loaded = true
+    }
+
+    fileprivate static func hhmm(_ d: Date) -> String { hm.string(from: d) }
+    fileprivate static func dayText(_ d: Date) -> String { day.string(from: d) }
+}
+
+private struct ScheduledRow: View {
+    let item: ScheduledItem
+    let showDay: Bool
+
+    private var state: (text: String, icon: String, color: Color) {
+        if item.confirmedInAlarmKit { return ("Armed · Full-screen", "alarm.fill", ScheduledAlarmsView.gold) }
+        if item.quiet { return ("Silent (Quiet hours)", "moon.zzz", ScheduledAlarmsView.slate) }
+        if item.ringsAsAlarm { return ("Fallback notification", "exclamationmark.triangle.fill", .orange) }
+        return ("Notification", "bell", .secondary)
+    }
+
+    private var sourceColor: Color {
+        switch item.source {
+        case "Wake": return .orange
+        case "PG27": return .indigo
+        case "Snooze": return .purple
+        default: return .teal
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(ScheduledAlarmsView.hhmm(item.date))
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                if showDay { Text(ScheduledAlarmsView.dayText(item.date)).font(.caption2).foregroundStyle(.secondary) }
+            }
+            .frame(minWidth: 62, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if !item.body.isEmpty { Text(item.body).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                HStack(spacing: 6) {
+                    SchedPill(text: item.source, icon: nil, color: sourceColor)
+                    let s = state
+                    SchedPill(text: s.text, icon: s.icon, color: s.color)
+                }
+                if let n = item.note { Text(n).font(.caption2).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SchedPill: View {
+    let text: String
+    let icon: String?
+    let color: Color
+    var body: some View {
+        HStack(spacing: 3) {
+            if let icon { Image(systemName: icon) }
+            Text(text)
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(color)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(color.opacity(0.16)))
+        .lineLimit(1)
     }
 }
 
