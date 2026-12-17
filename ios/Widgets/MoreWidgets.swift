@@ -98,7 +98,7 @@ struct DMTimerTile: View {
             Image(systemName: t.symbolName).font(.system(size: big ? 30 : 18, weight: .semibold)).foregroundStyle(color).widgetAccentable()
             Text(t.name).font(.system(size: big ? 15 : 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
             if t.isRunning, let a = t.startedAt {
-                upTimer(a).font(.system(size: big ? 22 : 13, weight: .bold, design: .rounded)).monospacedDigit().multilineTextAlignment(.center)
+                upTimer(a).font(.system(size: big ? 22 : 13, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).multilineTextAlignment(.center).widgetAccentable()
             } else {
                 Text(t.isPaused ? "Paused" : "Start").font(.system(size: big ? 13 : 11)).foregroundStyle(.secondary)
             }
@@ -233,11 +233,11 @@ struct DMGlanceView: View {
         let s = e.s, w = DMSnap.counter(s, "water"), all = Today.items(s)
         let water = WidgetUIFormat.waterCompact(w?["cnt"].int ?? 0), done = "\(all.filter(\.ok).count)/\(all.count)"
         if family == .accessoryInline {
-            Text("💧\(water) · ✓ \(done)\(s["score"].num.map { " · Day \(Int($0))" } ?? "")")
+            Text(Image(systemName: "drop.fill")) + Text(" \(water) · ") + Text(Image(systemName: "checkmark")) + Text(" \(done)\(s["score"].num.map { " · Day \(Int($0))" } ?? "")")
         } else {
             VStack(alignment: .leading, spacing: 1) {
                 Text(s["score"].num.map { "Day \(Int($0)) · \(s["lvl"].str ?? "")" } ?? "Today").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
-                Text("💧 \(water)  ·  ✓ \(done) done").font(.system(size: 13)).lineLimit(1)
+                HStack(spacing: 4) { Image(systemName: "drop.fill").font(.system(size: 10)); Text("\(water) · \(done) done").font(.system(size: 13)).lineLimit(1) }
                 if let p = s["pv"]["e"].num, p > 0, let t = s["pv"]["tk"].num {
                     Text("planned \(dur(p)) · took \(dur(t))").font(.system(size: 13)).lineLimit(1)
                 } else if let n = all.first(where: { !$0.ok }) {

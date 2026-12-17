@@ -174,7 +174,7 @@ private struct StepRow: View {
                             ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(color)
                         }
                     } else {
-                        (Text("over by ") + Text(end, style: .timer)).font(.system(size: 11, weight: .semibold)).foregroundStyle(WidgetUIPalette.warning).monospacedDigit()
+                        (Text("over by ") + Text(end, style: .timer)).font(.system(size: 11, weight: .semibold)).foregroundStyle(WidgetUIPalette.warning).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
                     }
                 }
             }
@@ -239,7 +239,7 @@ struct RoutineView: View {
     }
 
     private func bar(_ r: RoutineState) -> some View {
-        ProgressView(value: Double(r.doneCount), total: Double(max(1, r.steps.count))).tint(dmTeal)
+        ProgressView(value: Double(r.doneCount), total: Double(max(1, r.steps.count))).tint(dmTeal).widgetAccentable()
     }
 
     private func rows(_ r: RoutineState, max n: Int) -> some View {
@@ -283,7 +283,7 @@ struct RoutineView: View {
                 if r.steps.indices.contains(r.cur) && !r.finished {
                     Text(r.steps[r.cur].n).font(.system(size: 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.8)
                     if r.live && !r.paused && e.date < r.curEnd {
-                        Text(timerInterval: r.curStart...r.curEnd, countsDown: true).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(dmTeal)
+                        Text(timerInterval: r.curStart...r.curEnd, countsDown: true).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).foregroundStyle(dmTeal).widgetAccentable()
                     } else {
                         Text(r.live ? "over plan" : "\(dur(r.steps[r.cur].m)) · \(clockText(r.curStart))").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
@@ -293,6 +293,8 @@ struct RoutineView: View {
                 Spacer(minLength: 0)
                 if r.live {
                     Button(intent: TapIntent(app: "dp", kind: "routine_next")) { PlanChip(text: "Done", symbol: "checkmark", color: dmTeal, filled: true) }.buttonStyle(.plain)
+                } else if r.missed {
+                    PlanChip(text: "Missed", symbol: "xmark.circle.fill", color: WidgetUIPalette.danger)
                 } else if !r.finished {
                     Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { PlanChip(text: "Start", symbol: "play.fill", color: dmTeal, filled: true) }.buttonStyle(.plain)
                 }
@@ -393,11 +395,15 @@ private struct TLRowView: View {
                     .strikethrough(r.ok).foregroundStyle(r.ok ? .secondary : .primary)
                 if r.run && !r.ok, let ra = r.ra {
                     // Running: its own clock from when you really started, against what you planned.
-                    (Text("⏱ ") + upTimer(ra) + Text(" of \(dur(r.m))")).font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(r.color).lineLimit(1)
+                    HStack(spacing: 3) {
+                        Image(systemName: "timer").font(.system(size: 9, weight: .bold))
+                        (upTimer(ra) + Text(" of \(dur(r.m))")).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
+                    }
+                    .font(.system(size: 10, weight: .bold)).foregroundStyle(r.color)
                 } else if r.missed && !r.ok {
                     Text("\(hm(r.a))–\(hm(r.a + r.m)) · Missed").font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetUIPalette.danger).lineLimit(1)
                 } else if isNow && !r.ok && at >= r.start(at) && at < r.end(at) {
-                    ProgressView(timerInterval: r.start(at)...r.end(at), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(r.color)
+                    ProgressView(timerInterval: r.start(at)...r.end(at), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(r.color).widgetAccentable()
                 } else {
                     Text("\(hm(r.a))–\(hm(r.a + r.m)) · \(dur(r.m))\(r.steps > 0 ? " · \(r.steps) steps" : "")").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -519,7 +525,7 @@ private struct DayLeftHeader: View {
             if L.left > 0 {
                 HStack(spacing: 4) {
                     Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.72)
+                        .lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
                         .foregroundStyle(dmTeal).frame(maxWidth: 66, alignment: .leading)
                     Text("left ·").font(.system(size: 11, weight: .semibold)).lineLimit(1)
                     Image(systemName: "books.vertical.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: "#818cf8"))
@@ -555,7 +561,7 @@ private struct DayLeftHeader: View {
             HStack(spacing: 4) {
                 if L.left > 0 {
                     Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.72)
+                        .lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
                         .foregroundStyle(dmTeal).frame(maxWidth: 80, alignment: .leading)
                     Text("left till \(L.src) \(clockOf(L.end))").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                 } else {
@@ -627,7 +633,7 @@ struct DayTimelineView: View {
                 if let f {
                     let r = all[f], on = r.a <= nowM || r.run
                     Text(on ? "Now" : "Next · \(hm(r.a))").font(.system(size: 12, weight: .semibold)).widgetAccentable()
-                    Text("\(r.i) \(r.n)").font(.system(size: 14, weight: .bold)).lineLimit(1)
+                    HStack(spacing: 4) { Glyph(emoji: r.i, size: 13); Text(r.n).font(.system(size: 14, weight: .bold)).lineLimit(1) }
                     if f + 1 < all.count { Text("then \(hm(all[f + 1].a)) \(all[f + 1].n)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                 } else {
                     Text("Today").font(.system(size: 12, weight: .semibold)).widgetAccentable()

@@ -212,7 +212,7 @@ struct HabitView: View {
             VStack(alignment: .leading, spacing: 4) {
                 head(h)
                 status.font(.system(size: 11, weight: .semibold)).foregroundColor(sc).lineLimit(1).minimumScaleFactor(0.75)
-                if h.beaten > 0 { Text("🛡️ \(h.beaten) beaten today").font(.system(size: 10)).foregroundStyle(.secondary) }
+                if h.beaten > 0 { HStack(spacing: 3) { Image(systemName: "checkmark.shield.fill").font(.system(size: 9)); Text("\(h.beaten) beaten today").font(.system(size: 10)) }.foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
                 HStack(spacing: 6) { logBtn(h); urgeBtn(h, short: true) }
             }
@@ -235,8 +235,14 @@ struct HabitView: View {
     private func facts(_ h: Hab) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             if let l = h.last { (Text("Last one ") + Text(l, style: .relative) + Text(" ago")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
-            let bits = [h.beaten > 0 ? "🛡️ \(h.beaten) beaten" : nil, h.gums > 0 ? "\(h.gums) gum" : nil, h.spent > 0 ? "₹\(Int(h.spent)) today" : nil].compactMap { $0 }
-            if !bits.isEmpty { Text(bits.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+            let bits = [h.beaten > 0 ? "\(h.beaten) beaten" : nil, h.gums > 0 ? "\(h.gums) gum" : nil, h.spent > 0 ? "₹\(Int(h.spent)) today" : nil].compactMap { $0 }
+            if !bits.isEmpty {
+                HStack(spacing: 3) {
+                    if h.beaten > 0 { Image(systemName: "checkmark.shield.fill").font(.system(size: 9)) }
+                    Text(bits.joined(separator: " · ")).font(.system(size: 11)).lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -312,7 +318,7 @@ struct MoveView: View {
             switch family {
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(all[0].i) \(all[0].tag.isEmpty ? "Next move" : all[0].tag)").font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
+                    HStack(spacing: 4) { Glyph(emoji: all[0].i, size: 11); Text(all[0].tag.isEmpty ? "Next move" : all[0].tag).font(.system(size: 12, weight: .semibold)).lineLimit(1) }.widgetAccentable()
                     Text(all[0].t).font(.system(size: 13)).lineLimit(2).minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -104,7 +104,7 @@ private struct ActionChip: View {
     var body: some View {
         Label(text, systemImage: symbol).font(.system(size: 12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: 28)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.9 : 0.22)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(mode == .fullColor ? color.opacity(filled ? 0.9 : 0.22) : Color.primary.opacity(filled ? 0.20 : 0.10)))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
             .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
@@ -112,6 +112,7 @@ private struct ActionChip: View {
 
 /// The running one: its clock against its plan, filling as it goes, and Done.
 private struct LiveRow: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let live: (k: String, i: String, n: String, start: Date, plan: Double?)
     var compact = false
     var body: some View {
@@ -121,6 +122,7 @@ private struct LiveRow: View {
                 Text(live.n).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 upTimer(live.start).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
                     .multilineTextAlignment(.trailing).frame(maxWidth: 64, alignment: .trailing)
             }
             HStack(spacing: 8) {
@@ -135,7 +137,9 @@ private struct LiveRow: View {
                 Button(intent: TapIntent(app: "dp", kind: "task_done", note: live.k)) {
                     Label("Done", systemImage: "checkmark").font(.system(size: 12, weight: .bold))
                         .padding(.horizontal, 10).frame(minHeight: 26)
-                        .background(Capsule().fill(dmTeal)).foregroundStyle(.black)
+                        .background(Capsule().fill(mode == .fullColor ? dmTeal : Color.primary.opacity(0.20)))
+                        .overlay(Capsule().stroke(Color.primary.opacity(mode == .fullColor ? 0 : 0.45), lineWidth: 1))
+                        .foregroundStyle(mode == .fullColor ? Color.black : Color.primary)
                 }
                 .buttonStyle(.plain)
             }
@@ -284,9 +288,9 @@ struct NowView: View {
                     HStack(spacing: 5) {
                         Glyph(emoji: l.i, size: 13)
                         Text(l.n).font(.system(size: 13, weight: .semibold)).lineLimit(2) }
-                    upTimer(l.start).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+                    upTimer(l.start).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
                     if let p = l.plan, p > 0 {
-                        ProgressView(timerInterval: l.start...l.start.addingTimeInterval(p * 60), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(dmTeal)
+                        ProgressView(timerInterval: l.start...l.start.addingTimeInterval(p * 60), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(dmTeal).widgetAccentable()
                         Text("plan \(dur(p))").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)

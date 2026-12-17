@@ -79,7 +79,7 @@ private struct NowBtn: View {
         }
         .frame(maxWidth: .infinity, minHeight: 34)
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(color.opacity(filled && mode == .fullColor ? 0.92 : 0.22)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(mode == .fullColor ? color.opacity(filled ? 0.92 : 0.22) : Color.primary.opacity(filled ? 0.20 : 0.10)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(filled && mode != .fullColor ? 0.8 : 0), lineWidth: 1.5))
         .foregroundStyle(filled && mode == .fullColor ? Color.black : Color.primary)
     }
@@ -165,16 +165,17 @@ struct IdealNowView: View {
                     if live { Text(timerInterval: e.date...p.b, countsDown: true) + Text(" left") }
                     else { Text("in ") + Text(timerInterval: e.date...p.a, countsDown: true) }
                 }
-                .font(.system(size: 11, weight: .semibold)).monospacedDigit().multilineTextAlignment(.trailing).frame(maxWidth: 110, alignment: .trailing)
+                .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
+                .multilineTextAlignment(.trailing).frame(maxWidth: 110, alignment: .trailing)
             }
             HStack(spacing: 6) {
                 Glyph(emoji: p.i, size: 18)
                 Text(I.low && p.opt ? "\(p.t) · optional" : p.t).font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 if p.ok { Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(WidgetUIPalette.positive) }
                 Spacer(minLength: 4)
-                if let n = nx { Text("then \(n.i) \(clock(n.a))").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+                if let n = nx { HStack(spacing: 3) { Text("then"); Glyph(emoji: n.i, size: 11); Text(clock(n.a)) }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
             }
-            if live { ProgressView(timerInterval: p.a...p.b, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(p.c) }
+            if live { ProgressView(timerInterval: p.a...p.b, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(p.c).widgetAccentable() }
             Spacer(minLength: 0)
             if !p.go.isEmpty {
                 HStack(spacing: 6) {
@@ -205,14 +206,14 @@ struct IdealNowView: View {
                 }
             }
             if live {
-                ProgressView(timerInterval: p.a...p.b, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(p.c)
+                ProgressView(timerInterval: p.a...p.b, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(p.c).widgetAccentable()
                 HStack {
-                    (Text(timerInterval: e.date...p.b, countsDown: true) + Text(" left")).font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                    (Text(timerInterval: e.date...p.b, countsDown: true) + Text(" left")).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
                     Spacer()
-                    if let n = nx { Text("then \(n.i) \(n.t) \(clock(n.a))").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+                    if let n = nx { HStack(spacing: 3) { Text("then"); Glyph(emoji: n.i, size: 11); Text("\(n.t) \(clock(n.a))") }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                 }
             } else {
-                (Text("Starts in ") + Text(timerInterval: e.date...p.a, countsDown: true)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                (Text("Starts in ") + Text(timerInterval: e.date...p.a, countsDown: true)).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
             }
             context(p)
             Spacer(minLength: 0)
@@ -259,32 +260,35 @@ struct IdealNowView: View {
             }
         case "duty", "duty2":
             if let d = s["btn"].arr.first(where: { $0["k"].str == "toggle:duty" }), d["on"].bool, let a = d["a"].num {
-                HStack(spacing: 4) { Text("🏥 On the Duty timer").font(.system(size: 12, weight: .semibold)); Spacer(); upTimer(Date(ms: a)).font(.system(size: 13, weight: .bold)).monospacedDigit() }
+                HStack(spacing: 4) { Glyph(emoji: "🏥", size: 12); Text("On the Duty timer").font(.system(size: 12, weight: .semibold)).lineLimit(1); Spacer(); upTimer(Date(ms: a)).font(.system(size: 13, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable() }
             }
         case "block1", "block2", "studyA", "studyB", "rev":
             let f = pg["focus"]
             if !f.isNil, f["run"].bool, let a = f["a"].num {
-                HStack(spacing: 4) { Text("📚 \(f["n"].str ?? "Focus")").font(.system(size: 12, weight: .semibold)); Spacer(); upTimer(Date(ms: a)).font(.system(size: 13, weight: .bold)).monospacedDigit() }
+                HStack(spacing: 4) { Glyph(emoji: "📚", size: 12); Text(f["n"].str ?? "Focus").font(.system(size: 12, weight: .semibold)).lineLimit(1); Spacer(); upTimer(Date(ms: a)).font(.system(size: 13, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable() }
             } else if let n = pg["rv"].arr.first(where: { !$0["ok"].bool && (p.k == "block1" || p.k == "studyA" ? $0["kind"].str == "new" : true) }) {
-                contextLine("\(n["kind"].str == "rev" ? "🔁" : "🎬") \(n["t"].str ?? "")", n["s"].str ?? "")
+                contextLine(n["kind"].str == "rev" ? "🔁" : "🎬", n["t"].str ?? "", n["s"].str ?? "")
             }
         case "breakfast", "lunch", "dinner", "snack":
             let f = s["fuel"], pv = f["p"].num ?? 0, pgl = max(1, f["pg"].num ?? 140)
             VStack(alignment: .leading, spacing: 2) {
-                Text("🍗 \(Int(pv)) of \(Int(pgl)) g protein").font(.system(size: 12, weight: .semibold))
-                ProgressView(value: min(1, pv / pgl)).tint(WidgetUIPalette.positive)
+                HStack(spacing: 4) { Glyph(emoji: "🍗", size: 12); Text("\(Int(pv)) of \(Int(pgl)) g protein").font(.system(size: 12, weight: .semibold)) }
+                ProgressView(value: min(1, pv / pgl)).tint(WidgetUIPalette.positive).widgetAccentable()
             }
         case "gym":
             let g = s["gym"], ex = g["ex"].arr, cur = g["cur"].int
-            if cur >= 0 && cur < ex.count { contextLine("🏋️ \(ex[cur]["n"].str ?? "")", "\(g["sets"].int) sets so far") }
+            if cur >= 0 && cur < ex.count { contextLine("🏋️", ex[cur]["n"].str ?? "", "\(g["sets"].int) sets so far") }
         default:
             EmptyView()
         }
     }
 
-    private func contextLine(_ a: String, _ b: String) -> some View {
+    private func contextLine(_ icon: String, _ a: String, _ b: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(a).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            HStack(spacing: 4) {
+                Glyph(emoji: icon, size: 12)
+                Text(a).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            }
             if !b.isEmpty { Text(b).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)

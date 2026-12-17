@@ -59,7 +59,7 @@ private struct ExamClock: View {
             }
             if at > now {
                 Text(timerInterval: now...c.turn, countsDown: true).font(.system(size: size * 0.42, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(exColor)
+                    .lineLimit(1).minimumScaleFactor(0.72).foregroundStyle(exColor).widgetAccentable()
             } else {
                 Text("Today, from 9:00").font(.system(size: size * 0.38, weight: .semibold)).foregroundStyle(exColor)
             }
@@ -76,18 +76,18 @@ private struct ExamRow: View {
     let n: String, at: Date, now: Date, icon: String
     var body: some View {
         let c = Countdown(to: at, from: now)
-        HStack(spacing: 8) {
-            Glyph(emoji: icon, size: 15)
+        HStack(spacing: 5) {
+            Glyph(emoji: icon, size: 13)
             VStack(alignment: .leading, spacing: 0) {
-                Text(n).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(dayLine(at)).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(n).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.78).layoutPriority(1)
+                Text(dayLine(at)).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 0) {
-                Text("\(c.days)d").font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                Text("\(c.days)d").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
                 if at > now {
-                    Text(timerInterval: now...c.turn, countsDown: true).font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(exColor).multilineTextAlignment(.trailing).frame(maxWidth: 60, alignment: .trailing)
+                    Text(timerInterval: now...c.turn, countsDown: true).font(.system(size: 9.5, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
+                        .foregroundStyle(exColor).multilineTextAlignment(.trailing).frame(maxWidth: 50, alignment: .trailing)
                 }
             }
         }
@@ -133,23 +133,25 @@ struct ExamView: View {
                 ExamClock(at: main.at, now: e.date, size: 36)
                 Spacer(minLength: 0)
                 Text(dayLine(main.at)).font(.system(size: 10)).foregroundStyle(.secondary)
-                if let g = gt { Text("🎯 GT in \(Countdown(to: g, from: e.date).days)d").font(.system(size: 10, weight: .semibold)).lineLimit(1) }
+                if let g = gt { HStack(spacing: 3) { Glyph(emoji: "🎯", size: 10); Text("GT in \(Countdown(to: g, from: e.date).days)d").font(.system(size: 10, weight: .semibold)).lineLimit(1) } }
             }
         case .systemMedium:
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
-                    DMKicker(text: main.n, color: exColor)
+                    Text(main.n.uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.3).foregroundStyle(exColor).lineLimit(1).minimumScaleFactor(0.72)
                     Spacer(minLength: 0)
-                    ExamClock(at: main.at, now: e.date, size: 38)
+                    ExamClock(at: main.at, now: e.date, size: 32)
                     Spacer(minLength: 0)
-                    Text(dayLine(main.at)).font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text(dayLine(main.at)).font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
                 }
+                .frame(width: 116, alignment: .leading)
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(rest.prefix(2).enumerated()), id: \.offset) { _, x in ExamRow(n: x.n, at: x.at, now: e.date, icon: "📝") }
                     if let g = gt, rest.count < 2 { ExamRow(n: "GT rehearsal", at: g, now: e.date, icon: "🎯") }
                     if rest.isEmpty && gt == nil { fitLine }
                     Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         default:
             VStack(alignment: .leading, spacing: 8) {
@@ -176,7 +178,8 @@ struct ExamView: View {
     /// Weeks and Sundays left: what a countdown in days hides.
     private func weeksBar(_ at: Date) -> some View {
         let days = Countdown(to: at, from: e.date).days
-        let sundays = (0...max(0, days)).filter { Calendar.current.component(.weekday, from: e.date.addingTimeInterval(Double($0) * 86400)) == 1 }.count
+        let cal = Calendar.current
+        let sundays = days > 0 ? (0..<days).filter { cal.component(.weekday, from: cal.date(byAdding: .day, value: $0, to: e.date) ?? e.date) == 1 }.count : 0
         return HStack(spacing: 10) {
             Text("\(days / 7) weeks \(days % 7)d").font(.system(size: 12, weight: .semibold))
             Text("\(sundays) Sundays").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
@@ -207,7 +210,7 @@ struct ExamView: View {
                     Spacer()
                     if e.s["qGoal"].int > 0 { Text("\(e.s["q"].int)/\(e.s["qGoal"].int) Q").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary) }
                 }
-                ProgressView(value: min(1, d / g)).tint(exColor)
+                ProgressView(value: min(1, d / g)).tint(exColor).widgetAccentable()
             }
         }
     }
