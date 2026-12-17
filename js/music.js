@@ -13,11 +13,13 @@ let last, waiting = null;
 export function playStudy() {
   const M = musicSet();
   if (M.pl) post('music', { op: 'play', id: M.pl, sh: !!M.sh });
-  else if (M.sp) location.href = M.sp.replace(/^https:\/\/open\.spotify\.com\/(playlist|album)\/([A-Za-z0-9]+).*$/, 'spotify:$1:$2');
+  else if (M.sp) location.href = M.sp.replace(/^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([A-Za-z0-9]+).*$/i, 'spotify:$1:$2');
 }
 export const pauseStudy = () => { if (musicSet().pl) post('music', { op: 'pause' }); };
+// One question at a time: a second tap while it's asking waits for the same answer.
+let asking = null;
 export function listPlaylists() {
-  return new Promise(res => { waiting = res; post('music', { op: 'list' }); setTimeout(() => { if (waiting === res) { waiting = null; res({ ok: false, why: 'No answer from the app' }); } }, 15000); });
+  return asking ||= new Promise(res => { const done = r => { waiting = null; asking = null; res(r); }; waiting = done; post('music', { op: 'list' }); setTimeout(() => { if (waiting === done) done({ ok: false, why: 'No answer from the app' }); }, 15000); });
 }
 window.__dmMusic = r => {
   if (r?.op === 'list' && waiting) { const f = waiting; waiting = null; f(r); return; }

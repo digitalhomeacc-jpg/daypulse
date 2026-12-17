@@ -232,14 +232,14 @@ ACT['ls-alt'] = el => { E.s.alt = el.dataset.v; refreshSheet(); };
 const editDone = (hb, msg) => { apply(hb); closeSheet(); haptic(2); commit(); toast(msg); };
 ACT['ls-save'] = () => {
   const hb = habit(E.id), L = ladOf(hb); if (!L) return closeSheet();
-  const s = { ...E.s }; if (s.weeks <= 1) s.c1 = s.c0; if (s.g0 == null) { delete s.g0; delete s.g1; }
+  const s = { ...E.s }; if (s.weeks <= 1) { s.c1 = s.c0; if (s.g0 != null) s.g1 = s.g0; } if (s.g0 == null) { delete s.g0; delete s.g1; } // one week: one allowance, gum too
   if (s.alt === 'darts' && !habit('darts')) S.lists.habits.push({ id: 'darts', name: 'Darts', alias: 'Break · D', icon: '🎯', color: '#22c55e', cap: Math.max(1, Math.round(+L.dcap || 1)), xp: 10, cost: 10, mins: 7, unit: 'stick', step: 1, action: true, swFor: hb.id });
   if (E.isNew) L.stages.push(s); else L.stages[E.i] = s;
   editDone(hb, `Saved: ${stName(s)}`);
 };
 ACT['ls-move'] = el => { const hb = habit(E.id), L = ladOf(hb), i = E.i, j = i + +el.dataset.d; if (!L || j < 0 || j >= L.stages.length) return; const a = L.stages; [a[i], a[j]] = [a[j], a[i]]; if (L.i === i) L.i = j; else if (L.i === j) L.i = i; E.i = j; touch('lists'); commit(); refreshSheet(); };
 ACT['ls-on'] = () => { const hb = habit(E.id), L = ladOf(hb); if (!L) return; const s = L.stages[E.i]; if (s.on === false) delete s.on; else { if (L.stages.filter(x => x.on !== false).length <= 1) return toast('A plan needs one stage.'); s.on = false; if (L.i === E.i) { const j = onIdx(L, E.i, 1) ?? onIdx(L, E.i, -1); L.i = j; L.mon = mondayOf(today()); L.since = today(); } } editDone(hb, s.on === false ? `Skipping ${stName(s)}` : `Using ${stName(s)} again`); };
-ACT['ls-del'] = () => { const hb = habit(E.id), L = ladOf(hb); if (!L) return; if (L.stages.length <= 1) return toast('A plan needs one stage. Stop the plan instead.'); if (!confirm('Delete this stage?')) return; const [s] = L.stages.splice(E.i, 1); if (L.i > E.i) L.i--; else if (L.i === E.i) { L.i = Math.min(E.i, L.stages.length - 1); L.mon = mondayOf(today()); L.since = today(); } editDone(hb, `Deleted: ${stName(s)}`); };
+ACT['ls-del'] = () => { const hb = habit(E.id), L = ladOf(hb); if (!L) return; if (L.stages.length <= 1) return toast('A plan needs one stage. Stop the plan instead.'); if (!confirm('Delete this stage?')) return; const [s] = L.stages.splice(E.i, 1); if (L.i > E.i) L.i--; else if (L.i === E.i) { L.i = Math.min(E.i, L.stages.length - 1); if (L.stages[L.i]?.on === false) L.i = onIdx(L, L.i - 1, 1) ?? onIdx(L, L.i + 1, -1) ?? L.i; /* never onto a skipped stage */ L.mon = mondayOf(today()); L.since = today(); } editDone(hb, `Deleted: ${stName(s)}`); };
 
 /* ---------- the plan screen ---------- */
 SCREENS.quitplan = {

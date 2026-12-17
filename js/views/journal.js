@@ -108,7 +108,7 @@ SCREENS.jtheme = {
     const line = d => { const t = textOf(d), m = t.split(/(?<=[.!?\n;])\s+/).find(x => T[3].test(x)) || t; return clip(m, 150); };
     return `${stats([[s.yes.length, 'pages'], [s.yes.length + s.no.length ? pct(s.yes.length / (s.yes.length + s.no.length)) : '–', 'of your pages'], [s.yes[0] ? dayName(s.yes[0]) : '–', 'last time']])}
       ${s.cmp.length ? group('Those days, against your other written days', s.cmp.map(c => row({ key: `jtc-${c.m}`, icon: c.M.i, title: c.M.n, sub: `${c.na} vs ${c.nb} days`, value: `<span class="${Math.abs(c.eff) < 0.25 ? '' : c.eff > 0 ? 'good-t' : 'bad-t'}">${themeLine(c).split(': ')[1].replace(' on those days vs ', ' vs ').replace(' on the rest', '')}</span>`, chev: false })), 'jt-c') : say('Two pages on each side and the numbers on those days show up here.', 'jt-w')}
-      ${sec('Weeks you wrote about it', 'jt-w12', '12 weeks')}${card(bars(wk, { color: 'var(--violet)', tip: v => plural(v, 'page') }), 'jt-b')}
+      ${sec('Weeks you wrote about it', 'jt-w12', '12 weeks')}${card(bars(wk, { color: 'var(--violet)', tip: v => plural(v, 'page'), label: i => i === 11 ? 'This week' : `Week to ${fmtDay(addDays(today(), -7 * (11 - i)))}` }), 'jt-b')}
       ${group('The pages', s.yes.slice(0, 30).map(d => row({ id: 'jday', p: { d }, key: `jtd-${d}`, icon: MOODS[(peekDay(d)?.mood || 3) - 1][1], title: dayName(d), sub: veil(h(line(d))) })), 'jt-d')}
       ${note('Read from your own words: the win, what was hard, the page and your answers. Each number is the average on days you wrote about it against the days you wrote about something else.')}`;
   },

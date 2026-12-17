@@ -16,7 +16,7 @@ export const tonightOf = () => lateNight() ? addDays(today(), -1) : today();
 export const tomorrowOf = () => lateNight() ? today() : addDays(today(), 1);
 export const onDay = (r, d) => r.from <= d && (!r.to || d <= r.to);
 export const rulesOn = (d = today()) => [...rules().filter(r => onDay(r, d)), ...ladRules(d)];
-const findRule = id => rules().find(x => x.id === id) || ladRules().find(x => x.id === id);
+const findRule = (id, d = today()) => rules().find(x => x.id === id) || ladRules(d).find(x => x.id === id); // a plan's rule as on that day
 const SOCIAL = new Set(['gang', 'poker']);
 const watchable = () => active('habits').filter(x => !x.vault);
 const watchedHabit = r => { const x = r.hb && habit(r.hb); return x && !x.vault ? x : null; };
@@ -39,7 +39,7 @@ export function breaches(r, d = today()) {
   const mo = watchedMoment(r);
   if (mo) {
     const m = blockMinsOn(mo.id, d), max = +r.max || 0;
-    if (m > max || (max === 0 && m > 0)) { const first = S.blocks.find(b => b.c === mo.id && (b.b == null ? Date.now() : b.b) > dayStart(d) && b.a < dayStart(addDays(d, 1)));
+    if (m > max || (max === 0 && m > 0)) { const first = S.blocks.filter(b => b.c === mo.id && (b.b == null ? Date.now() : b.b) > dayStart(d) && b.a < dayStart(addDays(d, 1))).sort((x, y) => x.a - y.a).pop(); // the latest: the one that went over
       return [{ id: first?.id, at: first?.a, txt: `${showName(mo)} ${dur(m)}${max ? ` (limit ${dur(max)})` : ''}${running()?.c === mo.id ? ' · running now' : ''}` }]; }
   }
   return [];
@@ -150,9 +150,9 @@ ACT['rl-save'] = () => {
   haptic(2); commit();
   toast(o.from <= today() ? `📌 Rule for today: ${o.text}` : `📌 ${o.from === addDays(today(), 1) ? 'From tomorrow' : `From ${fmtDay(o.from)}`}: ${o.text}. It'll be at the top of Today.`);
 };
-ACT['rl-stop'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r) return; S.lists.rules = rules().map(x => x.id === r.id ? { ...x, to: today() } : x); touch('lists'); R = null; closeSheet(); commit(); toast(`Stopped after today: ${r.text}`); };
-ACT['rl-del'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r || !confirm('Delete this rule and its record?')) return; S.lists.rules = rules().filter(x => x.id !== r.id); touch('lists'); R = null; closeSheet(); commit(); toast(`Deleted: ${r.text}`); };
-ACT['rl-v'] = el => { const r = findRule(el.dataset.id), d = el.dataset.d || today(); if (!r) return; day(d).c[`rl:${r.id}`] = +el.dataset.v; stampDay(d); haptic(+el.dataset.v ? 2 : 1); commit(); toast(+el.dataset.v ? `Kept: ${r.text}` : `Noted. ${r.to && r.to > d ? 'Tomorrow counts too.' : 'Write tomorrow\'s rule tonight.'}`); };
+ACT['rl-stop'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r) return; S.lists.rules = rules().map(x => x.id === r.id ? { ...x, to: today() } : x); touch('lists'); const back = viaBack; R = null; if (back) sheetBack(); else closeSheet(); commit(); toast(`Stopped after today: ${r.text}`); };
+ACT['rl-del'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r || !confirm('Delete this rule and its record?')) return; S.lists.rules = rules().filter(x => x.id !== r.id); touch('lists'); const back = viaBack; R = null; if (back) sheetBack(); else closeSheet(); commit(); toast(`Deleted: ${r.text}`); };
+ACT['rl-v'] = el => { const d = el.dataset.d || today(), r = findRule(el.dataset.id, d); if (!r) return; day(d).c[`rl:${r.id}`] = +el.dataset.v; stampDay(d); haptic(+el.dataset.v ? 2 : 1); commit(); toast(+el.dataset.v ? `Kept: ${r.text}` : `Noted. ${r.to && r.to > d ? 'Tomorrow counts too.' : 'Write tomorrow\'s rule tonight.'}`); };
 ACT['rl-noask'] = () => { const d = tonightOf(); day(d).c.rlask = 1; stampDay(d); commit(); };
 
 /* ---------- before and after a log ---------- */

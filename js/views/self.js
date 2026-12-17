@@ -55,7 +55,7 @@ SCREENS.self = {
   render() {
     const t = today(), y = addDays(t, -1), s = score(t), sy = score(y), past = pastDays(30).map(d => ({ d, v: score(d)?.v })).filter(x => x.v != null);
     const a30 = avg(past.map(x => x.v)), best = past.slice().sort((a, b) => b.v - a.v)[0], rank = sy ? past.filter(x => x.v > sy.v).length + 1 : null;
-    const qT = openQs(t), qY = openQs(y), W = dutyLog(30), R = reasons(90), rk = Object.entries(R).sort((a, b) => b[1].n - a[1].n)[0];
+    const qT = openQs(t), qY = openQs(y), W = dutyLog(30), R = reasons(90), rk = Object.entries(R).filter(([k]) => QL[k]).sort((a, b) => b[1].n - a[1].n)[0]; // only reasons this version knows (an old or newer answer is skipped)
     const hd = drivers('score'), top = hd?.ok.find(x => strength(x.eff) !== 'none');
     const line = sy && a30 != null ? `Yesterday scored <b class="${scoreTone(sy.v)}">${sy.v}</b>, ${rank === 1 ? 'your best day of the month' : `${ord(rank)} best of ${past.length}`}. Your usual is ${Math.round(a30)}.` : 'Each finished day gets a score out of 100: duty, study, the caps, sleep, gym, fuel, the Floor and screens.';
     return `${stats([[s ? s.v : '–', 'today so far', scoreTone(s?.v)], [sy ? sy.v : '–', 'yesterday', scoreTone(sy?.v)], [a30 == null ? '–' : Math.round(a30), 'usual, 30 days'], [best ? best.v : '–', 'best, 30 days']])}

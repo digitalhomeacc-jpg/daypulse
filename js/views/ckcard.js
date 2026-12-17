@@ -1,7 +1,7 @@
 // The hourly check-in on Today: one past hour at a time, oldest first, answered in one tap.
 import { S, h, hm, dur, showName } from '../core.js';
 import { haptic, toast } from '../ui.js';
-import { ACT, commit } from '../act.js';
+import { ACT, commit, later } from '../act.js';
 import { openHours, choices, matchAnswer, answer, answerSplit, skipHour } from '../checkin.js';
 import { aiState, parseCheckin } from '../ai.js';
 
@@ -20,18 +20,27 @@ export function ckCard() {
 const done = msg => { if (!msg) return; haptic(); commit(); toast(msg); };
 ACT['ck-pick'] = el => done(answer(+el.dataset.h, { k: el.dataset.k, id: el.dataset.id || null }));
 ACT['ck-save'] = async el => {
-  const v = document.querySelector('[data-in="ck-txt"]')?.value || '', a = matchAnswer(v), hr = +el.dataset.h;
+  const inp = document.querySelector('[data-in="ck-txt"]'), v = inp?.value || '', a = matchAnswer(v), hr = +el.dataset.h;
   if (!a) { toast('Type what you were doing, or tap one above'); return; }
+  // Saved: the box empties (it keeps its text while focused otherwise) and the keyboard goes.
+  const clear = () => { if (inp) { inp.value = ''; inp.blur(); } };
   // Several things in your own words ("lecture till 2:20, then a nap"): the on-device model splits
   // them, each takes its own part of the hour. Without the model, the whole hour goes to the words.
   if (a.k === 'new' && SPLIT.test(v) && aiState().ok) {
-    el.disabled = true; el.textContent = '…';
-    const r = await parseCheckin(v, hm(hr), hm(hr + 60));
-    const one = r.ok && r.list.length === 1 ? matchAnswer(r.list[0].what) : null;
-    const msg = r.ok && r.list.length > 1 ? answerSplit(hr, r.list) : one && one.k !== 'new' ? answer(hr, one) : null;
-    if (msg) { done(msg); return; }
+    const was = el.textContent; el.disabled = true; el.textContent = '…';
+    // After the wait, still one undoable change with its own Undo.
+    const run = fn => (later.wrap ? later.wrap('Check-in', fn) : fn());
+    let msg = null;
+    try {
+      const r = await parseCheckin(v, hm(hr), hm(hr + 60));
+      const one = r.ok && r.list.length === 1 ? matchAnswer(r.list[0].what) : null;
+      if (r.ok && r.list.length > 1) run(() => { msg = answerSplit(hr, r.list); done(msg); });
+      else if (one && one.k !== 'new') run(() => { msg = answer(hr, one); done(msg); });
+      if (!msg) run(() => done(answer(hr, a)));
+      clear(); return;
+    } catch (e) { console.warn(e); run(() => done(answer(hr, a))); clear(); return; } finally { el.disabled = false; el.textContent = was; }
   }
-  done(answer(hr, a));
+  clear(); done(answer(hr, a));
 };
 const SPLIT = /\b(then|and|till|until|after|before|from)\b|,|\d/i;
 ACT['ck-skip'] = el => { skipHour(+el.dataset.h); haptic(); commit(); };

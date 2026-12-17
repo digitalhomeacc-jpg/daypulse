@@ -23,7 +23,7 @@ export function neetCards() {
       <p class="small muted" style="margin:6px 0 10px">${g.sp ? `${plural(g.sp, 'sprint')} of 50 minutes today. ` : ''}A Q-bank or PYQ session in PG27 asks for the count when it ends.</p>
       <div class="hstack">${link('focus:qbank-sp', '▶︎ 50/10 sprints', 'primary')}${link('focus:qbank', 'Q-bank')}${link('focus:pyq', 'PYQs')}</div>`, 'nq-c')}` : '';
   const tCard = T.length ? `${sec('Tests', 'nt', `last ${T.length}`)}${card(`<div class="hstack"><span class="grow"><b>${pct(tr.last.f)}</b> <span class="muted small">last, ${fmtDay(tr.last.d)}</span></span>${tr.delta != null ? `<b class="num ${tr.delta >= 0 ? 'good-t' : 'bad-t'}">${tr.delta >= 0 ? '↑' : '↓'}${Math.abs(tr.delta)}</b><small class="muted">&nbsp;vs the 3 before</small>` : ''}</div>
-      ${T.length >= 2 ? line(T.map(x => Math.round(x.f * 100)), { ht: 110, color: 'var(--blue)', fmt: v => `${v}%`, tip: v => `${v}% of max` }) : ''}`, 'nt-c')}
+      ${T.length >= 2 ? line(T.map(x => Math.round(x.f * 100)), { ht: 110, color: 'var(--blue)', fmt: v => `${v}%`, tip: v => `${v}% of max`, label: i => fmtDay(T[i].d) }) : ''}`, 'nt-c')}
     ${W.length ? group('Where the marks go', W.map((x, i) => row({ key: `nw-${i}`, icon: i ? '•' : '🎯', title: h(x.sj), sub: `${x.lost} marks lost to wrong answers${x.acc != null ? ` · ${pct(x.acc)} right` : ''}`, value: '' })), 'nw') : ''}` : '';
   const dCard = D.n ? card(`<div class="hstack"><span class="em">🔁</span><span class="grow"><b>${plural(D.n, 'revision')} due today</b><small class="muted" style="display:block">${D.over ? `${D.over} overdue · ` : ''}about ${dur(D.m)}</small></span>${link('revs', 'Open')}</div>`, 'nd') : '';
   return `${dCard}${qCard}${tCard}`;
