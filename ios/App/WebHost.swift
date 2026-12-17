@@ -6,6 +6,7 @@ import UIKit
 import WebKit
 import WidgetKit
 import SwiftUI
+import UserNotifications
 
 private final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
@@ -193,6 +194,21 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             if let ids = d["ids"] as? [String] { Store.ack(ids) }
         case "settings":
             openSettings()
+        case "rest":
+            // The gym's rest between sets: a notification when it's up, so a locked iPhone (and the
+            // Watch) still says "Go". In the app the page's own bar dings instead. at = 0 cancels it.
+            let c = UNUserNotificationCenter.current()
+            c.removePendingNotificationRequests(withIdentifiers: ["dmrest"])
+            guard let at = d["at"] as? Double, at > 0 else { return }
+            let s = at / 1000 - Date().timeIntervalSince1970
+            guard s > 1 else { return }
+            let n = UNMutableNotificationContent()
+            n.title = (d["title"] as? String) ?? "Rest's up"
+            n.body = (d["body"] as? String) ?? ""
+            n.sound = .default
+            n.interruptionLevel = .timeSensitive
+            n.userInfo = ["app": "dp"]
+            c.add(UNNotificationRequest(identifier: "dmrest", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: s, repeats: false)))
         case "haptic":
             // The page's events (log, done, floor, undo…) play the pattern chosen in Settings → Haptics.
             Haptics.play((d["k"] as? String) ?? (d["p"] as? String) ?? "log")

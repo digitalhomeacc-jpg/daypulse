@@ -14,7 +14,7 @@ import { ACT, INPUT, CHANGE, commit, app } from './act.js';
 import { push } from './nav.js';
 import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
 import { isAdded, addBtn } from './install.js';
-import { kcalGoal, setsOn } from './body.js';
+import { kcalGoal, setsOn, gymOn, nextPlan, planOf, planList, startPlan } from './body.js';
 import { confetti } from './motion.js';
 
 /* ---------- which timer a task belongs to ---------- */
@@ -150,6 +150,9 @@ export function startTask(key, at = Date.now()) {
   // Back-dated ("on it since 8:00"): never before a timer that was running.
   if (r && !r.task) at = Math.max(at, r.a + 6e4);
   if (m) { if (running()?.c === m.id) { const x = stopMoment(at); x.u = Date.now(); } const b = startMoment(m.id, at); b.task = key; b.u = Date.now(); }
+  // A planned gym session: its workout loads (exercises, sets, reps, rest between sets) and the
+  // Gym timer runs the whole session. Unplanned, the Gym tile is just the timer.
+  if (m?.id === 'gym') gymPlanFor(t, d, true);
   else { day(d).run = { k: key, a: at }; stampDay(d); }
   return t;
 }
@@ -283,6 +286,7 @@ ACT['tk-play'] = el => {
   if (lt?.key === key) { stopTask(true); haptic(2); commit(); return; }
   if (isDone(today(), key)) untick(today(), key);
   const t = startTask(key); haptic(2); commit();
+  if (t && timerOf(t.it)?.id === 'gym' && gymOn(today()).length) { const P = gymPlanFor(t); toast(`🏋️ ${P ? P[1] : t.name}: first exercise up. Log a set, the rest timer starts.`); setTimeout(() => push('gym'), 60); return; }
   if (t) toast(`${timerOf(t.it)?.icon || '⏱'} ${t.name}${t.est ? ` · planned ${dur(t.est)}` : ''}. Go.`);
 };
 ACT['tk-pause'] = () => { const k = stopTask(false); haptic(); commit(); if (k && !running()?.task) { /* toast comes from the timer hook or here */ const x = taskBy(today(), k); if (x && !x.it.m && !timerOf(x.it)) toast(`Paused · ${x.name} · ${dur(tookOf(today(), k))} so far`); } };
@@ -579,7 +583,11 @@ export function autoProg(it, d) {
     case 'protein': { const v = protein(d); return P(v, a.v, `${v} of ${a.v} g`, 'your meals'); }
     case 'water': { const v = water(d); return P(v, a.v, `${(v / 1000).toFixed(1)} of ${(a.v / 1000).toFixed(1)} L`, 'your water'); }
     case 'sleep': { const s = sleepHours(d), v = s ? Math.round(s.h * 60) : 0; return P(v, a.v, s ? `${dur(v)} of ${dur(a.v)}` : 'No night yet', s?.src || 'Apple Watch'); }
-    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.wcount || 0, g = setsOn(d); return { ...P(m >= 20 || w > 0 || g > 0 ? 1 : 0, 0, g ? `${g} sets logged` : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
+    case 'gym': { const m = paint(d).totals.gym || 0, w = +S.health[d]?.wcount || 0, g = setsOn(d);
+      // A workout in progress isn't done until its last exercise is (or the timer stops).
+      const G = gymOn(d), plan = peekDay(d)?.gymT && G.length, all = plan && G.every(e => (e.s || []).length >= (e.t?.sets || 3)), live = running()?.c === 'gym' && d === today();
+      if (plan && live && !all) { const n = G.filter(e => (e.s || []).length >= (e.t?.sets || 3)).length; return P(n, G.length, `${n} of ${G.length} exercises`, 'Gym log'); }
+      return { ...P(all || (!live && (m >= 20 || w > 0 || g > 0)) ? 1 : 0, 0, g ? `${g} sets logged` : m ? `${dur(m)} on the Gym timer` : w ? 'Workout on the Watch' : 'Not yet', g ? 'Gym log' : w ? 'Apple Watch' : 'Gym timer') }; }
     case 'duty': { const x = dutyAttend(d); return { ...P(x?.s === 'in' ? 1 : 0, 0, x ? (x.s === 'in' ? (x.part ? `On duty ${dur(x.part.mins)}` : 'On duty') : x.s === 'leave' ? 'On leave' : 'Missed') : 'No answer in PG27 yet', x?.src === 'timer' ? 'Duty timer' : 'PG27') }; }
   }
   return null;
@@ -690,7 +698,7 @@ function cleanRepeat(R, name = R.name) {
   if (!x.id) { x.id = uid(); x.start = today(); }
   delete x.iconPick; delete x.pausePick;
   if (!x.at) { delete x.at; delete x.alarm; delete x.order; } if (!(+x.order > 0)) delete x.order; if (x.when !== 'wake') delete x.when; if (x.noauto !== 1) delete x.noauto; if (x.alarm == null || +x.alarm === 10) delete x.alarm;
-  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
+  if (!x.m) delete x.m; if (!x.est) delete x.est; if (!x.gp || x.gp === 'next' || timerOf(x)?.id !== 'gym') delete x.gp; if (!x.items?.length) delete x.items; if (!x.steps?.length) delete x.steps; if (!x.n) delete x.n; if (!x.days?.length) delete x.days; if (!x.pause || x.pause <= today()) delete x.pause;
   if (isRoutine(x)) { x.est = routineMin(x); x.autoEst = 1; }
   if (!x.icon) x.icon = timerOf(x)?.icon || '🔁';
   return x;
@@ -735,11 +743,20 @@ function repeatView() {
     <div class="chips flat" style="margin:8px 0 12px">${EST.map(n => chip(+R.est === n, 'rp-est', n, dur(n))).join('')}<label class="chip mins${nE ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="rp-mins" value="${nE ? R.est : ''}" placeholder="Other"> min</label></div>`}
     <div class="lbl">Its timer on the Map</div>
     <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No timer')}</div>
+    ${timerOf(R)?.id === 'gym' ? gymBox(R.gp, 'rp-gp') : ''}
     <div class="lbl">${R.items?.length || R.steps?.length ? 'Floor items in it' : 'Make it a routine: pick its Floor items'}</div>
     <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
     ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your steps (iPhone, Watch or PG27)', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'the Gym timer, your sets, or a Watch workout (or tap ✓ Done)', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
+}
+// A gym to-do: which workout it runs. Starting it loads the exercises, then it's set → rest → set,
+// exercise by exercise, on the Gym screen; the Strength timer runs the whole session.
+export function gymBox(gp, act) {
+  const v = gp || 'next', np = nextPlan(), chip = (on, a, k, label) => `<button class="chip${on ? ' on' : ''}" data-act="${a}" data-v="${h(k)}">${label}</button>`;
+  return `<div class="lbl">Workout</div>
+    <div class="chips flat" data-key="gp-box" style="margin:8px 0 6px">${chip(v === 'next', act, 'next', `🔁 Next in rotation · ${h(np[1])}`)}${planList().filter(p => p[0] !== np[0] || v === p[0]).map(p => chip(v === p[0], act, p[0], `${p[3] ? '⭐ ' : ''}${h(p[1])}`)).join('')}${chip(v === 'none', act, 'none', '⏱ Just the timer')}</div>
+    <p class="hint" style="margin:0 0 12px">${v === 'none' ? 'Tap ▶ and the Strength timer runs. Log sets on the Gym screen if you want.' : 'Tap ▶: the exercises load, the Gym screen opens on the first one, and each set starts the rest timer. Done with its sets, it moves to the next exercise.'}</p>`;
 }
 // The steps, in the order the player runs them: minutes each, move, remove, add a plain one.
 function stepsBox(R) {
@@ -790,6 +807,7 @@ ACT['rp-auto'] = () => { if (!rdraft) return; keepRName(); if (rdraft.noauto) de
 const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]')?.value; if (rdraft && v != null) rdraft.name = v; };
 ACT['rp-est'] = el => { if (!rdraft) return; delete rdraft.autoEst; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
 CHANGE['rp-mins'] = el => { if (!rdraft) return; const v = Math.round(+el.value); rdraft.est = v >= 1 ? Math.min(600, v) : null; haptic(); rr(); };
+ACT['rp-gp'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v === 'next') delete rdraft.gp; else rdraft.gp = el.dataset.v; haptic(); rr(); };
 ACT['rp-m'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v) rdraft.m = el.dataset.v; else delete rdraft.m; haptic(); rr(); };
 ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v, on = rdraft.items?.includes(v); rdraft.items = on ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; if (rdraft.steps) { rdraft.steps = on ? rdraft.steps.filter(x => x.f !== v) : [...rdraft.steps, { f: v }]; } rdraft.est = routineMin(rdraft); rdraft.autoEst = 1; haptic(); rr(); };
 CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; haptic(); rr(); };
@@ -838,6 +856,23 @@ export function chunkTask(mid, d = today(), now = Date.now()) {
     if (!best || s < best.s) best = { t, s };
   }
   return best;
+}
+
+/* ---------- a planned gym session ---------- */
+// it.gp: a workout plan key ('u:<id>' your routine, 'ua'… built in), 'next' (the next in your
+// rotation, the default) or 'none' (just the timer).
+export function gymPlanFor(t, d = today(), load = false) {
+  const gp = t?.it?.gp || 'next'; if (gp === 'none') return null;
+  const P = gp === 'next' ? (peekDay(d)?.gymT ? planOf(peekDay(d).gymT) : nextPlan(d)) : planOf(gp); if (!P) return null;
+  if (load && !gymOn(d).length) startPlan(P[0], d);
+  return P;
+}
+// Where the session is: exercises done (all target sets), the one on now and its sets.
+export function gymProgress(d = today()) {
+  const G = gymOn(d); if (!G.length) return null;
+  const doneOf = e => e.t ? (e.s || []).length >= e.t.sets : (e.s || []).length >= 3;
+  const cur = G.find(e => !doneOf(e));
+  return { n: G.length, done: G.filter(doneOf).length, cur };
 }
 
 /* ---------- PG27: today's revisions, lectures and study blocks, both ways ---------- */

@@ -1,6 +1,6 @@
 // Fuel, weight and the gym: what to eat for a lean bulk (targets from your own body, an Indian food
 // library with macros, a send to Apple Health), whether the scale agrees, and what to lift next.
-import { S, h, today, addDays, fmtDay, dur, clock, plural, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, peekDay, touch, moment, showName, running, startMoment } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, clock, plural, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, peekDay, touch, moment, showName, running, startMoment, stopMoment } from '../core.js';
 import { bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet, seg } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, go, row, group, related, note, stats, bars, line, xrange, card, sec } from './kit.js';
@@ -11,7 +11,7 @@ import { isAdded, addBtn } from '../install.js';
 import { ACTS, SURPLUS, bodyOf, latestWeight, weightOn, targets, bmiOf, bmiLabel, kcalGoal, carbs, fat, macroGoals, paceVerdict, FOOD_LIB, libFood, mealFields, unsent, healthText,
   MUSCLES, allEx, exOf, PLANS, gymOn, setsOn, volOn, nextPlan, nextSet, lastSets, prOf, weekSets, sessions7, history, addSet, delSet, addExercise, dropExercise, startPlan, addCustomLift, fmtKg, e1rm, routines, planList, planOf, saveRoutine, deleteRoutine, targetSet } from '../body.js';
 import { uid } from '../core.js';
-import { startRest, restFor } from '../rest.js';
+import { startRest, restFor, upNext } from '../rest.js';
 import { combosRow, suppsCard, measCard, photosCard, shopPlan } from './build.js';
 
 const K = n => Math.round(n).toLocaleString('en-IN');
@@ -142,7 +142,7 @@ SCREENS.gym = { title: () => 'Gym', render() {
     ${!G.length ? card(`<div class="lbl" style="margin:0 0 6px">Next in your rotation</div><button class="btn primary block" data-act="gy-plan" data-v="${NP[0]}">${h(NP[1])} · ${NP[2].map(x => exOf(x)?.n).filter(Boolean).slice(0, 3).join(', ')}…</button>
         <div class="chips" style="margin-top:10px">${plans.map(p => `<button class="chip${p[3] ? ' mine' : ''}" data-act="gy-plan" data-v="${p[0]}">${p[3] ? '⭐ ' : ''}${h(p[1])}</button>`).join('')}<button class="chip" data-act="gy-add">+ One exercise</button><button class="chip" data-act="rt-new">+ New routine</button></div>
         <p class="hint" style="margin:10px 0 0">${mine.length ? 'Your routines go in your order, one after the other. ⭐ = yours.' : 'Upper A → Lower A → Upper B → Lower B, 4 days a week. 3 days? Full body each time. Or make your own routine: exercises, sets and reps.'}</p>`, 'gy-start') : ''}
-    ${G.map(e => exCard(e, d)).join('')}
+    ${session(G, d, on ? r : null)}
     ${G.length ? `<div class="btns" data-key="gy-add" style="margin-top:4px"><button class="btn" data-act="gy-add">${ICON.plus} Add an exercise</button>${G.some(e => e.s?.length) && !planOf(peekDay(d)?.gymT || '')?.[3] ? '<button class="btn" data-act="rt-today">⭐ Save as a routine</button>' : ''}</div>` : ''}
     ${routinesGroup()}
     ${sec('Sets per muscle · 7 days', 'gy-w', '10–20 grows it')}${card(`<div class="bars">${MUSCLES.map(mu => `<button class="r" data-key="wm-${mu}"><span>${mu}</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, (ws[mu] || 0) / wmax).toFixed(3)});background:${(ws[mu] || 0) >= 10 ? 'var(--accent-2)' : 'var(--warn)'}"></i></div><span class="num">${ws[mu] || 0}</span></button>`).join('')}</div>`, 'gy-wb')}
@@ -150,6 +150,25 @@ SCREENS.gym = { title: () => 'Gym', render() {
     ${note('Double progression: stay at a weight until every set reaches the top of its rep range, then add the smallest plate and start again at the bottom. Eat to the Fuel target on training days, or the weight doesn\'t go on.')}
     ${related([['ctx', { m: 'gym' }, '🧩', 'What gets you to the gym'], ['fuel', null, '🍛', 'Fuel'], ['weight', null, '⚖️', 'Weight'], m ? ['moment', { id: 'gym' }, h(m.icon || '⏱'), `${showName(m)} timer`] : null])}`;
 } };
+// A session goes step by step: the exercise on now, full size; the ones done fold to a line, the
+// ones to come wait below (tap one to do it now: the machine's taken). Each set starts the rest
+// timer, and when an exercise's sets are done the rest points at the next one. FOCUS: the one you
+// picked, until its sets are done (or, picked once done, until one more set).
+let FOCUS = null;
+const exDone = e => (e.s || []).length >= (e.t?.sets || 3);
+function session(G, d, run) {
+  if (G.length < 2 && !G.some(e => e.t)) return G.map(e => exCard(e, d)).join('');
+  const nDone = G.filter(exDone).length, cur = G.find(e => e.x === FOCUS?.x && (!exDone(e) || (e.s || []).length === FOCUS.s)) || G.find(e => !exDone(e)), P = planOf(peekDay(d)?.gymT || '');
+  const mini = (e, i) => { const E = exOf(e.x), s = e.s || [], ok = exDone(e), top = s.length ? Math.max(...s.map(x => +x[0] || 0)) : null;
+    return `<button class="gy-mini${ok ? ' ok' : ''}" data-act="gy-now" data-x="${e.x}" data-key="gm-${e.x}"><span class="gy-n num">${ok ? '✓' : i + 1}</span><span class="grow"><b>${h(E?.n || e.x)}</b><small>${ok ? `${s.length} sets${top ? ` · top ${fmtKg(top)} kg` : ''}` : e.t ? `${e.t.sets} × ${e.t.reps}${s.length ? ` · ${s.length} done` : ''}` : `${E?.lo || 8}–${E?.hi || 12} reps`}</small></span><span class="faint">${ok ? 'redo' : 'do now'}</span></button>`; };
+  const before = cur ? G.slice(0, G.indexOf(cur)) : G, after = cur ? G.slice(G.indexOf(cur) + 1) : [];
+  const t0 = run?.a || G.flatMap(e => (e.s || []).map(x => x[2])).filter(Boolean).sort()[0];
+  const head = `<div class="gy-head" data-key="gy-head"><div class="hstack"><b class="grow">${P ? h(P[1]) : 'Workout'}</b><span class="num">${nDone}/${G.length}</span></div><div class="pbar"><i style="transform:scaleX(${(nDone / G.length).toFixed(3)})"></i></div></div>`;
+  if (!cur) return `${head}<div class="card gy-fin" data-key="gy-fin"><b>🏁 Workout done</b><p class="hint" style="margin:6px 0 10px">${setsOn(d)} sets · ${K(volOn(d))} kg${t0 ? ` · ${dur(Math.round((Date.now() - t0) / 6e4))}` : ''}</p>${run ? '<button class="btn primary block" data-act="gy-fin">Finish · stop the timer</button>' : ''}</div>${G.map(mini).join('')}`;
+  return `${head}${before.map(e => mini(e, G.indexOf(e))).join('')}<div class="lbl gy-now">Exercise ${G.indexOf(cur) + 1} of ${G.length}</div>${exCard(cur, d)}${after.length ? `<div class="lbl">Up next</div>${after.map(e => mini(e, G.indexOf(e))).join('')}` : ''}`;
+}
+ACT['gy-now'] = el => { const x = el.dataset.x; FOCUS = { x, s: (gymOn(today()).find(e => e.x === x)?.s || []).length }; haptic(); commit(); };
+ACT['gy-fin'] = () => { const r = running(); if (r?.c !== 'gym') return; const b = stopMoment(); b.u = Date.now(); haptic(2); commit(); toast(`🏁 Workout done · ${dur(Math.round((b.b - b.a) / 6e4))} · ${setsOn(today())} sets`); };
 function exCard(e, d) {
   const E = exOf(e.x) || { n: e.x, m: 'Other', lo: 8, hi: 12 }, t = e.t, N = t ? targetSet(e.x, t, d) : nextSet(e.x, d), L = lastSets(e.x, d), P = prOf(e.x, d), s = e.s || [], done = t && s.length >= t.sets;
   const lastAt = s.length ? s[s.length - 1][2] : null, kg = N.kg;
@@ -193,6 +212,8 @@ function logSet(x, kg, reps) {
   if (P.pr && P.now > before + 0.01 && e1rm(kg, reps) >= P.now - 0.01) { haptic(2); toast(`🏆 PR on ${E?.n || 'it'}: ${fmtKg(kg)} × ${reps} (≈${f1(P.now)} kg for one)`, null, 5000); }
   else toast(`${E?.n || 'Set'} · ${E?.bw && !kg ? 'BW' : `${fmtKg(kg)} kg`} × ${reps}`);
   startRest(x);
+  const U = upNext(x); if (!U && peekDay(today())?.gymT) toast('🏁 Last set. Workout done: Finish stops the timer.', null, 5000);
+  else if (U?.moved) toast(`✓ ${E?.n || 'Done'}. Next: ${U.E?.n || U.x}, after the rest`, null, 4000);
 }
 // Pick an exercise: by muscle, or your own.
 ACT['gy-add'] = () => openSheet(pickView, { cls: 'tall' });

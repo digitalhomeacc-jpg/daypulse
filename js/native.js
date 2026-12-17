@@ -22,7 +22,7 @@ import { pgDay } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun } from './player.js';
 import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
-import { startRest, resting, restFor } from './rest.js';
+import { startRest, resting, restFor, upNext } from './rest.js';
 import { ACT } from './act.js';
 import { paint } from './ledger.js';
 import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
@@ -266,11 +266,12 @@ function liveList(t, r, rm, w) {
       x.b = [B('Off duty now', 'figure.walk', 'stop')];
     }
     if (rm.id === 'gym') {
-      const L = latestSet(t), R = resting();
-      x.n = setsOn(t); x.nl = L ? `# sets · ${exName(L.x)} ${L.z[0] ? `${L.z[0]}×` : ''}${L.z[1]}` : '# sets';
+      // A loaded workout: + Set goes to the exercise on now (the next one once this one's sets are done).
+      const L = latestSet(t), R = resting(), G = gymOn(t), U = L ? upNext(L.x, t) : null, cx = U?.x || (!L && G[0]?.x) || L?.x;
+      x.n = setsOn(t); x.nl = U?.moved || (!L && cx) ? `# sets · next ${exName(cx)}` : L ? `# sets · ${exName(L.x)} ${L.z[0] ? `${L.z[0]}×` : ''}${L.z[1]}` : '# sets';
       x.rs = 90;
       if (R && R.a + R.s * 1000 > now) Object.assign(x, { cd: R.a + R.s * 1000, cdl: 'Rest' });
-      x.b = L ? [B('+ Set', 'plus', 'gym_set', L.x, 'set'), B('Stop', 'stop.fill', 'stop')] : x.b;
+      x.b = cx ? [B('+ Set', 'plus', 'gym_set', cx, 'set'), B('Stop', 'stop.fill', 'stop')] : x.b;
     }
     out.push(x);
   }

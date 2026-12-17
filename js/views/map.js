@@ -10,7 +10,8 @@ import { openEditor } from './editor.js';
 import * as sync from '../sync.js';
 import { dayGuesses, guessedMins, guessAt, dropGuess } from '../guess.js';
 import { fillNow } from './now.js';
-import { SCREENS } from '../nav.js';
+import { SCREENS, push } from '../nav.js';
+import { gymOn } from '../body.js';
 import { go } from './kit.js';
 import { chunkTask, isRoutine, startTask, taskBy } from '../tasks.js';
 import { startRoutine, playing } from '../player.js';
@@ -101,6 +102,7 @@ ACT['m-tap'] = el => {
   const ct = was?.c !== c.id ? chunkTask(c.id) : null;
   if (ct) {
     if (ct.t.kind === 'repeat' && isRoutine(ct.t.it)) startRoutine(ct.t.key); else { if (was?.task && was.task !== ct.t.key) was.pause = 1; startTask(ct.t.key); haptic(); commit(); }
+    if (c.id === 'gym' && gymOn(today()).length) { toast(`🏋️ ${ct.t.name}: first exercise up`); push('gym'); return; }
     toast(`${ct.t.name} started · ${showName(c)}`); return;
   }
   const r = toggleMoment(c.id); for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
