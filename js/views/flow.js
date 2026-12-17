@@ -2,7 +2,7 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin } from '../core.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin } from '../core.js';
 import { CHECK, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, commit } from '../act.js';
@@ -14,6 +14,7 @@ import { chainFrom, playing, markStart, startRun } from '../player.js';
 import { bedMin } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
+import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -157,7 +158,12 @@ SCREENS.flow = {
         }
       }
     }
-    const L = [...B.timed, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
+    const timedTasks = new Set(B.timed.map(x => x.t.key));
+    const blks = S.blocks.filter(b => dayOf(b.a) === d && b.c !== 'duty' && b.c !== 'sleep' && b.c !== 'screen' && !moment(b.c)?.vault && !(b.task && timedTasks.has(b.task))).map(b => {
+      const a = minIn(d, b.a), e = b.b == null ? (isT ? M : a) : minIn(d, b.b);
+      return { blk: b, at: a, len: Math.max(5, Math.round(e - a)), live: b.b == null };
+    });
+    const L = [...B.timed, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
     const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
@@ -186,10 +192,10 @@ SCREENS.flow = {
       const off = x.duty && (x.st.s === 'miss' || x.st.s === 'leave');
       // A shift going on now carries the now line itself, so the day doesn't look like it's past it.
       const dCur = x.duty && !off && isT && !nowPut && M >= x.at && M < x.at + (x.span || x.len);
-      if (dCur) nowPut = true;
+      if (dCur || (x.blk && x.live && isT && !nowPut)) nowPut = true;
       // So does an event from your calendar going on now (a class, a meeting).
       if (x.cal && isT && !nowPut && M >= x.at && M < x.at + x.len) nowPut = true;
-      out.push(x.duty ? dutyRow(d, x, M, dCur) : x.pg ? pgRow(d, x, M) : x.pgItem ? pgItemRow(d, x, M) : x.cal ? calRow(d, x, M) : item(d, x, M, cur, lt, P));
+      out.push(x.duty ? dutyRow(d, x, M, dCur) : x.blk ? blkRow(d, x) : x.pg ? pgRow(d, x, M) : x.pgItem ? pgItemRow(d, x, M) : x.cal ? calRow(d, x, M) : item(d, x, M, cur, lt, P));
       if (!off) end = Math.max(end ?? 0, x.at + (x.span || x.len));
     }
     if (!nowPut) { flushScr(M); out.push(nowRow(L.length ? 'the plan is behind you' : '')); }
@@ -368,3 +374,16 @@ ACT['fl-next'] = el => {
 ACT['fl-add'] = el => import('../tasks.js').then(m => m.openAdd(el.dataset.d || today(), { keep: 1, d: el.dataset.d || today(), when: 'at', at: el.dataset.at }));
 ACT['fl-day'] = el => { jump = true; replace('flow', { d: el.dataset.d }); }; // replace() gives the tap its haptic
 ACT['fl-nowgo'] = () => { haptic(); document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+function blkRow(d, x) {
+  const b = x.blk, m = moment(b.c), a = x.at, e = a + x.len, span = `${hm(a)}–${x.live ? 'now' : hm(e % 1440)} · ${dur(x.len)}`;
+  const name = m ? showName(m) : b.c, ic = m?.icon || '⏱', col = m?.color || 'var(--accent)';
+  return `<div class="fl-i s-done${x.live ? ' fl-cur live' : ''}" data-key="fl-b-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${col};height:${pillH(x.len)}px"><i class="fl-fill" style="height:100%"></i><span>${h(ic)}</span>${x.live ? '<i class="fl-pulse"></i>' : ''}</div>
+    <div class="fl-b"><button class="fl-n" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}"><b>${h(name)}</b><small>${span}${b.note ? ` · ${h(b.note)}` : ''}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></button></div>
+    <button class="fl-ck" data-act="fl-blk-del" data-id="${h(b.id)}" aria-label="Delete ${h(name)}" title="Delete">×</button></div>`;
+}
+ACT['fl-blk'] = el => openBlockEdit(el.dataset.id, el.dataset.d);
+ACT['fl-blk-del'] = el => {
+  const b = S.blocks.find(x => x.id === el.dataset.id); if (!b) return;
+  const copy = { ...b }; removeBlock(b.id); haptic(); commit();
+  toast('Entry deleted', () => { delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a); commit(); });
+};
