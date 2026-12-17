@@ -9,9 +9,20 @@ import { sensedOn } from './sensed.js';
 export const INBED = { id: 'inbed', name: 'In bed, awake', alias: 'In bed, awake', icon: '🛏️', color: '#3b4a63' };
 const onWatchNight = (a, b) => [iso(new Date(a)), addDays(iso(new Date(a)), 1)].some(w => { const n = nightSpan(w); return n && a < n[1] && b > n[0]; });
 
+// Study follows the waking day: a session after midnight, before that night's sleep (by 4 am at the
+// latest), counts toward the day it started, like everything else on Today. The map itself, and every
+// other total (steps, workouts, Health), stays the 24-hour calendar day.
 export function paint(d, now = Date.now()) {
+  const P = raw(d, now), T = P.totals;
+  const nx = addDays(d, 1), inn = nx <= iso(new Date(now)) ? raw(nx, now, true).head : 0, out = P.head;
+  if (!inn && !out) return P;
+  const st = (T.study || 0) - out + inn;
+  if (st !== (T.study || 0)) { P.totals = { ...T, study: Math.max(0, st) }; P.studyCal = T.study || 0; }
+  return P;
+}
+function raw(d, now, ahead = false) {
   // A night shift keeps yesterday as today past midnight: its map is then full (capped at 24 h).
-  const t = today(), upTo = d === t ? Math.min(1440, Math.floor((now - dayStart(d)) / 6e4)) : d > t ? 0 : 1440;
+  const t = today(), upTo = ahead && d > t ? Math.max(0, Math.min(1440, Math.floor((now - dayStart(d)) / 6e4))) : d === t ? Math.min(1440, Math.floor((now - dayStart(d)) / 6e4)) : d > t ? 0 : 1440;
   const cats = [...active('moments'), INBED], idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
   const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time, 4 Watch / iPhone
   const put = (segs, cat, s, limit = 1440) => {
@@ -46,6 +57,9 @@ export function paint(d, now = Date.now()) {
     m = j;
   }
   for (let m = 0; m < upTo; m++) { if (slot[m] < 0) unmapped++; else { const id = cats[slot[m]].id; totals[id] = (totals[id] || 0) + 1; if (src[m] === 1) pgMin++; } }
-  return { d, upTo, runs, totals, unmapped, pgMin, cats };
+  // Study in the small hours before this night's sleep: it belongs to the day before.
+  let head = 0; const si = idx.sleep, bi = idx.inbed;
+  for (let m = 0; m < Math.min(240, upTo); m++) { const v = slot[m]; if (v === si || v === bi) break; if (v >= 0 && cats[v].id === 'study') head++; }
+  return { d, upTo, runs, totals, unmapped, pgMin, cats, head };
 }
 export const momentColor = id => moment(id)?.color || '#64748b';

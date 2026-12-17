@@ -77,7 +77,7 @@ private struct ExamRow: View {
     var body: some View {
         let c = Countdown(to: at, from: now)
         HStack(spacing: 8) {
-            Text(icon).font(.system(size: 15))
+            Glyph(emoji: icon, size: 15)
             VStack(alignment: .leading, spacing: 0) {
                 Text(n).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(dayLine(at)).font(.system(size: 10)).foregroundStyle(.secondary)

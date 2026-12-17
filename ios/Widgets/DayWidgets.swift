@@ -351,7 +351,7 @@ private struct LogTile: View {
     let k: String, icon: String, name: String, count: String?, color: Color, on: Bool
     var body: some View {
         VStack(spacing: 2) {
-            Text(icon).font(.system(size: 20))
+            Glyph(emoji: icon, key: k, size: 20)
             if let c = count { Text(c).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText()) }
             Text(name).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.secondary)
         }

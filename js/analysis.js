@@ -68,9 +68,10 @@ export function pastDays(n = 60) {
 export const PARTS = [['duty', '🩺', 'Duty', 2], ['study', '📚', 'Study', 1.5], ['habits', '🎯', 'Habits within cap', 1.5], ['sleep', '😴', 'Sleep', 1], ['gym', '🏋️', 'Gym', 1], ['fuel', '🍗', 'Fuel', 1], ['clean', '🧼', 'The Floor', 1], ['screen', '📱', 'Leisure screen', 0.5], ['sink', '⏳', 'Time sinks', 1]];
 export function score(d) {
   const x = fx(d), t = today(); if (d > t || d < S.settings.start || (!x.tr && d !== t)) return null;
-  // Today counts only what's settled until 9 pm; after that the day is as good as over.
-  const parts = [], live = d === t, open = live && new Date().getHours() < 21;
-  const add = (k, v, txt) => { const P = PARTS.find(p => p[0] === k); v = Math.max(0, Math.min(1, v)); if (open && v < 1 && !['duty', 'sleep', 'habits', 'screen', 'sink'].includes(k)) return; parts.push({ k, i: P[1], n: P[2], w: P[3], v, txt }); };
+  // Today: what's still open (study, gym, fuel, the Floor) counts more as the day goes, from nothing at
+  // 8 am to in full by 9 pm, so a morning with nothing done reads as a start, not a perfect 100.
+  const parts = [], live = d === t, hr = new Date().getHours() + new Date().getMinutes() / 60, open = live && hr < 21, due = Math.max(0, Math.min(1, (hr - 8) / 13));
+  const add = (k, v, txt) => { const P = PARTS.find(p => p[0] === k); v = Math.max(0, Math.min(1, v)); const soft = open && v < 1 && !['duty', 'sleep', 'habits', 'screen', 'sink'].includes(k); if (soft && !due) return; parts.push({ k, i: P[1], n: P[2], w: soft ? P[3] * due : P[3], v, txt }); };
   if (x.att === 'in') add('duty', 1, x.duty ? `On duty ${dur(x.duty)}` : 'On duty');
   else if (x.att && x.att !== 'leave') add('duty', 0, 'Missed duty');
   if (x.sleep != null) add('sleep', x.sleep >= SG() - 0.25 ? 1 : (x.sleep - (SG() - 3)) / 2.75, `${dur(x.sleep * 60)} asleep`);

@@ -76,7 +76,11 @@ func glyphSymbol(_ emoji: String, key: String? = nil) -> String {
         "🛁": "bathtub.fill", "🪒": "scissors", "👕": "tshirt.fill", "🧽": "sparkles", "🗑️": "trash.fill", "🚗": "car.fill", "✈️": "airplane", "🎧": "headphones",
         "🍵": "cup.and.saucer.fill", "🥛": "cup.and.saucer.fill", "📱": "iphone", "💻": "laptopcomputer", "🧪": "testtube.2", "🩸": "drop.fill", "🫀": "heart.fill",
         "❤️": "heart.fill", "⭐": "star.fill", "🔥": "flame.fill", "•": "circle.fill", "▶": "play.fill", "▶︎": "play.fill", "✨": "sparkles", "🏸": "figure.badminton",
-        "⚽": "figure.soccer", "🏊": "figure.pool.swim", "🚴": "figure.outdoor.cycle", "🧗": "figure.climbing", "🎮": "gamecontroller.fill", "📺": "tv.fill", "🎬": "play.rectangle.fill"]
+        "⚽": "figure.soccer", "🏊": "figure.pool.swim", "🚴": "figure.outdoor.cycle", "🧗": "figure.climbing", "🎮": "gamecontroller.fill", "📺": "tv.fill", "🎬": "play.rectangle.fill",
+        "🍱": "takeoutbag.and.cup.and.straw.fill", "🍲": "fork.knife", "🍛": "fork.knife", "🥘": "fork.knife", "🍕": "fork.knife", "🍔": "fork.knife", "🥪": "fork.knife", "🍎": "carrot.fill",
+        "🏋️": "dumbbell.fill", "🏋": "dumbbell.fill", "💪": "dumbbell.fill", "🚶": "figure.walk", "👣": "shoeprints.fill", "🛏️": "bed.double.fill", "🛏": "bed.double.fill", "🪥": "mouth.fill", "🚿": "shower.fill",
+        "🧹": "sparkles", "📚": "books.vertical.fill", "✏️": "pencil", "🩺": "stethoscope", "🧾": "doc.text.fill", "💧": "drop.fill", "☀️": "sun.max.fill", "🌙": "moon.fill", "🌇": "sunset.fill",
+        "📋": "list.clipboard.fill", "🎓": "graduationcap.fill", "⏰": "alarm.fill", "🧑‍⚕️": "stethoscope", "👨‍⚕️": "stethoscope", "🚬": "smoke.fill", "🍺": "wineglass.fill", "☕": "cup.and.saucer.fill"]
     if let s = more[e] { return s }
     return WidgetUISymbols.symbol(forKey: key, emoji: e, fallback: "smallcircle.filled.circle")
 }
@@ -91,7 +95,7 @@ struct Pill: View {
     var body: some View {
         Button(intent: intent) {
             HStack(spacing: 4) {
-                Text(icon).font(.caption)
+                Glyph(emoji: icon, size: 12)
                 if !label.isEmpty { Text(label).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
             }
             .frame(maxWidth: .infinity, minHeight: 30)

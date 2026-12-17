@@ -52,13 +52,14 @@ function habitTrend(now) {
   for (const hb of active('habits').filter(x => !x.vault && x.id !== 'drift')) {
     let a = 0, b = 0;
     for (let i = 0; i <= dIdx; i++) { a += eventsOn(addDays(mon, i), hb.id).reduce((s, e) => s + (+e.v || 1), 0); b += eventsOn(addDays(mon, i - 7), hb.id).filter(e => i < dIdx || minOfDay(e.at) <= minOfDay(now.getTime())).reduce((s, e) => s + (+e.v || 1), 0); }
-    if (b < 4 && a < 4) continue;
+    // Nothing logged by now last week: likely not tracked yet then, so no "+100%".
+    if (!b || (b < 4 && a < 4)) continue;
     const ch = b ? (a - b) / b : 1; if (Math.abs(ch) < 0.2) continue;
     if (!best || Math.abs(ch) > Math.abs(best.ch)) best = { hb, a, b, ch };
   }
   if (!best) return null;
   const up = best.ch > 0, name = showName(best.hb);
-  return { s: up ? 70 : 35, i: up ? '📈' : '📉', t: `${name}: <b>${Math.round(best.a)}</b> this week vs ${Math.round(best.b)} by now last week (${up ? '+' : '−'}${Math.round(Math.abs(best.ch) * 100)}%).${up ? ' Worth a look at what changed.' : ' Keep it going.'}`, go: 'watch', p: { id: best.hb.id } };
+  return { hab: 1, s: up ? 70 : 35, i: up ? '📈' : '📉', t: `${name}: <b>${Math.round(best.a)}</b> this week vs ${Math.round(best.b)} by now last week (${up ? '+' : '−'}${Math.round(Math.abs(best.ch) * 100)}%).${up ? ' Worth a look at what changed.' : ' Keep it going.'}`, go: 'watch', p: { id: best.hb.id } };
 }
 // Your best hour for study: when your longest sessions start.
 function studyHour() {
