@@ -4,6 +4,7 @@ import UserNotifications
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        SoundFollow.install()
         UNUserNotificationCenter.current().delegate = self
         // Places: set up at every launch, also when iOS wakes the app in the background for one.
         Places.shared.start()
