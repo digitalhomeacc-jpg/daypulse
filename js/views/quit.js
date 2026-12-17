@@ -223,7 +223,7 @@ export function winPlansGroup() {
   return group('Your plan for each window', ws.map(w => {
     const E = winEffect(w), P = w.hb.wplan;
     const sub = P ? `${h(planText(w.hb))}${E.nSince >= 3 && E.before != null ? ` · ${f1(E.since)} a day in the window since, from ${f1(E.before)}` : ''}` : 'No plan yet: write one while it\'s easy';
-    return `<button class="row lnk" data-key="wp-${w.hb.id}" data-act="wp-open" data-id="${w.hb.id}"><span class="em">${P ? '📝' : '➕'}</span><span class="grow"><b>${h(showName(w.hb))} · ${winLabel(w)}</b><small>${sub}</small></span></button>`;
+    return `<button class="row lnk" data-key="wp-${w.hb.id}" data-act="wp-open" data-id="${w.hb.id}"><span class="em">${P ? '📝' : '➕'}</span><span class="grow"><div class="t">${h(showName(w.hb))} · ${winLabel(w)}</div><div class="s">${sub}</div></span><span class="faint">›</span></button>`;
   }), 'wpg');
 }
 
