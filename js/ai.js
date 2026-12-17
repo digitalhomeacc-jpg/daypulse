@@ -1,0 +1,125 @@
+// On-device AI (Apple's Foundation Models, through DoctorMe on iOS 26) and the facts it reads.
+// Everything runs on the iPhone, offline: the page writes the facts and the question, the app asks
+// the model and hands the text back. Without the model (an older iPhone, Apple Intelligence off, a
+// browser) the same facts still make the review, written plainly instead of by the model.
+// The private habit, private timers and anything named like them never go in.
+import { S, today, addDays, dayOf, minOfDay, hm, dur, active, showName, moment, running, peekDay, protein, kcal, water, screenMins, eventsOn, save } from './core.js';
+import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt } from './tasks.js';
+import { paint } from './ledger.js';
+import { sleepHours, pgDay } from './pg27.js';
+import { studyWeek } from './coach.js';
+import { setsOn, gymOn, planOf, exOf } from './body.js';
+import { score } from './analysis.js';
+import { brief } from './brief.js';
+
+/* ---------- what's private ---------- */
+const privWords = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
+export const isPriv = n => { const s = String(n || '').toLowerCase(); return privWords().some(w => s.includes(w)); };
+const safeMoment = id => { const m = moment(id); return m && !m.vault && !isPriv(m.name) && !isPriv(m.alias) ? m : null; };
+const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+/* ---------- the facts of a day, in plain lines ---------- */
+export function facts(d = today(), o = {}) {
+  const L = [], t = today(), P = paint(d), r = peekDay(d);
+  L.push(`Date: ${d}${d === t ? ` (today, now ${hm(minOfDay(Date.now()))})` : ''}.`);
+  const sl = sleepHours(d); if (sl) L.push(`Sleep last night: ${dur(Math.round(sl.h * 60))}${sl.bed ? `, asleep ${hm(minOfDay(sl.bed))}` : ''}${sl.wake ? `, woke ${hm(minOfDay(sl.wake))}` : ''} (${sl.src}).`);
+  const wake = eventsOn(d, 'wake')[0]; if (wake) L.push(`Up at ${hm(minOfDay(wake.at))}.`);
+  const sc = score(d)?.v; if (sc != null) L.push(`Day score: ${sc}/100.`);
+  // Where the time went, by timer (minutes as painted on the day).
+  const tot = Object.entries(P.totals).map(([id, m]) => [safeMoment(id) || (id === 'inbed' ? { name: 'In bed awake' } : null), m]).filter(([m, v]) => m && v >= 5).sort((a, b) => b[1] - a[1]);
+  if (tot.length) L.push(`Time by activity: ${tot.slice(0, 10).map(([m, v]) => `${showName(m)} ${dur(v)}`).join(', ')}.`);
+  if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
+  const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} goal.`);
+  const pg = pgDay(d); if (pg?.duty?.mins) L.push(`Hospital duty: ${dur(pg.duty.mins)}.`);
+  const st = stepsSrc(d); if (st.v) L.push(`Steps: ${st.v.toLocaleString('en-IN')}.`);
+  const w = water(d), wg = +S.settings.waterGoal || 0; if (w || wg) L.push(`Water: ${w} ml${wg ? ` of ${wg}` : ''}.`);
+  const p = Math.round(protein(d)), pgl = +S.settings.proteinGoal || 140; L.push(`Protein: ${p} g of ${pgl} g; calories ${Math.round(kcal(d))}.`);
+  if (setsOn(d)) { const G = gymOn(d), pl = planOf(r?.gymT || ''); L.push(`Gym: ${pl ? `${pl[1]}, ` : ''}${setsOn(d)} sets (${G.map(e => exOf(e.x)?.n || e.x).slice(0, 6).join(', ')}).`); }
+  const mood = r?.mood; if (mood) L.push(`Energy (battery) today: ${mood}/5.`);
+  const scr = screenMins(d); if (scr?.total) L.push(`Screen time: ${dur(scr.total)}.`);
+  // To-dos: done (with how long they took and when), still open, missed times.
+  const T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name));
+  const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key) && !r?.c?.[`x:${x.key}`]);
+  if (done.length) L.push(`Done: ${done.slice(0, 12).map(x => { const tk = tookOf(d, x.key), at = doneAt(d, x.key); return `${x.name}${tk ? ` (${dur(tk)}${x.est ? ` vs ${dur(x.est)} planned` : ''})` : ''}${at && dayOf(at) === d ? ` at ${hm(minOfDay(at))}` : ''}`; }).join('; ')}.`);
+  if (open.length) L.push(`Not done yet: ${open.slice(0, 12).map(x => `${x.name}${x.at ? ` (planned ${hm(+x.at.split(':')[0] * 60 + +x.at.split(':')[1])})` : ''}`).join('; ')}.`);
+  const lt = liveTask(); if (d === t && lt && !isPriv(lt.m?.name)) { const x = T.find(y => y.key === lt.key); if (x) L.push(`Running now: ${x.name}, for ${dur(Math.round((Date.now() - lt.a) / 6e4))}.`); }
+  else if (d === t && running() && safeMoment(running().c)) L.push(`Timer running now: ${showName(moment(running().c))}.`);
+  // What the data says over the last weeks (the Brief's patterns), for advice.
+  if (o.patterns !== false) { try { const B = brief(new Date(), 4).map(b => strip(b.t)).filter(x => x && !isPriv(x)); if (B.length) L.push(`Patterns from the last weeks: ${B.join(' ')}`); } catch { /* none yet */ } }
+  return L.filter(x => !isPriv(x)).join('\n').slice(0, 3200);
+}
+// A week as one line a day, for "what changed this week".
+export function weekFacts(d = today()) {
+  const out = [];
+  for (let i = 6; i >= 0; i--) {
+    const x = addDays(d, -i), P = paint(x), sl = sleepHours(x), st = stepsSrc(x).v;
+    const T = tasksOn(x).filter(y => y.kind !== 'rep' && !timerOf(y.it)?.vault && !isPriv(y.name));
+    out.push(`${x}: study ${dur(P.totals.study || 0)}, sleep ${sl ? dur(Math.round(sl.h * 60)) : '?'}, gym ${setsOn(x) ? `${setsOn(x)} sets` : P.totals.gym ? dur(P.totals.gym) : 'no'}, steps ${st || '?'}, protein ${Math.round(protein(x))} g, to-dos ${T.filter(y => isDone(x, y.key)).length}/${T.length}, unaccounted ${dur(P.unmapped || 0)}${score(x)?.v != null ? `, score ${score(x).v}` : ''}.`);
+  }
+  return out.join('\n');
+}
+
+/* ---------- the model, through the app ---------- */
+const H = () => window.webkit?.messageHandlers?.dm;
+export const inApp = () => !!H();
+let STATE = { ok: false, why: 'Open DayPulse in the DoctorMe app on an iPhone with Apple Intelligence.' }, asked = false;
+const waiting = new Map();
+window.__dmAIState = s => { STATE = { ok: !!s?.ok, why: String(s?.why || '') }; document.dispatchEvent(new Event('dp:render')); };
+window.__dmAI = (id, res) => { const f = waiting.get(id); if (f) { waiting.delete(id); f(res || { ok: false, err: 'No answer' }); } };
+export function aiState() { if (!asked && H()) { asked = true; try { H().postMessage({ t: 'aiq', d: {} }); } catch { /* no app */ } } return STATE; }
+// Ask the model. kind: 'text' (an answer) or 'entries' (a check-in typed in your words → a list of
+// { what, start "HH:MM", mins }). Resolves { ok, text } or { ok: false, err }.
+export function ask(prompt, { inst = '', kind = 'text', timeout = 60000 } = {}) {
+  if (!H()) return Promise.resolve({ ok: false, err: STATE.why });
+  const id = `ai${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return new Promise(res => {
+    waiting.set(id, res);
+    setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); res({ ok: false, err: 'The model took too long' }); } }, timeout);
+    try { H().postMessage({ t: 'ai', d: { id, prompt: String(prompt).slice(0, 6000), inst: String(inst).slice(0, 1500), kind } }); } catch { waiting.delete(id); res({ ok: false, err: 'The app went away' }); }
+  });
+}
+
+/* ---------- what it's used for ---------- */
+const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm.';
+const ONE = (d, k) => (S.ai ||= {})[d]?.[k];
+const keep = (d, k, text) => { S.ai ||= {}; S.ai[d] = { ...(S.ai[d] || {}), [k]: { text, at: Date.now() } }; for (const x of Object.keys(S.ai)) if (x < addDays(today(), -30)) delete S.ai[x]; save({ quiet: true }); };
+export const saved = (d, k) => ONE(d, k);
+
+// The evening review: what went well, what slipped and why (from the times), one change for tomorrow.
+export async function review(d = today()) {
+  const f = facts(d);
+  const a = await ask(`Facts about my day:\n${f}\n\nWrite my review of this day in 4 short parts: 1) What went well (1–2 sentences). 2) What slipped and the likely reason, from the times (1–2 sentences). 3) The single most useful change for tomorrow, concrete with a time. 4) One line on sleep tonight (when to be in bed to get 7.5 hours before tomorrow's first commitment, if it can be worked out).`, { inst: COACH });
+  const text = a.ok ? a.text : plainReview(d);
+  keep(d, 'review', text); return { ...a, text, ai: a.ok };
+}
+// The morning plan: the order to do today's to-dos in, around duty and energy.
+export async function planDay(d = today()) {
+  const a = await ask(`Facts so far today:\n${facts(d)}\n\nSuggest the order for what's not done yet today, with start times from now, keeping study in the hours I study best (see the patterns) and leaving room for meals. At most 6 lines, each "time – what". Then one sentence on the biggest risk to this plan.`, { inst: COACH });
+  const text = a.ok ? a.text : null; if (text) keep(d, 'plan', text); return { ...a, text };
+}
+export async function weekReview(d = today()) {
+  const a = await ask(`My last 7 days, one line each:\n${weekFacts(d)}\n\nIn 4–5 sentences: the trend in study, sleep and gym; the best and worst day and what made the difference; and the one habit to change next week.`, { inst: COACH });
+  const text = a.ok ? a.text : null; if (text) keep(d, 'week', text); return { ...a, text };
+}
+export async function answer(q, d = today()) {
+  return ask(`Facts about my day:\n${facts(d)}\n\nMy last 7 days:\n${weekFacts(d)}\n\nQuestion: ${String(q).slice(0, 400)}\nAnswer in at most 4 sentences, from the facts only. If the facts don't say, say so.`, { inst: COACH });
+}
+// A check-in typed in your own words ("anatomy lecture 2 to 4, then slept till 5") → entries.
+export async function parseCheckin(text, from, to) {
+  const a = await ask(`Between ${from} and ${to} today I did: "${String(text).slice(0, 500)}". List each activity with its start time (24-hour HH:MM) and minutes. Use only what I said; split into separate activities.`, { kind: 'entries', inst: 'You turn a short diary note into a list of activities with start times and durations. Never invent activities.' });
+  if (!a.ok) return a;
+  try { const L = JSON.parse(a.text); return { ok: true, list: (Array.isArray(L) ? L : L.items || []).filter(x => x && x.what && /^\d{1,2}:\d{2}$/.test(x.start || '') && +x.mins > 0) }; } catch { return { ok: false, err: 'Could not read the answer' }; }
+}
+
+// Without the model: the same review from the facts, plainly.
+export function plainReview(d = today()) {
+  const P = paint(d), W = studyWeek(d), T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name));
+  const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key));
+  const over = done.map(x => ({ x, tk: tookOf(d, x.key) })).filter(y => y.x.est && y.tk > y.x.est * 1.25).sort((a, b) => (b.tk - b.x.est) - (a.tk - a.x.est))[0];
+  const out = [`Done ${done.length} of ${T.length} to-dos; studied ${dur(P.totals.study || 0)} (week ${dur(W.done)} of ${dur(W.goal)}).`];
+  if (over) out.push(`${over.x.name} ran ${dur(over.tk - over.x.est)} over its ${dur(over.x.est)}.`);
+  if (P.unmapped >= 60) out.push(`${dur(P.unmapped)} awake isn't accounted for.`);
+  if (open.length) out.push(`Still open: ${open.slice(0, 3).map(x => x.name).join(', ')}.`);
+  const sl = sleepHours(d); if (sl && sl.h < 6.5) out.push(`Only ${dur(Math.round(sl.h * 60))} of sleep last night: protect tonight.`);
+  return out.join(' ');
+}

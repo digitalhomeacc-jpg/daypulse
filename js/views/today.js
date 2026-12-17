@@ -23,6 +23,7 @@ import { shutdownMin, tonight } from '../coach.js';
 import { rulesCard } from './rules.js';
 import { ckCard } from './ckcard.js';
 import { briefCard } from './briefcard.js';
+import { aiCard } from './coachai.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
@@ -99,6 +100,7 @@ export function render() {
   ${nowCard()}
   ${ckCard()}
   ${briefCard(mood)}
+  ${aiCard(d)}
   <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${wins ? (rtLeft ? `<b class="good-t">✓ Floor won</b> · ${rtLeft === 1 ? `${h(routines.find(t => !isDone(d, t.key)).name)} left` : `${rtLeft} routines left`}` : '<b class="good-t">100% day</b>') : `${nDone}/${floor.length} · ${Math.round(fp * 100)}%`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
   ${!routines.length && morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : ''}
   <div class="card flush" data-key="floor">${routines.map(t => routineRow(d, t, lt)).join('')}${floor.filter(f => !inRt.has(f.id)).map(f => floorRow(d, f)).join('')}

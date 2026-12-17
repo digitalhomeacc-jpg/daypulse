@@ -29,6 +29,9 @@ import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, duty
 import { rise } from './audio.js';
 import { checkAlarms, answerFrom } from './checkin.js';
 import { workoutStart, workoutEnd, motionIn } from './sensed.js';
+import { facts, isPriv } from './ai.js';
+import { stepsSrc, addTask } from './tasks.js';
+import { planList, allEx } from './body.js';
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;
@@ -183,6 +186,19 @@ function glance(t) {
     let e = o != null ? o : sm != null ? sm + 30 : 1410; if (e < 240) e += 1440;
     return { b: parseD(t).getTime(), e: parseD(n).getTime() + e * 6e4, src: o != null ? 'lights out' : 'bed' };
   });
+  // Siri and the Shortcuts app: what the questions are answered from ("How's my day", "How did I
+  // sleep", "What's next", "My next set"), and the lists the voice commands pick from.
+  safe('si', () => {
+    const P = paint(t), W = studyWeek(t), sl = sleepHours(t), st = stepsSrc(t), G = out.gym, D = out.day || [];
+    const nx = D.find(x => !x.ok && !x.run), sc = score(t)?.v;
+    return { st: P.totals.study || 0, sw: W.done, sg: W.goal, steps: st.v, ssrc: st.src, sl: sl ? { m: Math.round(sl.h * 60), b: sl.bed || 0, w: sl.wake || 0, src: sl.src } : null,
+      sc: sc ?? null, nx: nx ? { k: nx.k, n: nx.n, i: nx.i, at: nx.at } : null, ok: D.filter(x => x.ok).length, n: D.length, un: P.unmapped || 0,
+      duty: pgDay(t)?.duty?.mins || P.totals.duty || 0, gym: P.totals.gym || 0 };
+  });
+  safe('plans', () => planList().map(p => ({ k: p[0], n: p[1], u: p[3] ? 1 : 0 })));
+  safe('lifts', () => { const seen = new Set(); const L = []; for (let i = 0; i < 60 && L.length < 40; i++) for (const e of gymOn(addDays(t, -i))) if (!seen.has(e.x)) { seen.add(e.x); L.push({ x: e.x, n: exOf(e.x)?.n || e.x }); } for (const e of allEx()) { const id = Array.isArray(e) ? e[0] : e.id; if (L.length < 60 && id && !seen.has(id)) { seen.add(id); L.push({ x: id, n: exOf(id)?.n || id }); } } return L; });
+  // The on-device model's facts for Siri's "Ask" and "Review my day" (no private habit in them).
+  safe('ai', () => facts(t, { patterns: false }));
   safe('pv', () => {
     const P = dayPlan(t), A = allTasks(28).filter(x => x.both), e = A.reduce((a, x) => a + x.est, 0), tk = A.reduce((a, x) => a + x.took, 0);
     const D = (out.day || []), dn = D.filter(x => x.ok && x.e && x.tk);
@@ -309,6 +325,17 @@ function custom(x, at) {
       return startTask(ct.t.key, at) ? `Started · ${ct.t.name}` : null;
     });
   }
+  if (k === 'gym_set' && note.includes('|')) return atTime(at, () => {
+    const [x0, kg0, r0] = note.split('|'), G = gymOn(d), cur = G.find(e => (e.s || []).length < (e.t?.sets || 3));
+    const x = x0 && exOf(x0) ? x0 : cur?.x || G[G.length - 1]?.x; if (!x) return null;
+    const E = G.find(e => e.x === x), z = E?.s?.[E.s.length - 1], N = E?.t ? targetSet(x, E.t, d) : nextSet(x, d);
+    const kg = kg0 !== '' && kg0 != null && +kg0 >= 0 ? +kg0 : z ? +z[0] : N.kg, reps = +r0 > 0 ? +r0 : z ? +z[1] : N.reps; if (kg == null || !reps) return null;
+    addSet(x, kg, reps, d); startRest(x);
+    return `Set: ${exName(x)} ${kg ? `${kg}×` : ''}${reps}`;
+  });
+  // Siri's "Add a to-do": note = {"n": name, "at": "HH:MM", "m": minutes}.
+  if (k === 'task_add') { let o = {}; try { o = JSON.parse(note); } catch { o = { n: note }; } const n = String(o.n || '').trim(); if (!n) return null;
+    const tk = addTask(d, n, +o.m || null, null, /^\d{1,2}:\d{2}$/.test(o.at || '') ? { at: o.at.padStart(5, '0') } : {}); return `Added · ${tk.name}${tk.at ? ` at ${tk.at}` : ''}`; }
   if (k === 'gym_set') return atTime(at, () => {
     const E = gymOn(d).find(e => e.x === note), z = E?.s?.[E.s.length - 1], ns = z ? null : E?.t ? targetSet(note, E.t, d) : nextSet(note, d);
     const kg = z ? z[0] : ns?.kg, reps = z ? z[1] : ns?.reps; if (!exOf(note) || kg == null || !reps) return null;
