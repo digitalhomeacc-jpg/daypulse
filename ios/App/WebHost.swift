@@ -243,6 +243,12 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             Where.shared.find { [weak web] la, lo, src in
                 web?.evaluateJavaScript("window.__dmLoc && window.__dmLoc({lat:\(la),lon:\(lo),src:'\(src)'})", completionHandler: nil)
             }
+        case "pdf":
+            // The weekly report: lay it out as A4 pages and open the share sheet.
+            guard let html = d["html"] as? String, let url = Report.pdf(html: html, name: (d["name"] as? String) ?? "DayPulse week.pdf") else { return }
+            let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            share.popoverPresentationController?.sourceView = view
+            (presentedViewController ?? self).present(share, animated: true)
         case "aiq":
             // Can this iPhone run Apple's on-device model? The page shows the reason when it can't.
             let st = AI.state()
