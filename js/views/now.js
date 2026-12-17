@@ -224,7 +224,7 @@ export function moves(now = new Date()) {
   }
   // Duty tomorrow: the evening before is where a missed shift is decided. When to be up, so when to
   // be asleep, and one tap puts "Up for duty" on tomorrow with an alarm at that time.
-  const dtm = addDays(d, 1), seg = (pgDay(dtm)?.duty?.segs || [])[0];
+  const dtm = addDays(d, 1), ptm = pgDay(dtm), seg = ptm?.att === 'leave' || ptm?.att === 'missed' ? null : (ptm?.duty?.segs || [])[0];
   if (seg && H >= 19 && !(peekDay(dtm)?.tasks || []).some(x => x.duty) && !(S.ui.snooze?.[`duty-tmr-${dtm}`] > Date.now())) {
     const prep = +S.settings.dutyPrep || 75, up = ((seg[0] - prep) % 1440 + 1440) % 1440, bed = ((up - Math.round(SGh() * 60)) % 1440 + 1440) % 1440, B = internBalance();
     add({ k: `duty-tmr-${dtm}`, pri: 72, icon: '🩺', tag: 'Duty tomorrow', title: `Duty at ${hm(seg[0])} tomorrow`,

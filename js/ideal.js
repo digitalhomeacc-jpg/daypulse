@@ -3,6 +3,7 @@
 // shutdown and the habit pace all read their times from here while it's on.
 // Steps are [date it starts, time]; the first step also covers the days before it.
 import { S, today, addDays, parseD, dayStart, uid, touch } from './core.js';
+import { pgDay, dutyPlanned, pgLinked } from './pg27.js';
 
 export const IDEAL0 = {
   on: 1,
@@ -19,18 +20,35 @@ export const clockOf = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}
 const stepOn = (list, d) => { const L = [...(list || [])].filter(x => x?.[0] && mm(x[1]) != null).sort((a, b) => a[0] < b[0] ? -1 : 1); let v = L[0]?.[1] ?? null; for (const [from, t] of L) if (d >= from) v = t; return mm(v); };
 export const isSunday = d => parseD(d).getDay() === 0;
 
-// Minutes after midnight you get up on day d (null when it's off).
-export function wakeFor(d, I = ideal()) {
+// Unadjusted ideal wake minutes for day d (before early-duty adjustment).
+export function baseWakeFor(d, I = ideal()) {
   if (!I) return null;
   const base = stepOn(I.wake, d), sun = mm(I.sun);
   return isSunday(d) && sun != null ? sun : base;
 }
+function morningDutyStart(d) {
+  const pd = pgDay(d);
+  if (pd?.att === 'leave' || pd?.att === 'missed') return null;
+  const segs = pd?.duty?.segs?.length ? pd.duty.segs : dutyPlanned(d)?.segs?.length ? dutyPlanned(d).segs : (pgLinked() ? [] : (g => g ? [g] : [])(dutyOf(d, null, false)));
+  const starts = segs.filter(([a, b]) => b > a && a >= 5 * 60 && a <= 11 * 60).map(([a]) => a);
+  return starts.length ? Math.min(...starts) : null;
+}
+// Minutes after midnight you get up on day d (null when it's off), fitting early duty shifts.
+export function wakeFor(d, I = ideal()) {
+  const base = baseWakeFor(d, I); if (base == null) return null;
+  const dA = morningDutyStart(d); if (dA == null) return base;
+  const prep = Math.max((+I.morning || 30) + 45, +S.settings.dutyPrep || 75);
+  return Math.min(base, Math.max(4 * 60, dA - prep));
+}
 // Lights out for the night that starts on day d, in minutes after that day's midnight
-// (00:15 → 1455, 23:30 → 1410): the step of the morning that follows.
+// (00:15 → 1455, 23:30 → 1410): the step of the morning that follows, shifted if duty moves wake earlier.
 export function lightsOutFor(d, I = ideal()) {
   if (!I) return null;
-  const m = stepOn(I.out, addDays(d, 1)); if (m == null) return null;
-  return m < 12 * 60 ? m + 1440 : m;
+  const tm = addDays(d, 1), m = stepOn(I.out, tm); if (m == null) return null;
+  const raw = m < 12 * 60 ? m + 1440 : m;
+  const bW = baseWakeFor(tm, I), aW = wakeFor(tm, I);
+  if (bW != null && aW != null && aW < bW) return Math.max(21 * 60, raw - (bW - aW));
+  return raw;
 }
 // Hours in bed that leaves (lights out to the next wake).
 export const sleepWindow = (d, I = ideal()) => { const o = lightsOutFor(d, I), w = wakeFor(addDays(d, 1), I); return o != null && w != null ? (w + 1440 - o) / 60 : null; };
@@ -85,8 +103,10 @@ export function dutyOf(d, planned, linked) {
 }
 export function dayPhases(d, { duty = null, low = false } = {}) {
   const I = ideal(); if (!I) return null;
-  const W = wakeFor(d, I), O = lightsOutFor(d, I), sun = isSunday(d), wd = parseD(d).getDay(), P = [];
-  if (W == null || O == null) return null;
+  const baseW = wakeFor(d, I), O = lightsOutFor(d, I), sun = isSunday(d), wd = parseD(d).getDay(), P = [];
+  if (baseW == null || O == null) return null;
+  const prep = Math.max((+I.morning || 30) + 45, +S.settings.dutyPrep || 75);
+  const W = duty && duty[0] >= 5 * 60 && duty[0] <= 11 * 60 ? Math.min(baseW, Math.max(4 * 60, duty[0] - prep)) : baseW;
   const add = (k, t, i, a, b, s = '', c = '#4cc9c0', x = {}) => { if (b - a >= 5) P.push({ k, t, i, a, b, s, c, ...x }); };
   add('morning', 'Morning', '🌅', W, W + 30, 'Water, 10 min outside, brush, shower', '#f59e0b');
   add('breakfast', 'Breakfast', '🍳', W + 30, W + 50, 'Protein first', '#30d158');

@@ -3,10 +3,10 @@
 // the model and hands the text back. Without the model (an older iPhone, Apple Intelligence off, a
 // browser) the same facts still make the review, written plainly instead of by the model.
 // The private habit, private timers and anything named like them never go in.
-import { S, today, addDays, dayOf, minOfDay, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
-import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt } from './tasks.js';
+import { slot, nowMin, S, today, addDays, dayOf, minOfDay, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
+import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt, autoOf } from './tasks.js';
 import { paint } from './ledger.js';
-import { sleepHours, pgDay, pgFlow, pgLinked } from './pg27.js';
+import { sleepHours, pgDay, pgFlow, pgLinked, pgToday } from './pg27.js';
 import { wakeFor, lightsOutFor, dutyOf } from './ideal.js';
 import { studyWeek } from './coach.js';
 import { setsOn, gymOn, planOf, exOf } from './body.js';
@@ -29,6 +29,37 @@ const isHab = n => { const s = String(n || '').toLowerCase(); return habWords().
 const safeMoment = id => { const m = moment(id); return m && !m.vault && !isPriv(m.name) && !isPriv(m.alias) ? m : null; };
 const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
+function freeWindowsFor(x, fromM) {
+  const r = peekDay(x), pd = pgDay(x), att = pd?.att, off = att === 'leave' || att === 'missed';
+  const lo = lightsOutFor(x), endM = lo != null ? (lo < 360 ? lo + 1440 : lo) : (23 * 60 + 30);
+  const cur = Math.max(Math.ceil((fromM + 2) / 5) * 5, 0);
+  if (endM - cur < 25) return [];
+  const segs = off ? [] : (pd?.duty?.segs?.length ? pd.duty.segs : pd?.planned?.segs?.length ? pd.planned.segs : (pgLinked() ? [] : (g => g ? [g] : [])(dutyOf(x, null, false)))).filter(([a, b]) => b > a);
+  const iv = [];
+  for (const [a, b] of segs) iv.push([a, b]);
+  for (const b of pgFlow(x)) {
+    if ((+b.got || 0) >= (+b.m || 0) * 0.8) continue;
+    let a = +b.from.slice(0, 2) * 60 + +b.from.slice(3, 5); if (a < 240) a += 1440;
+    iv.push([a, a + Math.round(+b.m)]);
+  }
+  for (const e of calEvents(x)) if (!e.all) iv.push([e.at, e.at + e.len]);
+  for (const t of tasksOn(x)) {
+    if (t.kind === 'floor' || t.kind === 'rep' || autoOf(t.it) || timerOf(t.it)?.vault || isPriv(t.name) || isDone(x, t.key) || r?.c?.[`x:${t.key}`] || r?.c?.[`v:${t.key}`] === 'miss') continue;
+    const at = r?.c?.[`l:${t.key}`] || t.at; if (!at || !/^\d{1,2}:\d{2}/.test(at)) continue;
+    const a = slot(+at.split(':')[0] * 60 + +at.split(':')[1]);
+    iv.push([a, a + Math.max(10, Math.round(+t.est || 30))]);
+  }
+  const merged = [];
+  for (const [a, b] of iv.map(([p, q]) => [Math.max(p, cur), Math.min(q, endM)]).filter(([p, q]) => q > p).sort((p, q) => p[0] - q[0])) {
+    const l = merged[merged.length - 1];
+    if (l && a <= l[1]) l[1] = Math.max(l[1], b); else merged.push([a, b]);
+  }
+  const gaps = []; let c = cur;
+  for (const [a, b] of merged) { if (a - c >= 25) gaps.push([c, a]); c = Math.max(c, b); }
+  if (endM - c >= 25) gaps.push([c, endM]);
+  return gaps.map(([a, b]) => `${hm(a)}–${hm(b)} (${dur(b - a)})`);
+}
+
 /* ---------- the facts of a day, in plain lines ---------- */
 export function facts(d = today(), o = {}) {
   const L = [], t = today(), P = paint(d), r = peekDay(d);
@@ -41,11 +72,20 @@ export function facts(d = today(), o = {}) {
   if (tot.length) L.push(`Time by activity: ${tot.slice(0, 10).map(([m, v]) => `${showName(m)} ${dur(v)}`).join(', ')}.`);
   if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
   const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} goal.`);
+  const pgt = pgToday(d);
+  if (pgt?.items?.length) {
+    const po = pgt.items.filter(x => x && !x.done && !r?.c?.[`x:pg:${x.k}`]);
+    const pm = po.reduce((s, x) => s + Math.max(0, Math.round((+x.m || 0) - (+x.got || 0))), 0);
+    L.push(`PG27 today: ${pgt.items.length - po.length}/${pgt.items.length} done${pm ? `, ${dur(pm)} left` : ''}${po.length ? ` (${po.slice(0, 6).map(x => `${x.t}${x.m ? ` ${dur(x.m)}` : ''}`).join(', ')})` : ''}.`);
+  }
   const pg = pgDay(d); if (pg?.duty?.mins) L.push(`Hospital duty: ${dur(pg.duty.mins)}.`);
-  // The day's fixed times, today and tomorrow: duty, PG27's study blocks, wake and lights out.
-  // Any time the coach suggests has to fit these (it once made up a bedtime and a morning study
-  // block that sat on top of the shift).
-  if (d === t) for (const x of [d, addDays(d, 1)]) { const f = fixedFacts(x, x === d ? 'Today' : 'Tomorrow'); if (f) L.push(f); }
+  // The day's fixed times, today and tomorrow: duty, PG27's study blocks, wake and lights out, plus real free windows.
+  if (d === t) {
+    for (const x of [d, addDays(d, 1)]) { const f = fixedFacts(x, x === d ? 'Today' : 'Tomorrow'); if (f) L.push(f); }
+    const tf = freeWindowsFor(d, slot(nowMin())), tm = addDays(d, 1), tmf = freeWindowsFor(tm, wakeFor(tm) ?? 420);
+    L.push(`Today's free windows: ${tf.length ? tf.join(', ') : 'none before lights out'}.`);
+    L.push(`Tomorrow's free windows: ${tmf.length ? tmf.join(', ') : 'none before lights out'}.`);
+  }
   const wf = wxFacts(d); if (wf) L.push(wf);
   const CE = calEvents(d); if (CE.length) L.push(`Calendar: ${CE.slice(0, 8).map(e => `${e.t}${e.all ? ' (all day)' : ` ${hm(e.at)}–${hm((e.at + e.len) % 1440)}`}`).join('; ')}.`);
   const st = stepsSrc(d); if (st.v) L.push(`Steps: ${st.v.toLocaleString('en-IN')}.`);
@@ -54,10 +94,10 @@ export function facts(d = today(), o = {}) {
   if (setsOn(d)) { const G = gymOn(d), pl = planOf(r?.gymT || ''); L.push(`Gym: ${pl ? `${pl[1]}, ` : ''}${setsOn(d)} sets (${G.map(e => exOf(e.x)?.n || e.x).slice(0, 6).join(', ')}).`); }
   const mood = r?.mood; if (mood) L.push(`Energy (battery) today: ${mood}/5.`);
   // To-dos: done (with how long they took and when), still open, missed times.
-  const T = tasksOn(d).filter(x => x.kind !== 'rep' && !timerOf(x.it)?.vault && !isPriv(x.name) && !peekDay(d)?.c?.[`x:${x.key}`]); // skipped: not a to-do
-  const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key) && !r?.c?.[`x:${x.key}`]);
+  const T = tasksOn(d).filter(x => x.kind !== 'rep' && !autoOf(x.it) && !timerOf(x.it)?.vault && !isPriv(x.name) && !peekDay(d)?.c?.[`x:${x.key}`]); // skipped: not a to-do
+  const done = T.filter(x => isDone(d, x.key)), open = T.filter(x => !isDone(d, x.key) && !r?.c?.[`x:${x.key}`] && r?.c?.[`v:${x.key}`] !== 'miss');
   if (done.length) L.push(`Done: ${done.slice(0, 12).map(x => { const tk = tookOf(d, x.key), at = doneAt(d, x.key); return `${x.name}${tk ? ` (${dur(tk)}${x.est ? ` vs ${dur(x.est)} planned` : ''})` : ''}${at && dayOf(at) === d ? ` at ${hm(minOfDay(at))}` : ''}`; }).join('; ')}.`);
-  if (open.length) L.push(`Not done yet: ${open.slice(0, 12).map(x => `${x.name}${x.at ? ` (planned ${hm(+x.at.split(':')[0] * 60 + +x.at.split(':')[1])})` : ''}`).join('; ')}.`);
+  if (open.length) L.push(`Not done yet: ${open.slice(0, 12).map(x => { const at = r?.c?.[`l:${x.key}`] || x.at; return `${x.name}${at ? ` (planned ${hm(+at.split(':')[0] * 60 + +at.split(':')[1])})` : ''}`; }).join('; ')}.`);
   const lt = liveTask(); if (d === t && lt && !isPriv(lt.m?.name)) { const x = T.find(y => y.key === lt.key); if (x) L.push(`Running now: ${x.name}, for ${dur(Math.round((Date.now() - lt.a) / 6e4))}.`); }
   else if (d === t && running() && safeMoment(running().c)) L.push(`Timer running now: ${showName(moment(running().c))}.`);
   // What the data says over the last weeks (the Brief's patterns), for advice.
@@ -68,9 +108,9 @@ export function facts(d = today(), o = {}) {
 const span = ([a, b]) => `${hm(a % 1440)}–${hm(b % 1440)}`;
 function fixedFacts(x, label) {
   const out = [], pd = pgDay(x), segs = (pd?.planned?.segs || pd?.duty?.segs || []).filter(([a, b]) => b > a);
-  const att = pd?.att;
+  const att = pd?.att, activeSegs = att === 'leave' || att === 'missed' ? [] : (pd?.duty?.segs?.length ? pd.duty.segs : segs).filter(([a, b]) => b > a);
   if (att === 'leave' || att === 'missed') out.push(`no duty (${att === 'leave' ? 'on leave' : 'missed'})`);
-  else if (segs.length) out.push(`duty ${segs.map(span).join(' and ')}`);
+  else if (activeSegs.length) out.push(`duty ${activeSegs.map(span).join(' and ')}`);
   else if (pgLinked()) out.push('no duty planned');
   else { const g = dutyOf(x, null, false); if (g) out.push(`usual duty hours ${span(g)}`); }
   const F = pgFlow(x); if (F.length) out.push(`PG27 study blocks ${F.map(b => { const a = +b.from.slice(0, 2) * 60 + +b.from.slice(3, 5); return `${span([a, a + +b.m])}${b.t ? ` (${b.t})` : ''}`; }).join(', ')}`);
@@ -79,7 +119,9 @@ function fixedFacts(x, label) {
   if (o != null) out.push(`lights out ${hm(o % 1440)}`);
   // Worked out here, not by the model: the latest bedtime for a full night before tomorrow's first fixed time.
   if (label === 'Tomorrow') {
-    const first = Math.min(...[w, segs.length ? segs[0][0] : null].filter(v => v != null));
+    const prep = +S.settings.dutyPrep || 75;
+    const dFirst = activeSegs.length ? activeSegs[0][0] - prep : !pgLinked() ? (g => g ? g[0] - prep : null)(dutyOf(x, null, false)) : null;
+    const first = Math.min(...[w, dFirst].filter(v => v != null));
     const sg = +S.settings.sleepGoal || 7.5;
     if (Number.isFinite(first)) out.push(`for ${sg} hours of sleep before ${hm(first)}, be asleep by ${hm(((first - sg * 60) % 1440 + 1440) % 1440)}`);
   }
@@ -105,7 +147,7 @@ window.__dmAIState = s => { STATE = { ok: !!s?.ok, why: String(s?.why || '') }; 
 window.__dmAI = (id, res) => { const f = waiting.get(id); if (f) { waiting.delete(id); f(res || { ok: false, err: 'No answer' }); } };
 export function aiState() { if (!asked && H()) { asked = true; try { H().postMessage({ t: 'aiq', d: {} }); } catch { /* no app */ } } return STATE; }
 // Ask the model. kind: 'text' (an answer) or 'entries' (a check-in typed in your words → a list of
-// { what, start "HH:MM", mins }). Resolves { ok, text } or { ok: false, err }.
+// { what, start "HH:MM", mins }). Resolves { ok, text } or { ok, false, err }.
 export function ask(prompt, { inst = '', kind = 'text', timeout = 60000 } = {}) {
   if (!H()) return Promise.resolve({ ok: false, err: STATE.why });
   const id = `ai${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -117,7 +159,7 @@ export function ask(prompt, { inst = '', kind = 'text', timeout = 60000 } = {}) 
 }
 
 /* ---------- what it's used for ---------- */
-const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every time you suggest (bed, wake, study) must fit around the fixed times given (duty, study blocks, planned wake, lights out) and never overlap duty; prefer the times already given. If the facts give no times for something, say so instead of making a schedule up.';
+const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every study time you suggest MUST come strictly from the listed Free windows or PG27 study blocks (never overlap duty, calendar events, timed to-dos, or run past lights out), and every bedtime MUST use the exact "be asleep by" or "lights out" time in the fixed times. If the facts give no free window or times, say so instead of inventing a schedule.';
 const ONE = (d, k) => (S.ai ||= {})[d]?.[k];
 const keep = (d, k, text) => { S.ai ||= {}; S.ai[d] = { ...(S.ai[d] || {}), [k]: { text, at: Date.now() } }; for (const x of Object.keys(S.ai)) if (x < addDays(today(), -30)) delete S.ai[x]; save({ quiet: true }); };
 export const saved = (d, k) => ONE(d, k);
@@ -152,6 +194,10 @@ export function plainReview(d = today()) {
   if (over) out.push(`${over.x.name} ran ${dur(over.tk - over.x.est)} over its ${dur(over.x.est)}.`);
   if (P.unmapped >= 60) out.push(`${dur(P.unmapped)} awake isn't accounted for.`);
   if (open.length) out.push(`Still open: ${open.slice(0, 3).map(x => x.name).join(', ')}.`);
-  const sl = sleepHours(d); if (sl && sl.h < 6.5) out.push(`Only ${dur(Math.round(sl.h * 60))} of sleep last night: protect tonight.`);
+  const sl = sleepHours(d);
+  if (sl && sl.h < 6.5) {
+    const lo = lightsOutFor(d), bedTxt = lo != null ? ` (lights out ${hm(lo % 1440)})` : '';
+    out.push(`Only ${dur(Math.round(sl.h * 60))} of sleep last night: protect tonight${bedTxt}.`);
+  }
   return out.join(' ');
 }
