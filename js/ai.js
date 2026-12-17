@@ -3,7 +3,7 @@
 // the model and hands the text back. Without the model (an older iPhone, Apple Intelligence off, a
 // browser) the same facts still make the review, written plainly instead of by the model.
 // The private habit, private timers and anything named like them never go in.
-import { slot, nowMin, S, today, addDays, dayOf, minOfDay, dur, fmtDay, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
+import { P as PV, savePriv, slot, nowMin, S, today, addDays, dayOf, minOfDay, dur, fmtDay, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt, autoOf } from './tasks.js';
 import { paint } from './ledger.js';
 import { sleepHours, pgDay, pgFlow, pgLinked, pgToday, dutyAttend, internBalance } from './pg27.js';
@@ -11,7 +11,7 @@ import { wakeFor, lightsOutFor, dutyOf } from './ideal.js';
 import { studyWeek } from './coach.js';
 import { setsOn, gymOn, planOf, exOf } from './body.js';
 import { score } from './analysis.js';
-import { brief } from './brief.js';
+import { brief, widgetLines, words } from './brief.js';
 import { calEvents } from './cal.js';
 import { wxFacts } from './weather.js';
 
@@ -248,3 +248,44 @@ export function plainReview(d = today()) {
   }
   return out.join(' ');
 }
+
+/* ---------- widget insights: five short lines for the widgets and the Dynamic Island ---------- */
+// Written by the on-device model from facts(t) (which never carry a counted or private habit), at most
+// every 75 minutes, or sooner (3 minutes apart at least) when the part of the day, duty or the running
+// timer changes. Kept on this device only (not synced). The widgets fall back to their own lines once
+// these are 2 hours old; with no model, the worked-out lines from brief.js are used instead.
+const WI = 'You write tiny glanceable lines for iPhone widgets of DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers or times. Plain words, no emojis, no quotes, at most 12 words a line.';
+const AIW_KEYS = ['move', 'day', 'now', 'pg', 'di'];
+export function aiwKey(now = new Date()) {
+  const H = now.getHours(), ph = H < 4 ? 'night' : H < 12 ? 'morning' : H < 17 ? 'afternoon' : H < 21 ? 'evening' : 'night';
+  const r = running(), d = today(), M = nowMin(), onDuty = r?.c === 'duty' || (pgDay(d)?.duty?.segs || pgDay(d)?.planned?.segs || []).some(([a, b]) => a <= M && b > M);
+  return `${ph}|${onDuty ? 'duty' : ''}|${r && !moment(r.c)?.vault ? r.c : ''}|${liveTask()?.key || ''}`;
+}
+let aiwBusy = false;
+export async function refreshAiw(base, force = false) {
+  const st = aiState(), key = aiwKey(), a = PV.aiw, age = a ? Date.now() - a.at : Infinity;
+  if (aiwBusy || !inApp() || !st.ok) return false;
+  if (!force && age < 75 * 6e4 && !(a.key !== key && age >= 3 * 6e4)) return false;
+  aiwBusy = true;
+  try {
+    const q = `${facts(today())}\n\nWidget lines worked out from the same facts (improve on them, keep them true):\n${AIW_KEYS.filter(k => base[k] && !isHab(base[k]) && !isPriv(base[k])).map(k => `${k}: ${base[k]}`).join('\n')}\n\nQuestion: Write the five lines. move: the one next step to take now. day: how today is going so far. now: what matters this hour. pg: NEET PG study today against the week. di: a nudge for the Dynamic Island, at most 6 words. Each at most 12 words.`;
+    const r = await ask(q, { inst: WI, kind: 'widget', timeout: 45000 });
+    if (!r.ok) return false;
+    let o; try { o = JSON.parse(r.text); } catch { return false; }
+    const out = { at: Date.now(), key, src: 'ai' };
+    for (const k of AIW_KEYS) { const v = words(o?.[k], k === 'di' ? 6 : 12); out[k] = v && !isHab(v) && !isPriv(v) ? v : base[k]; }
+    PV.aiw = out; savePriv(); document.dispatchEvent(new Event('dp:live'));
+    return true;
+  } finally { aiwBusy = false; }
+}
+// For the snapshot: the model's lines while fresh (under 2 hours), else the worked-out ones (src 'fb').
+export function aiwSnap(base) {
+  setTimeout(() => refreshAiw(base).catch(() => {}), 0);
+  const a = aiwFresh();
+  if (a) return { at: a.at, src: 'ai', ...Object.fromEntries(AIW_KEYS.map(k => [k, a[k] || base[k]])) };
+  return { at: Date.now(), src: 'fb', ...base };
+}
+// The model's lines while under 2 hours old and written for the day as it is now (same phase, duty
+// and running timer): a line about the last timer never sits on a new one.
+const aiwFresh = () => { const a = PV.aiw; return a && Date.now() - a.at < 2 * 36e5 && a.key === aiwKey() ? a : null; };
+export const aiwLine = k => aiwFresh()?.[k] || null;

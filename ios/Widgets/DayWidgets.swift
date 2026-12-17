@@ -410,6 +410,7 @@ struct NowView: View {
                     Spacer()
                     Label("All done", systemImage: "checkmark.seal.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(dmTeal)
                     Text("\(done) of \(all.count)").font(.system(size: 11)).foregroundStyle(.secondary)
+                    if let ai = AIW.line(e.s, "now", now: e.date) { AILine(text: ai, size: 10, lines: 2) }
                     Spacer()
                 }
             }
@@ -561,6 +562,7 @@ struct DayView: View {
                             Text("Start things from Today to see how long they really take.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                         }
                         if over > 0 { Text("\(over) ran over plan").font(.system(size: 11)).foregroundStyle(WidgetUIPalette.warning) }
+                        if let ai = AIW.line(s, "day", now: e.date) { AILine(text: ai, color: dmTeal, lines: big ? 2 : 1) }
                         if let r = pv["r"].num {
                             Text(r > 1.05 ? "Usually \(Int(((r - 1) * 100).rounded()))% over plan" : r < 0.95 ? "Usually \(Int(((1 - r) * 100).rounded()))% under plan" : "Usually on plan")
                                 .font(.system(size: 11)).foregroundStyle(.secondary)

@@ -178,6 +178,7 @@ struct IdealNowView: View {
                 if let n = nx { HStack(spacing: 3) { Text("then"); Glyph(emoji: n.i, size: 11); Text(clock(n.a)) }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
             }
             if live { ProgressView(timerInterval: p.a...p.b, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }.tint(p.c).widgetAccentable() }
+            if let ai = AIW.line(e.s, "now", now: e.date) { AILine(text: ai, size: 11) }
             Spacer(minLength: 0)
             if !p.go.isEmpty {
                 HStack(spacing: 6) {
@@ -218,6 +219,7 @@ struct IdealNowView: View {
                 (Text("Starts in ") + Text(timerInterval: e.date...p.a, countsDown: true)).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72).widgetAccentable()
             }
             context(p)
+            if let ai = AIW.line(e.s, "now", now: e.date) { AILine(text: ai, size: 12, lines: 2) }
             Spacer(minLength: 0)
             if !p.go.isEmpty {
                 HStack(spacing: 6) {

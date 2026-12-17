@@ -182,6 +182,17 @@ struct J {
     var dict: [String: Any] { v as? [String: Any] ?? [:] }
 }
 
+/// The on-device model's widget lines (move, day, now, pg, di), written by the app for the day as it
+/// was. Only the model's own (src "ai") and only under 2 hours old; else nil and the widget keeps its own text.
+enum AIW {
+    static func line(_ s: J, _ k: String, now: Date = Date()) -> String? {
+        let a = s["aiw"]
+        guard a["src"].str == "ai", let at = a["at"].num, now.timeIntervalSince1970 * 1000 - at < 7_200_000,
+              let t = a[k].str?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        return t
+    }
+}
+
 enum Store {
     private static let lock = NSLock()
 

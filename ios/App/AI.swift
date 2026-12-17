@@ -64,7 +64,7 @@ enum AI {
         if #available(iOS 26.0, *), state().ok {
             defer { prewarm(inst: inst) }
             // Short answers: a review or a reply is a few sentences; a diary list a few rows.
-            let options = GenerationOptions(maximumResponseTokens: kind == "entries" ? 500 : 400)
+            let options = GenerationOptions(maximumResponseTokens: kind == "entries" ? 500 : kind == "widget" ? 140 : 400)
             var p = prompt
             for attempt in 0..<2 {
                 do {
@@ -74,6 +74,14 @@ enum AI {
                         let list: [[String: Any]] = r.content.items.map { ["what": $0.what, "start": $0.start, "mins": $0.mins] }
                         let data = try JSONSerialization.data(withJSONObject: list)
                         return (true, String(data: data, encoding: .utf8) ?? "[]")
+                    }
+                    if kind == "widget" {
+                        // Five widget lines, each a few words: JSON the page checks before showing.
+                        let r = try await s.respond(to: p, generating: WidgetInsights.self, options: options)
+                        let c = r.content
+                        let o: [String: String] = ["move": c.move, "day": c.day, "now": c.now, "pg": c.pg, "di": c.di]
+                        let data = try JSONSerialization.data(withJSONObject: o)
+                        return (true, String(data: data, encoding: .utf8) ?? "{}")
                     }
                     let r = try await s.respond(to: p, options: options)
                     return (true, r.content.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -121,6 +129,21 @@ struct DiaryItem {
     var start: String
     @Guide(description: "How many minutes it lasted")
     var mins: Int
+}
+
+@available(iOS 26.0, *)
+@Generable
+struct WidgetInsights {
+    @Guide(description: "The one next step to take now, at most 12 words")
+    var move: String
+    @Guide(description: "How today is going so far, at most 12 words")
+    var day: String
+    @Guide(description: "What matters this hour, at most 12 words")
+    var now: String
+    @Guide(description: "NEET PG study today against the week, at most 12 words")
+    var pg: String
+    @Guide(description: "A nudge for the Dynamic Island, at most 6 words")
+    var di: String
 }
 
 @available(iOS 26.0, *)

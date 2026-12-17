@@ -60,6 +60,7 @@ private struct PGToday: View {
             } else {
                 Text("Q \(s["q"].int)\(s["qGoal"].int > 0 ? "/\(s["qGoal"].int)" : "") · \(s["due"].int) revisions due").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
+            if let ai = AIW.line(Store.snap("dp"), "pg") { AILine(text: ai, size: 10, color: Color(hex: "#a5b4fc"), lines: 2) }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

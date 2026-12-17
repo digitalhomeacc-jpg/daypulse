@@ -31,7 +31,8 @@ import { wakeHooks, ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayP
 import { rise } from './audio.js';
 import { checkAlarms, answerFrom } from './checkin.js';
 import { workoutStart, workoutEnd, motionIn } from './sensed.js';
-import { facts, weekFacts, isPriv } from './ai.js';
+import { facts, weekFacts, isPriv, aiwSnap, aiwLine } from './ai.js';
+import { widgetLines } from './brief.js';
 import { restOfDay } from './dayplan.js';
 import { stepsSrc, addTask, setDone } from './tasks.js';
 import { planList, allEx } from './body.js';
@@ -120,6 +121,13 @@ function glance(t) {
     return { p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0, w: water(t), wg: +S.settings.waterGoal || 0, gl: +S.settings.glass || 250,
       n: ml.length, la: ml.length ? Math.max(...ml.map(e => e.at)) : 0, nx: pp?.items?.[0] ? toNx(pp.items[0]) : null, nxs: (pp?.items?.slice(1) || []).map(toNx) }; });
   safe('mood', () => peekDay(t)?.mood ?? null);
+  // Five short lines for Next move, Now, Day, PG27 and the Dynamic Island: the on-device model's
+  // (every 60–90 minutes, or when the day changes phase), else worked out here.
+  safe('aiw', () => {
+    const r = running(), rm = r && moment(r.c), lt = liveTask(), tk = lt ? taskBy(lt.d, lt.key) : null;
+    const run = rm && !rm.vault ? { n: tk && !tk.key.startsWith('f:') ? tk.name : showName(rm) } : null;
+    return aiwSnap(widgetLines({ move: widgetMoves(1)[0] || null, run, score: out.score ?? null }));
+  });
   // The wake alarm's next times (the ideal day), for the phone to ring; empty = its own fixed time.
   safe('wk', () => wakeTimes(3).map(x => ({ ms: x.ms, l: hm(x.m) })));
   safe('wkI', () => ideal() ? 1 : 0);
@@ -394,10 +402,10 @@ function liveList(t, r, rm, w) {
   const PL = playSnap();
   if (w.task && rm?.id !== 'sleep' && !(PL && routineOwns(w.task.k))) {
     const k = w.task.k, e = Math.max(+w.task.e || 0, +peekDay(t)?.xt?.[k] || 0);
-    out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: `${e ? `${e} min planned` : 'To-do'}${thenNext(t, k)}`, a: w.task.a, g: e,
+    out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: e ? `${e} min planned${thenNext(t, k)}` : aiwLine('di') || `To-do${thenNext(t, k)}`, a: w.task.a, g: e,
       b: [B('Done', 'checkmark', 'task_done', k), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', k), B('Undo', 'arrow.uturn.backward', 'task_cancel', k)] });
   } else if (r && rm && !rm.vault && rm.id !== 'sleep' && !(PL && r.task && routineOwns(r.task))) {
-    const al = allowOf(rm), x = { id: 'dp', kind: rm.id, t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
+    const al = allowOf(rm), x = { id: 'dp', kind: rm.id, t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: aiwLine('di') || `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
     if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
     if (rm.id === 'duty') {
       const end = shiftEnd(t, now);

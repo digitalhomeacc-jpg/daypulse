@@ -129,3 +129,18 @@ struct Need: View {
 }
 
 let widgetBG = Color(red: 0.07, green: 0.07, blue: 0.08)
+
+/// One line from the on-device model (sparkles + a few words). Shown only while it's fresh.
+struct AILine: View {
+    let text: String
+    var size: CGFloat = 11
+    var color: Color = .secondary
+    var lines: Int = 1
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Image(systemName: "sparkles").font(.system(size: size - 2, weight: .semibold))
+            Text(text).font(.system(size: size)).lineLimit(lines).minimumScaleFactor(0.85)
+        }
+        .foregroundStyle(color)
+    }
+}
