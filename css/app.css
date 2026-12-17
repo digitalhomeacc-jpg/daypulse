@@ -1644,3 +1644,12 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .chip.big { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .pill-c::before { animation: none; } }
 .btn.swapb{white-space:normal;height:auto;min-height:44px;padding-top:10px;padding-bottom:10px;text-align:left;justify-content:flex-start;line-height:1.3}
+.tseg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tseg>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;background:var(--surface-2)}
+.tseg>div.on{background:color-mix(in srgb,var(--accent) 18%,var(--surface-2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent)}
+.tseg b{font-size:20px}.tseg small{font-size:12px;color:var(--muted)}
+.wk-l{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+.wk-l .link{display:block;margin-top:6px;min-height:32px;text-align:left}
+.card.bb{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn,#f5a524) 45%,transparent);background:color-mix(in srgb,var(--warn,#f5a524) 7%,var(--surface))}
+.bb-h{font-size:16px}
+.hgrid i[data-act]{min-height:18px}

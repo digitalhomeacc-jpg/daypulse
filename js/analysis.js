@@ -412,3 +412,50 @@ export function dutyLog(n = 90) {
   return { rows, in: ans.filter(r => r.a === 'in').length, missed: miss.length, leave: rows.filter(r => r.a === 'leave').length, open: rows.filter(r => !r.a && r.d < t).length, rate: ans.length ? (ans.length - miss.length) / ans.length : null, streak, miss };
 }
 export const _a = { mean, spread, trig };
+
+/* ---------- a good habit's payback (9.54) ---------- */
+// Days it was done against days it wasn't (finished days only): the same day's score, study,
+// Battery, and slips on the habits you track by count. The private habit never counts.
+export function payback(f, n = 60) {
+  const D = pastDays(n), yes = D.filter(d => floorDone(d, f)), no = D.filter(d => !floorDone(d, f));
+  const HB = active('habits').filter(x => !x.vault && x.unit !== 'min');
+  const slips = d => { const x = fx(d); return HB.reduce((a, b) => a + (x.hb[b.id] || 0), 0); };
+  const OUT = [
+    ['score', '⭐', 'Day score', d => score(d)?.v ?? null, v => String(Math.round(v)), 1, ['sa-score', null]],
+    ['study', '📚', 'NEET PG study', d => fx(d).study, dur, 1, ['study', null]],
+    ['mood', '🔋', 'Battery', d => fx(d).mood, v => `${f1(v)}/5`, 1, null],
+    ['slips', '🚭', 'Slips', d => HB.length ? slips(d) : null, v => f1(v), -1, ['danger', null]],
+  ];
+  const rows = OUT.map(([k, i, name, val, fmt, good, go]) => {
+    const A = yes.map(val).filter(v => v != null), B = no.map(val).filter(v => v != null), ok = A.length >= 3 && B.length >= 3;
+    const a = ok ? mean(A) : null, b = ok ? mean(B) : null, sd = spread([...A, ...B]) || 1;
+    return { k, i, name, fmt, good, go, ok, a, b, nA: A.length, nB: B.length, eff: ok ? (a - b) / sd * good : null };
+  });
+  return { yes: yes.length, no: no.length, rows };
+}
+// The weekday it's missed most (8 weeks) and what's different about that day.
+export function weakDay(f, n = 56) {
+  const D = pastDays(n); if (D.length < 14) return null;
+  const by = [0, 1, 2, 3, 4, 5, 6].map(w => { const ds = D.filter(d => fx(d).wd === w); return { w, ds, r: ds.length >= 2 ? ds.filter(d => floorDone(d, f)).length / ds.length : null }; });
+  const ok = by.filter(x => x.r != null); if (ok.length < 4) return null;
+  const lo = ok.reduce((a, b) => b.r < a.r ? b : a), rest = D.filter(d => fx(d).wd !== lo.w), rr = rest.length ? rest.filter(d => floorDone(d, f)).length / rest.length : null;
+  if (rr == null || rr - lo.r < 0.15) return { w: lo.w, r: lo.r, rr, why: null };
+  const A = lo.ds.map(fx), B = rest.map(fx), m = (X, g) => mean(X.map(g).filter(v => v != null));
+  const C = [
+    ['duty', x => x.att === 'in' ? 1 : 0, (a, b) => a - b >= 0.25 ? `you're on duty ${Math.round(a * 100)}% of them (${Math.round(b * 100)}% other days)` : null],
+    ['sleep', x => x.sleep, (a, b) => a != null && b != null && b - a >= 0.5 ? `you sleep ${dur((b - a) * 60)} less the night before` : null],
+    ['late', x => x.late, (a, b) => a != null && b != null && a - b >= 30 ? `you're up ${dur(a - b)} later` : null],
+    ['mood', x => x.mood, (a, b) => a != null && b != null && b - a >= 0.6 ? `Battery runs lower (${f1(a)} vs ${f1(b)})` : null],
+    ['wkend', x => x.wd === 0 || x.wd === 6 ? 1 : 0, (a) => a ? 'the routine loosens on a weekend' : null],
+  ];
+  const why = C.map(([, g, txt]) => txt(m(A, g), m(B, g))).find(Boolean) || null;
+  return { w: lo.w, r: lo.r, rr, why };
+}
+// When in the day it gets done (from the tick's own time), and how long it takes against the plan.
+export function timing(f, n = 60) {
+  const t = [];
+  for (const d of pastDays(n).concat(today())) { const at = +peekDay(d)?.c?.[`dt:f:${f.id}`] || 0; if (at && floorDone(d, f)) t.push(minOfDay(at)); }
+  const b = [t.filter(m => m < 720).length, t.filter(m => m >= 720 && m < 1020).length, t.filter(m => m >= 1020).length];
+  const tm = pastDays(30).concat(today()).map(d => +peekDay(d)?.tm?.[`f:${f.id}`] || 0).filter(Boolean);
+  return { n: t.length, med: median(t), b, tm, avgTm: tm.length ? mean(tm) : null };
+}
