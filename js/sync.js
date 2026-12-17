@@ -3,7 +3,8 @@
 // • daypulse_inbox  — events your Back Tap / Action Button / Health Shortcuts dropped in the
 //                     background; drained here on open, focus and refresh.
 // • pg27_state / pg27_health — READ ONLY: PG27's sleep, duty and study, painted onto the 24h map.
-import { S, save, onSave, replaceState, mergeState, addDays, today, screenMins, changeSrc } from './core.js';
+import { S, save, onSave, replaceState, mergeState, addDays, today, screenMins, changeSrc, moment, showName } from './core.js';
+import { paint } from './ledger.js';
 import { SYNC } from './config.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import { ingestPg27State, ingestPg27Health, pgCache, PGV } from './pg27.js';
@@ -91,7 +92,18 @@ function strip(st) {
   try { o.pgDone = pgDoneOut(); o.alarmsOut = alarmsOutDp(); o.brief = briefOut(); o.flowOut = flowOut(); } catch (e) { console.warn(e); }
   o.screenDays = {};
   for (let i = 0; i < 45; i++) { const d = addDays(today(), -i), m = screenMins(d); if (m.total) o.screenDays[d] = { total: m.total, iphone: m.iphone, ipad: m.ipad }; }
+  // Exercise and sport per day (the Gym timer, walks, Watch workouts like table tennis): PG27 reads
+  // it (read only) and takes it out of "Wasted" as its own slice. Minutes as painted on the day, so
+  // never on top of PG27's own study, duty or sleep.
+  try { o.moveDays = moveDays(); } catch (e) { console.warn(e); }
   return o;
+}
+export function moveDays() {
+  const out = {};
+  for (let i = 0; i < 45; i++) { const d = addDays(today(), -i), T = paint(d).totals, by = {};
+    for (const [id, m] of Object.entries(T)) if (m > 0 && (id === 'gym' || id === 'walk' || id.startsWith('w-'))) by[showName(moment(id) || { name: id })] = m;
+    const m = Object.values(by).reduce((a, x) => a + x, 0); if (m) out[d] = { m, by }; }
+  return out;
 }
 export function merge(a, b) {
   const gone = { ...(b.gone || {}), ...(a.gone || {}) }, old = Date.now() - 120 * 864e5;
