@@ -3,7 +3,7 @@ import { lightsOutFor } from '../ideal.js';
 import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
-import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
+import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
 import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -33,18 +33,11 @@ import { aiCard } from './coachai.js';
 import { calStrip } from './calview.js';
 import { wxStrip } from './wxview.js';
 import { todayPro, energyBudget } from '../replan.js';
+import { playSfx } from '../sfx.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
-// The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
-// Counts only: no names, so nothing private shows here or in its breakdown.
-export function dayParts(d = today()) {
-  const r = peekDay(d), T = tasksOn(d).filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`]);
-  const F = floorOn(d), G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
-  const parts = [['To-dos', T.filter(t => isDone(d, t.key)).length, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
-  const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
-  return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
-}
+export { dayParts } from '../tasks.js';
 // Ambient glow at the top of the screen: duty (steel-crimson), focus (teal, something running),
 // low (slate: short battery), peak (gold: a full tank). Set lightly on each Today/Flow render.
 export function setVibe(d = today()) {
@@ -251,7 +244,7 @@ ACT['floor-morning'] = () => {
   const d = today(), r = day(d), left = morningLeft(d), keys = [];
   for (const f of left) { keys.push(`f:${f.id}`); if (f.sub) for (const s of active(f.sub)) keys.push(`${f.sub}:${s.id}`); }
   const set = keys.filter(k => !r.c[k]); for (const k of set) r.c[k] = 1; delete r.c['x:up'];
-  stampDay(d); haptic(2); commit();
+  stampDay(d); haptic(2); playSfx('done'); commit();
   toast(floorPct(d) >= 1 ? 'Morning done. The Floor is won.' : `Morning done · ${left.length} ticked`, () => { for (const k of set) delete day(d).c[k]; stampDay(d); commit(); });
 };
 ACT.mode = el => { const d = today(); day(d).mode = el.dataset.v; stampDay(d); haptic(); commit(); };
@@ -267,7 +260,7 @@ ACT.floor = el => {
   if (was && f.auto === 'fuel' && floorDone(d, f)) { toast('Ticked automatically: water ≥ 1 L and a real meal'); }
   stampDay(d); haptic(was ? 1 : 1); commit();
   afterTick(d, `f:${f.id}`, was);
-  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); confetti(); toast('The Floor is won. That\'s a 100% day.'); }, 250);
+  if (!was && floorPct(d) >= 1 && d === today()) setTimeout(() => { haptic(2); playSfx('done'); confetti(); toast('The Floor is won. That\'s a 100% day.'); }, 250);
 };
 ACT.sub = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `${el.dataset.l}:${el.dataset.id}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); };
 ACT.rep = el => { const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), r = day(d), k = `reps:${el.dataset.id}`; if (beforeTick(d, k)) return; const was = !!r.c[k]; if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); afterTick(d, k, was); };

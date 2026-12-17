@@ -49,6 +49,7 @@ function update(cur, next) {
 // iOS Safari has no vibrate(); toggling a hidden native switch gives the system tick (iOS 18+).
 let tick = null;
 export function haptic(n = 1, k) {
+  if (typeof n === 'string') { k = n; n = n === 'batFill' ? 3 : 1; } // haptic('swipeDetent'): a named pattern
   try {
     // In the iPhone app: its own patterns (log, done, Floor complete, undo…), as set in its Settings.
     const dm = window.webkit?.messageHandlers?.dm;

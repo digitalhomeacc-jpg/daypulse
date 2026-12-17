@@ -25,7 +25,7 @@ export function musicView() {
       <p class="hint">${m.sp && !m.pl ? 'Spotify opens with the playlist when Study starts (it can\'t be paused from here).' : 'Works from widgets, Siri and the Watch too.'}</p></div>
     <div class="lbl">Lights out</div>
     <div class="card">
-      <div class="chips flat">${[['', 'Off'], ['brown', '🟤 Brown noise'], ['rain', '🌧️ Rain']].map(([k, l]) => `<button class="chip${nz === k ? ' on' : ''}" data-act="mu-nz" data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="chips flat">${[['', 'Off'], ['brown', '🟤 Brown noise'], ['rain', '🌧️ Rain'], ['gotham', '🌃 Gotham night']].map(([k, l]) => `<button class="chip${nz === k ? ' on' : ''}" data-act="mu-nz" data-k="${k}">${l}</button>`).join('')}</div>
       ${nz ? `<p class="small" style="margin:10px 0 4px">Fade out after</p><div class="chips flat">${FADES.map(([v, l]) => `<button class="chip${fade === v ? ' on' : ''}" data-act="mu-fade" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
       <p class="hint">Comes on when Sleep starts (Shutdown, the Sleep tile, Siri "Going to bed"), keeps playing with the phone locked, and stops at "I'm up". Pause it from the Lock Screen.</p></div>`;
 }

@@ -45,6 +45,7 @@ function mainView() {
   <div class="grouped">
     <div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>
     ${textRow()}
+    <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="sfx" ${S.settings.sfx === false ? '' : 'checked'}><span class="grow"><div class="g-t">UI sounds</div><div class="g-s">A soft tick, a done chime, the full-day chord and a timer bell. Mixed in: your music keeps playing</div></span></label>
     <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="badge" ${S.settings.badge === false ? '' : 'checked'}><span class="grow"><div class="g-t">Badge on the app icon</div><div class="g-s">How many planned things are left today</div></span></label>
     ${navRow('s-cl', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
     ${navRow('gb', ICON.sparkle, '#30d158', 'Good and bad habits', 'Which timers build you, which are time sinks, and how much a day is fine')}

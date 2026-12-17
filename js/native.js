@@ -10,7 +10,7 @@ const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
 const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt');
 const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
-import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt } from './tasks.js';
+import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt, dayParts } from './tasks.js';
 import { dayPlan, allTasks, startOf } from './pva.js';
 import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
@@ -121,6 +121,8 @@ function glance(t) {
     return { p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0, w: water(t), wg: +S.settings.waterGoal || 0, gl: +S.settings.glass || 250,
       n: ml.length, la: ml.length ? Math.max(...ml.map(e => e.at)) : 0, nx: pp?.items?.[0] ? toNx(pp.items[0]) : null, nxs: (pp?.items?.slice(1) || []).map(toNx) }; });
   safe('mood', () => peekDay(t)?.mood ?? null);
+  // The Day widget's bat emblem: the same completion as Today's hero (counts only).
+  safe('bat', () => dayParts(t).pct);
   // Five short lines for Next move, Now, Day, PG27 and the Dynamic Island: the on-device model's
   // (every 60–90 minutes, or when the day changes phase), else worked out here.
   safe('aiw', () => {
