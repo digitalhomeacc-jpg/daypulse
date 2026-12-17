@@ -58,11 +58,11 @@ function view() {
   if (live) rows.push(['tm-focus', '🎯', on ? 'Focus mode' : 'Start in Focus mode', 'Full screen: the timer, the steps, nothing else', '›']);
   if (live && !on && !took) rows.push(['tm-two', '⏳', 'Just 2 minutes', 'Start it for two minutes. Stopping after is fine', '']);
   if (['plan', 'repeat'].includes(t.kind)) rows.push(['tm-star', '⭐', it.star ? 'Not important' : 'Mark important', it.star ? 'Back to its usual place' : 'Goes to the top of the list, with a star', '']);
-  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', 'Name, day, time and alarm, timer, note, checklist', '›']);
-  if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', 'Schedule, time, icon, timer · pause, skip next, duplicate', '›']);
+  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', 'Name, day, time and alarm, group, note, checklist', '›']);
+  if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', 'Schedule, time, icon, group · pause, skip next, duplicate', '›']);
   if (t.kind === 'floor') rows.push(['tm-edit', '✏️', 'Customize the Floor', 'Rename, reorder, add or retire items', '›']);
   if (t.kind === 'rep') rows.push(['tm-edit', '✏️', 'Edit personality reps', 'Rename, add or retire reps', '›']);
-  if (!pg && measured) rows.push(['tm-link', m?.icon || '⏱', `Timer: ${m ? showName(m) : 'its own'}`, 'Which Map timer its time goes to', '›']);
+  if (!pg && measured) rows.push(['tm-link', m?.icon || '⏱', `Group: ${m ? showName(m) : 'none'}`, 'Which group its time counts toward', '›']);
   if (!past && !done && (t.kind === 'plan' || pg) && d === T) rows.push(['tm-tmr', '☀️', 'Tomorrow, first thing', 'Off today; waiting for you when you wake', '']);
   rows.push(['tm-hist', '📊', 'History & analysis', 'Done rate, plan vs real time, when you start it', '›']);
   if (t.kind === 'floor') rows.push(['tm-streak', '🔥', 'Streak & calendar', 'Every day it was done or missed', '›']);

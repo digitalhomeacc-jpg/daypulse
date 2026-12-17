@@ -2,7 +2,7 @@
 // it's meant to happen (its length = its height), PG27 duty is a band behind them, a thin rail on the
 // right shows when the timers really ran, and a red line is now. Tap a block to say how it went:
 // on time, late (by how much) or missed. A timer that ran answers for you; you can always change it.
-import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin } from '../core.js';
+import { slot, S, h, today, addDays, dayOf, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, commit, app, later } from '../act.js';
@@ -13,6 +13,7 @@ import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, laterTo,
 import { dayPlan } from '../pva.js';
 import { pgDay, dutyAttend } from '../pg27.js';
 import { openFocus } from '../focus.js';
+import { openBlockEdit } from './map.js';
 
 const PX = 1.15; // pixels a minute: an hour is 69 px
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -109,6 +110,7 @@ function sheet() {
   const c = cur(); if (!c) return ''; const { d, x } = c, { t } = x, v = x.at != null ? verdict(d, x) : null, T = today();
   const end = x.at != null ? x.at + Math.max(10, x.est || 30) : null, took = tookOf(d, t.key), lt = liveTask();
   const late = K.lateOpen || v?.s === 'late';
+  const blks = S.blocks.filter(b => b.task === t.key && dayOf(b.a) === d);
   return `<div class="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${x.at != null ? `${dayWord(d)} · ${hm(x.at)}–${hm(end % 1440)}${x.est ? ` (${dur(x.est)})` : ''}` : 'No time yet'}${x.st != null ? ` · timer started ${hm(x.st)}` : ''}${took ? ` · took ${dur(took)}` : ''}</p></div></div>
     ${x.at != null && d <= T ? `<div class="bl-q" data-key="bl-q">
       <button class="ok${v?.s === 'ok' ? ' on' : ''}" data-act="bl-v" data-v="ok"><b>✓</b>On time</button>
@@ -118,6 +120,7 @@ function sheet() {
     ${v?.by === 'timer' ? `<p class="hint">Its timer started at ${hm(x.st)}: ${v.s === 'ok' ? 'on time' : `${dur(v.late)} late`}. Tap another answer if that's not how it went.</p>` : v?.by === 'you' ? '<p class="hint">Marked by you. <button class="link small" data-act="bl-clear">Clear it</button></p>' : ''}` : ''}
     <div class="card flush tm-list" data-key="bl-acts">
       ${d === T && !isDone(d, t.key) && lt?.key !== t.key ? `<button class="row" data-act="bl-start"><span class="em">▶︎</span><span class="grow"><div class="t">Start it now</div><div class="s">Its timer runs; the start time is the real one</div></span></button><button class="row" data-act="bl-focus"><span class="em">🎯</span><span class="grow"><div class="t">Start in Focus mode</div><div class="s">Full screen: the timer and nothing else</div></span></button>` : ''}
+      ${blks.length ? `<button class="row" data-act="bl-edit-blk" data-id="${blks[0].id}" data-d="${d}"><span class="em">⏱</span><span class="grow"><div class="t">Edit or delete logged time</div><div class="s">${blks.map(b => `${hm(minOfDay(b.a))}–${b.b == null ? 'now' : hm(minOfDay(b.b))}`).join(', ')}</div></span><span class="faint">›</span></button>` : ''}
       <label class="row tpick bl-time"><span class="em">🕐</span><span class="grow"><div class="t">${x.at != null ? 'Move to another time' : 'Give it a time'}</div><div class="s">${t.kind === 'repeat' ? 'For this day only; the repeat keeps its time' : 'Its block moves on the timeline'}</div></span><input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label>
       ${v?.s === 'miss' || (v?.s === 'ask' && d === T) ? `<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Do it tomorrow, first thing</div><div class="s">Off today; waiting when you wake</div></span></button>` : ''}
       <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Everything else</div><div class="s">Edit, length, note, checklist, history</div></span><span class="faint">›</span></button>
@@ -153,6 +156,7 @@ CHANGE['bl-at'] = el => {
 };
 ACT['bl-start'] = () => { const c = cur(); if (!c) return; closeSheet(); runner.run?.(c.key); };
 ACT['bl-focus'] = () => { const c = cur(); if (!c) return; closeSheet(); later('Focus', () => openFocus(c.key), 300); };
+ACT['bl-edit-blk'] = el => { const id = el.dataset.id, dd = el.dataset.d; closeSheet(); later('Edit block', () => openBlockEdit(id, dd), 300); };
 ACT['bl-tmr'] = () => { const c = cur(); if (!c) return; closeSheet(); laterTo(c.key, 'tmr'); commit(); };
 ACT['bl-menu'] = () => { const c = cur(); if (!c) return; closeSheet(); setTimeout(() => import('../menu.js').then(m => m.openMenu(c.d, c.key)), 300); };
 // One after another: every passed block without an answer, oldest first.

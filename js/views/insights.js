@@ -119,7 +119,7 @@ export function render() {
     row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
     row({ id: 'flow', key: 'ins-blocks', icon: '🌊', title: 'Flow', sub: 'Today as it moves: on time, late or missed', value: '' }),
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
-    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which timers build you and which are time sinks')(fx(today())), value: '' }),
+    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which groups build you and which are time sinks')(fx(today())), value: '' }),
     row({ id: 'rules', key: 'ins-rules', icon: '📌', title: 'Rules for tomorrow', sub: (L => L.length ? `Today: ${h(L[0].text)}${L.length > 1 ? ` +${L.length - 1}` : ''}` : 'Decide at night, see it first thing, kept or broken counted')(rulesOn()), value: '' }),
     row({ id: 'helped', key: 'ins-helped', icon: '🌱', title: 'What helped', sub: 'Of the things you do on purpose, which your better days had', value: '' }),
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
@@ -169,14 +169,14 @@ SCREENS.hours = { title: () => 'Your week', render() {
   // Sleep as the Health app counts it: each night's total, not minutes per calendar day.
   const nights7 = D.reduce((a, d) => { const s = sleepHours(d); return s ? { sum: a.sum + s.h * 60, n: a.n + 1 } : a; }, { sum: 0, n: 0 });
   return `${card(weekStack(tot).replace('class="stack"', 'class="stack lg"'), 'hw-s')}
-    ${group('Last 7 days', cats.map(m => m.id === 'sleep' && nights7.n ? row({ id: 'sleep', key: 'r-sleep7', icon: h(m.icon), title: h(showName(m)), sub: `${dur(nights7.sum / nights7.n)} a night, ${nights7.n} ${nights7.n === 1 ? 'night' : 'nights'}`, value: dur(nights7.sum) })
+    ${group('Time by group · Last 7 days', cats.map(m => m.id === 'sleep' && nights7.n ? row({ id: 'sleep', key: 'r-sleep7', icon: h(m.icon), title: h(showName(m)), sub: `${dur(nights7.sum / nights7.n)} a night, ${nights7.n} ${nights7.n === 1 ? 'night' : 'nights'}`, value: dur(nights7.sum) })
       : row({ id: 'moment', p: { id: m.id }, icon: h(m.icon), title: h(showName(m)), sub: `${dur(tot[m.id] / 7)} a day`, value: dur(tot[m.id]) })).concat(tot.inbed ? [row({ id: 'sleep', key: 'inbed', icon: '🛏️', title: 'In bed, awake', sub: `${dur(tot.inbed / 7)} a day, beyond Watch sleep`, value: dur(tot.inbed) })] : [], unm ? [row({ key: 'unm', icon: '·', title: 'Unmapped', value: dur(unm), chev: false })] : []), 'hw-l')}
     ${note(pgLinked() ? 'Sleep, duty and study come straight from PG27.' : '')}
     ${related([['day', { d: today() }, '🗺️', 'Today on the Map'], ['study', null, '📚', 'NEET PG study']])}`;
 } };
 
-SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Moment'; }, render(p) {
-  const m = active('moments').find(x => x.id === p.id); if (!m) return '<div class="empty">Not a moment any more.</div>';
+SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Group'; }, render(p) {
+  const m = active('moments').find(x => x.id === p.id); if (!m) return '<div class="empty">Not a group any more.</div>';
   const L = days(14), v = L.map(d => tracked(d) || d === today() ? paint(d).totals[m.id] || 0 : null), a = avg(v.slice(0, -1).filter(x => x != null));
   return `${stats([[dur(v[v.length - 1] || 0), 'today'], [a == null ? '–' : dur(a), 'a day, 2 weeks'], [v.filter(x => x).length, 'days with it']])}
     ${sec('14 days')}${card(bars(v, { dayList: L, color: m.color, fmt: dur }), 'mo-b')}

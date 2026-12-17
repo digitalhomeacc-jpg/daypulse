@@ -39,7 +39,7 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
   const key = `f:${f.id}`, tm = timerOf(f), u = usualOf(key, d), lt = liveTask(), on = lt?.key === key;
   const T = days(30).map(x => +peekDay(x)?.tm?.[key] || null);
   return `<div class="tk-2" data-key="hs-t"><button class="btn ${done ? '' : 'primary '}" data-act="hs-tick" data-id="${h(f.id)}">${done ? '✓ Done today · undo' : 'Done today'}</button>${tm ? `<button class="btn${on ? ' primary' : ''}" data-act="tk-play" data-k="${key}">${on ? '■ Stop timer' : `▶ Start ${h(tm.icon || '')}`}</button>` : ''}</div>
-    ${group('', [row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Timer', sub: tm ? 'Ticking it can put its time on your map; this timer ticks it when it ran long enough' : 'Pick the Map timer this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
+    ${group('', [row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Group', sub: tm ? 'Ticking it counts toward this group' : 'Pick the group this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
       u ? row({ key: 'hs-u', icon: '⌛', title: 'It usually takes you', value: dur(u), chev: false }) : ''], 'hs-tmr')}
     ${T.filter(Boolean).length >= 2 ? `${sec('Time it took', 'hstt', '30 days')}${card(bars(T, { dayList: days(30), color: tm?.color || 'var(--accent)', tip: v => dur(v) }), 'hs-tt')}` : ''}
     ${subs.length ? `${sec('Steps today')}<div class="chips flat" data-key="hs-s">${subs.map(s => `<button class="chip${chk(d, `${f.sub}:${s.id}`) ? ' on' : ''}" data-act="sub" data-l="${f.sub}" data-id="${s.id}">${h(s.name)}</button>`).join('')}</div>` : ''}
