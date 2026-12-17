@@ -2,22 +2,21 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin } from '../core.js';
-import { CHECK, haptic, toast } from '../ui.js';
-import { SCREENS, replace } from '../nav.js';
-import { ACT, commit } from '../act.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin, active, floorOn, floorDone } from '../core.js';
+import { CHECK, haptic, toast, openSheet, closeSheet, ICON } from '../ui.js';
+import { SCREENS, replace, push, current } from '../nav.js';
+import { ACT, app, commit } from '../act.js';
 import { note, related } from './kit.js';
 import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
 import { blocksOf } from './blocks.js';
-import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday } from '../pg27.js';
+import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, sleepHours } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun } from '../player.js';
-import { bedMin } from './today.js';
+import { bedMin, topBar } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
-import { floorOn, floorDone } from '../core.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -83,11 +82,34 @@ const VLAB = { ok: '✓ on time', late: 'late', miss: '✗ missed', done: '✓ d
 const isRoutine = t => t.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length);
 
 let jump = true;
+function sleepRow(d) {
+  const sl = sleepHours(d);
+  return sl ? `<div class="fl-end fl-sleep" data-key="fl-sleep"><span class="fl-tm num">😴</span><i></i><span class="small muted">Slept ${sl.checkin ? '~' : ''}${dur(Math.round(sl.h * 60))}${sl.checkin ? ' · check-in' : ' · Watch'}</span></div>` : '';
+}
+function timerStrip() {
+  const r = running(), list = active('moments').filter(m => !m.vault && m.id !== 'screen' && !m.noTimer);
+  const picks = [], seen = new Set(), add = m => { if (m && !seen.has(m.id)) { seen.add(m.id); picks.push(m); } };
+  for (const id of ['duty', 'study', 'gym']) add(list.find(m => m.id === id));
+  add(list.find(m => m.id === 'guitar' || /guitar/i.test(m.name || '')) || list.find(m => m.id === 'craft'));
+  for (const m of list) { if (picks.length >= 4) break; add(m); }
+  return `<div class="chips scroll fl-timers" data-key="fl-timers">${picks.slice(0, 4).map(m => {
+    const on = r?.c === m.id;
+    return `<button type="button" class="chip${on ? ' on' : ''}" data-act="fl-qtmr" data-id="${h(m.id)}">${h(m.icon || '⏱')} ${h(showName(m))}${on ? ' · <span class="num" data-since="' + r.a + '"></span>' : ''}</button>`;
+  }).join('')}<button type="button" class="chip fl-more" data-act="fl-more">+ More</button></div>`;
+}
+export function renderRoot() {
+  const d = S.ui.flowDay || today();
+  return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<button class="link" data-act="bl-add" data-d="${d}">Add</button>`)}
+    ${timerStrip()}
+    ${renderFlowBody(d)}`;
+}
 SCREENS.flow = {
   title: p => (p?.d && p.d !== today() ? dayName(p.d) : 'Flow'),
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
-  render(p = {}) {
-    const d = p.d || today(), T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
+  render(p = {}) { return renderFlowBody(p.d || today()); },
+};
+function renderFlowBody(d) {
+  const T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
     const B = { ...B0, ...placed(B0, lt, d) };
     const wake = B.open.filter(x => x.t.wake), tray = B.open.filter(x => !x.t.wake);
     // Duty: where you really were (the Duty timer's stretches, with the gaps you were away), the
@@ -182,6 +204,8 @@ SCREENS.flow = {
     // Phone time while on duty goes on the duty line itself, not as rows inside it.
     for (const x of duty) if (x.real) { x.scr = 0; for (const r of SR) if (r.am >= x.at && r.am < x.at + x.len) { r.inDuty = 1; x.scr += r.mins; } }
     const flushScr = upTo => { while (si < SR.length && SR[si].am < upTo) { const r = SR[si++]; if (!r.inDuty) out.push(scrRow(r)); } };
+    const slRow = sleepRow(d);
+    if (slRow) out.push(slRow);
     if (wake.length) out.push(`<div class="fl-sec" data-key="fl-wk">When you're up</div>${wake.map(x => item(d, x, M, cur, lt, P)).join('')}`);
     let dEnd = null;
     for (const x of L) {
@@ -224,11 +248,10 @@ SCREENS.flow = {
       ${tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : ''}
       ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.join('') || ''}</div>
-      ${!L.length && !wake.length ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
+      ${!L.length && !wake.length && !slRow ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
       ${note('Tap a block to start it, move it, or say how it went. Start plays it step by step with what comes next, so the day keeps rolling.')}
       ${d > T ? related([['plan', null, '⏱', 'How long things really take']]) : dayMore(d)}`;
-  },
-};
+}
 // One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
 SCREENS.day = SCREENS.flow;
 // Floor habits hung off an anchor (after the morning routine, off duty, dinner): waiting, due now, done.
@@ -389,7 +412,38 @@ ACT['fl-next'] = el => {
   commit(); toast(nx ? `✓ ${t?.name || 'Done'}. Next: ${nx.name} at ${hm(atM)}` : `✓ ${t?.name || 'Done'}. Nothing else on the clock.`);
 };
 ACT['fl-add'] = el => import('../tasks.js').then(m => m.openAdd(el.dataset.d || today(), { keep: 1, d: el.dataset.d || today(), when: 'at', at: el.dataset.at }));
-ACT['fl-day'] = el => { jump = true; replace('flow', { d: el.dataset.d }); }; // replace() gives the tap its haptic
+ACT['fl-day'] = el => {
+  jump = true;
+  const d = el.dataset.d;
+  if (!current() && S.ui.tab === 'flow') { S.ui.flowDay = d === today() ? null : d; haptic(); app.render(); return; }
+  replace('flow', { d });
+};
+ACT['fl-qtmr'] = el => {
+  const id = el.dataset.id, r = running();
+  if (r?.c === id) { ACT['m-stop']?.(); return; }
+  const m = moment(id); if (!m) return;
+  const nr = startMoment(id); if (nr) nr.u = Date.now();
+  haptic(1, 'start'); commit(); toast(`${showName(m)} started`);
+};
+ACT['fl-more'] = () => {
+  haptic();
+  openSheet(() => {
+    const r = running(), list = active('moments').filter(m => !m.vault && m.id !== 'screen' && !m.noTimer);
+    return `<div class="shead"><h3>Timers & tools</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
+      <div class="card flush">${list.map(m => {
+        const on = r?.c === m.id;
+        return `<button class="row${on ? ' on' : ''}" data-act="fl-qtmr-pick" data-id="${h(m.id)}"><span class="em">${h(m.icon || '⏱')}</span><span class="grow"><div class="t">${h(showName(m))}</div>${on ? `<div class="s num good-t">Running · <span data-since="${r.a}"></span></div>` : ''}</span><span class="btn sm${on ? '' : ' primary'}">${on ? 'Stop' : 'Start'}</span></button>`;
+      }).join('')}</div>
+      <div class="card flush" style="margin-top:12px">
+        <button class="row" data-act="m-unplanned"><span class="em">📝</span><span class="grow"><div class="t">Log something unplanned</div><div class="s">Enter or edit past time</div></span><span class="faint">${ICON.chev}</span></button>
+        <button class="row" data-act="fl-map24"><span class="em">🗺️</span><span class="grow"><div class="t">24h Map & gap guesses</div><div class="s">View unmapped gaps and fill your day</div></span><span class="faint">${ICON.chev}</span></button>
+        <button class="row" data-act="fl-med"><span class="em">✏️</span><span class="grow"><div class="t">Manage groups & timers</div></span><span class="faint">${ICON.chev}</span></button>
+      </div>`;
+  });
+};
+ACT['fl-qtmr-pick'] = el => { ACT['fl-qtmr']?.(el); closeSheet(); };
+ACT['fl-map24'] = () => { closeSheet(); push('map24', { d: S.ui.flowDay || today() }); };
+ACT['fl-med'] = () => { closeSheet(); ACT['m-edit']?.(); };
 ACT['fl-nowgo'] = () => { haptic(); document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
 function blkRow(d, x) {
   const b = x.blk, m = moment(b.c), a = x.at, e = a + x.len, span = `${hm(a)}–${x.live ? 'now' : hm(e % 1440)} · ${dur(x.len)}`;

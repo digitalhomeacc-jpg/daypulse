@@ -39,7 +39,7 @@ export function passedOf(d, t, live = liveTask()) {
   if (v === 'miss') return M >= slot(mins(at)) ? 'miss' : null; if (v || tookOf(d, t.key)) return null; return M >= slot(mins(at)) + Math.max(10, t.est || 30) ? 'ask' : null;
 }
 // First-thing tasks, then timed ones by their time, then the rest; done ones sink.
-const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? slot(mins(atOf(d, a))) : 1e4) - (atOf(d, b) ? slot(mins(atOf(d, b))) : 1e4)));
+export const order = (d, L) => [...L].sort((a, b) => (isDone(d, a.key) - isDone(d, b.key)) || ((b.it.star ? 1 : 0) - (a.it.star ? 1 : 0)) || ((b.wake ? 1 : 0) - (a.wake ? 1 : 0)) || ((atOf(d, a) ? slot(mins(atOf(d, a))) : 1e4) - (atOf(d, b) ? slot(mins(atOf(d, b))) : 1e4)));
 // "45m planned · took 52m (+7m)", or the live timer, or which timer it runs.
 // A gym to-do: where the session is ("Upper A · 2 of 6 · next Biceps curl 3×10"), or the workout it will load.
 function gymBit(d, t) {
@@ -71,7 +71,7 @@ export function taskSub(d, t, live = liveTask()) {
 }
 // A task row: tap to tick (or stop it if it's running); ▶ starts its timer.
 // Minutes from now until bedtime (your shutdown time + 30 min, else 11:30 pm).
-const awakeLeft = () => { const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), s = S.settings.shutdown ? (+S.settings.shutdown.split(':')[0] * 60 + +S.settings.shutdown.split(':')[1] + 30) % 1440 : 1410; const end = s < 240 ? s + 1440 : s; return Math.max(0, end - (M < 240 ? M + 1440 : M)); };
+export const awakeLeft = () => { const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), s = S.settings.shutdown ? (+S.settings.shutdown.split(':')[0] * 60 + +S.settings.shutdown.split(':')[1] + 30) % 1440 : 1410; const end = s < 240 ? s + 1440 : s; return Math.max(0, end - (M < 240 ? M + 1440 : M)); };
 // Small marks after a task's name: it has a note, and how far its checklist is.
 const tkBadges = it => `${it.note ? '<i class="tk-b" aria-label="Has a note">📝</i>' : ''}${it.sub?.length ? `<i class="tk-b num${it.sub.every(x => x.done) ? ' good-t' : ''}" aria-label="Checklist">☑︎${it.sub.filter(x => x.done).length}/${it.sub.length}</i>` : ''}`;
 export function taskRow(d, t, live = liveTask()) {
@@ -81,7 +81,7 @@ export function taskRow(d, t, live = liveTask()) {
       <span class="grow"><div class="t">${t.it.star ? '<i class="tk-star" aria-label="Important">★</i>' : ''}${h(t.name)}${tkBadges(t.it)}</div><div class="s">${taskSub(d, t, live)}</div>${(ap => ap && !ap.done && ap.frac > 0 ? `<i class="tk-bar"><i style="width:${Math.round(ap.frac * 100)}%"></i></i>` : '')(autoOf(t.it) ? autoProg(t.it, d) : null)}</span></button>
     ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (miss && !on) || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
 }
-const totals = d => { const P = plans(d); return { n: P.length, done: P.filter(t => isDone(d, t.key)).length, est: P.reduce((a, t) => a + (t.est || 0), 0), took: tasksOn(d).reduce((a, t) => a + tookOf(d, t.key), 0), doneEst: P.filter(t => isDone(d, t.key)).reduce((a, t) => a + (t.est || 0), 0) }; };
+export const totals = d => { const P = plans(d); return { n: P.length, done: P.filter(t => isDone(d, t.key)).length, est: P.reduce((a, t) => a + (t.est || 0), 0), took: tasksOn(d).reduce((a, t) => a + tookOf(d, t.key), 0), doneEst: P.filter(t => isDone(d, t.key)).reduce((a, t) => a + (t.est || 0), 0) }; };
 
 // now.js hands over its "are you on it?" card (no import cycle).
 export const autoAskRef = { fn: null };
@@ -133,7 +133,7 @@ function gymShort(d, t) {
   const p = gymProgress(d); if (p) return p.cur ? `next ${h(exOf(p.cur.x)?.n || p.cur.x)}` : 'all done';
   const W = gymPlanFor(t, d); return W ? h(W[1]) : '';
 }
-function autoLine(d, L) {
+export function autoLine(d, L) {
   if (!L.length) return '';
   const IC = { steps: '👣', water: '💧', protein: '🍗', study: '📚', sleep: '😴', gym: '🏋️', duty: '🩺' };
   const it = L.map(t => {
@@ -158,7 +158,7 @@ export function runRow(d) {
   return `<button class="row tk-run" data-key="tk-run" data-act="pl-run"><span class="em">▶︎</span><span class="grow"><div class="t">${h(L.slice(0, 4).map(t => t.name).join(' → '))}${L.length > 4 ? ' …' : ''}</div><div class="s">One after another${mins ? ` · about ${dur(mins)}` : ''} · Next ticks each and marks your schedule</div></span><span class="btn sm primary">Start</span></button>`;
 }
 // PG27's list for today, folded into one row; tap it open.
-function pgDrop(d, pg, live) {
+export function pgDrop(d, pg, live) {
   // Planned tomorrow in PG27 after midnight: today's list is empty only because PG27's is for tomorrow.
   const ahead = !pgToday(d) && pgLinked() && d === today() ? pgAhead(d) : null;
   if (ahead) return `<a class="row pg-dd" data-key="pg-dd" href="${PG27_PATH}"><span class="em">📚</span><span class="grow"><div class="t">PG27 · ${parseD(ahead).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} plan ready</div><div class="s">Starts when you wake</div></span><span class="faint">↗</span></a>`;
@@ -173,14 +173,14 @@ function pgDrop(d, pg, live) {
 }
 ACT['pg-dd'] = () => { S.ui.pgOpen = !S.ui.pgOpen; haptic(); app.render(); };
 // After 5 pm: what tomorrow starts with, and a way to plan it now.
-function tomorrowRow(d) {
+export function tomorrowRow(d) {
   const t = addDays(d, 1), T = tasksOn(t).filter(x => x.kind === 'plan' || (x.kind === 'repeat' && (x.wake || x.at))).sort((a, b) => (a.wake ? -1 : atOf(t, a) ? slot(mins(atOf(t, a))) : 1e4) - (b.wake ? -1 : atOf(t, b) ? slot(mins(atOf(t, b))) : 1e4)), first = T.filter(x => x.wake);
   return `<button class="row tk-tmr-row" data-act="tk-new" data-d="${t}"><span class="em">🌙</span><span class="grow"><div class="t">${T.length ? `Tomorrow: ${plural(T.length, 'thing')} planned` : 'Plan tomorrow'}</div><div class="s">${first.length ? `First thing: ${h(first.map(x => x.name).join(', '))}` : T.length ? h(T.slice(0, 3).map(x => x.name).join(' · ')) : 'Pick what you\'ll do first thing after waking. It\'ll be waiting.'}</div></span><span class="btn sm">Add</span></button>`;
 }
 // The next day a repeat is due after d.
 export const nextDue = (rp, d) => { for (let i = 1; i <= 60; i++) { const x = addDays(d, i), u = dueOn(rp, x); if (u && u.since === x) return x; } return null; };
 // Weekly chores and every-few-days ones: due now (and since when), then the rest of the week.
-function weekCard(d) {
+export function weekCard(d) {
   if (d !== today()) return '';
   const rs = repeats().filter(isChore);
   if (!rs.length) return `<button class="card tap slim" data-key="wk-empty" ${go('repeats')}><span class="em">🧺</span><span class="grow"><b>Weekly chores & routines</b> <span class="muted">Laundry, room deep clean, bedsheets, groceries, a morning routine with a time and its own timer.</span></span><span class="faint">${ICON.chev}</span></button>`;

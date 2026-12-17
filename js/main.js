@@ -22,10 +22,10 @@ import * as sync from './sync.js';
 import { ingestLocal, ingestNewer, pgCache, pgLive } from './pg27.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import * as todayV from './views/today.js';
-import * as mapV from './views/map.js';
+import './views/map.js';
 import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
-import * as insightsV from './views/insights.js';
+import './views/insights.js';
 import './views/day.js';
 import { autoStart, autoTicks, applyPgTicks } from './tasks.js';
 import { ckBlocks } from './checkin.js';
@@ -35,7 +35,8 @@ import './menu.js';
 import './focus.js';
 import './templates.js';
 import './views/blocks.js';
-import './views/flow.js';
+import * as flowV from './views/flow.js';
+import { paintChrome, openQuickSheet } from './livepill.js';
 import * as extra from './views/extra.js';
 import './views/body.js';
 import './views/build.js';
@@ -51,9 +52,10 @@ import { APP_VERSION } from './version.js';
 import * as motion from './motion.js';
 import * as nav from './nav.js';
 
-const TABS = [['today', 'Today', ICON.today], ['map', 'Map', ICON.map], ['health', 'Health', ICON.health], ['control', 'Control', ICON.control], ['insights', 'Insights', ICON.insights]];
-const VIEWS = { today: todayV.render, map: mapV.render, health: healthV.render, control: controlV.render, insights: insightsV.render };
+const TABS = [['today', 'Today', ICON.today], ['flow', 'Flow', ICON.map], ['control', 'Control', ICON.control], ['health', 'Body', ICON.health]];
+const VIEWS = { today: todayV.render, flow: flowV.renderRoot, control: controlV.render, health: healthV.render };
 const view = document.getElementById('view'), tabsEl = document.getElementById('tabs');
+S.ui.tab = nav.canonTab(S.ui.tab);
 if (!VIEWS[S.ui.tab]) S.ui.tab = 'today';
 nav.setRoots(VIEWS);
 extra.applyAccent();
@@ -71,12 +73,13 @@ function render() {
   const m = nav.takeMotion();
   const y = nav.takeScroll(); if (y != null) window.scrollTo(0, y);
   if (m && old) motion.page(m, old, oldY);
-  paintTabs(); refreshSheet(); tick(); paintBar();
+  paintTabs(); refreshSheet(); tick(); paintBar(); paintChrome();
   extra.badge(); extra.checkAch(); motion.countUp(view);
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
 const scrolls = {};
 app.go = tab => {
+  tab = nav.canonTab(tab);
   if (!VIEWS[tab]) return;
   // The current tab again: back to its first page, then to the top.
   if (tab === S.ui.tab) { if (!nav.popToRoot()) window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -217,13 +220,23 @@ function route() {
   }
   if (name === 'health' && HEALTH_KEYS.some(k => q.has(k))) { const hm = applyHealthPayload(Object.fromEntries(q)); changeSrc(hm || 'Health data', 'health'); toast(hm); save(); app.go('health'); return; }
   // The Routine widget: the routine playing, else Flow, where the routines sit with their steps.
-  if (name === 'rt') { closeSheet(); if (playing()) { app.go('today'); setTimeout(openPlayer, 250); } else goTo('today', 'flow', {}); return; }
-  if (name === 'flow') { closeSheet(); goTo('today', 'flow', {}); return; }
+  if (name === 'rt') { closeSheet(); if (playing()) { app.go('today'); setTimeout(openPlayer, 250); } else { S.ui.flowDay = null; app.go('flow'); } return; }
+  if (name === 'flow') { closeSheet(); if (q.get('d')) goTo('flow', 'flow', Object.fromEntries(q)); else { S.ui.flowDay = null; app.go('flow'); } return; }
   if (name === 'play') { closeSheet(); app.go('today'); setTimeout(() => playFrom(q.get('r') || ''), 350); return; }
-  if (VIEWS[name]) { closeSheet(); app.go(name); if (name === 'map' && q.get('view')) { S.ui.map = q.get('view'); app.render(); } return; }
+  const canon = nav.canonTab(name);
+  if (VIEWS[canon]) {
+    closeSheet();
+    if (name === 'map' && q.get('view') === 'day') { goTo('flow', 'map24', {}); return; }
+    app.go(canon); return;
+  }
   // Any in-app screen, from a widget: doctorme://dp#s/gym, #s/fuel, #s/habit?id=cigs.
-  if (name.startsWith('s/')) { const id = name.slice(2); if (SCREENS[id]) { closeSheet(); goTo(S.ui.tab || 'today', id, Object.fromEntries(q)); } return; }
-  const open = { sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
+  if (name.startsWith('s/')) {
+    const id = name.slice(2);
+    if (id === 'flow' && !q.has('d')) { closeSheet(); S.ui.flowDay = null; app.go('flow'); return; }
+    if (SCREENS[id]) { closeSheet(); goTo(nav.canonTab(S.ui.tab) || 'today', id, Object.fromEntries(q)); }
+    return;
+  }
+  const open = { quick: openQuickSheet, sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
   if (open[name]) open[name]();
 }
 window.addEventListener('hashchange', route);

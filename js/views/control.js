@@ -1,6 +1,6 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
-import { S, screenOn, P, h, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog } from '../core.js';
+import { S, screenOn, P, h, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct } from '../core.js';
 import { bar, seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
@@ -17,10 +17,11 @@ import { deepRows } from './deep.js';
 import { ruleBanner } from './rules.js';
 import { ladOf, ladTxt, ladCards, askWho, planCard, eligible } from './ladder.js';
 import { effects, drivers, metricOf, strength, factorTone, gaps, habitEvents } from '../analysis.js';
-import { cpill, strip as cstrip, collecting, clock24, logLine, startFor, spark, swapChoices, topTrig, openHour } from './dossier.js';
+import { cpill, strip as cstrip, collecting, clock24, logLine, startFor, spark, swapChoices, topTrig, openHour, blueprintCard } from './dossier.js';
 import { slipEvents } from '../coach.js';
-import { ring } from '../floorx.js';
+import { ring, smallOf, easyDay } from '../floorx.js';
 import { bounceCard } from './habit.js';
+import { balanceCard, liftDrain } from './goodbad.js';
 import { fx, pastDays } from '../analysis.js';
 import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
 
@@ -73,27 +74,62 @@ function bounceCtl(d) {
   return `${bounceCard(d, 'c-bb')}${H.length ? card(`<div class="bb-h">↩️ <b>Bounce back</b></div><p class="small" style="margin:4px 0 10px">Over the cap yesterday. Within it today, and yesterday stays a blip, not a trend.</p>
     <div class="chips flat">${H.map(hb => { const n = countOn(d, hb.id), cap = +hb.cap || 0; return `<button class="chip big${n > cap ? '' : ' on'}" ${go('watch', { id: hb.id })}>${h(hb.icon || '•')} ${h(showName(hb))} · <b class="num">${n}/${cap}</b> today</button>`; }).join('')}</div>`, 'c-bbh', 'bb') : ''}`;
 }
+function ctlBuild(d) {
+  const floor = floorOn(d), built = builtOn(d), reps = active('reps'), ed = easyDay(d);
+  const flRows = floor.length ? floor.map(f => {
+    const st = floorStats(f, d), done = floorDone(d, f), sm = smallOf(f, d) || f.minVer || '';
+    const sub = [st.cur ? `🔥 ${st.cur}d streak` : done ? 'Done today' : 'Not yet', sm ? `🔋 ${h(sm)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="frow ct-fl${done ? ' is-done' : ''}" data-key="cfl-${h(f.id)}">
+      <button type="button" class="row grow" ${go('fitem', { id: f.id })}>
+        ${ring(st.strength, `<b class="num">${Math.round(st.strength * 100)}</b>`, 38)}
+        <span class="em">${h(f.icon || '•')}</span>
+        <span class="grow"><div class="t">${h(f.name)}</div><div class="s">${sub}</div></span>
+      </button>
+      <button type="button" class="btn sm${done ? ' on' : ' primary'}" data-act="floor" data-id="${h(f.id)}" aria-label="${done ? 'Undo ' : 'Done '}${h(f.name)}">${done ? '✓' : 'Done'}</button>
+    </div>`;
+  }).join('') : '<button type="button" class="row" data-act="edit-floor"><span class="em faint">＋</span><span class="link">Add habits to The Floor</span></button>';
+  const rpRows = reps.length ? `${sec('Personality reps', 'c-reps', `<button class="link" ${go('reps')}>${Math.round(repsPct(d) * 100)}% ›</button>`)}
+    <div class="card flush" data-key="c-reps">${reps.map(r => {
+      const on = chk(d, `reps:${r.id}`);
+      return `<button type="button" class="row${on ? ' on done' : ''}" data-act="rep" data-id="${h(r.id)}"><span class="em">${h(r.icon || '🎸')}</span><span class="grow"><div class="t">${h(r.name)}</div>${r.sub ? `<div class="s">${h(r.sub)}</div>` : ''}</span><span class="btn sm${on ? '' : ' primary'}">${on ? '✓' : 'Done'}</span></button>`;
+    }).join('')}</div>` : '';
+  return `${sec('The Floor · strength', 'c-fl', '<button class="link" data-act="edit-floor">Edit</button>')}
+    <div class="card flush" data-key="c-floor">${flRows}</div>
+    ${built.length ? `<div class="card built" data-key="c-built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
+      <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
+    ${rpRows}
+    ${group('', [row({ id: 'floor', icon: '🧱', title: 'Full Floor 30-day grid & streaks', sub: ed ? `${h(ed)} · low-battery version active` : 'Strength rings, streaks & 12-week history' })], 'c-fll')}`;
+}
+function ctlBalance(d) {
+  return `${bounceCtl(d)}
+    ${balanceCard()}
+    ${liftDrain()}
+    ${blueprintCard('c-bp')}
+    ${group('', [row({ id: 'gb', icon: '⚖️', title: 'Good & bad allowances & rules', sub: 'Pick which timers build you and which have a daily allowance' })], 'c-gb')}`;
+}
 export function render() {
   const d = today(), R = riskWindow(null, 30), urges = sumOn(d, 'urge_resisted'), sc = screenMins(d), np = audio.playing(), cap = +S.settings.screenCap || 90;
   const tc = triggerCounts(null, 30), sp = spent(30), money = sp.reduce((a, x) => a + x.money, 0), ws = windows();
-  const L7 = days(7);
+  const L7 = days(7), segKey = ['break', 'build', 'balance'].includes(S.ui.ctlSeg) ? S.ui.ctlSeg : 'break';
+  const breakBody = () => `${ladCards()}
+    ${sec('Watchlist · today', 'wl', '<button class="link" data-act="c-edit">Edit</button>')}
+    <div class="card flush" data-key="wl">${active('habits').map(hb => habitRow(hb, d)).join('')}</div>
+    ${keptLine()}
+    ${weekVs()}
+    ${tiles('c-tiles', [
+      screenOn() && tile({ id: 'screen', icon: '📱', title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
+      tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.from != null ? winLabel(R) : R.total ? peakHr(R.hours) : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.from != null ? 'all habits' : R.total ? `peak · ${R.total} logs` : 'No slips in 30 days', viz: hours24(R.hours) }),
+      tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
+      tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
+    ${group('Go deeper', [row({ id: 'quitinfo', key: 'c-qi', icon: '📖', title: 'What works for quitting', sub: 'Cutting down vs a quit day, gum, withdrawal, J\'s' }),
+      row({ id: 'sound', icon: '🎧', title: 'Focus & sleep sound', value: np ? (np === 'brown' ? 'Brown' : 'Rain') : 'Off' })], 'snd')}`;
   return `${topBar('Control', S.settings.stealth ? 'Stealth on · private names hidden' : 'Stealth off')}
-  ${bounceCtl(d)}
-  ${ladCards()}
   <div class="pair" data-key="pair"><button class="sosbtn" data-act="c-shield"><span class="em">🛡️</span><span class="grow"><b>Beat an urge</b><small>${urges ? `${urges} beaten today` : '90 seconds'}</small></span></button>
     <button class="sosbtn sos2" data-act="c-sos"><span class="em">🆘</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>
-  ${sec('Watchlist · today', 'wl', '<button class="link" data-act="c-edit">Edit</button>')}
-  <div class="card flush" data-key="wl">${active('habits').map(hb => habitRow(hb, d)).join('')}</div>
-  ${keptLine()}
-  ${weekVs()}
-  ${tiles('c-tiles', [
-    screenOn() && tile({ id: 'screen', icon: '📱', title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
-    tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.from != null ? winLabel(R) : R.total ? peakHr(R.hours) : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.from != null ? 'all habits' : R.total ? `peak · ${R.total} logs` : 'No slips in 30 days', viz: hours24(R.hours) }),
-    tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
-    tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
-  ${group('Go deeper', [row({ id: 'quitinfo', key: 'c-qi', icon: '📖', title: 'What works for quitting', sub: 'Cutting down vs a quit day, gum, withdrawal, J\'s' }),
-    row({ id: 'sound', icon: '🎧', title: 'Focus & sleep sound', value: np ? (np === 'brown' ? 'Brown' : 'Rain') : 'Off' })], 'snd')}`;
+  <div data-key="c-seg" style="margin-bottom:14px">${seg('c-seg', segKey, [['break', 'Break & Taper'], ['build', 'Build'], ['balance', 'Balance']])}</div>
+  ${segKey === 'build' ? ctlBuild(d) : segKey === 'balance' ? ctlBalance(d) : breakBody()}`;
 }
+ACT['c-seg'] = el => { S.ui.ctlSeg = el.dataset.v; haptic(); app.render(); };
 // Money and hours back against your own first week, 30 days, under the watchlist. The vault counts
 // only while it's open and Stealth is off.
 function keptLine() {

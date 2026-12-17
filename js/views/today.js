@@ -1,10 +1,16 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { lightsOutFor } from '../ideal.js';
-import { slot, S, h, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
+import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, haptic, toast } from '../ui.js';
 import { confetti } from '../motion.js';
-import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone } from '../tasks.js';
-import { planCard, routineRow, tierOf, doctorCard } from './plan.js';
+import { beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
+import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
+import { skippedOn } from '../menu.js';
+import { canCopy } from '../templates.js';
+import { pgDay } from '../pg27.js';
+import { paint } from '../ledger.js';
+import { topStrip, focusScore } from './drive.js';
+import { blueprintCard } from './dossier.js';
 import { ACT, app, commit } from '../act.js';
 import * as sync from '../sync.js';
 import { openReset, openDebrief, openShield } from './flows.js';
@@ -37,7 +43,8 @@ function greet(d) {
   const m = M < 240 ? M + 1440 : M, frac = Math.max(0, Math.min(1, (m - up) / Math.max(60, end - up))), left = Math.max(0, end - m);
   const P = tasksOn(d).filter(t => t.kind === 'plan' || t.kind === 'repeat'), dn = P.filter(t => isDone(d, t.key)).length;
   const duty = running()?.c === 'duty', hi = duty && (H < 5 || H >= 22) ? 'On the night shift' : H < 5 ? 'Still up' : H < 12 ? 'Good morning' : H < 17 ? 'Good afternoon' : 'Good evening';
-  return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${duty && !left ? 'today counts until the shift ends' : left ? `${dur(left)} of your day left` : 'Time to wind down'}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i></div>`;
+  const ns = String(S.settings.northStar ?? DEFAULT_NORTH_STAR).trim();
+  return `<div class="greet" data-key="greet"><div class="gr-t"><b>${hi}</b><span class="muted">${duty && !left ? 'today counts until the shift ends' : left ? `${dur(left)} of your day left` : 'Time to wind down'}</span></div><i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i>${ns ? `<div class="ns-line ns-today">${h(ns)}</div>` : ''}</div>`;
 }
 export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 export const COACH = {
@@ -88,16 +95,67 @@ function floorRow(d, f) {
       <span class="chk">${CHECK}</span><span class="em">${h(f.icon || '•')}</span>
       <span class="grow"><div class="t">${h(f.name)}</div>${hint ? `<div class="s">${hint}</div>` : ''}</span></button>${side}</div>`;
 }
-export function render() {
-  const d = today(), rec = peekDay(d), mode = modeOf(d), pct = dayPct(d), T = tier();
-  const mood = rec?.mood, edge = edgeFor(d), hour = new Date().getHours();
-  const floor = floorOn(d), built = builtOn(d), reps = active('reps'), fp = floorPct(d);
-  const coach = mood ? COACH[mood] : null, nDone = floor.filter(f => floorDone(d, f)).length;
+ACT['day-done-tog'] = () => { S.ui.dayDoneOpen = !S.ui.dayDoneOpen; haptic(); app.render(); };
+
+function dayCard(d) {
+  const rec = peekDay(d), mode = modeOf(d), hour = new Date().getHours();
+  const floor = floorOn(d), built = builtOn(d), reps = active('reps'), edge = edgeFor(d);
+  const all = tasksOn(d).filter(t => !chk(d, `x:${t.key}`)), live = liveTask(), left = leftFrom(d), sk = d === today() ? skippedOn(d) : [];
+  const by = k => all.filter(t => tierOf(t) === k);
   const rtAt = t => { const a = rec?.c?.[`l:${t.key}`] || t.at; return /^\d{1,2}:\d{2}$/.test(a || '') ? slot(+a.split(':')[0] * 60 + +a.split(':')[1]) : t.wake ? -1 : 9999; };
-  // In the day's order: first thing, then by time, a 12:30a Night routine last (it's tonight's).
-  const routines = tasksOn(d).filter(t => tierOf(t) === 'routine').sort((a, b) => rtAt(a) - rtAt(b)), inRt = new Set(routines.flatMap(t => t.it.items || [])), lt = liveTask();
-  // The header counts what the card shows: each routine, and each Floor item no routine holds.
-  const loose = floor.filter(f => !inRt.has(f.id)), shownN = routines.length + loose.length, shownDone = routines.filter(t => isDone(d, t.key)).length + loose.filter(f => floorDone(d, f)).length;
+  const routines = by('routine').sort((a, b) => rtAt(a) - rtAt(b)), inRt = new Set(routines.flatMap(t => t.it.items || []));
+  const loose = floor.filter(f => !inRt.has(f.id));
+  const main = order(d, by('today')), autos = by('auto'), pg = by('pg');
+
+  const openRt = routines.filter(t => !isDone(d, t.key)), doneRt = routines.filter(t => isDone(d, t.key));
+  const openFl = loose.filter(f => !floorDone(d, f)), doneFl = loose.filter(f => floorDone(d, f));
+  const openMain = main.filter(t => !isDone(d, t.key)), doneMain = main.filter(t => isDone(d, t.key));
+  const doneCount = doneRt.length + doneFl.length + doneMain.length;
+
+  const du = moment('duty'), dutyLive = running()?.c === 'duty', pgd = pgDay(d);
+  const dutySegs = pgd?.planned?.segs || pgd?.duty?.segs || [], dutyMins = paint(d).totals.duty || 0;
+  const dutyRow = du && !du.archived ? `<div class="frow u-duty${dutyLive ? ' run' : ''}" data-key="u-duty"><div class="row"><span class="em">${h(du.icon || '🩺')}</span><span class="grow"><div class="t">${h(showName(du))}</div><div class="s num">${dutyLive ? `<span class="tk-live">⏱ <span data-since="${running().a}"></span> live · started ${hm(minOfDay(running().a))}</span>` : [dutyMins ? `${dur(dutyMins)} today` : '', dutySegs.length ? `shift ${dutySegs.map(([a, b]) => `${hm(a)}–${hm(b % 1440)}`).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Hospital duty'}</div></span><button type="button" class="btn sm${dutyLive ? '' : ' primary'}" data-act="m-duty">${dutyLive ? 'Stop' : '▶ Start'}</button></div></div>` : '';
+
+  const counted = [...routines, ...loose, ...main, ...pg];
+  const doneAll = doneCount + pg.filter(t => isDone(d, t.key)).length;
+  const fs = d === today() && hour >= 12 ? focusScore(d) : null;
+  const passed = main.filter(t => passedOf(d, t, live) === 'ask');
+  const awake = d === today() ? awakeLeft() : null;
+  const need = [...main, ...pg].filter(t => !isDone(d, t.key) && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
+  const over = awake != null && need > awake + 15 ? need - awake : 0;
+  const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
+  const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left.` : need ? `${dur(need)} left planned${pg.some(t => !isDone(d, t.key)) ? ' (PG27 incl.)' : ''} · ${dur(awake)} of day left` : `Nothing else planned · ${dur(awake)} of day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
+
+  const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
+  const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
+  const empty = !openRt.length && !openFl.length && !openMain.length && !doneCount ? `<button class="row tk-empty" data-act="tk-new"><span class="em">🗒️</span><span class="grow"><div class="t">${hour < 14 ? 'What does today need?' : 'What\'s left for today?'}</div><div class="s">Add a to-do with a time, alarm, or timer.</div></span><span class="faint">${ICON.chev}</span></button>` : '';
+  const bundle = !routines.length && morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="row tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><div class="t">Morning routine done</div><div class="s">${h(morningLeft(d, true).map(f => f.name).join(' · '))}</div></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : '';
+
+  const headRight = `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${counted.length && doneAll === counted.length ? '<b class="good-t">✓ All done</b>' : `${doneAll}/${counted.length}`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low' : '⚡ Full'}</button></span>`;
+
+  return `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${d === today() ? topStrip(d) : ''}
+  <div class="card flush" data-key="day">
+    ${d === today() ? runRow(d) : ''}${dutyRow}${bundle}
+    ${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(f => floorRow(d, f)).join('')}${empty}${quick}${openMain.map(t => taskRow(d, t, live)).join('')}
+    ${pgDrop(d, pg, live)}
+    ${autoLine(d, autos)}
+    ${doneCount ? `<button type="button" class="row day-done-tog${S.ui.dayDoneOpen ? ' on' : ''}" data-key="day-done-tog" data-act="day-done-tog" aria-expanded="${!!S.ui.dayDoneOpen}"><span class="em good-t">✓</span><span class="grow"><div class="t">Completed (${doneCount})</div></span><span class="pg-car">${ICON.chev}</span></button>
+      ${S.ui.dayDoneOpen ? `<div class="day-done-list" data-key="day-done">${doneRt.map(t => routineRow(d, t, live)).join('')}${doneFl.map(f => floorRow(d, f)).join('')}${doneMain.map(t => taskRow(d, t, live)).join('')}</div>` : ''}` : ''}
+    ${d === today() ? alarmRow() : ''}
+    ${left.length ? `<button class="row tk-left" data-act="tk-carry"><span class="em">↪︎</span><span class="grow"><div class="t">${plural(left.length, 'task')} left from ${left[0].d === addDays(d, -1) ? 'yesterday' : fmtDay(left[0].d)}</div><div class="s">${h(left.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="btn sm">Move here</span></button>` : ''}
+    ${sk.length ? `<button class="row tk-sk" data-key="tk-sk" data-act="tm-skipped"><span class="em faint">⏭</span><span class="grow"><div class="s">${plural(sk.length, 'thing')} skipped today: ${h(sk.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="link small">Bring back</span></button>` : ''}
+    <button class="row" data-act="tk-new"><span class="em faint">＋</span><span class="link">Add a to-do</span></button>
+    <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button>
+    ${hour >= 17 ? tomorrowRow(d) : ''}
+  </div>
+  ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
+    <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
+  ${mode === 'full' ? group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
+    edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full') : ''}`;
+}
+
+export function render() {
+  const d = today(), rec = peekDay(d), T = tier(), mood = rec?.mood, hour = new Date().getHours(), coach = mood ? COACH[mood] : null;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
   ${setupCard()}
@@ -107,23 +165,16 @@ export function render() {
   ${briefCard(mood)}
   ${calStrip(d)}
   ${wxStrip(d)}
+  ${dayCard(d)}
+  ${weekCard(d)}
   ${aiCard(d)}
-  <div class="sec" data-key="floor-h"><button class="sec-l" ${go('floor')}>The Floor<span class="faint">${ICON.chev}</span></button><span class="end num">${shownN && shownDone === shownN ? '<b class="good-t">✓ All done</b>' : `${shownDone}/${shownN} done`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low-Battery' : '⚡ Full-Build'}</button></span></div>
-  ${!routines.length && morningLeft(d, true).length >= 2 && hour >= 4 && hour < 15 ? `<button class="card tap bundle" data-key="bundle" data-act="floor-morning"><span class="em">☀️</span><span class="grow"><b>Morning routine done</b><small>${h(morningLeft(d, true).map(f => f.name).join(' · '))}</small></span><span class="btn sm">Tick ${morningLeft(d, true).length}</span></button>` : ''}
-  <div class="card flush" data-key="floor">${routines.map(t => routineRow(d, t, lt)).join('')}${floor.filter(f => !inRt.has(f.id)).map(f => floorRow(d, f)).join('')}
-    <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button></div>
-  ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
-    <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
-  ${mode === 'full' ? `${group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
-    edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full')}` : ''}
-  ${planCard(d)}
+  ${blueprintCard('td-bp')}
   ${cleanCard() || (k => k ? tipCard(k) : '')(nextTip())}
   ${doctorCard(d)}
   ${coach && !pickMood ? ''
     : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
     <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`}
   <div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
-  <div class="card" data-key="tdays">${weekStrip(d, { push: true, key: 'tstrip' })}</div>
   ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' }),
     row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `🔥 ${n}` : '')(jStreak(d)) })], 'tyd')}`;
 }

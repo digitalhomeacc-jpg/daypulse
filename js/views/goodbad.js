@@ -11,7 +11,7 @@ import { go, days, sec } from './kit.js';
 import { stats, group, row, note, related, card } from './kit.js';
 
 // Good minutes up, bad minutes down, 14 days: the balance that compounds.
-function balanceCard() {
+export function balanceCard() {
   const L = days(14), V = L.map(goodBadMins), mx = Math.max(30, ...V.map(v => Math.max(v.good, v.bad))), W = 320, H = 120, mid = H / 2, bw = W / L.length;
   const net = V.reduce((a, v) => a + v.good - v.bad, 0), t = V[V.length - 1], tot = t.good + t.bad;
   const svg = `<svg class="gbal" viewBox="0 0 ${W} ${H}" role="img" aria-label="Good against bad, 14 days"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="rgba(214,226,236,.2)"/>
@@ -33,7 +33,7 @@ function drainAct(F) {
   if (F.mom) return sheetB('Allowance', F.mom);
   return `<button class="btn sm" ${go('ctx', { m: 'score' })}>Why</button>`;
 }
-function liftDrain() {
+export function liftDrain() {
   const B = balance(), r = (x, act) => `<div class="row lrow bl-r"><span class="em">${h(x.F.i)}</span><span class="grow"><div class="t">${h(x.F.yes)}</div><div class="s">Day score <b class="${x.eff > 0 ? 'good-t' : 'bad-t'}">${Math.round(x.a)}</b> vs ${Math.round(x.b)} (${h(x.F.no.toLowerCase())})</div></span>${act}</div>`;
   const liftAct = x => { const s = startFor(x.F); return s ? `<button class="btn sm primary" data-act="ds-start" data-v="${s[1]}">${h(s[0])}</button>` : `<button class="btn sm" ${go('ctx', { m: 'score' })}>Why</button>`; };
   if (!B.lift.length && !B.drain.length) return `${sec('What lifts and drains your days', 'gb-ld')}${card(`<div class="empty-sm">${collecting(B.days, 14)}<p class="hint">Needs a couple of weeks of days with and without each thing before it can say which ones move your score.</p></div>`, 'gb-ldc')}`;
