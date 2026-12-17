@@ -47,7 +47,7 @@ public enum HapticStrength: String, CaseIterable, Identifiable, Hashable, Sendab
     }
 }
 
-/// The 8 distinct tactile signatures across DayPulse and PG27.
+/// The 11 distinct tactile signatures across DayPulse and PG27.
 public enum HapticPattern: String, CaseIterable, Identifiable, Hashable, Sendable {
     case log
     case done
@@ -57,6 +57,9 @@ public enum HapticPattern: String, CaseIterable, Identifiable, Hashable, Sendabl
     case timerStart
     case timerStop
     case sprintEnd
+    case swipeDetent
+    case batFill
+    case urgeBreath
 
     public var id: String { rawValue }
 
@@ -70,6 +73,9 @@ public enum HapticPattern: String, CaseIterable, Identifiable, Hashable, Sendabl
         case .timerStart: return "Timer start"
         case .timerStop: return "Timer stop"
         case .sprintEnd: return "Sprint end"
+        case .swipeDetent: return "Swipe detent"
+        case .batFill: return "Day complete"
+        case .urgeBreath: return "Urge breath"
         }
     }
 
@@ -83,6 +89,9 @@ public enum HapticPattern: String, CaseIterable, Identifiable, Hashable, Sendabl
         case .timerStart: return "Snappy ignition lock-in"
         case .timerStop: return "Brief settling drop"
         case .sprintEnd: return "Three-pulse milestone cadence"
+        case .swipeDetent: return "Crisp magnetic snap at the swipe threshold"
+        case .batFill: return "Rising liquid pulse into a warm double-thump"
+        case .urgeBreath: return "Slow 4-second inhale and exhale swell"
         }
     }
 
@@ -102,6 +111,9 @@ public enum HapticPattern: String, CaseIterable, Identifiable, Hashable, Sendabl
         case .timerStart: return 0.11
         case .timerStop: return 0.14
         case .sprintEnd: return 0.40
+        case .swipeDetent: return 0.04
+        case .batFill: return 0.95
+        case .urgeBreath: return 4.0
         }
     }
 
@@ -163,6 +175,30 @@ public enum HapticPattern: String, CaseIterable, Identifiable, Hashable, Sendabl
                 .transient(at: 0.24, intensity: 0.96, sharpness: 0.78),
                 .continuous(at: 0.24, duration: 0.16, intensity: 0.46, sharpness: 0.34)
             ]
+        case .swipeDetent:
+            // One crisp magnetic snap, felt the moment a swipe passes its threshold.
+            return [
+                .transient(at: 0.0, intensity: 0.70, sharpness: 0.85)
+            ]
+        case .batFill:
+            // A liquid pulse rising for half a second, then a warm resonant double-thump.
+            let rise: [HapticEventStep] = (0..<6).map { i in
+                .continuous(at: Double(i) * 0.09, duration: 0.09, intensity: 0.18 + Float(i) * 0.09, sharpness: 0.22 + Float(i) * 0.03)
+            }
+            return rise + [
+                .transient(at: 0.60, intensity: 0.92, sharpness: 0.30),
+                .transient(at: 0.74, intensity: 1.0, sharpness: 0.22),
+                .continuous(at: 0.74, duration: 0.20, intensity: 0.40, sharpness: 0.14)
+            ]
+        case .urgeBreath:
+            // Inhale: a smooth swell over 2.4 s; exhale: it ebbs away over 1.6 s.
+            let inhale: [HapticEventStep] = (0..<12).map { i in
+                .continuous(at: Double(i) * 0.2, duration: 0.2, intensity: 0.08 + Float(i) * 0.04, sharpness: 0.12)
+            }
+            let exhale: [HapticEventStep] = (0..<8).map { i in
+                .continuous(at: 2.4 + Double(i) * 0.2, duration: 0.2, intensity: max(0.04, 0.52 - Float(i) * 0.06), sharpness: 0.10)
+            }
+            return inhale + exhale
         }
     }
 }
@@ -319,6 +355,9 @@ public enum HapticPatterns {
         case "timerstart", "start": return .timerStart
         case "timerstop", "stop": return .timerStop
         case "sprintend", "sprint": return .sprintEnd
+        case "swipedetent", "swipe": return .swipeDetent
+        case "batfill", "bat100": return .batFill
+        case "urgebreath", "breath": return .urgeBreath
         default: return nil
         }
     }
@@ -441,6 +480,15 @@ private final class HapticEngineDriver {
         case .sprintEnd:
             notification(.success)
             after(0.16) { self.impact(.heavy, intensity: intensity) }
+        case .swipeDetent:
+            impact(.rigid, intensity: intensity * 0.8)
+        case .batFill:
+            impact(.soft, intensity: intensity * 0.5)
+            after(0.3) { self.impact(.medium, intensity: intensity * 0.8) }
+            after(0.6) { self.impact(.heavy, intensity: intensity) }
+            after(0.74) { self.impact(.heavy, intensity: intensity) }
+        case .urgeBreath:
+            for i in 0..<6 { after(Double(i) * 0.4) { self.impact(.soft, intensity: intensity * (0.2 + CGFloat(i) * 0.1)) } }
         }
     }
 

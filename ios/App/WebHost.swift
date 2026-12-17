@@ -260,6 +260,9 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
             let web = m.webView
             Sound.onStop = { [weak web] in web?.evaluateJavaScript("window.__dmNoise && window.__dmNoise('')", completionHandler: nil) }
             Sound.noise((d["k"] as? String) ?? "off", vol: Float((d["vol"] as? Double) ?? 0.5), mins: (d["mins"] as? Double) ?? 0)
+        case "sfx":
+            // A short UI sound (tick, done, bat100, gong), mixed in: never stops your music.
+            if let k = d["k"] as? String { Sound.sfx(k) }
         case "music":
             // Your study playlist from the Music app: the list to pick from, play, pause.
             let op = (d["op"] as? String) ?? ""
