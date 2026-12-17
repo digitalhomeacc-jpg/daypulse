@@ -85,7 +85,7 @@ export function nativeSnap() {
     return {
       v: 1, at: Date.now(), d: t, de: dayEnds(t), run, todo: (w.todo || []).map(x => ({ k: x.k, i: x.i, n: x.n, at: x.at, e: x.e, ok: x.ok })),
       // For the widget menu: your foods (one tap logs the meal) and whether gum is on your swap list.
-      food: (S.lists.foods || []).filter(f => !f.archived).slice(0, 6).map(f => ({ k: `meal:${f.id}`, n: f.name, p: +f.p || 0 })),
+      food: (S.lists.foods || []).filter(f => !f.archived).slice(0, 6).map(f => ({ k: `meal:${f.id}`, n: f.name, p: +f.p || 0, kc: +f.kcal || 0 })),
       gum: (S.lists.swaps || []).some(x => x.id === 'nrt' && !x.archived) ? 1 : 0,
       btn, floor: fl, shut: { t: T, done: shutdownEv(tonight()) ? 1 : 0, ok: ss?.ok || 0, n: ss?.nights || 0 }, study: w.study || 0, sleep: w.sleep, next: w.next || '', lvl: w.lvl || '',
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
@@ -107,9 +107,9 @@ function glance(t) {
   safe('dw', () => { const W = doctorWeek(t); return W ? { s: W.score, p: W.p.map(x => ({ k: x.k, i: x.i, n: x.n, v: x.v, got: x.got, goal: x.goal })) } : null; });
   safe('sw', () => { const W = studyWeek(t); return { g: W.goal, done: W.done, pace: Math.round(W.pace), m: W.days.map(x => x.m) }; });
   // The Fuel widget: protein and calories against goal, water, meals so far and what would close the gap.
-  safe('fuel', () => { const pp = proteinPlan(t), ml = meals(t);
+  safe('fuel', () => { const pp = proteinPlan(t), ml = meals(t), toNx = it => ({ k: `meal:${it.f.id}`, n: it.f.name, p: +it.f.p || 0, kc: +it.f.kcal || 0, w: it.when || '' });
     return { p: Math.round(protein(t)), pg: +S.settings.proteinGoal || 140, k: Math.round(kcal(t)), kg: kcalGoal() || 0, w: water(t), wg: +S.settings.waterGoal || 0, gl: +S.settings.glass || 250,
-      n: ml.length, la: ml.length ? Math.max(...ml.map(e => e.at)) : 0, nx: pp?.items?.[0] ? { k: `meal:${pp.items[0].f.id}`, n: pp.items[0].f.name, p: +pp.items[0].f.p || 0, w: pp.items[0].when || '' } : null }; });
+      n: ml.length, la: ml.length ? Math.max(...ml.map(e => e.at)) : 0, nx: pp?.items?.[0] ? toNx(pp.items[0]) : null, nxs: (pp?.items?.slice(1) || []).map(toNx) }; });
   safe('mood', () => peekDay(t)?.mood ?? null);
   // The wake alarm's next times (the ideal day), for the phone to ring; empty = its own fixed time.
   safe('wk', () => wakeTimes(3).map(x => ({ ms: x.ms, l: hm(x.m) })));

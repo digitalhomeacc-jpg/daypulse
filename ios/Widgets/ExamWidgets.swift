@@ -57,7 +57,7 @@ private struct ExamClock: View {
                 Text("\(c.days)").font(.system(size: size, weight: .bold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.5)
                 Text(c.days == 1 ? "day" : "days").font(.system(size: size * 0.38, weight: .semibold)).foregroundStyle(.secondary)
             }
-            if at > now {
+            if at > now && now <= c.turn {
                 Text(timerInterval: now...c.turn, countsDown: true).font(.system(size: size * 0.42, weight: .semibold, design: .rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.72).foregroundStyle(exColor).widgetAccentable()
             } else {
@@ -85,7 +85,7 @@ private struct ExamRow: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 0) {
                 Text("\(c.days)d").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
-                if at > now {
+                if at > now && now <= c.turn {
                     Text(timerInterval: now...c.turn, countsDown: true).font(.system(size: 9.5, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
                         .foregroundStyle(exColor).multilineTextAlignment(.trailing).frame(maxWidth: 50, alignment: .trailing)
                 }
@@ -120,8 +120,12 @@ struct ExamView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(main.n).font(.system(size: 12, weight: .semibold)).lineLimit(1).widgetAccentable()
                 HStack(spacing: 4) {
-                    Text("\(c.days)d").font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
-                    Text(timerInterval: e.date...c.turn, countsDown: true).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                    if main.at > e.date && e.date <= c.turn {
+                        Text("\(c.days)d").font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+                        Text(timerInterval: e.date...c.turn, countsDown: true).font(.system(size: 14, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
+                    } else {
+                        Text("Today · 9:00").font(.system(size: 15, weight: .bold, design: .rounded))
+                    }
                 }
                 if let g = gt { Text("GT in \(Countdown(to: g, from: e.date).days)d").font(.system(size: 10)).foregroundStyle(.secondary) }
             }

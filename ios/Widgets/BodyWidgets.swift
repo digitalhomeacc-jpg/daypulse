@@ -326,7 +326,7 @@ struct FuelView: View {
         Button(intent: QuickTapIntent(kind: "water", val: f.gl)) { BodyButton(text: "+\(Int(f.gl)) ml", symbol: "drop.fill", color: WidgetUIPalette.water) }.buttonStyle(.plain)
     }
     @ViewBuilder private func next(_ f: FuelState) -> some View {
-        if let k = f.nxK {
+        if let k = f.nxK, !k.isEmpty {
             Button(intent: QuickTapIntent(kind: k)) { BodyButton(text: "\(f.nxN) · \(Int(f.nxP)) g", symbol: "plus", color: fuelColor, filled: true) }.buttonStyle(.plain)
         }
     }
@@ -354,7 +354,7 @@ struct FuelView: View {
                     Text(f.gap > 0 ? "\(Int(f.gap)) g to go" : "✓").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                 }
                 ProteinRing(f: f).frame(width: 74, height: 74)
-                if f.nxK != nil { next(f) } else { water(f) }
+                if let k = f.nxK, !k.isEmpty { next(f) } else { water(f) }
             }
         default:
             HStack(alignment: .top, spacing: 12) {

@@ -401,6 +401,8 @@ struct LogView: View {
                             if t.k.hasPrefix("toggle:") {
                                 // What the tile showed decides it: start when it was off, stop when it was on.
                                 Button(intent: TapIntent(app: "dp", kind: (t.on ? "stop:" : "start:") + t.k.dropFirst(7))) { LogTile(k: t.k, icon: t.icon, name: t.name, count: t.count, color: t.color, on: t.on) }.buttonStyle(.plain)
+                            } else if t.k == "shutdown" {
+                                Button(intent: TapIntent(app: "dp", kind: "shutdown")) { LogTile(k: t.k, icon: t.icon, name: t.name, count: t.count, color: t.color, on: t.on) }.buttonStyle(.plain)
                             } else {
                                 Button(intent: QuickTapIntent(kind: t.k)) { LogTile(k: t.k, icon: t.icon, name: t.name, count: t.count, color: t.color, on: t.on) }.buttonStyle(.plain)
                             }
