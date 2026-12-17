@@ -151,6 +151,8 @@ export function startRun(fromKey = null, o = {}) {
 }
 runner.run = startRun;
 runner.stop = () => stopRoutine();
+// A start by mistake: the player lets go of it without a trace (no plays entry, nothing ticked).
+runner.cancel = key => { const d = playDay(), P = playing(); if (!P || !P.steps.some(x => keyOf(x) === key)) return; delete day(d).play; stampDay(d); closeIt(); };
 
 /* ---------- moving through it ---------- */
 function finishStep(d, P, st) {

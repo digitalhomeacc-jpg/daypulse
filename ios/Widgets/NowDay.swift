@@ -59,6 +59,8 @@ struct NowProvider: TimelineProvider {
         let now = Date(), first = entry(now)
         var list = [first]
         if let I = IdealDay(first.s) { for d in I.turns(after: now).prefix(30) { list.append(entry(d)) } }
+        // A to-do just ticked: its Undo goes after 30 seconds.
+        if let at = first.s["undo"]["at"].num { let gone = Date(timeIntervalSince1970: at / 1000 + 30); if gone > now { list.append(entry(gone)); list.sort { $0.date < $1.date } } }
         completion(Timeline(entries: list, policy: .after(now.addingTimeInterval(15 * 60))))
     }
     private func entry(_ d: Date) -> PickEntry {

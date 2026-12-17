@@ -223,7 +223,7 @@ enum Store {
         var a = rawTaps()
         let now = Date().timeIntervalSince1970 * 1000
         // A double tap on Stop, Next or a timer within 0.6 s counts once (never a 0-second block or a toggle back).
-        let once = ["stop", "task_stop", "task_done", "routine_next", "routine_skip", "routine_end", "focus-next", "focus-toggle", "focus-finish", "focus-stop"].contains(kind) || kind.hasPrefix("toggle:") || kind.hasPrefix("stop:") || kind.hasPrefix("start:")
+        let once = ["stop", "task_stop", "task_done", "task_cancel", "task_undo", "routine_next", "routine_skip", "routine_end", "focus-next", "focus-toggle", "focus-finish", "focus-stop"].contains(kind) || kind.hasPrefix("toggle:") || kind.hasPrefix("stop:") || kind.hasPrefix("start:")
         if once, let l = a.last(where: { ($0["app"] as? String) == app && ($0["kind"] as? String) == kind && ($0["note"] as? String ?? "") == note }),
            now - ((l["at"] as? Double) ?? 0) < 600 { return "" }
         if once, let t = lastOnce[app + "|" + kind + "|" + note], now - t < 600 { return "" }
@@ -414,6 +414,18 @@ enum Optimistic {
             }
         } else if kind == "task_stop", key != "*", let rk = run?["k"] as? String, rk != key {
             // A Stop from an old card for a to-do that isn't the one running: nothing changes.
+        } else if kind == "task_cancel" {
+            // Started by mistake: its timer and card go at once, no minutes added; the to-do stays open
+            // (the app takes its block off Flow and the Map when it wakes).
+            if key == "*" || (run?["k"] as? String) == key || J(s["lt"])["k"].str == key {
+                timersOff(); s["run"] = NSNull(); s["lt"] = NSNull(); s["pl"] = NSNull()
+                for i in dayL.indices { dayL[i]["run"] = 0 }
+            }
+        } else if kind == "task_undo" {
+            // Done by mistake: open again (the minutes it ran stay).
+            if let i = todo.firstIndex(where: { ($0["k"] as? String) == key }) { todo[i]["ok"] = 0 }
+            if let i = dayL.firstIndex(where: { ($0["k"] as? String) == key }) { dayL[i]["ok"] = 0 }
+            s["undo"] = NSNull()
         } else if kind == "stop" || kind == "task_stop" {
             timersOff(); s["run"] = NSNull(); endLive(done: false, key: "*")
         } else if kind == "task_done" {
@@ -423,6 +435,8 @@ enum Optimistic {
             let fk = "floor:" + String(k.dropFirst(2))
             if k.hasPrefix("f:"), let i = floor.firstIndex(where: { ($0["k"] as? String) == fk }) { floor[i]["ok"] = 1 }
             endLive(done: true, key: k)
+            // For 30 seconds the widgets offer Undo on it.
+            if !k.isEmpty { s["undo"] = ["k": k, "at": now] as [String: Any] }
             if key == "*" || (run?["k"] as? String) == k { timersOff(); s["run"] = NSNull() }
             // Ticked while it plays (Timeline, Today, the card): the player goes to its next step, or ends,
             // so its Lock Screen card never outlives it.
@@ -533,6 +547,8 @@ enum Optimistic {
         if var tl = s["tl"] as? [[String: Any]] {
             if kind == "task_done", let i = tl.firstIndex(where: { ($0["k"] as? String) == key }) { tl[i]["ok"] = 1; tl[i]["run"] = 0 }
             if kind == "task" { for i in tl.indices { let on = (tl[i]["k"] as? String) == key; tl[i]["run"] = on ? 1 : 0; tl[i]["ra"] = on ? now : 0 } }
+            if kind == "task_cancel" { for i in tl.indices { tl[i]["run"] = 0 } }
+            if kind == "task_undo", let i = tl.firstIndex(where: { ($0["k"] as? String) == key }) { tl[i]["ok"] = 0 }
             if kind.hasPrefix("floor:"), let i = tl.firstIndex(where: { ($0["k"] as? String) == "f:" + String(kind.dropFirst(6)) }) { tl[i]["ok"] = 1 }
             s["tl"] = tl
         }
