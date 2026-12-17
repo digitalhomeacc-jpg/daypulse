@@ -138,9 +138,18 @@ public struct LiveTimerSlotInput: Identifiable, Hashable, Sendable {
         return nil
     }
 
+    /// How far a paused timer got, against the same span its running ring uses: a fixed end (Duty's
+    /// shift) or a countdown first, else the target.
     public var pausedProgressFraction: Double? {
-        guard targetMinutes > 0 else { return nil }
-        return min(1.0, max(0.0, elapsedSeconds / (targetMinutes * 60)))
+        let span: TimeInterval
+        if let end = fixedEndDate ?? countdownEndDate, end.timeIntervalSince(startedAt) > 0 {
+            span = end.timeIntervalSince(startedAt)
+        } else if targetMinutes > 0 {
+            span = targetMinutes * 60
+        } else {
+            return nil
+        }
+        return min(1.0, max(0.0, elapsedSeconds / span))
     }
 
     public var countSummary: String {
@@ -171,6 +180,10 @@ private func liveTimerValueText(slot: LiveTimerSlotInput, referenceDate: Date = 
     } else if slot.isPrimaryCountdown(referenceDate: referenceDate),
               let cd = slot.countdownEndDate, cd > referenceDate {
         Text(timerInterval: referenceDate...cd, countsDown: true)
+            .contentTransition(.numericText(countsDown: true))
+    } else if let end = slot.fixedEndDate, end > referenceDate {
+        // A fixed end (Duty's shift): the time left, counting down to it.
+        Text(timerInterval: referenceDate...end, countsDown: true)
             .contentTransition(.numericText(countsDown: true))
     } else {
         let start = min(slot.startedAt, referenceDate)

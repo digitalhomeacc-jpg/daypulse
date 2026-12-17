@@ -323,6 +323,7 @@ struct RoutineWidget: Widget {
 
 struct TLRow {
     let k: String, i: String, n: String, a: Double, m: Double, ok: Bool, ty: String, run: Bool, steps: Int
+    let pk: String        // a PG27 row: the PG27 focus kind its play button starts
     let ra: Date?         // when the one running really started (its clock counts up from there)
     /// The day's midnight the minutes count from (DayPulse's day can run past midnight: a row at
     /// 1470 is 12:30a tonight). Without it, today's calendar midnight.
@@ -330,7 +331,7 @@ struct TLRow {
     init(_ x: J, base: Date? = nil) {
         self.base = base
         k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(5, x["m"].num ?? 30)
-        ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int
+        ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int; pk = x["pk"].str ?? "other"
         ra = (x["ra"].num ?? 0) > 0 ? Date(ms: x["ra"].num ?? 0) : nil
     }
     var color: Color {
@@ -378,10 +379,12 @@ private struct TLRowView: View {
                 if r.ty == "r" {
                     Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
                 } else if r.run {
-                    Button(intent: QuickTapIntent(kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                    // Done on the running row: through the app, so its Live Activity ends with it.
+                    Button(intent: TapIntent(app: "dp", kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
                 } else {
                     HStack(spacing: 4) {
-                        Button(intent: TapIntent(app: "dp", kind: "task", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
+                        // A PG27 row starts a PG27 focus of its kind (timed and counted in PG27).
+                        Button(intent: r.ty == "pg" ? TapIntent(app: "pg", kind: "focus:\(r.pk)") : TapIntent(app: "dp", kind: "task", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(r.color)).foregroundStyle(.black) }.buttonStyle(.plain)
                         Button(intent: QuickTapIntent(kind: "task_done", note: r.k)) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 26).background(Capsule().fill(Color.primary.opacity(0.15))) }.buttonStyle(.plain)
                     }
                 }

@@ -169,6 +169,8 @@ function glance(t) {
   safe('idl', () => idealNow(t, out));
   // The Timeline widget: everything today that has a time, in order (to-dos, routines, PG27
   // lectures and blocks, the duty shift), with its length and whether it's done.
+  // A PG27 row's play button starts a PG27 focus of the matching kind (anki, qbank, pyq, notes, other).
+  const pgFocusKind = p => p?.kind === 'mis' ? 'qbank' : p?.kind === 'rev' ? 'notes' : p?.kind === 'blk' ? ({ Anki: 'anki', 'Q-bank': 'qbank', PYQs: 'pyq', Notes: 'notes' }[p.t] || 'other') : 'other';
   safe('tl', () => {
     const r = peekDay(t), lt = liveTask(), rows = [];
     const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -182,7 +184,7 @@ function glance(t) {
       if (s0 && Math.abs(minIn(t, s0) - a) > 10) { a = minIn(t, s0); len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
       else if (dt && dayOf(dt) === t && minIn(t, dt) - m - a > 10) a = Math.max(0, minIn(t, dt) - Math.round(m));
       m = len;
-      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}) });
+      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ty: rt ? 'r' : x.kind === 'pg' ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(x.kind === 'pg' ? { pk: pgFocusKind(x.pg) } : {}) });
     }
     // Duty: the Duty timer's real stretches today; else where PG27 says you were; else the plan.
     const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b ?? now) - b.a >= 5 * 6e4);
@@ -335,7 +337,7 @@ function liveList(t, r, rm, w) {
   // A routine playing: one card, step by step (the step, step k of n, its countdown, Next step, Stop).
   const P = PL;
   if (P) out.push({ id: 'routine', t: P.s || P.n, i: P.si || P.i, c: '#a78bfa', sub: `${P.n} · step ${P.k} of ${P.of}${P.p ? ' · paused' : ''}`, a: P.a || now, ...(P.p ? { p: 1, el: P.e } : {}), k: P.k, of: P.of,
-    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next'), B('Stop', 'stop.fill', 'routine_end', '', 'end')] });
+    ...(P.end && P.end > now ? { cd: P.end, cdl: 'Step' } : {}), b: [B('Next step', 'forward.end.fill', 'routine_next', '', 'next'), B('Skip', 'arrow.uturn.forward', 'routine_skip', '', 'skip'), B('Stop', 'stop.fill', 'routine_end', '', 'end')] });
   const U = shieldSnap();
   if (U) out.push({ id: 'urge', t: U.n ? `Urge Shield · ${U.n}` : 'Urge Shield', i: '🛡️', c: '#22c55e', sub: 'Ride it out: it passes in 90 seconds', a: U.start, cd: U.start + 90e3, cdl: 'Breathe', x: U.start + 20 * 6e4,
     b: [B(U.n ? `Beat it · ${U.n}` : 'I beat it', 'checkmark.shield.fill', U.on ? `urge_resisted:${U.on}` : 'urge_resisted')] });

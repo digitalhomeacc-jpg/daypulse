@@ -139,6 +139,7 @@ struct NowValue: ControlValueProvider {
     var previewValue: NowState { NowState(name: "Next to-do", running: false) }
     func currentValue() async throws -> NowState {
         let s = Store.snap("dp")
+        if !s["pl"].isNil && s["lt"].isNil && s["pl"]["src"].str != "run" { return NowState(name: s["pl"]["n"].str ?? "Routine", running: true) }
         if !s["run"].isNil { return NowState(name: s["lt"]["n"].str ?? s["run"]["n"].str ?? "Timer", running: true) }
         return NowState(name: s["si"]["nx"]["n"].str ?? "", running: false)
     }

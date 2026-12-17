@@ -109,7 +109,7 @@ private struct GymSetButton: View {
             // First time on this one: the weight is yours to choose, in the app.
             Link(destination: gymURL) { BodyButton(text: "Pick weight", symbol: "square.and.pencil", color: gymColor) }
         } else {
-            Button(intent: QuickTapIntent(kind: "gym_set", note: x.x)) {
+            Button(intent: TapIntent(app: "dp", kind: "gym_set", note: x.x)) {
                 BodyButton(text: short ? "+ Set" : "+ Set · \(x.setText)", symbol: "checkmark", color: gymColor, filled: true)
             }.buttonStyle(.plain)
         }

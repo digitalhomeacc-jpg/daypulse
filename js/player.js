@@ -122,7 +122,7 @@ export function widgetRoutines(d = today()) {
 export function widgetPlay() {
   const P = playing(), d = playDay(); if (!P) return null;
   return { src: P.src, n: P.name, i: P.icon || '▶', cur: P.i, a: P.a || Date.now(), e: Math.round(P.e || 0), p: P.p ? 1 : 0,
-    s: P.steps.map((x, j) => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), st: P.log?.[j]?.st || (j !== P.i && stepDone(d, x) ? 'done' : '') })) };
+    s: P.steps.map((x, j) => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), ...(x.k ? { k: x.k } : {}), st: P.log?.[j]?.st || (j !== P.i && stepDone(d, x) ? 'done' : '') })) };
 }
 // A widget tap starts it without opening the player over whatever is on screen.
 export function startRoutine(key, quiet = false) {
