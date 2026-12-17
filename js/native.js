@@ -16,7 +16,7 @@ import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
 import { pace } from './views/quit.js';
 import { applyQuick } from './quick.js';
-import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone } from './tasks.js';
+import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun } from './player.js';
@@ -43,11 +43,19 @@ export function nativeSnap() {
     const btn = [];
     // The last 7 days of a counter, oldest first (One habit's medium widget draws them as bars).
     const h7 = k => Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return k === 'water' ? water(d) : countOn(d, k); });
-    // Timers you start and stop: the good ones first, never Screen (Screen Time maps it) or a private one.
-    for (const m of active('moments').filter(m => !m.vault && m.id !== 'screen').sort((a, b) => (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1)))
-      btn.push({ k: `toggle:${m.id}`, ty: 't', n: showName(m), i: m.icon || '⏱', c: m.color || '#64748b', on: r?.c === m.id ? 1 : 0, a: r?.c === m.id ? r.a : 0,
+    // Timers you start and stop are your to-dos' timers: each tile names the to-do it runs now (the
+    // Routine tile is "Morning routine" in the morning), with what's due first. Never Screen or a private one.
+    const nowM = minOfDay(Date.now()), P = playing(), tl = active('moments').filter(m => !m.vault && m.id !== 'screen').map((m, i) => {
+      const on = r?.c === m.id, ct = on ? null : chunkTask(m.id, t), rt = on && r.task ? taskBy(t, r.task) : null, pl = on && P && (!r.task || r.task.startsWith('f:') || P.src === r.task || (P.steps || []).some(x => x.f && `f:${x.f}` === r.task));
+      const n = pl ? P.name : rt && rt.key.startsWith('f:') ? showName(m) : rt ? rt.name : ct ? ct.t.name : showName(m);
+      const i0 = pl ? P.icon : rt && !rt.key.startsWith('f:') ? taskIcon(rt) : ct ? taskIcon(ct.t) : m.icon;
+      const sh = m.id === 'duty' ? dutyPlanned(t) : null, inShift = sh?.segs?.some(([x, y]) => nowM >= x - 30 && nowM < y);
+      const o = on ? -1 : inShift ? 0 : ct ? ct.s : sh ? 5 : 10 + i + (m.kind === 'good' ? 0 : 20);
+      return { o, b: { k: `toggle:${m.id}`, ty: 't', n, i: i0 || m.icon || '⏱', c: m.color || '#64748b', on: on ? 1 : 0, a: on ? r.a : 0,
         // Duty: when the shift ends, so the tile and the Lock Screen count down to it from the first tap.
-        ...(m.id === 'duty' ? { end: shiftEnd(t, Date.now()) || 0 } : {}) });
+        ...(m.id === 'duty' ? { end: shiftEnd(t, Date.now()) || 0 } : {}) } };
+    });
+    for (const x of tl.sort((a, b) => a.o - b.o)) btn.push(x.b);
     // Counters: each tap is one (or one glass of water).
     for (const hb of active('habits').filter(hb => !hb.vault && !hb.quiet))
       btn.push({ k: hb.id, ty: 'c', n: showName(hb), i: hb.icon || '•', c: hb.color || '#64748b', cnt: countOn(t, hb.id), cap: +hb.cap || 0, u: hb.unit === 'min' ? 'min' : '', step: hb.unit === 'min' ? +hb.step || 15 : 1, la: lastLog(hb.id)?.at || 0, pr: hb.unit === 'min' ? [] : pricesOf(hb), h7: h7(hb.id) });
@@ -286,6 +294,16 @@ function allowAlarm(r, rm) {
 const atTime = (at, fn) => { const real = Date.now; Date.now = () => at; try { return fn(); } finally { Date.now = real; } };
 function custom(x, at) {
   const k = String(x.kind || ''), d = today(), note = String(x.note || '');
+  // A Timers tile (or a Control) starts the to-do its timer runs now, so the time lands on that
+  // to-do and its Map timer together; a routine plays step by step. Stopping is the plain toggle.
+  if (k.startsWith('toggle:') && !note && running()?.c !== k.slice(7)) {
+    const ct = chunkTask(k.slice(7), d, at);
+    if (ct) return atTime(at, () => {
+      if (ct.t.kind === 'repeat' && isRoutine(ct.t.it)) { startRoutine(ct.t.key, true); return playing() ? `Started · ${ct.t.name}` : null; }
+      const rr = running(); if (rr?.task && rr.task !== ct.t.key) rr.pause = 1; // switching away isn't finishing it
+      return startTask(ct.t.key, at) ? `Started · ${ct.t.name}` : null;
+    });
+  }
   if (k === 'gym_set') return atTime(at, () => {
     const E = gymOn(d).find(e => e.x === note), z = E?.s?.[E.s.length - 1], ns = z ? null : E?.t ? targetSet(note, E.t, d) : nextSet(note, d);
     const kg = z ? z[0] : ns?.kg, reps = z ? z[1] : ns?.reps; if (!exOf(note) || kg == null || !reps) return null;
