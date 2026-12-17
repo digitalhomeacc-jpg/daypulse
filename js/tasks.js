@@ -163,6 +163,8 @@ function endRun(done, at = Date.now()) {
   if (done) tick(x.d, x.k, true, at);
   stampDay(x.d);
 }
+// A task's own timer paused (kept open, minutes kept) at the time of the tap.
+export const pauseOwn = (at = Date.now()) => endRun(false, at);
 // From the Home Screen widget (through the Shortcut inbox): finish a task at the time you tapped.
 export function finishTask(key, at = Date.now()) {
   // Its timer is running: stopped, whichever day it started on (a task begun before midnight).

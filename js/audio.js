@@ -61,6 +61,10 @@ export const setVol = v => { if (NAT() && kind) { nat(kind, Math.max(0, Math.min
 export const playing = () => kind;
 // Two soft beeps (rest is up, a step's time is up). Its own path to the speaker: never stops the noise.
 let dctx = null;
+// Safari only lets sound start from a tap: the chime's audio is woken on taps, so a ding from a
+// timer later (rest's up, a routine step's time) is heard.
+const wake = () => { try { dctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (dctx.state !== 'running') dctx.resume?.(); } catch { /* no audio */ } };
+for (const ev of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(ev, wake, { capture: true, passive: true });
 export function ding() {
   try {
     dctx ||= new (window.AudioContext || window.webkitAudioContext)(); dctx.resume?.();

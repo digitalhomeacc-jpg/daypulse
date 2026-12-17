@@ -82,7 +82,7 @@ export function motionIn(list) {
   for (const [d, segs] of Object.entries(byDay)) {
     const o = S.health[d] || {}, was = JSON.stringify(o.mo || []);
     if (was === JSON.stringify(segs)) continue;
-    S.health[d] = { ...o, mo: segs, mat: Date.now() }; n++;
+    S.health[d] = { ...o, mo: segs, mat: Date.now(), at: Date.now() }; n++; // 'at' dates it for the sync merge
   }
   return n;
 }
