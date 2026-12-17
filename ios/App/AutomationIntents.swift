@@ -77,3 +77,42 @@ struct WorkoutIntent: AppIntent {
     }
 }
 
+
+/// For a Shortcut that reads Apple Health (Find Health Samples → Calculate Statistics): hands today's
+/// numbers to DayPulse on this iPhone, no internet needed. Food and water logged in other apps
+/// (Google Health…) count in DayPulse's day; DayPulse's own meals already in Health are not counted twice.
+/// Works on any install, including one signed with a free Apple ID (the Shortcut does the reading).
+struct HealthDataIntent: AppIntent {
+    static var title: LocalizedStringResource = "Health data"
+    static var description = IntentDescription("Gives DayPulse today's numbers from Apple Health: calories, protein, carbs, fat, water, steps, sleep and workouts. Use it after Find Health Samples in a Shortcut or automation.")
+    static var openAppWhenRun = false
+    @Parameter(title: "Calories (kcal)") var calories: Double?
+    @Parameter(title: "Protein (g)") var protein: Double?
+    @Parameter(title: "Carbs (g)") var carbs: Double?
+    @Parameter(title: "Fat (g)") var fat: Double?
+    @Parameter(title: "Water (ml)") var water: Double?
+    @Parameter(title: "Steps") var steps: Double?
+    @Parameter(title: "Sleep starts", description: "Sleep Analysis start dates (ISO 8601), as the Health Shortcut sends them.") var sleepStarts: String?
+    @Parameter(title: "Sleep ends", description: "Sleep Analysis end dates (ISO 8601).") var sleepEnds: String?
+    @Parameter(title: "Workouts", description: "One per line: Name|Start Date|End Date (ISO 8601).") var workouts: String?
+    static var parameterSummary: some ParameterSummary {
+        Summary("Health data: \(\.$calories) kcal, \(\.$protein) g protein") {
+            \.$carbs; \.$fat; \.$water; \.$steps; \.$sleepStarts; \.$sleepEnds; \.$workouts
+        }
+    }
+    func perform() async throws -> some IntentResult {
+        var p: [String: Any] = [:]
+        if let v = calories { p["kcal"] = v }
+        if let v = protein { p["protein"] = v }
+        if let v = carbs { p["carbs"] = v }
+        if let v = fat { p["fat"] = v }
+        if let v = water { p["water"] = v }
+        if let v = steps { p["steps"] = v }
+        if let v = sleepStarts, !v.isEmpty { p["ss"] = v }
+        if let v = sleepEnds, !v.isEmpty { p["se"] = v }
+        if let v = workouts, !v.isEmpty { p["wk"] = v }
+        guard !p.isEmpty, let data = try? JSONSerialization.data(withJSONObject: p), let note = String(data: data, encoding: .utf8) else { return .result() }
+        await recordTap(app: "dp", kind: "health", val: 1, note: note)
+        return .result()
+    }
+}

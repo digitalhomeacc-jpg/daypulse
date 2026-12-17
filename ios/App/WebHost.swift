@@ -210,6 +210,11 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
                     self?.views[.dp]?.evaluateJavaScript("window.__dmHealthSent && window.__dmHealthSent(\(js))", completionHandler: nil)
                 }
                 Health.sync()
+                // Food and water from other apps (Google Health…), steps, sleep, workouts: read back in.
+                Health.read { [weak self] list in
+                    guard let data = try? JSONSerialization.data(withJSONObject: list), let js = String(data: data, encoding: .utf8) else { return }
+                    self?.views[.dp]?.evaluateJavaScript("window.__dmHealthIn && window.__dmHealthIn(\(js))", completionHandler: nil)
+                }
             }
             if app == "dp", let w = m.webView { sendSteps(to: w) }
             if app == "dp" { Spotlight.refresh(); SoundFollow.cur = Store.snap("dp")["run"]["mid"].str }

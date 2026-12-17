@@ -80,6 +80,7 @@ struct SettingsView: View {
     // Apple Health (Health reads the same keys).
     @AppStorage("health.food") private var hFood = false
     @AppStorage("health.water") private var hWater = false
+    @AppStorage("health.read") private var hRead = false
     @State private var tick = 0
 
     var body: some View {
@@ -234,15 +235,16 @@ struct SettingsView: View {
             } else {
             Toggle("Meals: calories, protein, carbs, fat", isOn: Binding(get: { hFood }, set: { v in hFood = v; if v { Health.ask { _ in tick += 1; m.health = Health.allowed ?? m.health; Health.sync() } } }))
             Toggle("Water", isOn: Binding(get: { hWater }, set: { v in hWater = v; if v { Health.ask { _ in tick += 1; m.health = Health.allowed ?? m.health; Health.sync() } } }))
+            Toggle("Read from Health: food, water, steps, sleep, workouts", isOn: Binding(get: { hRead }, set: { v in hRead = v; if v { Health.askRead { _ in tick += 1; m.health = Health.allowed ?? m.health; hRead = Prefs.bool("health.read", false) } } }))
             if !Health.lastError.isEmpty { Text(Health.lastError).font(.footnote).foregroundStyle(.red).id(tick) }
             }
         } header: {
             Text("Apple Health")
         } footer: {
             if m.health == false {
-                Text("Sideloadly signs DoctorMe with your free Apple ID, and Apple doesn't let free Apple IDs use Apple Health. So this install can't save to Health: keep the DP Food to Health Shortcut. A paid Apple developer account would allow it.")
+                Text("Sideloadly signs DoctorMe with your free Apple ID, and Apple doesn't let free Apple IDs use Apple Health. So this install can't save to or read Health itself: keep the DP Food to Health Shortcut, and for reading use a Shortcut with DoctorMe's \"Health data\" action (Find Health Samples for Dietary Energy, Protein, Carbohydrates, Total Fat, Water and Steps → Health data). An automation \"When DoctorMe is opened\" keeps it up to date. A paid Apple developer account would allow both directly.")
             } else {
-                Text("Each meal and glass logged in DayPulse goes to Health once (today's and yesterday's). Undo one in DayPulse and it leaves Health too. Nothing is read from Health.")
+                Text("Each meal and glass logged in DayPulse goes to Health once (today's and yesterday's). Undo one in DayPulse and it leaves Health too. Read from Health brings in food and water other apps logged (Google Health…), steps, sleep and workouts, every 15 minutes while DayPulse is open; DayPulse's own logs are never counted twice.")
             }
         }
     }

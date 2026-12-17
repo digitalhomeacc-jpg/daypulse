@@ -182,7 +182,7 @@ function autoGo() {
   try { const x = autoStart(); if (x) { changeSrc(`Timer started by itself: ${x.t.name}`, 'auto'); save(); haptic(2); setTimeout(() => toast(`${x.t.name} is playing. On it? Tap Yes or Not now.`, null, 5000), 400); } } catch (e) { console.warn(e); }
 }
 /* ---------- deep links: #today #map #sos #reset #debrief #shutdown #review #quick?kind=cigs&val=1 ---------- */
-const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se'];
+const HEALTH_KEYS = ['move', 'exercise', 'stand', 'steps', 'sleep', 'hrv', 'rhr', 'vo2', 'spo2', 'weight', 'workouts', 'ss', 'se', 'kcal', 'protein', 'carbs', 'fat', 'water'];
 // #play?r=morning|wind (Siri): the routine playing already, else the morning routine or the
 // wind-down if it's on today's list and open, else today's next things back to back.
 function playFrom(r) {

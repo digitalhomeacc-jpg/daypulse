@@ -15,7 +15,7 @@ import { dayPlan, allTasks, startOf } from './pva.js';
 import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
 import { pace } from './views/quit.js';
-import { applyQuick } from './quick.js';
+import { applyQuick, applyHealthPayload } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
 import { pgDay, pgFlow } from './pg27.js';
@@ -439,6 +439,8 @@ function custom(x, at) {
   const k = String(x.kind || ''), d = dayOf(at), note = String(x.note || '');
   // An Apple Watch workout started or ended (the Workout action in a Shortcuts automation).
   if (k === 'wk_start') return workoutStart(note, at);
+  // Apple Health's numbers from the DoctorMe "Health data" action (a Shortcut reading Health).
+  if (k === 'health') { let p; try { p = JSON.parse(note); } catch { return null; } return p && typeof p === 'object' ? applyHealthPayload(p, at) : null; }
   if (k === 'wk_end') return workoutEnd(note, at);
   // Done on a to-do the player is on: the player moves to its next step (as Next does).
   if (k === 'task_done') { const P = playing(), x = P?.steps?.[P.i]; if (x && (x.k || x.g) === (note.split('@')[0] || x.k || x.g)) { changeSrc(`Widget: ${x.n} done`, 'shortcut'); atTime(at, () => ACT['pl-next']()); return `${x.n} · done ✓`; } }
@@ -558,6 +560,13 @@ window.__dmSteps = map => {
 };
 // The iPhone's motion (Core Motion): walking, running, cycling, in a vehicle, last 7 days.
 window.__dmMotion = list => { if (motionIn(list)) { save(); document.dispatchEvent(new Event('dp:render')); } };
+// Read by DoctorMe itself from Apple Health (a build signed with HealthKit): today's and yesterday's
+// food, water, steps, sleep and workouts, in the Health Shortcut's own shape.
+window.__dmHealthIn = list => {
+  let n = 0;
+  for (const p of Array.isArray(list) ? list : [list]) { if (p && typeof p === 'object') { try { applyHealthPayload(p, p.date ? Date.parse(`${p.date}T12:00:00`) : Date.now()); n++; } catch (e) { console.warn('health', e); } } }
+  if (n) { save(); document.dispatchEvent(new Event('dp:render')); }
+};
 window.__dmOpen = act => { try { ACT[act]?.(); } catch { /* not on this screen */ } };
 window.__dmTaps = list => {
   let seen; try { seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]')); } catch { seen = new Set(); }
