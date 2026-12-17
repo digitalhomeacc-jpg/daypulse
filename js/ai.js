@@ -52,7 +52,8 @@ function freeWindowsFor(x, fromM) {
   if (endM - cur < 25) return [];
   const segs = off ? [] : (pd?.duty?.segs?.length ? pd.duty.segs : pd?.planned?.segs?.length ? pd.planned.segs : (pgLinked() ? [] : (g => g ? [g] : [])(dutyOf(x, null, false)))).filter(([a, b]) => b > a);
   const iv = [];
-  for (const [a, b] of segs) iv.push([a, b]);
+  // A shift takes more than its hours: 30m to get ready and there before it, 45m to get back and unwind after.
+  for (const [a, b] of segs) iv.push([a - 30, b + 45]);
   for (const b of pgFlow(x)) {
     if ((+b.got || 0) >= (+b.m || 0) * 0.8) continue;
     let a = +b.from.slice(0, 2) * 60 + +b.from.slice(3, 5); if (a < 240) a += 1440;
@@ -102,7 +103,7 @@ export function facts(d = today(), o = {}) {
     for (const x of [d, addDays(d, 1)]) { const f = fixedFacts(x, x === d ? 'Today' : 'Tomorrow'); if (f) L.push(f); }
     const tf = freeWindowsFor(d, slot(nowMin())), tm = addDays(d, 1), tmf = freeWindowsFor(tm, wakeFor(tm) ?? 420);
     L.push(`Today's free windows: ${tf.length ? tf.join(', ') : 'none before lights out'}.`);
-    L.push(`Tomorrow's free windows: ${tmf.length ? tmf.join(', ') : 'none before lights out'}.`);
+    L.push(`Tomorrow's free windows: ${tmf.length ? tmf.join(', ') : 'none before lights out'}${tmf.length ? ' (gym + shower take about 75m and each meal about 30m; they have to fit in these too)' : ''}.`);
   }
   const wf = wxFacts(d); if (wf) L.push(wf);
   const CE = calEvents(d); if (CE.length) L.push(`Calendar: ${CE.slice(0, 8).map(e => `${e.t}${e.all ? ' (all day)' : ` ${hm(e.at)}–${hm((e.at + e.len) % 1440)}`}`).join('; ')}.`);
@@ -205,7 +206,7 @@ function fit(prompt, max = 6000) {
 }
 
 /* ---------- what it's used for ---------- */
-const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every study time you suggest MUST come strictly from the listed Free windows or PG27 study blocks (never overlap duty, calendar events, timed to-dos, or run past lights out), and every bedtime MUST use the exact "be asleep by" or "lights out" time in the fixed times. If the facts give no free window or times, say so instead of inventing a schedule. Say whether duty was attended, missed or on leave exactly as the Duty line gives it; if there is no Duty line, say nothing about duty.';
+const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every study time you suggest MUST come strictly from the listed Free windows or PG27 study blocks (never overlap duty, calendar events, timed to-dos, or run past lights out), and every bedtime MUST use the exact "be asleep by" or "lights out" time in the fixed times. If the facts give no free window or times, say so instead of inventing a schedule. Never put study right up to duty start or right at duty end, and never as one unbroken 3–4 hour slab: suggest 50-minute sprints with breaks, leaving room for commute, decompression, gym and meals. Say whether duty was attended, missed or on leave exactly as the Duty line gives it; if there is no Duty line, say nothing about duty.';
 const ONE = (d, k) => (S.ai ||= {})[d]?.[k];
 const keep = (d, k, text) => { S.ai ||= {}; S.ai[d] = { ...(S.ai[d] || {}), [k]: { text, at: Date.now() } }; for (const x of Object.keys(S.ai)) if (x < addDays(today(), -30)) delete S.ai[x]; save({ quiet: true }); };
 export const saved = (d, k) => ONE(d, k);

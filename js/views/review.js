@@ -1,7 +1,7 @@
 // The Sunday review: five minutes, Monday to Sunday. Facts first (this week vs last, per tracked
 // day, from your own logs), then what worked, then ONE change for next week. Next Sunday shows
 // whether you kept it, counted from your logs where it can be.
-import { S, P, savePriv, h, today, addDays, fmtDay, dur, rupee, hm, active, habit, showName, countOn, spentOn, eventsOn, floorPct, tracked, parseD, DOW, plural } from '../core.js';
+import { S, P, save, savePriv, h, today, addDays, fmtDay, dur, rupee, hm, active, habit, showName, countOn, spentOn, eventsOn, floorPct, tracked, parseD, DOW, plural } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
 import { ACT, INPUT, commit } from '../act.js';
 import { paint } from '../ledger.js';
@@ -106,7 +106,10 @@ INPUT.rv = el => {
   const k = el.dataset.f, v = el.value.slice(0, 600);
   if (S.settings.privLocal) { P.weeks = { ...(P.weeks || {}) }; P.weeks[R.mon] = { ...(P.weeks[R.mon] || {}), [k]: v }; savePriv(); }
   else { S.weeks[R.mon] = { ...(S.weeks[R.mon] || {}), notes: { ...(S.weeks[R.mon]?.notes || {}), [k]: v }, t: Date.now() }; }
+  // Saved as you type (a moment after you stop), so closing the sheet keeps what you wrote.
+  clearTimeout(rvT); rvT = setTimeout(() => save(), 600);
 };
+let rvT = 0;
 INPUT['rv-own'] = el => { if (!R) return; R.own = el.value.slice(0, 120); if (R.own.trim()) R.pick = null; };
 ACT['rv-pick'] = el => { if (!R) return; R.pick = +el.dataset.i; R.own = ''; haptic(); refreshSheet(); };
 ACT['rv-kept'] = el => { if (!R) return; R.kept = el.dataset.v; haptic(); refreshSheet(); };

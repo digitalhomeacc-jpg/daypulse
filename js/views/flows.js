@@ -25,11 +25,12 @@ export function openReset() {
   stopTimer();
   // Getting up ends the night: Sleep stops if it's still running.
   if (running()?.c === 'sleep') { const r = stopMoment(); if (r) r.u = Date.now(); commit(); }
-  R = { i: 0, left: 60, done: false };
+  R = { i: 0, left: 60, end: Date.now() + 60000, done: false };
   openSheet(resetView, { onClose: stopTimer });
+  // From the step's end time, not by counting ticks: a locked phone or a slow tab doesn't freeze it.
   timer = setInterval(() => {
     if (R.done) return;
-    R.left--;
+    R.left = Math.max(0, Math.ceil((R.end - Date.now()) / 1000));
     if (R.left <= 0) nextStep(); else { const el = document.getElementById('rs-left'); if (el) el.textContent = R.left; }
   }, 1000);
 }
@@ -37,7 +38,7 @@ function nextStep() {
   const steps = active('reset');
   haptic(2);
   if (R.i + 1 >= steps.length) { finishReset(); return; }
-  R.i++; R.left = 60; refreshSheet();
+  R.i++; R.left = 60; R.end = Date.now() + 60000; refreshSheet();
 }
 function finishReset() {
   R.done = true; stopTimer();
