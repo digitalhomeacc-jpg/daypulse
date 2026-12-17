@@ -61,7 +61,9 @@ export function nativeSnap() {
       const i0 = pl ? P.icon : rt && !rt.key.startsWith('f:') ? taskIcon(rt) : ct ? taskIcon(ct.t) : m.icon;
       const sh = m.id === 'duty' ? dutyPlanned(t) : null, inShift = sh?.segs?.some(([x, y]) => nowM >= x - 30 && nowM < y);
       const o = on ? -1 : inShift ? 0 : ct ? ct.s : sh ? 5 : 10 + i + (m.kind === 'good' ? 0 : 20);
-      return { o, b: { k: `toggle:${m.id}`, ty: 't', n, i: i0 || m.icon || '⏱', c: m.color || '#64748b', on: on ? 1 : 0, a: on ? r.a : 0,
+      // td: the seconds this timer already ran today (finished stretches), for the stopped tile's "today".
+      const td = Math.round(S.blocks.filter(b => b.c === m.id && b.b != null && dayOf(b.a) === t).reduce((x, b) => x + Math.max(0, b.b - b.a), 0) / 1000);
+      return { o, b: { k: `toggle:${m.id}`, ty: 't', n, i: i0 || m.icon || '⏱', c: m.color || '#64748b', on: on ? 1 : 0, a: on ? r.a : 0, td,
         // Duty: when the shift ends, so the tile and the Lock Screen count down to it from the first tap.
         ...(m.id === 'duty' ? { end: shiftEnd(t, Date.now()) || 0 } : {}) } };
     });
@@ -317,7 +319,7 @@ function liveList(t, r, rm, w) {
     out.push({ id: 'dp', t: w.task.n, i: w.task.i, c: rm?.color || '#4cc9c0', sub: `${e ? `${e} min planned` : 'To-do'}${thenNext(t, k)}`, a: w.task.a, g: e,
       b: [B('Done', 'checkmark', 'task_done', k), B('+5 min', 'plus', 'task_plus5', k, '+5'), B('Stop', 'stop.fill', 'task_stop', k)] });
   } else if (r && rm && !rm.vault && rm.id !== 'sleep' && !(PL && r.task && routineOwns(r.task))) {
-    const al = allowOf(rm), x = { id: 'dp', t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
+    const al = allowOf(rm), x = { id: 'dp', kind: rm.id, t: showName(rm), i: rm.icon || '⏱', c: rm.color || '#4cc9c0', sub: `DayPulse${thenNext(t, '')}`, a: r.a, mir: rm.id === 'study' ? 1 : 0, b: [B('Stop', 'stop.fill', `stop:${rm.id}`)] };
     if (al) Object.assign(x, { g: al, al: 1, sub: `${al} min allowance` });
     if (rm.id === 'duty') {
       const end = shiftEnd(t, now);

@@ -172,8 +172,21 @@ public struct LiveTimerSlotInput: Identifiable, Hashable, Sendable {
 
 // MARK: - Shared Formatting & Timer Text
 
-@ViewBuilder
 private func liveTimerValueText(slot: LiveTimerSlotInput, referenceDate: Date = .now) -> some View {
+    // One line, tabular digits, shrinking rather than wrapping or cutting off (0:59:59 → 1:00:00).
+    Group { liveTimerValueBody(slot: slot, referenceDate: referenceDate) }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.72)
+}
+
+/// A countdown as one Text ("Rest 1:23"), so it measures and shrinks as a whole.
+private func liveCountdownText(_ label: String, to end: Date, referenceDate: Date) -> Text {
+    (label.isEmpty ? Text("") : Text("\(label) ")) + Text(timerInterval: referenceDate...end, countsDown: true)
+}
+
+@ViewBuilder
+private func liveTimerValueBody(slot: LiveTimerSlotInput, referenceDate: Date) -> some View {
     if slot.isPaused {
         Text(WidgetUIFormat.clock(seconds: slot.elapsedSeconds))
             .contentTransition(.numericText())
@@ -300,11 +313,26 @@ public struct LiveTimerActionButtonLabel: View {
     public let slot: LiveTimerSlotInput
     public let action: LiveTimerActionInput
     public let tint: Color
+    /// Two cards share the banner: shorter buttons.
+    public let compact: Bool
 
-    public init(slot: LiveTimerSlotInput, action: LiveTimerActionInput, tint: Color) {
+    public init(slot: LiveTimerSlotInput, action: LiveTimerActionInput, tint: Color, compact: Bool = false) {
         self.slot = slot
         self.action = action
         self.tint = tint
+        self.compact = compact
+    }
+
+    /// Four buttons on one card (PG27's Pause, Finish, Right, Wrong): each is its icon, and Right and
+    /// Wrong carry their count, so none is cut to "Fi…".
+    private var dense: Bool { slot.actions.count >= 4 }
+
+    private var count: Int? {
+        switch action.effect {
+        case "r": return slot.rightCount
+        case "w": return slot.wrongCount
+        default: return nil
+        }
     }
 
     private var resolvedLabel: (title: String, symbol: String) {
@@ -316,13 +344,24 @@ public struct LiveTimerActionButtonLabel: View {
 
     public var body: some View {
         let resolved = resolvedLabel
-        Label(resolved.title, systemImage: resolved.symbol)
-            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+        Group {
+            if dense {
+                HStack(spacing: 4) {
+                    Image(systemName: resolved.symbol)
+                    if let count { Text("\(count)").monospacedDigit() }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(count.map { "\(resolved.title), \($0)" } ?? resolved.title)
+            } else {
+                Label(resolved.title, systemImage: resolved.symbol)
+            }
+        }
+            .font(.system(size: compact ? 11 : 11.5, weight: .semibold, design: .rounded))
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 33)
+            .padding(.horizontal, dense ? 6 : 10)
+            .frame(maxWidth: .infinity, minHeight: compact ? 28 : 33)
             .background(
                 Capsule()
                     .fill(tint.opacity(action.isProminent ? 0.36 : 0.22))
@@ -337,6 +376,7 @@ public struct LiveTimerActionButtonLabel: View {
 // MARK: - Lock Screen Live Activity Banner
 
 public struct LiveTimerLockScreenView<ActionButton: View>: View {
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     public let dp: LiveTimerSlotInput?
     public let pg: LiveTimerSlotInput?
     public let isStale: Bool
@@ -429,15 +469,14 @@ public struct LiveTimerLockScreenView<ActionButton: View>: View {
                         .frame(maxWidth: 104, alignment: .trailing)
 
                     if slot.id == "dp", let cd = slot.countdownEndDate, cd > referenceDate {
-                        HStack(spacing: 3) {
-                            Text(slot.countdownLabel)
-                            Text(timerInterval: referenceDate...cd, countsDown: true)
-                                .monospacedDigit()
-                                .contentTransition(.numericText(countsDown: true))
-                        }
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(tint)
-                        .frame(maxWidth: 104, alignment: .trailing)
+                        liveCountdownText(slot.countdownLabel, to: cd, referenceDate: referenceDate)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(tint)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                            .frame(maxWidth: 104, alignment: .trailing)
                     } else if slot.targetMinutes > 0, !slot.isPrimaryCountdown(referenceDate: referenceDate) {
                         Text("of \(WidgetUIFormat.shortDuration(minutes: Int(slot.targetMinutes.rounded())))")
                             .font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -448,11 +487,13 @@ public struct LiveTimerLockScreenView<ActionButton: View>: View {
             }
 
             LiveTimerProgressBar(slot: slot, tint: tint, referenceDate: referenceDate)
+                .opacity(isLuminanceReduced ? 0.5 : 1)
 
-            if !slot.actions.isEmpty {
-                HStack(spacing: 6) {
+            // Always On: the buttons can't be tapped and only add glare, so the timer stands alone.
+            if !slot.actions.isEmpty && !isLuminanceReduced {
+                HStack(spacing: compact ? 5 : 6) {
                     ForEach(Array(slot.actions.prefix(4))) { action in
-                        actionButton(slot, action, LiveTimerActionButtonLabel(slot: slot, action: action, tint: tint))
+                        actionButton(slot, action, LiveTimerActionButtonLabel(slot: slot, action: action, tint: tint, compact: compact))
                     }
                 }
             }
@@ -535,7 +576,16 @@ public struct LiveTimerCompactTrailingView: View {
 
     public var body: some View {
         let primary = pg ?? dp
-        if let slot = primary {
+        if pg == nil, let slot = dp, !slot.isPaused, let cd = slot.countdownEndDate, cd > referenceDate {
+            // A rest (gym) or a step's countdown: the seconds left are what matters at a glance.
+            Text(timerInterval: referenceDate...cd, countsDown: true)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .foregroundStyle(WidgetUIPalette.warning)
+                .frame(maxWidth: 52, alignment: .trailing)
+        } else if let slot = primary {
             let tint = slot.effectiveTint(isStale: isStale, referenceDate: referenceDate)
             HStack(spacing: 4) {
                 liveTimerValueText(slot: slot, referenceDate: referenceDate)
@@ -578,13 +628,23 @@ public struct LiveTimerMinimalView: View {
 
     public var body: some View {
         if let slot = dp ?? pg {
-            LiveTimerProgressRing(
-                slot: slot,
-                tint: slot.effectiveTint(isStale: isStale, referenceDate: referenceDate),
-                diameter: 22,
-                lineWidth: 2.4,
-                referenceDate: referenceDate
-            )
+            ZStack(alignment: .topTrailing) {
+                LiveTimerProgressRing(
+                    slot: slot,
+                    tint: slot.effectiveTint(isStale: isStale, referenceDate: referenceDate),
+                    diameter: 22,
+                    lineWidth: 2.4,
+                    referenceDate: referenceDate
+                )
+                // Both apps timing: a dot in the second one's colour says there's another card.
+                if dp != nil, let pg {
+                    Circle()
+                        .fill(pg.effectiveTint(isStale: isStale, referenceDate: referenceDate))
+                        .frame(width: 7, height: 7)
+                        .overlay(Circle().stroke(Color.black, lineWidth: 1))
+                        .offset(x: 2, y: -2)
+                }
+            }
         } else {
             Image(systemName: "timer")
                 .font(.system(size: 14, weight: .semibold))
@@ -683,14 +743,14 @@ public struct LiveTimerExpandedTrailingView: View {
                     .frame(maxWidth: 88, alignment: .trailing)
 
                 if slot.id == "dp", let cd = slot.countdownEndDate, cd > referenceDate {
-                    HStack(spacing: 3) {
-                        Text(slot.countdownLabel)
-                        Text(timerInterval: referenceDate...cd, countsDown: true)
-                            .monospacedDigit()
-                            .contentTransition(.numericText(countsDown: true))
-                    }
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(tint)
+                    liveCountdownText(slot.countdownLabel, to: cd, referenceDate: referenceDate)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(tint)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .frame(maxWidth: 88, alignment: .trailing)
                 } else if slot.isPaused {
                     Text("Paused")
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
@@ -813,7 +873,7 @@ public struct LiveTimerExpandedBottomView<ActionButton: View>: View {
     private func actionRow(for slot: LiveTimerSlotInput, tint: Color) -> some View {
         HStack(spacing: 6) {
             ForEach(Array(slot.actions.prefix(4))) { action in
-                actionButton(slot, action, LiveTimerActionButtonLabel(slot: slot, action: action, tint: tint))
+                actionButton(slot, action, LiveTimerActionButtonLabel(slot: slot, action: action, tint: tint, compact: dp != nil && pg != nil))
             }
         }
     }

@@ -114,7 +114,11 @@ enum Live {
             // a routine step reaching 0:00, a PG27 sprint's 50 minutes.
             let stale = milestones(st).first
             if let a = mine.first {
-                if a.content.state != st { await a.update(ActivityContent(state: st, staleDate: stale)) }
+                if a.content.state != st {
+                    // A milestone that passed while nothing redrew (a rest or step reaching 0:00, an
+                    // allowance used up): the update lights the screen with a short alert and a tap.
+                    await a.update(ActivityContent(state: st, staleDate: stale), alertConfiguration: alert(passedIn: a.content.state))
+                }
                 for extra in mine.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
             } else {
                 _ = try? Activity.request(attributes: TimerAttributes(app: key), content: ActivityContent(state: st, staleDate: stale), pushType: nil)
@@ -133,6 +137,22 @@ enum Live {
         }
         let now = Date()
         return out.filter { $0 > now.addingTimeInterval(1) }.sorted()
+    }
+
+    /// The alert for a card whose milestone just passed (in the last two minutes), else none.
+    static func alert(passedIn old: TimerAttributes.ContentState) -> AlertConfiguration? {
+        let now = Date()
+        for x in [old.dp, old.pg].compactMap({ $0 }) where !x.p {
+            if let cd = x.cd, cd <= now, now.timeIntervalSince(cd) < 120 {
+                let what = x.cdl.isEmpty ? "Time" : x.cdl
+                return AlertConfiguration(title: "\(what) over", body: "\(x.t)", sound: .default)
+            }
+            if x.al && x.g > 0 {
+                let end = x.a.addingTimeInterval(x.g * 60)
+                if end <= now && now.timeIntervalSince(end) < 120 { return AlertConfiguration(title: "Allowance used", body: "\(x.t)", sound: .default) }
+            }
+        }
+        return nil
     }
 
     /// Cards whose source has gone: the to-do/timer card once nothing runs, the routine card once
@@ -230,6 +250,8 @@ enum Live {
                     : [["l": "Stop", "s": "stop.fill", "k": stopK, "n": "", "fx": "end"]]
                 var x: [String: Any] = ["id": "dp", "t": run["n"].str ?? "Timer", "i": run["i"].str ?? "⏱", "c": run["c"].str ?? "#4cc9c0", "sub": task ? "To-do" : "DayPulse",
                              "a": run["a"].num ?? now, "g": run["e"].num ?? 0, "mir": kind == "toggle:study" || kind == "start:study" ? 1 : 0, "b": b]
+                // Which timer it is (gym, duty, study…): its symbol and where a tap on the card opens.
+                if !task, let c = kind.split(separator: ":").last.map(String.init), kind.contains(":") { x["kind"] = c }
                 // Duty: counts down to the end of the shift, as the app's own card does.
                 if !task, let end = run["end"].num, end > now {
                     let d = Date(ms: end), c = Calendar.current
