@@ -3,10 +3,10 @@
 // the model and hands the text back. Without the model (an older iPhone, Apple Intelligence off, a
 // browser) the same facts still make the review, written plainly instead of by the model.
 // The private habit, private timers and anything named like them never go in.
-import { slot, nowMin, S, today, addDays, dayOf, minOfDay, dur, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
+import { slot, nowMin, S, today, addDays, dayOf, minOfDay, dur, fmtDay, active, showName, moment, running, peekDay, protein, kcal, water, eventsOn, save } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, liveTask, stepsSrc, doneAt, autoOf } from './tasks.js';
 import { paint } from './ledger.js';
-import { sleepHours, pgDay, pgFlow, pgLinked, pgToday } from './pg27.js';
+import { sleepHours, pgDay, pgFlow, pgLinked, pgToday, dutyAttend, internBalance } from './pg27.js';
 import { wakeFor, lightsOutFor, dutyOf } from './ideal.js';
 import { studyWeek } from './coach.js';
 import { setsOn, gymOn, planOf, exOf } from './body.js';
@@ -85,7 +85,9 @@ export function facts(d = today(), o = {}) {
   const sc = score(d)?.v; if (sc != null) L.push(`Day score: ${sc}/100.`);
   // Where the time went, by timer (minutes as painted on the day).
   const tot = Object.entries(P.totals).map(([id, m]) => [safeMoment(id) || (id === 'inbed' ? { name: 'In bed awake' } : null), m]).filter(([m, v]) => m && v >= 5 && !isHab(m.name) && !isHab(showName(m))).sort((a, b) => b[1] - a[1]);
-  if (tot.length) L.push(`Time by activity: ${tot.slice(0, 10).map(([m, v]) => `${showName(m)} ${dur(v)}`).join(', ')}.`);
+  // Leisure from the check-in carries what it was (a movie, YouTube).
+  const what = id => id !== 'leisure' ? '' : (n => n.length ? ` (${n.join(', ')})` : '')([...new Set(S.blocks.filter(b => b.c === 'leisure' && b.note && dayOf(b.a) === d && !isPriv(b.note) && !isHab(b.note)).map(b => b.note))].slice(0, 3));
+  if (tot.length) L.push(`Time by activity: ${tot.slice(0, 10).map(([m, v]) => `${showName(m)}${what(m.id)} ${dur(v)}`).join(', ')}.`);
   if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
   const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} goal.`);
   const pgt = pgToday(d);
@@ -94,7 +96,7 @@ export function facts(d = today(), o = {}) {
     const pm = po.reduce((s, x) => s + Math.max(0, Math.round((+x.m || 0) - (+x.got || 0))), 0);
     L.push(`PG27 today: ${pgt.items.length - po.length}/${pgt.items.length} done${pm ? `, ${dur(pm)} left` : ''}${po.length ? ` (${po.slice(0, 6).map(x => `${x.t}${x.m ? ` ${dur(x.m)}` : ''}`).join(', ')})` : ''}.`);
   }
-  const pg = pgDay(d); if (pg?.duty?.mins) L.push(`Hospital duty: ${dur(pg.duty.mins)}.`);
+  const du = dutyLine(d); if (du) L.push(du);
   // The day's fixed times, today and tomorrow: duty, PG27's study blocks, wake and lights out, plus real free windows.
   if (d === t) {
     for (const x of [d, addDays(d, 1)]) { const f = fixedFacts(x, x === d ? 'Today' : 'Tomorrow'); if (f) L.push(f); }
@@ -122,10 +124,22 @@ export function facts(d = today(), o = {}) {
   return L.filter(x => !isPriv(x)).map(scrub).filter(Boolean).join('\n').slice(0, 3200);
 }
 const span = ([a, b]) => `${hm(a % 1440)}–${hm(b % 1440)}`;
+// Whether you went to duty, said so plainly that a model can't turn "no duty (missed)" into "no duty
+// missed": PG27's answer, else the Duty timer, as Flow shows it.
+function dutyLine(d) {
+  const pd = pgDay(d), a = dutyAttend(d), segs = (pd?.planned?.segs || pd?.duty?.segs || []).filter(([x, y]) => y > x);
+  const sh = segs.length ? segs.map(span).join(' and ') : (g => g ? span(g) : '')(pgLinked() ? null : dutyOf(d, null, false));
+  if (a?.s === 'missed') { const B = internBalance(); return `Duty: MISSED. You were rostered${sh ? ` ${sh}` : ''} and did not go to the hospital${B?.end ? `; every missed day adds a day to the internship, which now ends ${fmtDay(B.end)}` : ''}.`; }
+  if (a?.s === 'leave') return `Duty: on leave, no duty${sh ? ` (rostered ${sh})` : ''}.`;
+  if (a?.s === 'in') return `Duty: went to the hospital${a.part?.mins ? `, ${dur(a.part.mins)}` : ''}${a.part?.a != null ? ` (${span([a.part.a, a.part.b])})` : sh ? ` (shift ${sh})` : ''}.`;
+  if (sh && d < today()) return `Duty ${sh}: not marked as attended or missed.`;
+  return '';
+}
 function fixedFacts(x, label) {
   const out = [], pd = pgDay(x), segs = (pd?.planned?.segs || pd?.duty?.segs || []).filter(([a, b]) => b > a);
   const att = pd?.att, activeSegs = att === 'leave' || att === 'missed' ? [] : (pd?.duty?.segs?.length ? pd.duty.segs : segs).filter(([a, b]) => b > a);
-  if (att === 'leave' || att === 'missed') out.push(`no duty (${att === 'leave' ? 'on leave' : 'missed'})`);
+  if (att === 'missed') out.push(`duty${segs.length ? ` ${segs.map(span).join(' and ')}` : ''} was MISSED (did not go; those hours were free)`);
+  else if (att === 'leave') out.push('on leave, no duty');
   else if (activeSegs.length) out.push(`duty ${activeSegs.map(span).join(' and ')}`);
   else if (pgLinked()) out.push('no duty planned');
   else { const g = dutyOf(x, null, false); if (g) out.push(`usual duty hours ${span(g)}`); }
@@ -191,7 +205,7 @@ function fit(prompt, max = 6000) {
 }
 
 /* ---------- what it's used for ---------- */
-const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every study time you suggest MUST come strictly from the listed Free windows or PG27 study blocks (never overlap duty, calendar events, timed to-dos, or run past lights out), and every bedtime MUST use the exact "be asleep by" or "lights out" time in the fixed times. If the facts give no free window or times, say so instead of inventing a schedule.';
+const COACH = 'You are a frank, warm coach inside DayPulse, the day planner of an Indian doctor (intern) preparing for NEET PG while doing hospital duty. Use only the facts given; never invent numbers. Be specific: name the activities and times. Short sentences, no lists longer than asked, no preamble, no emojis. Times as 7:30 pm. Every study time you suggest MUST come strictly from the listed Free windows or PG27 study blocks (never overlap duty, calendar events, timed to-dos, or run past lights out), and every bedtime MUST use the exact "be asleep by" or "lights out" time in the fixed times. If the facts give no free window or times, say so instead of inventing a schedule. Say whether duty was attended, missed or on leave exactly as the Duty line gives it; if there is no Duty line, say nothing about duty.';
 const ONE = (d, k) => (S.ai ||= {})[d]?.[k];
 const keep = (d, k, text) => { S.ai ||= {}; S.ai[d] = { ...(S.ai[d] || {}), [k]: { text, at: Date.now() } }; for (const x of Object.keys(S.ai)) if (x < addDays(today(), -30)) delete S.ai[x]; save({ quiet: true }); };
 export const saved = (d, k) => ONE(d, k);
