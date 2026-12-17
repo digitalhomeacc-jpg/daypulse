@@ -9,7 +9,7 @@
 import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
-import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep } from './tasks.js';
+import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, runner } from './tasks.js';
 import { confetti } from './motion.js';
 import { ding } from './audio.js';
 
@@ -46,7 +46,16 @@ export function chainFrom(d = today(), fromKey = null) {
     if (a > end + 45) break;
     seq.push(t); end = Math.max(end, a) + len;
   }
-  if (fromKey) { const i = seq.findIndex(t => t.key === fromKey); if (i > 0) seq = seq.slice(i); else if (i < 0) { const t = taskBy(d, fromKey); if (t) seq = [t, ...seq]; } }
+  if (fromKey) {
+    const i = seq.findIndex(t => t.key === fromKey);
+    if (i > 0) seq = seq.slice(i);
+    else if (i < 0) {
+      // Its own mini plan: it, then what follows it closely (each within 45 min of the last ending).
+      const t = taskBy(d, fromKey); if (!t) return seq.slice(0, 8);
+      seq = [t]; let e = Math.max(M, atOf(d, t) ?? M) + minOf(d, t);
+      for (const x of timed) { if (x.key === t.key) continue; const a = atOf(d, x); if (a < (atOf(d, t) ?? M)) continue; if (a > e + 45) break; seq.push(x); e = Math.max(e, a) + minOf(d, x); }
+    }
+  }
   return seq.slice(0, 8);
 }
 const stepsFor = (d, tasks) => tasks.flatMap(t => isRoutine(t) ? routineSteps(d, t) : [{ n: t.name, icon: (t.kind === 'plan' && !t.it.icon && floorTwin(t.name)?.icon) || taskIcon(t), min: minOf(d, t), k: t.key }]);
@@ -122,12 +131,22 @@ export function startRoutine(key, quiet = false) {
   const P = { id: uid(), name: t.name, icon: t.it.icon || '🔁', src: key, steps: routineSteps(d, t) };
   if (!begin(d, P)) return; haptic(2); commit(); if (!quiet) open();
 }
-export function startRun(fromKey = null) {
-  const d = today(), L = chainFrom(d, fromKey); if (!L.length) { toast('Nothing open to start'); return; }
-  if (L.length === 1 && isRoutine(L[0])) { startRoutine(L[0].key); return; }
-  const H = new Date().getHours(), P = { id: uid(), name: H >= 4 && H < 12 ? 'Your morning' : 'Up next', icon: H >= 4 && H < 12 ? '🌅' : '▶︎', src: 'run', steps: stepsFor(d, L) };
-  if (!begin(d, P)) return; haptic(2); commit(); open();
+// Starting any to-do runs it here, in its mini plan: it and what follows it closely, step by step.
+// There is no timer of a to-do's own any more. quiet: from a widget or Siri (no player over the
+// screen); since: it began earlier (ms); a playing routine that already holds it just carries on.
+export function startRun(fromKey = null, o = {}) {
+  const cur = playing();
+  if (cur && fromKey && (cur.src === fromKey || cur.steps.some(x => keyOf(x) === fromKey))) { if (!o.quiet) open(); return cur; }
+  const d = today(), L = chainFrom(d, fromKey); if (!L.length) { if (!o.quiet) toast('Nothing open to start'); return null; }
+  if (L.length === 1 && isRoutine(L[0])) { startRoutine(L[0].key, !!o.quiet); return playing(); }
+  const H = new Date().getHours(), one = L.length === 1;
+  const P = { id: uid(), name: one ? L[0].name : H >= 4 && H < 12 ? 'Your morning' : 'Up next', icon: one ? taskIcon(L[0]) : H >= 4 && H < 12 ? '🌅' : '▶︎', src: 'run', steps: stepsFor(d, L) };
+  if (!begin(d, P)) return null;
+  if (o.since && o.since < P.a) { P.a = o.since; P.t0 = o.since; }
+  haptic(2); commit(); if (!o.quiet) open(); return P;
 }
+runner.run = startRun;
+runner.stop = () => stopRoutine();
 
 /* ---------- moving through it ---------- */
 function finishStep(d, P, st) {

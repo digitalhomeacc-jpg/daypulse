@@ -4,7 +4,7 @@
 import { h, today, dur, peekDay, stampDay } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK } from './ui.js';
 import { ACT, commit } from './act.js';
-import { taskBy, liveTask, startTask, tookOf, taskIcon, isDone, finishTask } from './tasks.js';
+import { taskBy, liveTask, startTask, tookOf, taskIcon, isDone, finishTask, runner } from './tasks.js';
 import { confetti } from './motion.js';
 
 let F = null, iv = null; // { key, two, a }
@@ -14,7 +14,7 @@ const clockOf = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 
 export function openFocus(key, two = false) {
   const d = today(); if (!taskBy(d, key)) return;
   let lt = liveTask();
-  if (lt?.key !== key) { if (isDone(d, key)) return; startTask(key); commit(); lt = liveTask(); }
+  if (lt?.key !== key) { if (isDone(d, key)) return; if (runner.run) runner.run(key, { quiet: true }); else startTask(key); commit(); lt = liveTask(); }
   if (!lt) return;
   F = { key, two: !!two, a: lt.a, twoAt: two ? Date.now() : null, rang: false };
   haptic(2);

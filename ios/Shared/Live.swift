@@ -179,7 +179,7 @@ enum Live {
         var s = Store.snapObject(app)
         var list = ((s["live"] as? [[String: Any]]) ?? []).filter { ($0["id"] as? String) != app }
         let now = Date().timeIntervalSince1970 * 1000
-        if app == "dp", kind.hasPrefix("routine_") {
+        if app == "dp", kind.hasPrefix("routine_") || (kind == "task" && !J(s["pl"]).isNil) {
             // A routine started (or moved on) from a widget: its step-by-step card at once, with the
             // step's countdown, before the app has even woken up to send its own.
             list = list.filter { ($0["id"] as? String) != "routine" }

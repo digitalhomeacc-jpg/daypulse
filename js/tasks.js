@@ -147,6 +147,9 @@ export function untick(d, key) {
 /* ---------- timers ---------- */
 const later = msg => setTimeout(() => toast(msg), 1300);
 // The task's timer: its Map timer when it has one, else its own.
+// The player (set by player.js): every Start of a to-do runs it there, step by step.
+export const runner = { run: null, stop: null };
+const play = (key, o = {}) => runner.run ? runner.run(key, o) : startTask(key, o.since);
 export function startTask(key, at = Date.now()) {
   const d = today(), t = taskBy(d, key); if (!t) return null;
   endRun(true);
@@ -258,8 +261,8 @@ function askView() {
   return `<div class="tk-h"><span class="tk-ok">${CHECK}</span><span class="grow"><b>${h(t.name)}</b><small>${live ? 'Done.' : `Done on ${d}.`} How long did it take?</small></span></div>
     <div class="chips tk-c">${chips.map(n => `<button class="chip${tm === n ? ' on' : ''}${n === t.est ? ' est' : ''}" data-act="tk-min" data-v="${n}">${dur(n)}</button>`).join('')}</div>
     <p class="hint tk-u">${[t.est ? `You planned ${dur(t.est)}` : '', u ? `usually ${dur(u)}` : '', 'optional'].filter(Boolean).join(' · ')}${m && live ? `. It goes on your map as ${h(showName(m))}.` : '.'}</p>
-    ${m && live ? `<div class="tk-or"><span>or</span></div><button class="btn block tk-go" data-act="tk-start" style="--c:${m.color || 'var(--accent)'}"><span>${h(m.icon || '⏱')}</span> Just starting · start ${h(showName(m))}</button>
-      <p class="hint" style="text-align:center">It ticks itself when you stop the timer, with the real time.</p>` : ''}
+    ${m && live ? `<div class="tk-or"><span>or</span></div><button class="btn block tk-go" data-act="tk-start" style="--c:${m.color || 'var(--accent)'}"><span>${h(m.icon || '▶')}</span> Just starting · play it</button>
+      <p class="hint" style="text-align:center">It plays step by step with what's next, and ticks itself with the real time when you tap Next.</p>` : ''}
     <button class="btn primary block" data-act="tk-skip" style="margin-top:10px">Done</button>
     ${ask.pick ? pickRow(t, m) : `<div class="tk-f"><button class="link small" data-act="tk-pick">⏱ ${m ? h(showName(m)) : 'No timer'} · change</button><button class="link small faint" data-act="tk-noask">Don't ask</button></div>`}`;
 }
@@ -270,7 +273,7 @@ export function setLink(d, key, v) {
   if (t.kind === 'plan') { t.it.m = v; stampDay(d); } else { t.it.m = v; touch('lists'); }
 }
 ACT['tk-min'] = el => { if (!ask) return; const { d, key } = ask, t = taskBy(d, key), m = timerOf(t?.it); setTook(d, key, +el.dataset.v); haptic(); commit(); closeSheet(); toast(`✓ ${t?.name || 'Done'} · ${dur(+el.dataset.v)}${m && d === today() ? ` on your map as ${showName(m)}` : ''}`); };
-ACT['tk-start'] = () => { if (!ask) return; const { d, key } = ask; untick(d, key); const t = startTask(key); haptic(2); commit(); closeSheet(); const m = timerOf(t?.it); toast(`${m?.icon || '⏱'} ${t?.name} · timer on. Tap it again when you're done.`); };
+ACT['tk-start'] = () => { if (!ask) return; const { d, key } = ask; untick(d, key); closeSheet(); play(key); };
 ACT['tk-skip'] = () => closeSheet();
 ACT['tk-pick'] = () => { if (ask) { ask.pick = true; haptic(); refreshSheet(); } };
 ACT['tk-set'] = el => { if (!ask) return; setLink(ask.d, ask.key, el.dataset.v); ask.pick = false; haptic(); commit(); refreshSheet(); };
@@ -300,9 +303,10 @@ ACT['tk-play'] = el => {
   const key = el.dataset.k, lt = liveTask();
   if (lt?.key === key) { stopTask(true); haptic(2); commit(); return; }
   if (isDone(today(), key)) untick(today(), key);
-  const t = startTask(key); haptic(2); commit();
-  if (t && timerOf(t.it)?.id === 'gym' && gymOn(today()).length) { const P = gymPlanFor(t); toast(`🏋️ ${P ? P[1] : t.name}: first exercise up. Log a set, the rest timer starts.`); setTimeout(() => push('gym'), 60); return; }
-  if (t) toast(`${timerOf(t.it)?.icon || '⏱'} ${t.name}${t.est ? ` · planned ${dur(t.est)}` : ''}. Go.`);
+  const t = taskBy(today(), key);
+  // A gym session runs on the Gym screen, set by set (its own steps), not in the player.
+  if (t && timerOf(t.it)?.id === 'gym') { startTask(key); haptic(2); commit(); if (!gymOn(today()).length) { toast(`🏋️ ${t.name}. Go.`); return; } const P = gymPlanFor(t); toast(`🏋️ ${P ? P[1] : t.name}: first exercise up. Log a set, the rest timer starts.`); setTimeout(() => push('gym'), 60); return; }
+  play(key);
 };
 ACT['tk-pause'] = () => { const k = stopTask(false); haptic(); commit(); if (k && !running()?.task) { /* toast comes from the timer hook or here */ const x = taskBy(today(), k); if (x && !x.it.m && !timerOf(x.it)) toast(`Paused · ${x.name} · ${dur(tookOf(today(), k))} so far`); } };
 ACT['tk-done'] = () => { stopTask(true); haptic(2); commit(); };
@@ -429,8 +433,8 @@ ACT['tk-add'] = el => {
   if (at && +draft.alarm !== 10) t.alarm = +draft.alarm;
   if (at && +draft.order > 0) t.order = +draft.order;
   const key = `t:${t.id}`, go = !!el.dataset.go && draft.d === today();
-  if (go) startTask(key);
   const d = draft.d; haptic(2); commit(); closeSheet();
+  if (go) { play(key); return; }
   const when = t.when === 'wake' ? ' · first thing after waking' : at ? ` · ${hm(hhmm(at))}${alarmOf(t) >= 0 ? `, alarm ${alarmOf(t) ? `${alarmOf(t)} min before` : 'at the time'}` : ''}${orderOf(t) ? `, order ${orderOf(t)} min before` : ''}` : '';
   toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d === addDays(today(), 1) ? 'Tomorrow' : d > today() ? fmtDay(d) : 'Added'} · ${t.name}${when}`);
 };
@@ -977,7 +981,7 @@ export function autoStart(now = Date.now()) {
     const f = `a:${t.key}:${laterOf(d, t.key) || t.at || 'wake'}`;
     if (peekDay(d)?.c?.[f]) continue;
     day(d).c[f] = 1; stampDay(d);
-    startTask(t.key, now);
+    play(t.key, { quiet: true });
     const b = running(); if (b?.task === t.key) b.auto = 1; else if (day(d).run?.k === t.key) day(d).run.auto = 1;
     return { t, how, a };
   }
@@ -986,8 +990,9 @@ export function autoStart(now = Date.now()) {
 // "Yes, I'm on it" keeps the timer; "Not now" takes it back (no time counted) and asks when.
 export function confirmAuto(yes) {
   const r = running(), d = today();
-  if (r?.task && r.auto) { delete r.auto; r.u = Date.now(); if (!yes) { const k = r.task; removeBlock(r.id); return k; } return r.task; }
-  const x = peekDay(d)?.run; if (x?.auto) { const k = x.k; if (yes) delete x.auto; else delete day(d).run; stampDay(d); return k; }
+  // Not on it: the run it started stops too, with nothing counted.
+  if (r?.task && r.auto) { delete r.auto; r.u = Date.now(); if (!yes) { const k = r.task; removeBlock(r.id); runner.stop?.(); return k; } return r.task; }
+  const x = peekDay(d)?.run; if (x?.auto) { const k = x.k; if (yes) delete x.auto; else { delete day(d).run; runner.stop?.(); } stampDay(d); return k; }
   return null;
 }
 // Started earlier than the app knew ("since 8:00"): the running task moves its start back.
@@ -1034,8 +1039,9 @@ ACT['tk-since'] = el => { if (startedAt(+el.dataset.v)) { haptic(2); commit(); t
 ACT['tk-go'] = el => {
   const key = el.dataset.k, d = today(), t = taskBy(d, key); if (!t) return;
   if (el.dataset.short) { day(d).c[`s:${key}`] = +el.dataset.short; stampDay(d); }
-  if (el.dataset.since) { startTask(key, +el.dataset.since); } else startTask(key);
-  haptic(2); commit(); toast(`${taskIcon(t)} ${t.name}${el.dataset.short ? ` · short version, ${dur(+el.dataset.short)}` : t.est ? ` · ${dur(t.est)}` : ''}. Go.`);
+  stampDay(d); play(key, el.dataset.since ? { since: +el.dataset.since } : {});
+  if (el.dataset.since) startedAt(+el.dataset.since);
+  if (el.dataset.short) toast(`${taskIcon(t)} ${t.name} · short version, ${dur(+el.dataset.short)}`);
 };
 ACT['tk-later-open'] = el => openLater(el.dataset.k);
 
