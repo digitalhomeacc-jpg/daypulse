@@ -85,6 +85,7 @@ enum Switchboard {
                 return TimerSwitchboardTileInput(id: k, name: b["n"].str ?? "Timer",
                     symbolName: WidgetUISymbols.symbol(forKey: k, emoji: b["i"].str, fallback: "timer"), app: .dayPulse,
                     accentHex: b["c"].str, isRunning: on, startedAt: on ? Date(ms: b["a"].num ?? 0) : nil,
+                    elapsedSeconds: on ? 0 : (b["td"].num ?? 0),
                     endsAt: on ? b["end"].num.flatMap { $0 > 0 ? Date(ms: $0) : nil } : nil)
             }
         }

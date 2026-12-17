@@ -122,7 +122,7 @@ public struct TimerSwitchboardTileLabel: View {
                 .fill(style.pillFill(prominent: isHighlighted))
             Circle()
                 .stroke(style.pillBorder(prominent: isHighlighted), lineWidth: isHighlighted ? 1.1 : 0.75)
-            Image(systemName: tile.isRunning ? "stop.fill" : "play.fill")
+            Image(systemName: badgeSymbol)
                 .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(isHighlighted ? style.accentInk : style.secondaryInk)
         }
@@ -130,9 +130,39 @@ public struct TimerSwitchboardTileLabel: View {
         .widgetAccentable(isHighlighted)
     }
 
+    /// What a tap does, drawn on the badge: a PG27 session pauses (and resumes), a DayPulse timer stops.
+    private var badgeSymbol: String {
+        if tile.isPaused { return "play.fill" }
+        if tile.isRunning { return tile.app == .pg27 ? "pause.fill" : "stop.fill" }
+        return "play.fill"
+    }
+
     @ViewBuilder
     private var bottomRow: some View {
-        if tile.isRunning {
+        if tile.isRunning, let end = tile.endsAt, end > referenceDate {
+            // A shift with an end (Duty): what's left of it is the big number, counting down.
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(timerInterval: referenceDate...end, countsDown: true)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(countsDown: true))
+                    .foregroundStyle(style.accentInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .widgetAccentable()
+
+                Spacer(minLength: 2)
+
+                Text("LEFT")
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .tracking(0.4)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .foregroundStyle(style.accentInk)
+                    .background(Capsule().fill(style.badgeFill(tint: tileAccent)))
+                    .widgetAccentable()
+            }
+        } else if tile.isRunning {
             let start = min(tile.startedAt ?? referenceDate, referenceDate)
             let ceiling = start.addingTimeInterval(72 * 3600)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -147,31 +177,14 @@ public struct TimerSwitchboardTileLabel: View {
 
                 Spacer(minLength: 2)
 
-                if let end = tile.endsAt, end > referenceDate {
-                    // A shift with an end: what's left of it, counting down.
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text(timerInterval: referenceDate...end, countsDown: true)
-                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .multilineTextAlignment(.trailing)
-                            .foregroundStyle(style.accentInk)
-                            .frame(maxWidth: 52, alignment: .trailing)
-                        Text("LEFT")
-                            .font(.system(size: 7.5, weight: .bold, design: .rounded))
-                            .tracking(0.3)
-                            .foregroundStyle(style.secondaryInk)
-                    }
+                Text("LIVE")
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .tracking(0.4)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .foregroundStyle(style.accentInk)
+                    .background(Capsule().fill(style.badgeFill(tint: tileAccent)))
                     .widgetAccentable()
-                } else {
-                    Text("LIVE")
-                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                        .tracking(0.4)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .foregroundStyle(style.accentInk)
-                        .background(Capsule().fill(style.badgeFill(tint: tileAccent)))
-                        .widgetAccentable()
-                }
             }
         } else if tile.isPaused {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -211,6 +224,7 @@ public struct TimerSwitchboardTileLabel: View {
     }
 
     private var accessibilityText: String {
+        if tile.isRunning, tile.app == .pg27 { return "\(tile.name), running, tap to pause" }
         if tile.isRunning { return "\(tile.name), running, tap to stop" }
         if tile.isPaused { return "\(tile.name), paused, tap to resume" }
         return "\(tile.name), tap to start"

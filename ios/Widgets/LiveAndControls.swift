@@ -11,7 +11,9 @@ import AppIntents
 /// has its own colour; each timer keeps its own icon (an SF Symbol where one fits, else its emoji).
 private func ui(_ x: LiveSlot?) -> LiveTimerSlotInput? {
     guard let x else { return nil }
-    let sym = WidgetUISymbols.symbol(forKey: x.kind.isEmpty ? (x.id == "dp" || x.id == "pg" ? nil : x.id) : x.kind, emoji: x.i, fallback: "")
+    // The same symbol the Home Screen widgets draw for this emoji or timer; none found → its emoji.
+    let g = glyphSymbol(x.i, key: x.kind.isEmpty ? (x.id == "dp" || x.id == "pg" ? nil : x.id) : x.kind)
+    let sym = g == "smallcircle.filled.circle" ? "" : g
     return LiveTimerSlotInput(
         id: x.id, app: x.app == "pg" ? .pg27 : .dayPulse, title: x.t, subtitle: x.sub, symbolName: sym, emoji: x.i, accentHex: x.c,
         startedAt: x.a, isPaused: x.p, elapsedSeconds: x.el, targetMinutes: x.g, isAllowance: x.al, fixedEndDate: x.end,
@@ -19,6 +21,23 @@ private func ui(_ x: LiveSlot?) -> LiveTimerSlotInput? {
         actions: x.b.enumerated().map { i, b in
             LiveTimerActionInput(id: "\(x.id)-\(i)-\(b.k)", label: b.l, symbolName: b.s, kind: b.k, note: b.n, effect: b.fx, isProminent: i == 0)
         })
+}
+
+/// Where a tap on the card opens: the routine's player, the gym session, PG27's focus, else Today.
+private func liveURL(_ x: LiveSlot?) -> URL? {
+    guard let x else { return URL(string: "doctorme://dp#today") }
+    if x.app == "pg" { return URL(string: "doctorme://pg?open=focus") }
+    switch x.id == "dp" ? x.kind : x.id {
+    case "routine": return URL(string: "doctorme://dp#rt")
+    case "gym": return URL(string: "doctorme://dp#s/gym")
+    default: return URL(string: "doctorme://dp#today")
+    }
+}
+
+/// The banner's backing: on iOS 26 a lighter tint, so the system's Liquid Glass shows through.
+private var liveBackground: Color {
+    if #available(iOS 26.0, *) { return Color.black.opacity(0.42) }
+    return Color.black.opacity(0.72)
 }
 
 /// A card's button: the tap goes to the app it belongs to, and the card changes at once (fx).
@@ -34,9 +53,9 @@ struct TimerLive: Widget {
             LiveTimerLockScreenView(dp: ui(s.dp), pg: ui(s.pg), isStale: ctx.isStale) { slot, a, label in
                 liveButton(slot, a, label, app: slot.app == .pg27 ? "pg" : "dp")
             }
-            .activityBackgroundTint(Color.black.opacity(0.72))
+            .activityBackgroundTint(liveBackground)
             .activitySystemActionForegroundColor(.white)
-            .widgetURL(URL(string: "doctorme://\(s.dp?.app ?? "pg")"))
+            .widgetURL(liveURL(s.dp ?? s.pg))
         } dynamicIsland: { ctx in
             let s = ctx.state, dp = ui(s.dp), pg = ui(s.pg), stale = ctx.isStale
             // DayPulse on the left, PG27 on the right.
@@ -58,7 +77,7 @@ struct TimerLive: Widget {
                 LiveTimerMinimalView(dp: dp, pg: pg, isStale: stale)
             }
             .keylineTint(lead?.effectiveTint(isStale: stale) ?? WidgetUIPalette.dayPulse)
-            .widgetURL(URL(string: "doctorme://\(s.dp?.app ?? "pg")"))
+            .widgetURL(liveURL(s.dp ?? s.pg))
         }
     }
 }
