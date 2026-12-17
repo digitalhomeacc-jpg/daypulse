@@ -10,8 +10,10 @@ extension Notification.Name { static let dmTaps = Notification.Name("dm.taps") }
 
 func recordTap(app: String, kind: String, val: Double, note: String, fx: String = "") async {
     if !kind.isEmpty {
+        let before = Store.snap(app)["run"]["mid"].str
         Store.addTap(app: app, kind: kind, val: val, note: note)
         Optimistic.apply(app: app, kind: kind, val: val, note: note)
+        TapHooks.after?(app, kind, before)
     }
     if fx.isEmpty { Live.followWidget(app: app, kind: kind) } else { Live.applyFx(app: app, fx: fx) }
     await Live.sync()
@@ -19,6 +21,12 @@ func recordTap(app: String, kind: String, val: Double, note: String, fx: String 
     if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
     await MainActor.run { NotificationCenter.default.post(name: .dmTaps, object: nil) }
     Taps.ping()
+}
+
+/// What the app does at once on a tap (set at launch; nil in the widgets): the study playlist when
+/// Study starts, the night's noise when Sleep does. Gets the app, the tap and the timer that ran before.
+enum TapHooks {
+    static var after: ((String, String, String?) -> Void)?
 }
 
 /// Tells the app a widget logged something, across processes (no App Group needed): if it's open, it
@@ -55,8 +63,10 @@ struct QuickTapIntent: AppIntent {
 /// Keeps the tap, redraws the widgets and tells the app: no Lock Screen timer involved.
 func quickTap(app: String = "dp", kind: String, val: Double = 1, note: String = "") {
     if !kind.isEmpty {
+        let before = Store.snap(app)["run"]["mid"].str
         Store.addTap(app: app, kind: kind, val: val, note: note)
         Optimistic.apply(app: app, kind: kind, val: val, note: note)
+        TapHooks.after?(app, kind, before)
     }
     WidgetCenter.shared.reloadAllTimelines()
     if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }

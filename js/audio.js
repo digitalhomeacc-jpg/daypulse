@@ -1,4 +1,5 @@
 // Offline sound: brown noise and rain, generated with the Web Audio API (no files, no network).
+import { S } from './core.js';
 let ctx = null, out = null, nodes = [], kind = null;
 const SR = () => ctx.sampleRate;
 function buffer(fill, secs = 8) {
@@ -21,7 +22,13 @@ function drops(data) { // sparse, quickly-decaying clicks: rain on a window
   }
 }
 const loop = buf => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; return s; };
-export function play(type, vol = 0.5) {
+// In DoctorMe the iPhone makes the noise itself, so it keeps playing with the screen locked (and fades
+// out after the sleep timer, if one is set). In a browser it's made here.
+const NAT = () => window.webkit?.messageHandlers?.dm;
+const nat = (k, vol, mins = 0) => { try { NAT().postMessage({ t: 'noise', d: { k, vol, mins } }); } catch { /* gone */ } };
+window.__dmNoise = k => { kind = k || null; document.dispatchEvent(new Event('dp:render')); };
+export function play(type, vol = 0.5, mins = null) {
+  if (NAT()) { const f = mins ?? (+S.settings?.noiseFade || 0); nat(type, Math.max(0, Math.min(1, vol)), f); kind = type; return; }
   stop();
   ctx ||= new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume?.();
@@ -42,13 +49,14 @@ export function play(type, vol = 0.5) {
   kind = type;
 }
 export function stop() {
+  if (NAT() && kind) { nat('off', 0); kind = null; return; }
   if (!ctx || !out) { kind = null; return; }
   const o = out, ns = nodes;
   o.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
   setTimeout(() => { for (const n of ns) { try { n.stop(); } catch { /* already */ } } o.disconnect(); }, 600);
   out = null; nodes = []; kind = null;
 }
-export const setVol = v => { if (out && ctx) out.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), ctx.currentTime, 0.1); };
+export const setVol = v => { if (NAT() && kind) { nat(kind, Math.max(0, Math.min(1, v)), -1); return; } if (out && ctx) out.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), ctx.currentTime, 0.1); };
 export const playing = () => kind;
 // Two soft beeps (rest is up, a step's time is up). Its own path to the speaker: never stops the noise.
 let dctx = null;

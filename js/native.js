@@ -25,6 +25,7 @@ import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, next
 import { startRest, resting, restFor, upNext } from './rest.js';
 import { ACT } from './act.js';
 import { calSync, calSoon, calOnChange } from './cal.js';
+import { follow } from './music.js';
 import { paint } from './ledger.js';
 import { ideal, wakeTimes, wakeFor, morningRoutine, makeMorning, dayPhases, dutyOf, lightsOutFor } from './ideal.js';
 import { rise } from './audio.js';
@@ -45,6 +46,9 @@ export function nativeSnap() {
     const t = today(), w = serverExtras(topMoves(4)).widget, r = running(), rm = r && moment(r.c);
     const run = w.task ? { i: w.task.i, n: w.task.n, a: w.task.a, e: w.task.e, task: 1, k: w.task.k, c: rm?.color || '#4cc9c0' }
       : w.run ? { i: w.run.i, n: w.run.n, a: r?.a || w.run.since, e: null, task: 0, c: w.run.c } : null;
+    // Which timer runs (study, sleep…), so a tap from a widget or Siri can start the study playlist
+    // or the night's noise even before this page wakes up. Never a private one.
+    if (run && rm && !rm.vault) run.mid = rm.id;
     const btn = [];
     // The last 7 days of a counter, oldest first (One habit's medium widget draws them as bars).
     const h7 = k => Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return k === 'water' ? water(d) : countOn(d, k); });
@@ -196,6 +200,7 @@ function glance(t) {
       sc: sc ?? null, nx: nx ? { k: nx.k, n: nx.n, i: nx.i, at: nx.at } : null, ok: D.filter(x => x.ok).length, n: D.length, un: P.unmapped || 0,
       duty: pgDay(t)?.duty?.mins || P.totals.duty || 0, gym: P.totals.gym || 0 };
   });
+  safe('mu', () => { const M = S.settings.music || {}; return { pl: M.pl || '', sh: M.sh ? 1 : 0, on: M.on ? 1 : 0, nz: S.settings.sleepNoise || '', vol: +S.settings.noiseVol || 0.5, fade: +S.settings.noiseFade || 0 }; });
   safe('plans', () => planList().map(p => ({ k: p[0], n: p[1], u: p[3] ? 1 : 0 })));
   safe('lifts', () => { const seen = new Set(); const L = []; for (let i = 0; i < 60 && L.length < 40; i++) for (const e of gymOn(addDays(t, -i))) if (!seen.has(e.x)) { seen.add(e.x); L.push({ x: e.x, n: exOf(e.x)?.n || e.x }); } for (const e of allEx()) { const id = Array.isArray(e) ? e[0] : e.id; if (L.length < 60 && id && !seen.has(id)) { seen.add(id); L.push({ x: id, n: exOf(id)?.n || id }); } } return L; });
   // The on-device model's facts for Siri's "Ask" and "Review my day" (no private habit in them).
@@ -454,6 +459,7 @@ if (inApp) {
   const wake = () => { post('drain', { app: 'dp' }); push(); calSync(); };
   // Calendar and Reminders: after a change here (a tick, a new to-do), and whatever came back.
   onSave(calSoon);
+  onSave(follow);
   calOnChange(ch => { if (ch) save(); document.dispatchEvent(new Event('dp:render')); });
   window.addEventListener('dm-foreground', wake);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });

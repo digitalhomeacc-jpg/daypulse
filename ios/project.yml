@@ -59,6 +59,9 @@ targets:
         NSCalendarsFullAccessUsageDescription: Shows your duty rosters, exams and classes in DayPulse, and puts your plan on a DayPulse calendar if you switch that on.
         NSCalendarsWriteOnlyAccessUsageDescription: Puts your DayPulse plan on a DayPulse calendar.
         NSRemindersFullAccessUsageDescription: Keeps today's DayPulse to-dos and a DayPulse list in Reminders ticked together.
+        NSAppleMusicUsageDescription: Plays the playlist you pick for study when your Study timer starts, and pauses it when it stops.
+        UIBackgroundModes:
+          - audio
         NSAlarmKitUsageDescription: So your reminders can ring through silent mode, like the Clock app.
         NSHealthUpdateUsageDescription: Saves the meals (calories, protein, carbs, fat) and water you log in DayPulse to Apple Health.
         NSHealthShareUsageDescription: "DoctorMe doesn't read your Health data. It only saves the meals and water you log."

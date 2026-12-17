@@ -182,7 +182,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
                 Health.sync()
             }
             if app == "dp", let w = m.webView { sendSteps(to: w) }
-            if app == "dp" { Spotlight.refresh() }
+            if app == "dp" { Spotlight.refresh(); SoundFollow.cur = Store.snap("dp")["run"]["mid"].str }
             Task { await Live.sync() }
             reloadSoon()
         case "drain":
@@ -217,6 +217,25 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
                 let r = await Cal.run(d)
                 guard let data = try? JSONSerialization.data(withJSONObject: r), let js = String(data: data, encoding: .utf8) else { return }
                 web?.evaluateJavaScript("window.__dmCal && window.__dmCal(\(js))", completionHandler: nil)
+            }
+        case "noise":
+            // Brown noise or rain that keeps playing with the phone locked; mins > 0 fades it out then.
+            let web = m.webView
+            Sound.onStop = { [weak web] in web?.evaluateJavaScript("window.__dmNoise && window.__dmNoise('')", completionHandler: nil) }
+            Sound.noise((d["k"] as? String) ?? "off", vol: Float((d["vol"] as? Double) ?? 0.5), mins: (d["mins"] as? Double) ?? 0)
+        case "music":
+            // Your study playlist from the Music app: the list to pick from, play, pause.
+            let op = (d["op"] as? String) ?? ""
+            if op == "pause" { Music.pause(); return }
+            let web = m.webView, id = (d["id"] as? String) ?? "", sh = (d["sh"] as? Bool) ?? false
+            Task { @MainActor [weak web] in
+                let ok = await Music.allowed()
+                var o: [String: Any] = ["ok": ok, "op": op]
+                if !ok { o["why"] = "Allow DoctorMe in iPhone Settings → Privacy & Security → Media & Apple Music." }
+                else if op == "list" { o["pl"] = Music.playlists() }
+                else if op == "play" { o["played"] = Music.play(id, shuffle: sh) }
+                guard let data = try? JSONSerialization.data(withJSONObject: o), let js = String(data: data, encoding: .utf8) else { return }
+                web?.evaluateJavaScript("window.__dmMusic && window.__dmMusic(\(js))", completionHandler: nil)
             }
         case "aiq":
             // Can this iPhone run Apple's on-device model? The page shows the reason when it can't.
