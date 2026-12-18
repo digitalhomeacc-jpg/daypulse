@@ -3,7 +3,8 @@
 // right shows when the timers really ran, and a red line is now. Tap a block to say how it went:
 // on time, late (by how much) or missed. A timer that ran answers for you; you can always change it.
 import { slot, S, h, today, addDays, dayOf, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin } from '../core.js';
-import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON } from '../ui.js';
+import { playSfx } from '../sfx.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, commit, app, later } from '../act.js';
 import { card, sec, stats, note, related, bars, days, pct } from './kit.js';
@@ -127,6 +128,7 @@ function sheet() {
     <div class="card flush tm-list" data-key="bl-acts">
       ${d === T && !isDone(d, t.key) && lt?.key !== t.key && v?.s !== 'miss' ? `<button class="row" data-act="bl-start"><span class="em">▶︎</span><span class="grow"><div class="t">Start it now</div><div class="s">Its timer runs; the start time is the real one</div></span></button><button class="row" data-act="bl-focus"><span class="em">🎯</span><span class="grow"><div class="t">Start in Focus mode</div><div class="s">Full screen: the timer and nothing else</div></span></button>` : ''}
       ${blks.length ? `<button class="row" data-act="bl-edit-blk" data-id="${blks[0].id}" data-d="${d}"><span class="em">⏱</span><span class="grow"><div class="t">Edit or delete logged time</div><div class="s">${blks.map(b => `${hm(minOfDay(b.a))}–${b.b == null ? 'now' : hm(minOfDay(b.b))}`).join(', ')}</div></span><span class="faint">›</span></button>` : ''}
+      ${x.at != null && d >= T ? `<div class="row bl-nudge" data-key="bl-nudge"><span class="em">${ICON.clock}</span><span class="grow"><div class="t">Nudge</div><div class="s num">Starts ${hm(x.at)}</div></span><button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button></div>` : ''}
       <label class="row tpick bl-time"><span class="em">🕐</span><span class="grow"><div class="t">${x.at != null ? 'Move to another time' : 'Give it a time'}</div><div class="s">${t.kind === 'repeat' ? 'For this day only; the repeat keeps its time' : 'Its block moves on the timeline'}</div></span><input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label>
       ${v?.s === 'miss' || (v?.s === 'ask' && d === T) ? `<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Do it tomorrow, first thing</div><div class="s">Off today; waiting when you wake</div></span></button>` : ''}
       <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Everything else</div><div class="s">Edit, length, note, checklist, history</div></span><span class="faint">›</span></button>
@@ -166,6 +168,23 @@ CHANGE['bl-at'] = el => {
   else r.c[`l:${x.t.key}`] = el.value;
   delete r.c[`v:${x.t.key}`]; delete r.c[`vm:${x.t.key}`];
   stampDay(d); haptic(); commit(); closeSheet(); toast(`${x.t.name} · ${hm(hhmm(el.value))}`);
+};
+// −15m / +15m: the block slides; the sheet stays open for another nudge; Undo puts the time back.
+ACT['bl-nudge'] = el => {
+  const c = cur(); if (!c || c.x.at == null) return; const { d, x } = c, r = day(d), k = x.t.key;
+  const to = toHM(((x.at + +el.dataset.v) % 1440 + 1440) % 1440);
+  const it = x.t.kind === 'plan' ? (r.tasks || []).find(y => y.id === x.t.it.id) : null;
+  const was = { at: it?.at, when: it?.when, l: r.c[`l:${k}`], v: r.c[`v:${k}`], vm: r.c[`vm:${k}`] };
+  if (it) { it.at = to; delete it.when; delete r.c[`l:${k}`]; } else r.c[`l:${k}`] = to;
+  delete r.c[`v:${k}`]; delete r.c[`vm:${k}`];
+  stampDay(d); playSfx('tick'); haptic(); commit(); refreshSheet();
+  const put = (o, f, v) => { if (v === undefined) delete o[f]; else o[f] = v; };
+  toast(`${x.t.name} · ${hm(hhmm(to))}`, () => {
+    const R = day(d), I = it && (R.tasks || []).find(y => y.id === x.t.it.id);
+    if (I) { put(I, 'at', was.at); put(I, 'when', was.when); }
+    put(R.c, `l:${k}`, was.l); put(R.c, `v:${k}`, was.v); put(R.c, `vm:${k}`, was.vm);
+    stampDay(d); commit(); refreshSheet();
+  });
 };
 ACT['bl-start'] = () => { const c = cur(); if (!c) return; closeSheet(); runner.run?.(c.key); };
 ACT['bl-focus'] = () => { const c = cur(); if (!c) return; closeSheet(); later('Focus', () => openFocus(c.key), 300); };

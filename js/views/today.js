@@ -35,6 +35,7 @@ import { wxStrip } from './wxview.js';
 import { todayPro, energyBudget } from '../replan.js';
 import { playSfx } from '../sfx.js';
 import { VW, VH } from '../batcanvas.js';
+import { ritualPill } from '../ritual.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
@@ -231,6 +232,7 @@ export function render() {
   const d = today(), rec = peekDay(d), T = tier(), mood = rec?.mood, hour = new Date().getHours(), coach = mood ? COACH[mood] : null;
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
+  ${ritualPill(d)}
   ${bento(d)}
   ${setupCard()}
   ${rulesCard()}
