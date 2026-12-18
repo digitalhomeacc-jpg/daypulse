@@ -9,6 +9,7 @@
 import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, minIn, hm, uid, touch, floorDone, nowMin } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
+import { startOf } from './pva.js';
 import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, floorOwner, runner } from './tasks.js';
 import { confetti } from './motion.js';
 import { playSfx } from './sfx.js';
@@ -81,6 +82,15 @@ const stepDone = (d, x) => {
 };
 // For the Floor card's routine chips: the same answer the widgets and the player give.
 export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || null, n: s.n });
+// How far a routine is on day d: { done, total } steps, or null when t isn't a routine. The same
+// ticks the player, the Floor chips and the widgets read.
+export function routineProgress(d, t) {
+  if (!t?.it || !(t.it.steps?.length || t.it.items?.length)) return null;
+  const L = stepsOf(t.it, d); if (!L.length) return null;
+  return { done: L.filter(s => routineStepDone(d, t, s)).length, total: L.length };
+}
+// The minute of the day its first timer started on day d (a logged block or the running timer), or null.
+export const firstStartOf = (d, key) => { const a = startOf(d, key); return a == null ? null : slot(minIn(d, a)); };
 ACT['rt-step'] = el => {
   const d = today(), t = taskBy(d, el.dataset.k); if (!t) return;
   const x = { g: t.key, f: el.dataset.f || null, n: el.dataset.n || '' }, r = day(d), k = stepKey(x), was = stepDone(d, x);

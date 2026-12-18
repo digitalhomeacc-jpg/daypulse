@@ -10,7 +10,7 @@ import { note, related } from './kit.js';
 import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
 import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, sleepHours } from '../pg27.js';
-import { chainFrom, playing, markStart, startRun } from '../player.js';
+import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress } from '../player.js';
 import { bedMin, topBar, setVibe } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
@@ -46,8 +46,11 @@ const colorOf = t => timerOf(t.it)?.color || 'var(--accent)';
 const lateW = m => { m = Math.round(m); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`; };
 // Where a thing really happened: its timer's start (for as long as it ran), or, ticked with no
 // timer, its length before the tick. Null if it hasn't happened.
-function realOf(x, live) {
-  if ((x.done || live) && x.st != null) return { a: x.st, l: Math.max(5, Math.round(x.took || 0)) };
+// Started counts as happening: a timer that ran or is running, a routine open in the player, or one
+// with a step ticked.
+const ranOf = (d, x, live) => live || (d === today() && routineOwns(x.t.key)) || tookOf(d, x.t.key) > 0 || (routineProgress(d, x.t)?.done || 0) > 0;
+function realOf(x, live, d) {
+  if ((x.done || ranOf(d, x, live)) && x.st != null) return { a: x.st, l: Math.max(5, Math.round(x.took || 0)) };
   if (x.done && x.dt != null) { const l = Math.max(5, x.est || 30); return { a: Math.max(0, x.dt - l), l }; }
   return null;
 }
@@ -59,12 +62,13 @@ function placed(B, lt, d) {
     const live = lt?.key === x.t.key && lt.d === d;
     // Your own answer ("on time", "late by 40m") places it when no timer ran.
     const you = x.st == null && x.v?.by === 'you';
-    const r = you ? (x.done && x.v.s === 'late' && x.v.late ? { a: x.at + x.v.late, l: x.len } : null) : realOf(x, live);
-    out.push(r && Math.abs(r.a - x.at) > 10 ? { ...x, plan: x.at, at: r.a, span: Math.max(x.len, r.l) } : x);
+    const r = you ? (x.done && x.v.s === 'late' && x.v.late ? { a: x.at + x.v.late, l: x.len } : null) : realOf(x, live, d);
+    // Not finished and not running: the time its timer really ran (8:42a–8:49a), not the planned length.
+    out.push(r && Math.abs(r.a - x.at) > 10 ? { ...x, plan: x.at, at: r.a, span: x.done || live ? Math.max(x.len, r.l) : r.l } : x);
   }
   for (const x of B.open) {
     const live = lt?.key === x.t.key && lt.d === d;
-    const r = realOf(x, live);
+    const r = realOf(x, live, d);
     if (r) out.push({ ...x, len: Math.max(10, x.est || r.l), real: 1, at: r.a, span: Math.max(10, r.l) }); else rest.push(x);
   }
   return { timed: out, open: rest };
@@ -79,7 +83,7 @@ function dutySegs(d, M) {
   for (const x of L) { const l = out[out.length - 1]; if (l && x[0] - l[1] < 5) { l[1] = Math.max(l[1], x[1]); l[2] = l[2] || x[2]; } else out.push([...x]); }
   return out;
 }
-const VLAB = { ok: '✓ on time', late: 'late', miss: '✗ missed', done: '✓ done', ask: 'how did it go?' };
+const VLAB = { part: '◐ in progress', ok: '✓ on time', late: 'late', miss: '✗ missed', done: '✓ done', ask: 'how did it go?' };
 const isRoutine = t => t.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length);
 
 let jump = true;
@@ -198,7 +202,7 @@ function renderFlowBody(d) {
     const L = [...B.timed, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
-    const cur = isT ? (L.find(x => x.t && lt?.key === x.t.key) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.v?.s !== 'miss' && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
+    const cur = isT ? (L.find(x => x.t && (lt?.key === x.t.key || routineOwns(x.t.key))) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && x.v?.s !== 'miss' && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done) : null)) : null;
     const out = []; let end = null, nowPut = !isT || (!!cur && cur.at != null);
     const nowRow = gap => `<div class="fl-now" data-key="fl-now"><span class="fl-tm num"><b>${hm(M)}</b></span><i></i><span class="fl-nt">Now${gap ? ` · ${gap}` : ''}</span></div>`;
     // Screen time, greyed in between: phone stretches (sessions under 3 min apart joined), 5 min+.
@@ -402,20 +406,27 @@ ACT['fl-duty-in'] = () => { startMoment('duty'); commit(); haptic(2); toast('Dut
 function item(d, x, M, cur, lt, P) {
   const { t } = x, k = t.key, done = isDone(d, k), at = x.at, len = x.len || Math.max(10, x.est || 30), isCur = cur && cur.t?.key === k, live = lt?.key === k && lt.d === d;
   const v = x.v?.s, took = Math.round(tookOf(d, k) || 0);
+  // A routine part-done (1 of 2 steps), or open in the player, is in progress, not undone.
+  const prog = routineProgress(d, t), partial = !done && !!(prog && prog.done > 0 && prog.done < prog.total), playingHere = live || (d === today() && routineOwns(k));
   const early = x.plan != null && x.plan - at > 10 ? x.plan - at : 0;
-  const vl = v === 'late' && x.v.late ? `${lateW(x.v.late)} late` : early && (done || live) ? `${lateW(early)} early` : x.real ? '' : VLAB[v] || '';
-  const tk = took && (done || live) ? ` · <span class="${vsCls(took, len)}">took ${dur(took)}${Math.abs(took - len) < 3 ? ' (on plan)' : took > len ? ` (+${dur(took - len)})` : ` (−${dur(len - took)})`}</span>` : '';
+  const vl = v === 'late' && x.v.late ? `${lateW(x.v.late)} late` : early && (done || playingHere || partial || took) ? `${lateW(early)} early` : x.v?.partial && v === 'ok' ? '◐ started on time' : x.real ? '' : VLAB[v] || '';
+  const tk = took ? ` · <span class="${done ? vsCls(took, len) : ''}">${playingHere && !done ? `${dur(took)} so far` : `took ${dur(took)}`}${done ? (Math.abs(took - len) < 3 ? ' (on plan)' : took > len ? ` (+${dur(took - len)})` : ` (−${dur(len - took)})`) : ''}</span>` : '';
   // Moved to when it really happened: that time, and the plan it was meant for.
   const runL = x.plan != null || x.real ? (x.span || len) : len, endM = at != null ? at + runL : null;
   const how = x.st != null ? '' : done && x.dt != null ? ` · ticked ${hm(x.dt)}` : '';
-  const when = at == null ? `${dur(len)}` : x.plan != null ? `${hm(at)}–${hm(endM % 1440)} · planned ${hm(x.plan)}${how}` : x.real ? `${hm(at)}–${hm(endM % 1440)}${how}` : `${hm(at)}–${hm((at + len) % 1440)} · ${dur(len)}`;
-  const st = done ? 's-done' : v ? `s-${v}` : '';
+  // A timer that started within 10 minutes of the plan keeps the planned slot: say when it really started.
+  const stTxt = x.st != null && x.plan == null && !x.real && Math.round(x.st) !== Math.round(at ?? -1) ? ` · started ${hm(x.st)}` : '';
+  const when = at == null ? `${dur(len)}` : x.plan != null ? `${hm(at)}–${hm(endM % 1440)} · planned ${hm(x.plan)}${how}` : x.real ? `${hm(at)}–${hm(endM % 1440)}${how}` : `${hm(at)}–${hm((at + len) % 1440)} · ${dur(len)}${stTxt}`;
+  const st = done ? 's-done' : partial || x.v?.partial ? `s-part${v && v !== 'part' ? ` s-${v}` : ''}` : v ? `s-${v}` : '';
+  const steps = isRoutine(t) ? ` · ${prog && prog.done > 0 ? `${prog.done}/${prog.total} steps` : `${stepsOf(t.it, d).length} steps`}` : '';
+  const frac = prog ? prog.done / prog.total : 0;
+  const fill = done && !took ? '<i class="fl-fill" style="height:100%"></i>' : took ? fillOf(took, len) : partial ? fillOf(frac * len, len) : '';
   return `<div class="fl-i ${st}${isCur ? ' fl-cur' : ''}${live ? ' live' : ''}" data-key="fl-${h(k)}">
     <div class="fl-tm num">${at != null ? `${hm(at)}<small>${hm(endM % 1440)}</small>` : '☀️'}</div>
-    <div class="fl-p fl-pv" style="--c:${colorOf(t)};height:${pillH(len)}px">${done && !took ? '<i class="fl-fill" style="height:100%"></i>' : fillOf(took, len)}<span>${h(taskIcon(t))}</span>${live ? '<i class="fl-pulse"></i>' : ''}${overOf(took, len)}</div>
-    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${isRoutine(t) ? ` · ${stepsOf(t.it, d).length} steps` : ''}${ordTxt(d, t, at, done)}</small></button>
+    <div class="fl-p fl-pv" style="--c:${colorOf(t)};height:${pillH(len)}px">${fill}<span>${h(taskIcon(t))}</span>${playingHere ? '<i class="fl-pulse"></i>' : ''}${overOf(took, len)}</div>
+    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${steps}${ordTxt(d, t, at, done)}</small></button>
       ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done && v !== 'miss' ? curBox(d, x, M, lt, P, len) : ''}</div>
-    <button class="fl-ck${done ? ' on' : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="${done ? 'Not done' : 'Done'}: ${h(t.name)}">${CHECK}</button>
+    <button class="fl-ck${done ? ' on' : partial ? ' part' : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''}${partial ? ` style="--p:${(frac * 100).toFixed(0)}%"` : ''} aria-label="${done ? 'Not done' : partial ? `${prog.done} of ${prog.total} steps done` : 'Done'}: ${h(t.name)}">${CHECK}</button>
   </div>`;
 }
 // Food you order: when to order it, and an Ordered button once it's time.

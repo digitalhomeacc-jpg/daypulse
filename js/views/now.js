@@ -1,6 +1,6 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { stopRoutine, routineOwns } from '../player.js';
+import { stopRoutine, routineOwns, routineProgress, firstStartOf } from '../player.js';
 import { slot, day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay, iso } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
@@ -82,8 +82,9 @@ export function moves(now = new Date()) {
     const Mw = M + (iso(now) === d ? 0 : 1440); // past midnight the waking day goes on: a 12:30 am routine is due at 12:30 am
     const due = f0 && (am != null ? am - Mw <= 15 && Mw - am <= 90 : f0.wake && H >= 4 && H < 13) && !dueNow(now.getTime()).some(x => x.t.key === f0.key && x.how !== 'missed');
     // In the morning, a planned start beats the generic Get-Up Reset (78).
-    if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tap: rt ? { k: 'routine_start', n: f0.key, l: 'Start', live: 1 } : { k: 'task', n: f0.key, l: 'Start', live: 1 }, tag: rt ? `${(f0.it.steps || f0.it.items).length} steps` : `${L.length} in a row`,
-      title: rt ? `Start ${f0.name}` : `Start: ${L.slice(0, 3).map(t => t.name).join(' → ')}${L.length > 3 ? ' …' : ''}`,
+    const rp0 = rt ? routineProgress(d, f0) : null;
+    if (due && (L.length >= 2 || rt)) add({ k: `run-${d}`, pri: H < 12 ? 80 : 72, icon: '▶️', tap: rt ? { k: 'routine_start', n: f0.key, l: 'Start', live: 1 } : { k: 'task', n: f0.key, l: 'Start', live: 1 }, tag: rt ? (rp0?.done ? `${rp0.done}/${rp0.total} steps done` : `${(f0.it.steps || f0.it.items).length} steps`) : `${L.length} in a row`,
+      title: rt ? `${rp0?.done ? 'Continue' : 'Start'} ${f0.name}` : `Start: ${L.slice(0, 3).map(t => t.name).join(' → ')}${L.length > 3 ? ' …' : ''}`,
       why: 'One Start. Each step counts down; Next ticks it, its Floor item too, and starts the next. Your time blocks mark themselves on time or late.',
       go: ['Start', () => rt ? startRoutine(f0.key) : startRun()], alt: ['Not now', () => { S.ui.snooze = { ...(S.ui.snooze || {}), [`run-${d}`]: Date.now() + 30 * 6e4 }; commit(); }] });
   }
@@ -168,6 +169,12 @@ export function moves(now = new Date()) {
         why: `${est ? `${est}. ` : ''}${M - a >= 5 ? 'Already on it? It counts from when you started.' : 'Its timer starts the moment you say go.'}${then}`,
         go: M - a >= 5 ? [`Yes, since ${hm(a)}`, goNow({ since: atMs })] : ['Start', goNow()],
         alt: M - a >= 5 ? ['Starting now', goNow()] : ['Not now', () => openLater(t.key)] });
+    } else if ((routineProgress(d, t)?.done || 0) > 0 || tookOf(d, t.key) > 0) {
+      // Started (a step ticked, or its timer ran): in progress, not "didn't happen".
+      const rp = routineProgress(d, t), s0 = firstStartOf(d, t.key), tk = tookOf(d, t.key);
+      add({ k: `part-${t.key}-${d}`, pri: 63, icon: '◐', tap: { k: 'task', n: t.key, l: 'Continue', live: 1 }, tag: rp?.done ? `In progress · ${rp.done}/${rp.total} steps` : 'In progress', title: t.name,
+        why: `Planned ${t.wake ? 'for first thing' : `for ${hm(a)}`}${s0 != null ? `, started ${hm(s0)}` : ''}${tk ? `, ${dur(tk)} so far` : ''}. Finish the rest, or tick it when it's done.`,
+        go: ['Continue', goNow()], alt: ['New time', () => openLater(t.key)] });
     } else {
       add({ k: `miss-${t.key}-${d}`, pri: 63, icon: '↩️', tap: { k: 'task', n: t.key, l: 'Start', live: 1 }, tag: "Didn't happen yet", title: t.name,
         why: `Planned ${t.wake ? 'for first thing' : `for ${hm(a)}`}. Today still counts: ${dur(sh)} is enough, or give it a new time.`,
