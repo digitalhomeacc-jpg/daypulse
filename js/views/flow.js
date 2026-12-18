@@ -103,7 +103,7 @@ export function renderRoot() {
   setVibe();
   return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<button class="link" data-act="bl-add" data-d="${d}">Add</button>`)}
     ${timerStrip()}
-    ${renderFlowBody(d)}`;
+    ${renderFlowBody(d).replace('<div class="ds"', '<div class="ds root"')}`;
 }
 SCREENS.flow = {
   title: p => (p?.d && p.d !== today() ? dayName(p.d) : 'Flow'),
@@ -243,7 +243,7 @@ function renderFlowBody(d) {
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
     const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, done = B.timed.filter(x => x.done).length + wake.filter(x => x.done).length;
-    return `<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
+    return `${dayStrip(d, L, isT ? M : null)}<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${isT ? ancLine(d) : ''}
@@ -255,6 +255,31 @@ function renderFlowBody(d) {
       ${note('Tap a block to start it, move it, or say how it went. Start plays it step by step with what comes next, so the day keeps rolling.')}
       ${d > T ? related([['plan', null, '⏱', 'How long things really take']]) : dayMore(d)}`;
 }
+// The 24h day-strip: every timed thing at its place and length in its colour (4 am to 4 am, the
+// waking day), now as a teal line. Tap a piece to glide the list to it.
+const DS0 = 240, DSW = 1440;
+function stripOf(x) {
+  if (x.t) return [`fl-${x.t.key}`, colorOf(x.t), x.done];
+  if (x.blk) { const m = moment(x.blk.c); return [`fl-b-${x.blk.id}`, m?.color || 'var(--accent)', 1]; }
+  if (x.duty) return [`fl-duty-${x.at}`, '#f97316', 0];
+  if (x.pg) return [`fl-pg-${x.pg.id}`, PGC[x.pg.kind] || '#3b82f6', 0];
+  if (x.pgItem) return [`fl-pgi-${x.pgItem.k}`, '#818cf8', 0];
+  if (x.cal) return [`fl-c-${x.cal.id}`, x.cal.c || '#64748b', 0];
+  return null;
+}
+function dayStrip(d, L, M) {
+  const pos = m => (m < DS0 ? m + 1440 : m) - DS0;
+  const segs = L.map(x => { const o = x.at != null && stripOf(x); if (!o) return ''; const a = pos(x.at), w = Math.max(5, x.span || x.len || 5);
+    if (a >= DSW) return '';
+    return `<button class="ds-s${o[2] ? ' dn' : ''}" data-act="fl-strip" data-k="${h(o[0])}" style="--c:${o[1]};left:${(a / DSW * 100).toFixed(2)}%;width:${(Math.min(w, DSW - a) / DSW * 100).toFixed(2)}%" aria-label="${hm(x.at)}–${hm((x.at + w) % 1440)}"></button>`; }).join('');
+  const now = M != null && pos(M) < DSW ? `<i class="ds-now" style="left:${(pos(M) / DSW * 100).toFixed(2)}%"></i>` : '';
+  return `<div class="ds" data-key="fl-ds"><div class="ds-tr">${segs}${now}</div><div class="ds-tk" aria-hidden="true">${[[360, '6a'], [720, '12p'], [1080, '6p'], [1440, '12a']].map(([m, l]) => `<span style="left:${((m - DS0) / DSW * 100).toFixed(2)}%">${l}</span>`).join('')}</div></div>`;
+}
+ACT['fl-strip'] = el => {
+  const t = [...document.querySelectorAll(`#view [data-key="${CSS.escape(el.dataset.k)}"]`)].pop(); if (!t) return;
+  haptic(); t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  t.classList.remove('ds-hit'); void t.offsetWidth; t.classList.add('ds-hit'); setTimeout(() => t.classList.remove('ds-hit'), 1400);
+};
 // A timed row carries its pill's colour on the whole row, for the tinted surface and its left rail.
 const rail = r => { if (!r.startsWith('<div class="fl-i')) return r; const c = /--c:([^;"]+)/.exec(r); return c ? r.replace('<div class="fl-i', `<div style="--c:${c[1]}" class="fl-i`) : r; };
 // One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
