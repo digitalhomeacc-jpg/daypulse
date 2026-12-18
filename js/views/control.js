@@ -3,6 +3,7 @@
 import { S, screenOn, P, h, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct } from '../core.js';
 import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
+import { playSfx } from '../sfx.js';
 import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
@@ -124,8 +125,8 @@ export function render() {
     ${group('Go deeper', [row({ id: 'quitinfo', key: 'c-qi', icon: '📖', title: 'What works for quitting', sub: 'Cutting down vs a quit day, gum, withdrawal, J\'s' }),
       row({ id: 'sound', icon: '🎧', title: 'Focus & sleep sound', value: np ? (np === 'brown' ? 'Brown' : 'Rain') : 'Off' })], 'snd')}`;
   return `${topBar('Control', S.settings.stealth ? 'Stealth on · private names hidden' : 'Stealth off')}
-  <div class="pair" data-key="pair"><button class="sosbtn" data-act="c-shield"><span class="em">🛡️</span><span class="grow"><b>Beat an urge</b><small>${urges ? `${urges} beaten today` : '90 seconds'}</small></span></button>
-    <button class="sosbtn sos2" data-act="c-sos"><span class="em">🆘</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>
+  <div class="pair" data-key="pair"><button class="sosbtn" data-act="c-shield"><span class="em">${ICON.shield}</span><span class="grow"><b>Beat an urge</b><small>${urges ? `${urges} beaten today` : '90 seconds'}</small></span></button>
+    <button class="sosbtn sos2" data-act="c-sos"><span class="em">${ICON.sos}</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>
   <div data-key="c-seg" style="margin-bottom:14px">${seg('c-seg', segKey, [['break', 'Break & Taper'], ['build', 'Build'], ['balance', 'Balance']])}</div>
   ${segKey === 'build' ? ctlBuild(d) : segKey === 'balance' ? ctlBalance(d) : breakBody()}`;
 }
@@ -171,7 +172,7 @@ function hero(hb, d) {
       <div class="wh-st"><b class="num">${st}</b><small>day${st === 1 ? '' : 's'} under cap</small></div></div>
     <div class="wh-bar">${bar(cap ? n / cap : n ? 1 : 0, over ? 'bad' : n >= cap && cap ? 'warn' : '')}</div>
     ${p?.early ? `<p class="wh-pace">⏳ Next allowed <b class="num" data-until="${p.next}" data-done="now">in ${dur(p.early)}</b> · ${p.left} left today</p>` : p?.over ? '<p class="wh-pace warn-t">Cap reached. The one you skip now counts the most.</p>' : ''}
-    <div class="wh-btns"><button class="btn primary" data-act="c-shield-id" data-id="${hb.id}">🛡️ Beat an urge</button><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button></div>`, 'w-hero', 'whero');
+    <div class="wh-btns"><button class="btn primary" data-act="c-shield-id" data-id="${hb.id}">${ii('shield')} Beat an urge</button><button class="minus" data-act="hb-minus" data-id="${hb.id}" aria-label="${h(showName(hb))} −1 (undo last)">${ICON.minus}</button><button class="plus" data-act="hb-plus" data-id="${hb.id}" aria-label="${h(showName(hb))} +1">${ICON.plus}</button></div>`, 'w-hero', 'whero');
 }
 // What it costs, from your own days: study, the day score, sleep or battery, and money.
 function costStrip(hb) {
@@ -196,7 +197,7 @@ function driversCard(hb) {
   const prow = x => { const sf = startFor(x.F); return `<div class="dr-row"><span class="em">${h(x.F.i)}</span><button class="grow lnk" ${go('factor', { m: M.id, f: x.F.id })}><b>${h(x.F.yes)}</b><small>${fmt(x.a)} a day vs ${fmt(x.b)} ${h(x.F.no.toLowerCase())}</small></button>${sf ? `<button class="btn sm primary" data-act="ds-start" data-v="${sf[1]}">${h(sf[0])}</button>` : '<span class="good-t">▼</span>'}</div>`; };
   return `${sec('What triggers it vs what crowds it out', 'w-drv')}${card(`<div class="dr-h">🎯 What sets it off · 30 days</div>${trig}
     <div class="dr-h">🧩 When it runs higher</div>${ctx.length ? ctx.map(crow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">No context stands out yet.</p>'}
-    <div class="dr-h">🛡️ Good habits that crowd it out</div>${prot.length ? prot.map(prow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">None of your good habits shows a clear effect yet.</p>'}`, 'w-drc')}`;
+    <div class="dr-h">${ii('shield')} Good habits that crowd it out</div>${prot.length ? prot.map(prow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">None of your good habits shows a clear effect yet.</p>'}`, 'w-drc')}`;
 }
 SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(hb)) : 'Habit'; }, render(p) {
   const hb = habit(p.id); if (!hb) return '<div class="empty">This habit is gone.</div>';
@@ -326,7 +327,7 @@ function dangerHourView() {
   return `<h3>${from}–${to}</h3><p class="lead">${ev.length ? `<b>${plural(ev.length, 'log')}</b> in this hour, last 30 days.` : 'A quiet hour: nothing logged here in 30 days.'}</p>
     ${L.length ? `<div class="card flush">${L.map(x => `<button class="row" data-act="dg-open" data-id="${h(x.hb.id)}"><span class="em">${h(x.hb.icon || '•')}</span><span class="grow"><div class="t">${h(showName(x.hb))}</div><div class="s">${x.tt ? `Mostly ${h(x.tt.t.icon)} ${h(x.tt.t.name.toLowerCase())}` : 'No trigger tagged yet'}${x.hb.hourPlan?.[H] ? ` · 🛡️ ${h(x.hb.hourPlan[H])}` : ''}</div></span><b class="num">${x.n}</b></button>`).join('')}</div>` : ''}
     ${top ? on ? `<div class="card glow" style="margin-top:12px"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">SHIELD ON</div><div style="margin-top:4px">At ${hm(((H * 60 - 30) + 1440) % 1440)} every day: <b>${h(String(on).replace(/\.+$/, ''))}</b>.</div></div><button class="btn block" style="margin-top:10px" data-act="dg-swap">Change the swap</button>`
-      : `<button class="btn primary block" style="margin-top:12px" data-act="dg-shield">🛡️ Activate 30m Pre-Warning Shield</button><p class="hint" style="margin-top:6px">At ${hm(((H * 60 - 30) + 1440) % 1440)} Now shows your swap${top.tt?.t?.plan ? ` (${h(top.tt.t.plan)})` : ''} and the phone reminds you.</p>` : ''}`;
+      : `<button class="btn primary block" style="margin-top:12px" data-act="dg-shield">${ii('shield')} Activate 30m Pre-Warning Shield</button><p class="hint" style="margin-top:6px">At ${hm(((H * 60 - 30) + 1440) % 1440)} Now shows your swap${top.tt?.t?.plan ? ` (${h(top.tt.t.plan)})` : ''} and the phone reminds you.</p>` : ''}`;
 }
 ACT['dg-hour'] = el => { haptic(); DG = +el.dataset.h; openSheet(dangerHourView, { onClose: () => { DG = null; } }); };
 const dgTop = () => { const by = {}; for (const e of dangerEv()) if (new Date(e.at).getHours() === DG) by[e.k] = (by[e.k] || 0) + (+e.v || 1); const k = Object.keys(by).filter(x => !habit(x)?.vault).sort((a, b) => by[b] - by[a])[0]; return k && habit(k); };
@@ -491,3 +492,6 @@ ACT['hb-taper'] = el => { const hb = habit(el.dataset.id); if ((+hb.cap || 0) <=
 ACT['hb-edit'] = () => openEditor('habits');
 ACT['hb-del'] = el => { removeEvent(el.dataset.id); haptic(); commit(); };
 export const _u = { closeSheet, refreshSheet, seg, minOfDay, openPin };
+
+// A soft tick under the quick actions here (the sound respects Settings › UI sounds).
+document.addEventListener('click', e => { const el = e.target.closest?.('[data-act]'); if (el && S.ui.tab === 'control' && el.closest('#view, .sheet') && (el.dataset.act !== 'floor' || el.classList.contains('chip') || e.target.closest('.chk')) && /^(c-shield|c-shield-id|hb-plus|hb-minus|dg-shield|rep|floor)$/.test(el.dataset.act)) playSfx('tick'); }, true);

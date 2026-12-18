@@ -3,6 +3,7 @@
 import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, floorDone, floorOn, chk, countOn, peekDay, touch } from '../core.js';
 import { ring, bar, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
+import { playSfx } from '../sfx.js';
 import { days, avg, f1, go, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck } from '../pg27.js';
@@ -77,7 +78,7 @@ export function render() {
 
   return `${topBar('Body', 'Recovery · fuel · gym · progress')}
   <div class="body-grid" data-key="body-grid">
-    <div class="card b-card" data-key="bc-sleep">
+    <div class="card b-card bt-sleep" data-key="bc-sleep">
       <button type="button" class="b-card-top" ${go('sleep')}>
         <div class="b-k"><span>${ii('moon')} Sleep</span>${R ? `<span class="pill ${tone(R.score) === 'bad' ? 'warn' : tone(R.score) ? 'warn' : 'good'}">${R.score}</span>` : ''}</div>
         <div class="b-v num">${sl ? dur(sl.v * 60) : '–'}</div>
@@ -86,7 +87,7 @@ export function render() {
       </button>
       <div class="b-card-acts"><button type="button" class="btn sm" ${go('ready')}>${R ? `Readiness ${R.score}` : 'Readiness'}</button></div>
     </div>
-    <div class="card b-card" data-key="bc-fuel">
+    <div class="card b-card bt-fuel" data-key="bc-fuel">
       <button type="button" class="b-card-top" ${go('fuel')}>
         <div class="b-k"><span>${ii('meal')} Fuel</span><span class="num faint small">${(wl / 1000).toFixed(1)} L</span></div>
         <div class="b-v num">${Math.round(pr)} <small class="muted">/ ${pg} g</small></div>
@@ -95,7 +96,7 @@ export function render() {
       </button>
       <div class="b-card-acts"><button type="button" class="btn sm" data-act="h-water" data-v="${glass}">+${glass}ml</button><button type="button" class="btn sm primary" data-act="body-qmeal">+ Meal</button></div>
     </div>
-    <div class="card b-card" data-key="bc-gym">
+    <div class="card b-card bt-gym" data-key="bc-gym">
       <button type="button" class="b-card-top" ${go('gym')}>
         <div class="b-k"><span>${ii('dumbbell')} Gym</span><span class="num faint small">${sessions7(d)}/wk</span></div>
         <div class="b-v num">${setsOn(d) ? `${setsOn(d)} sets` : `${sessions7(d)} <small class="muted">/ 7d</small>`}</div>
@@ -104,9 +105,9 @@ export function render() {
       </button>
       <div class="b-card-acts"><button type="button" class="btn sm primary" data-act="body-qset">${gList.length ? '+ Set' : 'Start'}</button></div>
     </div>
-    <div class="card b-card" data-key="bc-looks">
+    <div class="card b-card bt-looks" data-key="bc-looks">
       <button type="button" class="b-card-top" ${go('weight')}>
-        <div class="b-k"><span>✨ Looks-Max</span></div>
+        <div class="b-k"><span>${ii('sparkle')} Looks-Max</span></div>
         <div class="b-v num">${wt ? `${fmtV('weight', wt.v)} <small class="muted">kg</small>` : stp ? Math.round(stp).toLocaleString('en-IN') : '–'}</div>
         <div class="b-s">${h(looksSub)}</div>
       </button>
@@ -375,3 +376,6 @@ CHANGE['h-file'] = async el => {
   } catch (e) { msg(`Couldn't read that file: ${e.message}`); }
 };
 export const _x = { touch, refreshSheet, closeSheet, fmtDay };
+
+// A soft tick under the quick actions here (the sound respects Settings › UI sounds).
+document.addEventListener('click', e => { const el = e.target.closest?.('[data-act]'); if (el && S.ui.tab === 'health' && el.closest('#view, .sheet') && (el.dataset.act !== 'floor' || el.classList.contains('chip') || e.target.closest('.chk')) && /^(h-water|body-qmeal|body-qset|floor)$/.test(el.dataset.act)) playSfx('tick'); }, true);

@@ -2196,3 +2196,11 @@ html.rt-on .toast { z-index: 100; bottom: calc(var(--sab) + 96px); }
 @keyframes dsHit { 0%, 30% { box-shadow: 0 0 0 2px var(--c, var(--accent)), 0 0 18px color-mix(in srgb, var(--c, var(--accent)) 50%, transparent); } 100% { box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { .ds-hit { animation: none; outline: 2px solid var(--accent); } }
 .bl-nudge { gap: 8px; } .bl-nudge .em svg.ic { width: 20px; height: 20px; } .bl-nudge .btn.sm { min-width: 62px; font-variant-numeric: tabular-nums; }
+
+/* 9.61: Body bento: a hairline of each card's colour across the top, a soft glow under it */
+.b-card.bt-sleep { --bc: 191, 90, 242; } .b-card.bt-fuel { --bc: 255, 159, 10; } .b-card.bt-gym { --bc: 48, 209, 88; } .b-card.bt-looks { --bc: 229, 184, 75; }
+.b-card[class*="bt-"] { position: relative; overflow: hidden; background: radial-gradient(120% 60% at 50% -12%, rgba(var(--bc), .13), transparent 62%), var(--surface); }
+.b-card[class*="bt-"]::before { content: ''; position: absolute; left: 14%; right: 14%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(var(--bc), .85), transparent); pointer-events: none; }
+.b-card[class*="bt-"] .b-k svg.ic.ii { color: rgb(var(--bc)); }
+.sosbtn .em svg.ic { width: 26px; height: 26px; }
+.sosbtn .em { display: grid; place-items: center; }
