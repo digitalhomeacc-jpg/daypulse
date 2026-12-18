@@ -25,6 +25,7 @@ import { bounceCard } from './habit.js';
 import { balanceCard, liftDrain } from './goodbad.js';
 import { fx, pastDays } from '../analysis.js';
 import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
+import { renderHeatmap90 } from '../charts.js';
 
 // "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
 // The Clean Clock: time since the last one, ticking ("14h 22m clean"). Under 10 minutes it says "last
@@ -103,6 +104,7 @@ function ctlBuild(d) {
 }
 function ctlBalance(d) {
   return `${bounceCtl(d)}
+    ${renderHeatmap90(null, S.ui.hmDay || d, 'ctl-hm')}
     ${balanceCard()}
     ${liftDrain()}
     ${blueprintCard('c-bp')}

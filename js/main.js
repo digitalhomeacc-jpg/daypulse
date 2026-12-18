@@ -53,6 +53,8 @@ import { autoTag, reviewBuilt } from './guess.js';
 import { APP_VERSION } from './version.js';
 import * as motion from './motion.js';
 import * as nav from './nav.js';
+import { mountCharts } from './charts.js';
+import { openCmdK, closeCmdK, cmdkOpen, bindPullSpotlight } from './cmdk.js';
 
 const TABS = [['today', 'Today', ICON.today], ['flow', 'Flow', ICON.map], ['control', 'Control', ICON.control], ['health', 'Body', ICON.health]];
 const VIEWS = { today: todayV.render, flow: flowV.renderRoot, control: controlV.render, health: healthV.render };
@@ -61,6 +63,8 @@ S.ui.tab = nav.canonTab(S.ui.tab);
 if (!VIEWS[S.ui.tab]) S.ui.tab = 'today';
 nav.setRoots(VIEWS);
 extra.applyAccent();
+motion.bindStickyTop();
+bindPullSpotlight();
 
 tabsEl.innerHTML = TABS.map(([id, label, ic]) => `<button type="button" data-tab="${id}" aria-label="${label}">${ic}<span>${label}</span></button>`).join('');
 function paintTabs() { for (const b of tabsEl.children) { if (b.dataset.tab === S.ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } }
@@ -76,9 +80,11 @@ function render() {
   const y = nav.takeScroll(); if (y != null) window.scrollTo(0, y);
   if (m && old) motion.page(m, old, oldY);
   paintTabs(); refreshSheet(); tick(); paintBar(); paintChrome();
-  extra.badge(); extra.checkAch(); motion.countUp(view);
+  extra.badge(); extra.checkAch(); motion.countUp(view); motion.syncOdometer(view); motion.syncStickyTop();
+  mountCharts(view);
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
+try { window.matchMedia?.('(min-width: 760px)')?.addEventListener?.('change', () => app.render()); } catch { /* older Safari */ }
 const scrolls = {};
 app.go = tab => {
   tab = nav.canonTab(tab);
@@ -86,7 +92,7 @@ app.go = tab => {
   // The current tab again: back to its first page, then to the top.
   if (tab === S.ui.tab) { if (!nav.popToRoot()) window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   scrolls[S.ui.tab] = window.scrollY; S.ui.tab = tab; save({ quiet: true });
-  cancelAnimationFrame(raf); render(); window.scrollTo(0, scrolls[tab] || 0); motion.tab(view.firstElementChild);
+  cancelAnimationFrame(raf); render(); window.scrollTo(0, scrolls[tab] || 0); motion.syncStickyTop(); motion.tab(view.firstElementChild);
 };
 tabsEl.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { haptic(); app.go(b.dataset.tab); } });
 
@@ -163,7 +169,25 @@ document.addEventListener('change', e => {
 });
 ACT['sheet-close'] = () => closeSheet();
 ACT['sheet-back'] = () => sheetBack();
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (cmdkOpen()) closeCmdK(); else openCmdK();
+    return;
+  }
+  if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const t = e.target;
+    if (!t?.matches?.('input,textarea,select,[contenteditable="true"]') && !t?.isContentEditable && !sheetOpen() && !cmdkOpen() && !document.documentElement.classList.contains('ck-on') && !document.documentElement.classList.contains('rt-on')) {
+      e.preventDefault();
+      openCmdK();
+      return;
+    }
+  }
+  if (e.key === 'Escape') {
+    if (cmdkOpen()) { closeCmdK(); return; }
+    if (sheetOpen()) closeSheet();
+  }
+});
 ACT.go = el => app.go(el.dataset.v);
 
 /* ---------- live numbers: only the text of [data-since] changes each second ---------- */
@@ -238,7 +262,7 @@ function route() {
     if (SCREENS[id]) { closeSheet(); goTo(nav.canonTab(S.ui.tab) || 'today', id, Object.fromEntries(q)); }
     return;
   }
-  const open = { quick: openQuickSheet, sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
+  const open = { cmdk: openCmdK, quick: openQuickSheet, sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
   if (open[name]) open[name]();
 }
 window.addEventListener('hashchange', route);

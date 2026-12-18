@@ -14,6 +14,47 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.userContentController(c, didReceive: m) }
 }
 
+private struct BatEmblemShape: Shape {
+    private static let pts: [CGPoint] = [
+        (2, 11), (12, 6), (22, 5), (29, 10), (31, 3), (33, 8), (35, 8), (37, 3), (39, 10), (46, 5), (56, 6), (66, 11),
+        (61, 21), (56, 19), (52, 29), (46, 25), (40, 37), (34, 41), (28, 37), (22, 25), (16, 29), (12, 19), (7, 21),
+    ].map { CGPoint(x: $0.0, y: $0.1) }
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width / 68, r.height / 42), ox = r.minX + (r.width - 68 * s) / 2, oy = r.minY + (r.height - 42 * s) / 2
+        var p = Path()
+        for (i, q) in Self.pts.enumerated() {
+            let c = CGPoint(x: ox + q.x * s, y: oy + q.y * s)
+            if i == 0 { p.move(to: c) } else { p.addLine(to: c) }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct ColdLaunchBackdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+    private let goldLo = Color(red: 0.898, green: 0.722, blue: 0.294)
+    private let goldHi = Color(red: 0.965, green: 0.827, blue: 0.396)
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            BatEmblemShape()
+                .fill(LinearGradient(colors: [goldLo, goldHi], startPoint: .bottom, endPoint: .top))
+                .overlay(BatEmblemShape().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+                .frame(width: 96, height: 60)
+                .shadow(color: goldLo.opacity(pulse ? 0.52 : 0.22), radius: pulse ? 18 : 8)
+                .scaleEffect(reduceMotion ? 1.0 : (pulse ? 1.05 : 0.96))
+                .opacity(reduceMotion ? 0.88 : (pulse ? 1.0 : 0.68))
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.15).repeatForever(autoreverses: true)) { pulse = true }
+        }
+    }
+}
+
 final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     enum Side { case dp, pg }
     static weak var current: WebHost?
@@ -23,12 +64,23 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     private var downloads: [ObjectIdentifier: URL] = [:]
     private var reloadTimer: Timer?
     private var lastReload = Date.distantPast
+    private var launchHost: UIHostingController<ColdLaunchBackdrop>?
+    private var revealTimers: [ObjectIdentifier: DispatchWorkItem] = [:]
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        let host = UIHostingController(rootView: ColdLaunchBackdrop())
+        addChild(host)
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.view.backgroundColor = .black
+        host.view.isUserInteractionEnabled = false
+        view.insertSubview(host.view, at: 0)
+        host.didMove(toParent: self)
+        launchHost = host
         WebHost.current = self
         NotificationCenter.default.addObserver(self, selector: #selector(tapsArrived), name: .dmTaps, object: nil)
         // A widget logged something in its own process: take it in now if the app is open.
@@ -47,6 +99,26 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         let js = "document.documentElement.style.setProperty('--ios-sat','\(Int(round(ins.top)))px');document.documentElement.style.setProperty('--ios-sab','\(Int(round(ins.bottom)))px');"
         if let target { target.evaluateJavaScript(js, completionHandler: nil); return }
         for w in views.values { w.evaluateJavaScript(js, completionHandler: nil) }
+    }
+
+    private func reveal(_ webView: WKWebView) {
+        let id = ObjectIdentifier(webView)
+        revealTimers.removeValue(forKey: id)?.cancel()
+        guard webView.alpha < 1 else {
+            if webView === views[side] { launchHost?.view.isHidden = true }
+            return
+        }
+        if UIAccessibility.isReduceMotionEnabled || webView.isHidden {
+            webView.alpha = 1
+            if webView === views[side] { launchHost?.view.isHidden = true }
+        } else {
+            UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                webView.alpha = 1
+            } completion: { [weak self, weak webView] _ in
+                guard let self, let webView, webView === self.views[self.side] else { return }
+                self.launchHost?.view.isHidden = true
+            }
+        }
     }
 
     // MARK: - Views
@@ -69,10 +141,18 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         w.scrollView.backgroundColor = .black
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.allowsBackForwardNavigationGestures = false
+        w.alpha = 0
         w.navigationDelegate = self
         w.uiDelegate = self
         if #available(iOS 16.4, *) { w.isInspectable = true }
         view.addSubview(w)
+        let id = ObjectIdentifier(w)
+        let failsafe = DispatchWorkItem { [weak self, weak w] in
+            guard let self, let w else { return }
+            self.reveal(w)
+        }
+        revealTimers[id] = failsafe
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: failsafe)
         w.load(URLRequest(url: url ?? (s == .dp ? DM.dpURL : DM.pgURL)))
         return w
     }
@@ -94,6 +174,7 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         side = s
         for (k, v) in views { v.isHidden = k != s }
         if let w = views[s] {
+            launchHost?.view.isHidden = w.alpha >= 1
             view.bringSubviewToFront(w)
             pushSafeArea(to: w)
             // Back on this side: the page takes in what the other one just changed (PG27's plan in
@@ -390,7 +471,10 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { pushSafeArea(to: webView) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pushSafeArea(to: webView)
+        reveal(webView)
+    }
 
     // No connection and nothing saved yet (the first open, or the site's offline copy was cleared):
     // a plain screen that says so and tries again, instead of a blank black page.
@@ -409,6 +493,13 @@ final class WebHost: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScr
         <a href="\(target)">Try again</a></div><script>addEventListener('online',()=>location.href=\(String(reflecting: target)))</script>
         """
         webView.loadHTMLString(html, baseURL: nil)
+        reveal(webView)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }
+        reveal(webView)
     }
 
     // MARK: - alert / confirm / prompt

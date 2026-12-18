@@ -13,7 +13,7 @@ import { exOf, planOf } from '../body.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
-import { chainFrom, playing, routineStepDone } from '../player.js';
+import { chainFrom, playing, routineStepDone, routineOwns, routineProgress, firstStartOf } from '../player.js';
 import { stepsOf } from '../tasks.js';
 import { internCount } from './duty.js';
 import { topStrip, focusScore } from './drive.js';
@@ -33,6 +33,8 @@ const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 
 // check, not a place in "still planned". 'miss' when you said so; 'ask' when nobody has.
 export function passedOf(d, t, live = liveTask()) {
   if (d !== today() || isDone(d, t.key) || t.wake || t.kind === 'pg' || (live?.key === t.key && live.d === d)) return null;
+  // Started is not "passed": open in the routine player, a timer that ran, or a step ticked.
+  if (routineOwns(t.key) || tookOf(d, t.key) > 0 || (routineProgress(d, t)?.done || 0) > 0) return null;
   const at = atOf(d, t); if (!at) return null;
   const v = peekDay(d)?.c?.[`v:${t.key}`]; const M = nowMin();
   /* A 'missed' saved before its time came (an end-of-day routine read as last night's) doesn't count. */
@@ -49,12 +51,16 @@ function gymBit(d, t) {
 }
 export function taskSub(d, t, live = liveTask()) {
   const done = isDone(d, t.key), took = tookOf(d, t.key), m = timerOf(t.it), gb = m?.id === 'gym' && !done && d === today() ? gymBit(d, t, live) : '';
-  if (live?.key === t.key && live.d === d) return `<span class="tk-live">⏱ <span class="num" data-since="${live.a}"></span>${took - Math.round((Date.now() - live.a) / 6e4) > 0 ? ` + ${dur(took - Math.round((Date.now() - live.a) / 6e4))}` : ''}</span>${t.est ? ` of ${dur(t.est)}` : ''}${gb ? ` · ${gb}` : ''}`;
+  const prog = routineProgress(d, t), partial = !done && !!(prog && prog.done > 0 && prog.done < prog.total), stepTxt = prog && prog.done > 0 && !done ? `${prog.done}/${prog.total} steps` : '';
+  const st0 = firstStartOf(d, t.key), at0 = atOf(d, t);
+  if (live?.key === t.key && live.d === d) return `${at0 && st0 != null ? `🕐 ${hm(mins(at0))} · started ${hm(st0)} · ` : ''}<span class="tk-live">⏱ <span class="num" data-since="${live.a}"></span>${took - Math.round((Date.now() - live.a) / 6e4) > 0 ? ` + ${dur(took - Math.round((Date.now() - live.a) / 6e4))}` : ''}</span>${t.est ? ` of ${dur(t.est)}` : ''}${stepTxt ? ` · ${stepTxt}` : ''}${gb ? ` · ${gb}` : ''}`;
+  // Open in the routine player (its current step's own timer may be another task's): say so.
+  if (!done && d === today() && routineOwns(t.key)) return `${at0 ? `🕐 ${hm(mins(at0))}${st0 != null ? ` · started ${hm(st0)}` : ''} · ` : ''}<span class="tk-live">▶︎ playing now</span>${stepTxt ? ` · ${stepTxt}` : ''}${took ? ` · ${dur(took)} so far` : ''}`;
   const gap = t.est && took ? took - t.est : null;
   const g = gap == null ? '' : Math.abs(gap) < 3 ? ' <span class="good-t">on plan</span>' : gap > 0 ? ` <span class="${gap > t.est * 0.25 ? 'bad-t' : 'warn-t'}">+${dur(gap)}</span>` : ` <span class="good-t">−${dur(-gap)}</span>`;
   const bits = [], at = atOf(d, t), short = +peekDay(d)?.c?.[`s:${t.key}`] || 0, ap = autoOf(t.it) ? autoProg(t.it, d) : null;
   if (t.wake && !done) bits.push('☀️ First thing');
-  else if (at && !done) { const ps = passedOf(d, t, live); bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${ps === 'miss' ? ' · <span class="bad-t">✗ missed</span>' : ps ? ' · <span class="warn-t">passed: did you?</span>' : alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`); }
+  else if (at && !done) { const ps = passedOf(d, t, live); bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${st0 != null ? ` · started ${hm(st0)}` : ''}${ps === 'miss' ? ' · <span class="bad-t">✗ missed</span>' : ps ? ' · <span class="warn-t">passed: did you?</span>' : alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`); }
   if (t.kind === 'pg') bits.push(h(t.pg?.s || PG_KIND[t.pg?.kind] || 'PG27'));
   if (at && !done && orderOf(t.it)) { const oa = orderedAt(d, t.key); bits.push(oa ? `<span class="good-t">🛵 ordered ${hm(minOfDay(oa))}</span>` : `🛵 order by ${hm((mins(at) - orderOf(t.it) + 1440) % 1440)}`); }
   if (t.since && t.since < d && !done) bits.push(`<span class="warn-t">due since ${t.since === addDays(d, -1) ? 'yesterday' : fmtDay(t.since)}</span>`);
@@ -62,9 +68,11 @@ export function taskSub(d, t, live = liveTask()) {
   if (ap) { bits.push(`${ap.done ? '✓ ' : ''}${h(ap.text)} · ${h(ap.src)}`); return bits.join(' · '); }
   if (short && !done) bits.push(`short version ${dur(short)}`);
   if (t.it.from && t.it.from !== d) bits.push(`from ${fmtDay(t.it.from)}`);
+  if (done && at && st0 != null) bits.push(`🕐 ${hm(mins(at))} · started ${hm(st0)}`);
   if (done && took) bits.push(`${t.est ? `${dur(t.est)} planned · ` : ''}took ${dur(took)}${g}`);
-  else if (took) bits.push(`${dur(took)} so far${t.est ? ` of ${dur(t.est)}` : ''}`);
+  else if (took) bits.push(`took ${dur(took)}${t.est ? ` of ${dur(t.est)}` : ''}`);
   else if (t.est) bits.push(`${dur(t.est)}`);
+  if (stepTxt) bits.push(partial ? `<span class="part-t">◐ ${stepTxt}</span>` : stepTxt);
   if (!done && !took && t.kind !== 'pg' && !at && !t.wake) bits.push(m ? `${m.icon || '⏱'} ${h(showName(m))}` : '⏱ its own timer');
   if (t.it.moved) bits.push(`moved to ${fmtDay(t.it.moved)}`);
   return bits.join(' · ');

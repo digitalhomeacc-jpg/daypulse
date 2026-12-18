@@ -121,3 +121,111 @@ export function countUp(root) {
     el.dataset.cu = 1; el.textContent = m[1] + '0' + m[3]; requestAnimationFrame(step);
   }
 }
+
+/* ---------- odometer numbers (9.63): roll smoothly between live changes ---------- */
+const activeOdo = new WeakMap();
+const prevOdo = new Map();
+const fmtDur = m => { m = Math.max(0, Math.round(m)); const H = Math.floor(m / 60), M = m % 60; return H ? `${H}h ${String(M).padStart(2, '0')}m` : `${M}m`; };
+
+function parseDurText(txt) {
+  const s = String(txt || '').trim();
+  if (!/\d/.test(s)) return null;
+  const hMatch = /(\d+)\s*h/i.exec(s), mMatch = /(\d+)\s*m/i.exec(s);
+  if (!hMatch && !mMatch) return null;
+  return (hMatch ? +hMatch[1] * 60 : 0) + (mMatch ? +mMatch[1] : 0);
+}
+
+export function animateCount(el, from, to, opts = {}) {
+  if (!el) return;
+  const prevAnim = activeOdo.get(el);
+  if (prevAnim?.raf) cancelAnimationFrame(prevAnim.raf);
+  const { duration = 320, prefix = '', suffix = '', format = null, dec = 0, comma = false } = opts;
+  const out = v => format ? format(v) : `${prefix}${dec ? v.toFixed(dec) : (comma ? Math.round(v).toLocaleString('en-IN') : Math.round(v))}${suffix}`;
+  if (reduce() || !Number.isFinite(from) || !Number.isFinite(to) || from === to) {
+    el.textContent = out(to);
+    activeOdo.delete(el);
+    return;
+  }
+  const t0 = performance.now(), state = { raf: 0, target: to, current: from };
+  activeOdo.set(el, state);
+  const step = now => {
+    if (!el.isConnected) { activeOdo.delete(el); return; }
+    const f = Math.min(1, (now - t0) / duration), eased = 1 - (1 - f) ** 3;
+    const v = from + (to - from) * eased;
+    state.current = v;
+    el.textContent = f >= 1 ? out(to) : out(v);
+    if (f < 1) state.raf = requestAnimationFrame(step);
+    else activeOdo.delete(el);
+  };
+  el.textContent = out(from);
+  state.raf = requestAnimationFrame(step);
+}
+
+export function syncOdometer(root) {
+  if (!root) return;
+  for (const el of root.querySelectorAll('[data-odo]')) {
+    const key = el.dataset.odo; if (!key) continue;
+    const raw = (el.textContent || '').trim();
+    if (el.dataset.odoFmt === 'dur') {
+      const val = parseDurText(raw);
+      if (val == null) continue;
+      if (!prevOdo.has(key)) { prevOdo.set(key, val); continue; }
+      const was = prevOdo.get(key);
+      if (was !== val) {
+        const start = activeOdo.get(el)?.current ?? was;
+        prevOdo.set(key, val);
+        animateCount(el, start, val, { duration: 320, format: fmtDur });
+      }
+      continue;
+    }
+    const m = /^(\D*?)(-?\d[\d,]*(?:\.\d+)?)(\D*)$/.exec(raw);
+    if (!m) { prevOdo.delete(key); continue; }
+    const to = parseFloat(m[2].replace(/,/g, ''));
+    if (!Number.isFinite(to)) continue;
+    if (!prevOdo.has(key)) { prevOdo.set(key, to); continue; }
+    const was = prevOdo.get(key);
+    if (was !== to) {
+      const start = activeOdo.get(el)?.current ?? was;
+      prevOdo.set(key, to);
+      const dec = (m[2].split('.')[1] || '').length;
+      animateCount(el, start, to, { duration: 320, prefix: m[1], suffix: m[3], dec, comma: m[2].includes(',') });
+    }
+  }
+}
+
+/* ---------- sticky glass header (9.63) ---------- */
+let stickyBound = false, stickyRaf = 0, stickyScrolled = false;
+export function syncStickyTop() {
+  const scrolled = window.scrollY > 24;
+  stickyScrolled = scrolled;
+  for (const el of document.querySelectorAll('#view .top, #view .topbar')) {
+    el.classList.toggle('scrolled', scrolled);
+  }
+}
+export function bindStickyTop() {
+  if (stickyBound) return;
+  stickyBound = true;
+  const appEl = document.getElementById('app');
+  if (appEl && 'IntersectionObserver' in window && !document.getElementById('sticky-sentinel')) {
+    const sentinel = document.createElement('i');
+    sentinel.id = 'sticky-sentinel';
+    sentinel.setAttribute('aria-hidden', 'true');
+    sentinel.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:24px;pointer-events:none;opacity:0;';
+    appEl.style.position ||= 'relative';
+    appEl.prepend(sentinel);
+    const io = new IntersectionObserver(entries => {
+      const e = entries[0];
+      if (!e) return;
+      stickyScrolled = !e.isIntersecting && window.scrollY > 20;
+      syncStickyTop();
+    }, { threshold: 0 });
+    io.observe(sentinel);
+  }
+  window.addEventListener('scroll', () => {
+    stickyScrolled = window.scrollY > 24;
+    if (stickyRaf) return;
+    stickyRaf = requestAnimationFrame(() => { stickyRaf = 0; syncStickyTop(); });
+  }, { passive: true });
+  syncStickyTop();
+}
+

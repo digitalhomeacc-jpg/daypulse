@@ -15,6 +15,7 @@ import { dayPlan } from '../pva.js';
 import { pgDay, dutyAttend } from '../pg27.js';
 import { openFocus } from '../focus.js';
 import { openBlockEdit } from './map.js';
+import { routineOwns, routineProgress } from '../player.js';
 
 const PX = 1.15; // pixels a minute: an hour is 69 px
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -30,9 +31,13 @@ export function verdict(d, x) {
   const stale = v === 'miss' && d === today() && x.at != null && nowMin() < x.at;
   if (v && !stale) return { s: v, late: v === 'late' ? +c[`vm:${k}`] || null : null, by: 'you' };
   const lt = liveTask(), auto = lt?.auto && lt.key === k && lt.d === d, live = lt?.key === k && lt.d === d;
-  if ((x.done || live) && x.st != null && x.at != null && !auto) {
-    const L = Math.round(slot(x.st) - x.at);
-    return Math.abs(L) <= 10 ? { s: 'ok', by: 'timer' } : L > 10 ? { s: 'late', late: L, by: 'timer' } : { s: 'done', early: -L, by: 'timer' };
+  // Started, part-done or playing counts as happening: a routine with 1 of 2 steps ticked, one open
+  // in the player, or a timer that ran is never "How did it go?".
+  const active = live || (d === today() && routineOwns(k)), prog = routineProgress(d, x.t);
+  const partial = !!(prog && prog.done > 0 && prog.done < prog.total), ran = x.st != null || tookOf(d, k) > 0;
+  if ((x.done || active || partial || ran) && x.st != null && x.at != null && !auto) {
+    const L = Math.round(slot(x.st) - x.at), p = !x.done && (partial || active) ? { partial: true } : {};
+    return Math.abs(L) <= 10 ? { s: 'ok', by: 'timer', ...p } : L > 10 ? { s: 'late', late: L, by: 'timer', ...p } : { s: 'done', early: -L, by: 'timer', ...p };
   }
   // Ticked with no timer: it ended at the tick, so it started about its length before.
   if (x.done && x.dt != null && x.at != null) {
@@ -40,12 +45,15 @@ export function verdict(d, x) {
     return Math.abs(L) <= 10 ? { s: 'ok', by: 'tick' } : L > 10 ? { s: 'late', late: L, by: 'tick' } : { s: 'done', early: -L, by: 'tick' };
   }
   if (x.done) return { s: 'done', by: 'tick' };
+  if (partial || ran || active) return { s: 'part', by: ran ? 'timer' : 'tick', partial: true };
   const end = x.at + (x.est || 30), M = d === today() ? nowMin() : d < today() ? 1e5 : -1;
   if (M >= x.at && M < end) return { s: 'now' };
   if (M >= end) return { s: 'ask' };
   return { s: 'next' };
 }
-const LAB = { ok: '✓ On time', late: '⏰ Late', miss: '✗ Missed', done: '✓ Done', now: 'Now', ask: 'How did it go?', next: '' };
+// A part-done routine with a known start says so, not a bare "On time".
+export const labOf = v => v.partial && v.s !== 'part' ? (v.s === 'late' ? '◐ Started late' : '◐ Started') : LAB[v.s];
+const LAB = { part: '◐ In progress', ok: '✓ On time', late: '⏰ Late', miss: '✗ Missed', done: '✓ Done', now: 'Now', ask: 'How did it go?', next: '' };
 
 // The day's blocks (timed) and the rest (no time yet), with their verdicts.
 export function blocksOf(d) {
@@ -83,8 +91,8 @@ SCREENS.blocks = {
     const blocks = lanes(B.timed).map(x => {
       const { t, v } = x, k = t.key, end = x.at + x.len;
       const sub = `${hm(x.at)}–${hm(end % 1440)}${v.s === 'late' && v.late ? ` · ${dur(v.late)} late` : ''}${v.by === 'timer' ? ' · timer' : ''}`;
-      return `<button class="bl-b s-${v.s}${x.cols > 1 ? ' nar' : ''}" data-key="bl-${k}" data-act="bl-open" data-k="${h(k)}" data-d="${d}" style="top:${y(x.at)}px;height:${Math.max(30, x.len * PX - 3).toFixed(1)}px;left:calc(${(x.col / x.cols * 100).toFixed(2)}% + 2px);width:calc(${(100 / x.cols).toFixed(2)}% - 4px)" aria-label="${h(t.name)}, ${hm(x.at)}, ${LAB[v.s] || 'coming up'}">
-        <span class="bl-i">${h(taskIcon(t))}</span><span class="bl-t"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${sub}</small></span>${LAB[v.s] ? `<em class="bl-v">${LAB[v.s]}</em>` : ''}</button>`;
+      return `<button class="bl-b s-${v.s}${v.partial && v.s !== 'part' ? ' s-part' : ''}${x.cols > 1 ? ' nar' : ''}" data-key="bl-${k}" data-act="bl-open" data-k="${h(k)}" data-d="${d}" style="top:${y(x.at)}px;height:${Math.max(30, x.len * PX - 3).toFixed(1)}px;left:calc(${(x.col / x.cols * 100).toFixed(2)}% + 2px);width:calc(${(100 / x.cols).toFixed(2)}% - 4px)" aria-label="${h(t.name)}, ${hm(x.at)}, ${labOf(v) || 'coming up'}">
+        <span class="bl-i">${h(taskIcon(t))}</span><span class="bl-t"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${sub}</small></span>${labOf(v) ? `<em class="bl-v">${labOf(v)}</em>` : ''}</button>`;
     }).join('');
     const now = d === T && M >= lo && M <= hi ? `<div class="bl-now" data-key="bl-now" style="top:${y(M)}px"><span>${hm(M)}</span></div>` : '';
     if ((jump || !document.querySelector('#view .bl-tl')) && d === T) setTimeout(() => document.querySelector('#view .bl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 80);
@@ -115,10 +123,10 @@ let K = null; // { d, key }
 const cur = () => { if (!K) return null; const B = blocksOf(K.d), x = B.timed.find(y => y.t.key === K.key) || B.open.find(y => y.t.key === K.key); return x ? { ...K, x } : null; };
 function sheet() {
   const c = cur(); if (!c) return ''; const { d, x } = c, { t } = x, v = x.at != null ? verdict(d, x) : null, T = today();
-  const end = x.at != null ? x.at + Math.max(10, x.est || 30) : null, took = tookOf(d, t.key), lt = liveTask();
+  const end = x.at != null ? x.at + Math.max(10, x.est || 30) : null, took = tookOf(d, t.key), lt = liveTask(), prog = routineProgress(d, t);
   const late = K.lateOpen || v?.s === 'late';
   const blks = S.blocks.filter(b => b.task === t.key && dayOf(b.a) === d);
-  return `<div class="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${x.at != null ? `${dayWord(d)} · ${hm(x.at)}–${hm(end % 1440)}${x.est ? ` (${dur(x.est)})` : ''}` : 'No time yet'}${x.st != null ? ` · timer started ${hm(x.st)}` : ''}${took ? ` · took ${dur(took)}` : ''}</p></div></div>
+  return `<div class="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p class="sh-sub">${x.at != null ? `${dayWord(d)} · planned ${hm(x.at)}–${hm(end % 1440)}${x.est ? ` (${dur(x.est)})` : ''}` : 'No time yet'}${x.st != null ? ` · started ${hm(x.st)}` : ''}${took ? ` · ${lt?.key === t.key && lt.d === d ? `${dur(took)} so far` : `took ${dur(took)}`}` : ''}${prog?.done ? ` · ${prog.done}/${prog.total} steps` : ''}</p></div></div>
     ${x.at != null && d <= T ? `<div class="bl-q" data-key="bl-q">
       <button class="ok${v?.s === 'ok' ? ' on' : ''}" data-act="bl-v" data-v="ok"><b>✓</b>On time</button>
       <button class="late${v?.s === 'late' ? ' on' : ''}" data-act="bl-v" data-v="late"><b>⏰</b>Late</button>

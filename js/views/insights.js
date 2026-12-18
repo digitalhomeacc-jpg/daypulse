@@ -1,7 +1,7 @@
 // Insights: 30-day consistency, where the hours go, and correlations from your own data.
 // Each one says how many days it's based on, and stays quiet until there's enough.
 import { briefAll } from '../brief.js';
-import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak, dayOf, minOfDay, hm, removeBlock } from '../core.js';
+import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak, dayOf, minOfDay, hm, removeBlock, moment } from '../core.js';
 import { ICON } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { days, pct, go, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
@@ -15,11 +15,13 @@ import { haptic, toast, bar } from '../ui.js';
 import { openEditor } from './editor.js';
 import { openBlockEdit } from './map.js';
 import { topBar } from './today.js';
-import { score, openQs, fx } from '../analysis.js';
+import { score, openQs, fx, drivers, strength, showVal, SD } from '../analysis.js';
 import { streak as jStreak } from '../journal.js';
 import { cleanCard } from '../clean.js';
 import { peopleDue } from './life.js';
 import { rulesOn } from './rules.js';
+import { energyBudget } from '../replan.js';
+import { renderScoreRing, renderBatWeekStrip, renderScrubChart, renderHeatmap90 } from '../charts.js';
 const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -101,17 +103,61 @@ function expCard() {
 }
 // Does each habit cost you study? Next-day study (same day for drift), days with vs without.
 // The week review: due on Sunday evening and Monday; any other day it shows the week so far.
-export function render() {
-  const t = today(), D30 = range(30), c = calib(), sp = spent(30), tdays = D30.filter(tracked), full = tdays.filter(d => dayPct(d) >= 0.999).length;
+function insightsDriversCard(t) {
+  const D = drivers('score', 60);
+  const items = (D?.ok || []).filter(x => strength(x.eff) !== 'none'
+    && !(x.F.mom && moment(x.F.mom)?.vault)
+    && !(x.F.id === 'gang' && moment('gang')?.vault)).slice(0, 4);
+  const rc = reclaimed(30, hb => !hb.vault);
+  const hasRc = !rc.calibrating && rc.days > 0 && (Math.abs(rc.money) >= 1 || Math.abs(rc.mins) >= 1);
+  if (!items.length && !hasRc) return '';
+  return `<div class="card in-drv" data-key="in-drv">
+    <div class="kick"><span>DRIVERS &amp; RECLAIMED · 30–60D</span>${hasRc ? `<span class="end num pill ${rc.money >= 0 && rc.mins >= 0 ? 'good' : ''}">${rc.money ? `${rc.money >= 0 ? '+' : '−'}${rupee(Math.abs(Math.round(rc.money)))}` : ''}${rc.money && rc.mins ? ' · ' : ''}${rc.mins ? `${rc.mins >= 0 ? '+' : '−'}${dur(Math.abs(Math.round(rc.mins)))}` : ''}</span>` : ''}</div>
+    ${items.length ? `<div class="in-drv-list">${items.map(x => {
+      const up = x.eff > 0;
+      return `<button type="button" class="dr-row" ${go('factor', { m: 'score', f: x.F.id })}>
+        <span class="em">${h(x.F.i)}</span>
+        <span class="grow"><b>${h(x.F.yes)}</b><small>${Math.round(x.a)} vs ${Math.round(x.b)} Day Score</small></span>
+        <span class="num ${up ? 'good-t' : 'bad-t'}">${up ? '▲' : '▼'}</span>
+      </button>`;
+    }).join('')}</div>` : ''}
+  </div>`;
+}
+
+function insightsBody() {
+  const t = today(), D30 = range(30), D14 = days(14, t), c = calib(), sp = spent(30), tdays = D30.filter(tracked), full = tdays.filter(d => dayPct(d) >= 0.999).length;
   const week = range(7), tot = {};
   for (const d of week) { const L = paint(d); for (const [k, v] of Object.entries(L.totals)) tot[k] = (tot[k] || 0) + v; }
   const topCat = active('moments').filter(m => tot[m.id] && m.id !== 'sleep').sort((a, b) => tot[b.id] - tot[a.id])[0];
   const L = studyLink(), sl = L.rows?.filter(r => r.ok) || [], done = tdays.filter(d => d < t);
   const caps = active('habits').map(hb => ({ hb, ok: done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length })), capsOk = caps.reduce((a, x) => a + x.ok, 0), capsAll = caps.length * done.length;
-  const x = expStatus(), sx = !x && suggestExp(), due = reviewDue(), money = sp.reduce((a, y) => a + y.money, 0), ws = windows();
+  const x = expStatus(), sx = !x && suggestExp(), due = reviewDue();
   const st = score(t), nq = openQs(t).length + openQs(addDays(t, -1)).length;
   const rd = briefAll();
-  return `${topBar('Insights', 'From your own data only')}
+
+  const studySleepCfg = {
+    days: D14,
+    height: 164,
+    ariaLabel: 'Study versus Sleep 14-day trend',
+    a: { label: 'Study', values: D14.map(d => { const v = fx(d).study; return v || (tracked(d) || d === t ? 0 : null); }), color: '#4CC9C0', fmt: v => dur(v), axisFmt: v => v >= 60 ? `${Math.round(v / 60 * 10) / 10}h` : `${Math.round(v)}m`, goal: SD(), min: 0 },
+    b: { label: 'Sleep', values: D14.map(d => fx(d).sleep), color: '#E5B84B', fmt: v => `${f1(v)}h`, axisFmt: v => `${f1(v)}h`, min: 0 },
+  };
+  const scoreEnergyCfg = {
+    days: D14,
+    height: 164,
+    ariaLabel: 'Day Score versus Energy 14-day trend',
+    a: { label: 'Score', values: D14.map(d => score(d)?.v ?? null), color: '#4CC9C0', fmt: v => `${Math.round(v)}%`, axisFmt: v => `${Math.round(v)}`, goal: 80, min: 0, max: 100 },
+    b: { label: 'Energy', values: D14.map(d => (tracked(d) || d === t) ? energyBudget(d).pct : null), color: '#E5B84B', fmt: v => `${Math.round(v)}%`, axisFmt: v => `${Math.round(v)}%`, min: 0, max: 100 },
+  };
+
+  return `<div class="ins-tel-grid" data-key="ins-tel-grid">
+    <div class="ins-tel-cell ins-ring" data-key="ins-ring">${renderScoreRing(t, 'in-sr')}</div>
+    <div class="ins-tel-cell ins-bat" data-key="ins-bat">${renderBatWeekStrip(t, 'in-bw')}</div>
+    <div class="ins-tel-cell ins-ch1" data-key="ins-ch1"><div class="card tel-card" data-key="in-c1"><div class="kick"><span>STUDY × SLEEP · 14 DAYS</span></div>${renderScrubChart('ins-study-sleep', studySleepCfg)}</div></div>
+    <div class="ins-tel-cell ins-ch2" data-key="ins-ch2"><div class="card tel-card" data-key="in-c2"><div class="kick"><span>SCORE × ENERGY · 14 DAYS</span></div>${renderScrubChart('ins-score-energy', scoreEnergyCfg)}</div></div>
+    <div class="ins-tel-cell ins-hm" data-key="ins-hm">${renderHeatmap90(null, S.ui.hmDay || t, 'in-hm')}</div>
+  </div>
+  ${insightsDriversCard(t)}
   ${cleanCard()}
   <button class="card tap cal-s" data-key="i-pdf" data-act="wk-pdf"><span class="em">📄</span><span class="grow small"><b>Weekly report</b> <span class="faint">the last 7 days as a PDF to keep or send</span></span></button>
   ${rd.length ? `<div class="card brief" data-key="i-brief"><div class="br-h"><b>What your data says</b><span class="faint small">${rd.length} ${rd.length === 1 ? 'thing' : 'things'}, clearest first</span></div>${rd.map((x, i) => `<div class="br-r" data-key="ib-${i}"><span class="em">${x.i}</span><p class="small">${x.t}</p>${x.go ? `<button class="iconbtn sm br-go" ${go(x.go, x.p)} aria-label="More">›</button>` : ''}</div>`).join('')}</div>` : ''}
@@ -136,11 +182,13 @@ export function render() {
     tile({ id: 'caps', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
   ${group('Your patterns', insights().map(p => row({ id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
 }
+export function render() { return `${topBar('Insights', 'From your own data only')}${insightsBody()}`; }
 // The last 14 days as squares, for a tile.
 const heatStrip = list => `<span class="hstrip">${list.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i style="${tr && p ? `background:rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}"></i>`; }).join('')}</span>`;
 const weekStack = tot => { const cats = active('moments').filter(m => tot[m.id]), all = cats.reduce((a, m) => a + tot[m.id], 0) || 1; return `<span class="stack">${cats.map(m => `<i style="width:${(tot[m.id] / all * 100).toFixed(1)}%;background:${m.color}"></i>`).join('')}</span>`; };
 
 /* ---------- screens ---------- */
+SCREENS.insights = { title: () => 'Insights', render: () => insightsBody() };
 SCREENS.pattern = { title: p => insights().find(x => x.k === p.k)?.title || 'Pattern', render(p) {
   const x = insights().find(y => y.k === p.k); if (!x) return '<div class="empty">Not enough data for this one yet.</div>';
   const fmt = x.fmt || f1;
