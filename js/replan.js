@@ -40,7 +40,7 @@ export function pool(d) {
     if (!['plan', 'repeat', 'pg'].includes(t.kind) || t.wake) continue;
     if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
     if (t.kind === 'pg' && (!t.pg || t.pg.kind === 'blk' || t.pg.done)) continue;
-    if (isPriv(t.name) || isDone(d, t.key) || r?.c?.[`x:${t.key}`] || routineStepCounts(d, t)?.settled) continue;
+    if (isPriv(t.name) || isDone(d, t.key) || (r?.c?.[`x:${t.key}`] && !r?.c?.[`ib:${t.key}`]) || routineStepCounts(d, t)?.settled) continue;
     const inInbox = !!r?.c?.[`ib:${t.key}`];
     const raw = inInbox ? null : (r?.c?.[`l:${t.key}`] || t.at), at = slot(toMin(raw));
     const est = Math.max(5, Math.min(240, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
@@ -102,7 +102,21 @@ export function freeGaps(d, min = 10) {
   const busy = [...anchorsOf(d, from, P), ...P.filter(x => !x.fixed && !x.run && x.at != null && x.at + x.len > from).map(x => ({ a: x.at, b: x.at + need(x) }))];
   return gapsOf(busy, from, to).filter(([a, b]) => b - a >= min);
 }
-export const inboxOf = d => pool(d).filter(x => (x.at == null && !x.fixed && !x.run) || x.inInbox).sort((p, q) => p.tier - q.tier);
+export function inboxOf(d) {
+  const rD = peekDay(d), gKeys = new Set((rD?.groups || []).flatMap(g => g?.keys || []));
+  const out = pool(d).filter(x => !gKeys.has(x.key) && ((x.at == null && !x.fixed && !x.run) || x.inInbox));
+  const T = today();
+  if (d > T) {
+    const seen = new Set(out.map(x => x.key));
+    for (const x of pool(T)) {
+      if (!x.inInbox || seen.has(x.key) || gKeys.has(x.key)) continue;
+      if (isDone(d, x.key) || rD?.c?.[`x:${x.key}`] || rD?.c?.[`l:${x.key}`]) continue;
+      seen.add(x.key);
+      out.push({ ...x, fromDay: T });
+    }
+  }
+  return out.sort((p, q) => p.tier - q.tier);
+}
 
 /* ---------- 1. Replan ---------- */
 export function buildReplan(d = today()) {
@@ -246,6 +260,18 @@ function place(d, x, at) {
   const r = day(d); r.c ||= {};
   const hmStr = toHM(at % 1440);
   delete r.c[`ib:${x.key}`];
+  if (x.fromDay && x.fromDay !== d) {
+    const r0 = day(x.fromDay); r0.c ||= {};
+    delete r0.c[`ib:${x.key}`];
+    stampDay(x.fromDay);
+    if (x.key.startsWith('t:')) {
+      const mv = moveTask(x.fromDay, x.key.slice(2), d);
+      if (mv) { mv.at = hmStr; delete mv.when; delete r.c[`l:${x.key}`]; return; }
+    } else if (x.pgk) {
+      addTask(d, x.name, x.len, 'study', { at: hmStr, pg: x.pgk });
+      return;
+    }
+  }
   if (x.key.startsWith('t:')) {
     const it = (r.tasks || []).find(y => `t:${y.id}` === x.key);
     if (it) { it.at = hmStr; delete it.when; delete r.c[`l:${x.key}`]; } else r.c[`l:${x.key}`] = hmStr;

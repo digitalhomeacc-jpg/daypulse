@@ -306,14 +306,32 @@ SCREENS.day = SCREENS.flow;
 // chips; tap one to slot it into a real free gap, start it now, or move it on. Past days keep the
 // old tray (place it where it happened).
 function inboxPill(d, tray) {
-  const T = today();
-  if (d < T) return tray.length ? `<div class="fl-tray" data-key="fl-tray"><div class="lbl">No time yet · tap to place</div><div class="chips flat">${tray.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div></div>` : '';
-  const I = inboxOf(d); if (!I.length) return '';
-  const open = S.ui.flInbox !== false && S.ui.flInbox;
-  return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox"><button class="pill px-ib" data-act="fl-inbox" aria-expanded="${!!open}">📥 Inbox · ${I.length}<span class="px-car">${ICON.chev}</span></button>
-    ${open ? `<div class="chips flat px-ic">${I.map(x => `<button class="chip" data-act="px-slot" data-k="${h(x.key)}" data-d="${d}">${x.star ? '★ ' : ''}${h(x.icon)} ${h(x.name)} · ${dur(x.len)}${x.pg ? ' · <span class="faint">PG27</span>' : ''}</button>`).join('')}</div>` : ''}</div>`;
+  const T = today(), past = d < T;
+  const I = past ? tray : inboxOf(d), n = I.length;
+  const open = S.ui.flInbox === undefined ? n > 0 : !!S.ui.flInbox;
+  const body = n
+    ? past
+      ? `<div class="chips flat px-ic">${I.map(x => `<button class="chip${x.done ? ' on' : ''}" data-act="bl-place" data-k="${h(x.t.key)}" data-d="${d}">${h(taskIcon(x.t))} ${h(x.t.name)}${x.est ? ` · ${dur(x.est)}` : ''}</button>`).join('')}</div>`
+      : `<div class="chips flat px-ic">${I.map(x => `<button class="chip" data-act="px-slot" data-k="${h(x.key)}" data-d="${d}">${x.star ? '★ ' : ''}${h(x.icon)} ${h(x.name)} · ${dur(x.len)}${x.pg ? ' · <span class="faint">PG27</span>' : ''}</button>`).join('')}</div>`
+    : `<p class="px-empty">Park untimed tasks here or tap Not today on any block.</p>`;
+  return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox">
+    <div class="px-ih">
+      <button class="px-ib grow" data-act="fl-inbox" aria-expanded="${!!open}"><span class="px-it">📥 Inbox</span><span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
+      ${!past ? `<button class="px-iadd" data-act="fl-inbox-add" data-d="${d}">＋ Add</button>` : ''}
+    </div>
+    ${open ? body : ''}
+  </div>`;
 }
-ACT['fl-inbox'] = () => { S.ui.flInbox = !S.ui.flInbox; haptic(); app.render(); };
+ACT['fl-inbox'] = () => {
+  const d = S.ui.flowDay || today();
+  const n = d < today() ? 0 : inboxOf(d).length;
+  const cur = S.ui.flInbox === undefined ? n > 0 : !!S.ui.flInbox;
+  S.ui.flInbox = !cur; haptic(); app.render();
+};
+ACT['fl-inbox-add'] = el => {
+  const d = el.dataset.d || today();
+  import('../tasks.js').then(m => m.openAdd(d, { keep: 1, d, when: '' }));
+};
 // Floor habits hung off an anchor (after the morning routine, off duty, dinner): waiting, due now, done.
 function ancLine(d) {
   const L = floorOn(d).filter(f => anchorOf(f)); if (!L.length) return '';

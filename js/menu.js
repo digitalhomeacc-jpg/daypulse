@@ -9,6 +9,7 @@ import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
+import { groupedKeysOf } from './groups.js';
 
 const svg = (b, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"'}>${b}</svg>`;
 const IC = {
@@ -171,9 +172,12 @@ ACT['tm-delrep'] = () => then(({ t }) => {
   toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); });
 }, 'Deleted a repeat');
 
-// Skipped today: one row on Today brings any of them back.
-export const skippedOn = d => tasksOn(d).filter(t => chk(d, `x:${t.key}`) && ['plan', 'pg'].includes(t.kind))
-  .concat((S.lists.repeats || []).filter(rp => !rp.archived && chk(d, `x:r:${rp.id}`)).map(rp => ({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name })));
+// Skipped today: one row on Today brings any of them back (excludes grouped & inboxed items).
+export const skippedOn = d => {
+  const gKeys = groupedKeysOf(d);
+  return tasksOn(d).filter(t => chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`) && !gKeys.has(t.key) && ['plan', 'pg'].includes(t.kind))
+    .concat((S.lists.repeats || []).filter(rp => !rp.archived && chk(d, `x:r:${rp.id}`) && !chk(d, `ib:r:${rp.id}`) && !gKeys.has(`r:${rp.id}`)).map(rp => ({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name })));
+};
 let SK = null;
 function skView() {
   const L = SK ? skippedOn(SK) : []; if (!L.length) { setTimeout(closeSheet, 0); return ''; }

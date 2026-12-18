@@ -56,6 +56,7 @@ export function syncGroupTimes(d, g) {
     const hmStr = toHM(it.start);
     r.c[`l:${it.key}`] = hmStr;
     delete r.c[`ib:${it.key}`];
+    delete r.c[`x:${it.key}`];
     if (it.key.startsWith('t:')) {
       const tk = (r.tasks || []).find(x => `t:${x.id}` === it.key);
       if (tk) { tk.at = hmStr; delete tk.when; }
@@ -161,6 +162,29 @@ export function groupRow(d, res, M) {
       </div>
       <div class="grp-list">${body}</div>
     </div>
+  </div>`;
+}
+
+export function todayGroupCard(d, res) {
+  const { g, at, end, totalLen, restMin, items, doneCount } = res;
+  const allDone = items.length > 0 && doneCount === items.length;
+  const isT = d === today();
+  const chips = items.map(it => `<span class="td-grp-chip${it.done ? ' done' : ''}"><span>${h(it.icon)}</span><span class="td-grp-nm">${h(it.name)}</span><small class="num">${it.done ? '✓' : hm(it.start)}</small></span>`).join('');
+  return `<div class="td-grp${allDone ? ' done' : ''}" data-key="td-grp-${h(g.id)}">
+    <div class="td-grp-hd">
+      <button class="td-grp-t grow" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}">
+        <span class="td-grp-ic">📦</span>
+        <span class="grow">
+          <b>${h(g.name)}</b>
+          <small class="num">${hm(at)}–${hm(end % 1440)} · ${dur(totalLen)} · ${doneCount}/${items.length}${restMin ? ` · <span class="td-grp-rb">🌬 ${restMin}m rest</span>` : ''}</small>
+        </span>
+      </button>
+      <div class="grp-acts">
+        ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play</button>` : ''}
+        <button class="btn sm" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}">Edit</button>
+      </div>
+    </div>
+    <div class="td-grp-chips">${chips}</div>
   </div>`;
 }
 
