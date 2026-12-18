@@ -148,13 +148,13 @@ export function render() {
   <div class="b-prog" data-key="b-prog">
     <button type="button" class="card tap b-pcard b-prog-score" ${go('self')}>
       <span class="tiny faint">DAY SCORE</span>
-      <b class="num ${scoreTone(sc?.v)}">${sc ? sc.v : '–'}</b>
+      <b class="num ${scoreTone(sc?.v)}" data-odo="body-score">${sc ? sc.v : '–'}</b>
       <small class="muted">${sc ? (sc.live ? 'Today so far' : 'Final score') : 'Open Self-analysis'}</small>
     </button>
     <div class="card b-pcard">
       <button type="button" class="b-card-top" ${go('study')}>
         <span class="tiny faint">NEET PG · WEEK</span>
-        <b class="num">${dur(wk.done)}<small class="muted"> / ${dur(wk.goal)}</small></b>
+        <b class="num"><span data-odo="body-study" data-odo-fmt="dur">${dur(wk.done)}</span><small class="muted"> / ${dur(wk.goal)}</small></b>
         <small class="${wk.done >= wk.goal || wkGap >= -30 ? 'good-t' : 'warn-t'}">${wk.done >= wk.goal ? 'Target hit' : Math.abs(wkGap) < 30 ? 'On pace' : wkGap > 0 ? `${dur(wkGap)} ahead` : `${dur(-wkGap)} behind`}</small>
       </button>
       <a class="btn sm primary" href="${h(PG27_PATH)}" style="margin-top:8px">PG27 ↗</a>

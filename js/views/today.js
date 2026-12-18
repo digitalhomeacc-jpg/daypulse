@@ -57,7 +57,7 @@ function batEmblem(pct) {
   const dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
   return `<button type="button" class="bat${pct >= 100 ? ' bat-full' : ''}" data-act="bat-break" data-key="bat" aria-label="Today ${pct}% complete. Show the breakdown">
     <canvas class="bat-cv" data-pct="${pct}" width="${VW * dpr}" height="${VH * dpr}" aria-hidden="true"></canvas>
-    <span class="bat-pct num">${pct}%</span></button>`;
+    <span class="bat-pct num" data-odo="bat-pct">${pct}%</span></button>`;
 }
 function greet(d) {
   const now = new Date(), M = now.getHours() * 60 + now.getMinutes(), H = now.getHours(), rec = peekDay(d);
@@ -212,10 +212,10 @@ function bento(d) {
   const pace = W.done >= W.goal ? ['good', 'Target hit'] : Math.abs(gap) < 30 ? ['', 'On pace'] : gap > 0 ? ['good', `${dur(gap)} ahead`] : ['warn', `${dur(-gap)} behind`];
   return `<div class="bento" data-key="bento">
     <button class="bt bt-en${E.pct < 75 ? ' low' : ''}${over ? ' over' : ''}" data-act="go" data-v="flow" aria-label="Energy ${E.pct}%, ${h(E.label)}. Open Flow">
-      <span class="bt-k">${ICON.bolt}Energy</span><b class="bt-n num">${E.pct}<small>%</small></b><span class="bt-s">${h(E.label)}</span>
+      <span class="bt-k">${ICON.bolt}Energy</span><b class="bt-n num"><span data-odo="bt-en">${E.pct}</span><small>%</small></b><span class="bt-s">${h(E.label)}</span>
       <i class="bt-bar"><i style="width:${w}%"></i></i><span class="bt-f num">${dur(E.loadMins)} of ${dur(E.capMins)} realistic</span></button>
     <button class="bt bt-pg" ${go('study')} aria-label="NEET PG this week: ${dur(W.done)} of ${dur(W.goal)}">
-      <span class="bt-k">${ICON.target}NEET PG · week</span><b class="bt-n num">${dur(W.done)}</b><span class="bt-s ${pace[0]}-t">${pace[1]}</span><span class="bt-f num">of ${dur(W.goal)} this week</span>
+      <span class="bt-k">${ICON.target}NEET PG · week</span><b class="bt-n num" data-odo="bt-pg" data-odo-fmt="dur">${dur(W.done)}</b><span class="bt-s ${pace[0]}-t">${pace[1]}</span><span class="bt-f num">of ${dur(W.goal)} this week</span>
       <span class="bt-ch">${W.days.map(x => `<i class="${x.d === d ? 'on' : ''}${x.m == null ? ' fut' : ''}" style="height:${x.m ? Math.max(8, Math.round(x.m / max * 100)) : 6}%"></i>`).join('')}</span></button>
   </div>`;
 }
@@ -236,7 +236,7 @@ function intel(parts) {
 export function render() {
   setVibe();
   const d = today(), rec = peekDay(d), T = tier(), mood = rec?.mood, hour = new Date().getHours(), coach = mood ? COACH[mood] : null;
-  return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
+  return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" data-act="cmdk-open" aria-label="Spotlight search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
   ${ritualPill(d)}
   <div class="td-cockpit" data-key="td-cockpit">

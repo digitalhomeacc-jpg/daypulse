@@ -238,7 +238,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Haptics
+    // MARK: Haptics & Sound
 
     private var hapticsSection: some View {
         Section {
@@ -249,10 +249,11 @@ struct SettingsView: View {
                 }
                 ForEach(Haptics.events, id: \.0) { e in HapticRow(event: e.key, name: e.name, def: e.def) }
             }
+            SoundPreviewStudio()
         } header: {
-            Text("Haptics")
+            Text("Haptics & Sound")
         } footer: {
-            Text("What DayPulse's taps feel like in this app. Test plays one.")
+            Text("Test every Core Haptics pattern and preview DayPulse sounds directly here. Gotham Night plays a 3-second preview.")
         }
     }
 
@@ -555,7 +556,87 @@ private struct HapticRow: View {
     var body: some View {
         HStack {
             Picker(name, selection: $pattern) { ForEach(HapticPattern.allCases) { Text($0.displayName).tag($0.rawValue) } }
-            Button("Test") { HapticPatterns.play(Haptics.pattern(event), strength: Haptics.strength) }.buttonStyle(.bordered)
+            Button("Test") { HapticPatterns.play(Haptics.pattern(event), strength: Haptics.strength) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(Color(red: 0.30, green: 0.79, blue: 0.75))
+        }
+    }
+}
+
+private struct SoundPreviewStudio: View {
+    @State private var gothamPlaying = false
+    @State private var gothamTask: Task<Void, Never>?
+
+    private let teal = Color(red: 0.30, green: 0.79, blue: 0.75)
+    private let gold = Color(red: 0.90, green: 0.72, blue: 0.29)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Sound Preview")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if gothamPlaying {
+                    Text("Playing…")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(gold)
+                }
+            }
+            HStack(spacing: 8) {
+                previewBtn("Tick", key: "tick")
+                previewBtn("Done", key: "done")
+                previewBtn("Bat 100%", key: "bat100")
+                previewBtn("Gong", key: "gong")
+            }
+            Button {
+                toggleGotham()
+            } label: {
+                Label(gothamPlaying ? "Stop Gotham Night" : "Gotham Night 3s", systemImage: gothamPlaying ? "stop.fill" : "moon.stars.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(gothamPlaying ? .orange : gold)
+        }
+        .padding(.vertical, 4)
+        .onDisappear { stopGothamPreview() }
+    }
+
+    private func previewBtn(_ label: String, key: String) -> some View {
+        Button {
+            Sound.sfx(key)
+        } label: {
+            Text(label).lineLimit(1).minimumScaleFactor(0.85)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .tint(teal)
+    }
+
+    private func toggleGotham() {
+        if gothamPlaying {
+            stopGothamPreview()
+            return
+        }
+        gothamTask?.cancel()
+        gothamPlaying = true
+        Sound.noise("gotham", vol: 0.6, mins: 0)
+        gothamTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            Sound.stop()
+            gothamPlaying = false
+            gothamTask = nil
+        }
+    }
+
+    private func stopGothamPreview() {
+        gothamTask?.cancel()
+        gothamTask = nil
+        if gothamPlaying {
+            Sound.stop()
+            gothamPlaying = false
         }
     }
 }
