@@ -646,10 +646,10 @@ struct DayTimelineView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             let L = DayLeft(e.s, now: e.date)
-            let n = family == .systemLarge ? (L == nil ? 7 : 6) : (L == nil ? 3 : 2)
-            let from = max(0, min((f ?? all.count) - (family == .systemLarge ? 1 : 0), all.count - n))
+            let n = family == .systemLarge ? (L == nil ? 6 : 5) : (L == nil ? 3 : 2)
+            let from = f.map { max(0, $0 - (family == .systemLarge ? 1 : 0)) } ?? max(0, all.count - min(n, 4))
             let shown = Array(all[from..<min(all.count, from + n)])
-            VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 4) {
+            VStack(alignment: .leading, spacing: family == .systemLarge ? 5 : 4) {
                 HStack {
                     DMKicker(text: "Today's timeline", color: dmTeal)
                     Spacer()
@@ -659,7 +659,7 @@ struct DayTimelineView: View {
                 ForEach(Array(items(shown).enumerated()), id: \.offset) { _, it in
                     switch it {
                     case .row(let r):
-                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 44 : 28)
+                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 38 : 28)
                     case .free(let m):
                         HStack(spacing: 8) {
                             Spacer().frame(width: 38)
@@ -675,6 +675,7 @@ struct DayTimelineView: View {
                 }
                 Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -684,7 +685,7 @@ struct DayTimelineView: View {
         var out: [TLItem] = [], nowPut = false, prevEnd: Double? = nil
         for r in rows {
             if !nowPut, nowM < r.a, prevEnd.map({ nowM >= $0 - 1 }) ?? true { out.append(.now); nowPut = true }
-            if let p = prevEnd, r.a - p >= 30, family == .systemLarge { out.append(.free(r.a - p)) }
+            if let p = prevEnd, r.a - p >= 30, r.a > nowM, family == .systemLarge { out.append(.free(r.a - p)) }
             out.append(.row(r))
             if r.a <= nowM && r.a + r.m > nowM { nowPut = true }
             prevEnd = max(prevEnd ?? 0, r.a + r.m)
