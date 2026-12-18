@@ -1146,14 +1146,18 @@ export function openLater(key) { laterFor = key; openSheet(laterView, { onClose:
 function laterView() {
   const d = today(), t = laterFor && taskBy(d, laterFor); if (!t) return '';
   // Stored as HH:MM (what laterOf, the alarms and the timeline read), never as display text like "2:30p".
-  const M = nowMin(), hh = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const opts = [[30, 'In 30 min'], [60, 'In 1 hour'], [120, 'In 2 hours']].map(([n, l]) => [Math.ceil((M + n) / 15) * 15, l]).filter(([m]) => m < 1440).map(([m, l]) => [hh(m), l]);
-  for (const [x, l] of [['19:00', 'At 7 pm'], ['21:30', 'Before bed · 9:30 pm']]) if (hhmm(x) > M + 30) opts.push([x, l]);
+  const M = nowMin(), hh = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const curAt = peekDay(d)?.c?.[`l:${t.key}`] || t.at;
+  const baseM = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? Math.max(M, slot(hhmm(curAt))) : M;
+  const opts = [[30, '+30m'], [60, '+1h'], [120, '+2h']].map(([n, l]) => [baseM + n, l]).filter(([m]) => m < 1620).map(([m, l]) => [hh(m), `${l} · ${hm(m % 1440)}`]);
+  for (const [x, l] of [['19:00', 'At 7p'], ['21:30', 'Before bed · 9:30p']]) if (slot(hhmm(x)) > M + 30) opts.push([x, l]);
+  const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
-    <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}</div>
+    <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}<label class="chip tpick">🕐 Exact time<input type="time" data-ch="tk-later-at" value="${pickVal}" aria-label="Exact time"></label></div>
     <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
 }
 ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };
+CHANGE['tk-later-at'] = el => { if (el.value && laterTo(laterFor, el.value)) closeSheet(); };
 // Later today at a time, tomorrow first thing, or skip today.
 export function laterTo(key, v) {
   const d = today(), t = key && taskBy(d, key); if (!t) return false;
@@ -1164,7 +1168,7 @@ export function laterTo(key, v) {
     if (t.kind === 'plan') { const n = addTask(addDays(d, 1), t.name, t.est, t.it.m, { ...t.it, when: 'wake', at: null }); n.from = t.it.from || d; n.moves = (t.it.moves || 0) + 1; t.it.moved = addDays(d, 1); }
     else if (t.kind === 'pg') addTask(addDays(d, 1), t.name, t.est, 'study', { when: 'wake' });
     toastAfter(`Tomorrow, first thing · ${t.name}`);
-  } else { if (!/^\d{1,2}:\d{2}$/.test(v || '')) return false; r.c[`l:${key}`] = v; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
+  } else { if (!/^\d{1,2}:\d{2}$/.test(v || '')) return false; r.c[`l:${key}`] = v; delete r.c[`ib:${key}`]; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
   stampDay(d); haptic(); commit(); return true;
 }
 // Said at once, so the tap's Undo stays on this toast (main.js adds it). Said late, it replaced the Undo toast.

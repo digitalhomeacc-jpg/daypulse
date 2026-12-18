@@ -174,7 +174,9 @@ export function markStart(d, key) {
 }
 // The step's task timer: the routine's (one for all its steps) or the task's own.
 function runStep(d, P) {
-  const x = P.steps[P.i], k = keyOf(x); if (!k) return;
+  const x = P.steps[P.i]; if (!x) return;
+  if (x.rest) { haptic('urgeBreath'); return; }
+  const k = keyOf(x); if (!k) return;
   const lt = liveTask();
   if (lt?.key === k && lt.d === d) {
     const rb = running();
@@ -250,6 +252,23 @@ export function startRun(fromKey = null, o = {}) {
   if (!begin(d, P)) return null;
   if (o.since && o.since < P.a) { P.a = o.since; P.t0 = o.since; }
   haptic(2); commit(); if (!o.quiet) open(); return P;
+}
+// Play a movable Flow group as a sequence with breathing rest countdown timers between items.
+export function startGroup(d, group, quiet = false) {
+  if (!group?.items?.length) return null;
+  const openItems = group.items.filter(it => !it.done);
+  if (!openItems.length) { toast('Everything in this group is done'); return null; }
+  const restMin = Math.max(0, Math.round(+group.restMin || 0));
+  const steps = [];
+  openItems.forEach((it, idx) => {
+    const t = taskBy(d, it.key);
+    if (t && isRoutine(t)) steps.push(...routineSteps(d, t));
+    else steps.push({ n: it.name, icon: it.icon || '•', min: Math.max(1, Math.round(+it.len || 15)), k: it.key });
+    if (restMin > 0 && idx < openItems.length - 1) steps.push({ n: 'Breathing rest', icon: '🌬', min: restMin, rest: 1 });
+  });
+  const P = { id: uid(), name: group.name || 'Focus set', icon: '📦', src: `grp:${group.id}`, steps };
+  if (!begin(d, P)) return null;
+  haptic(2); commit(); if (!quiet) open(); return P;
 }
 runner.run = startRun;
 runner.stop = () => stopRoutine();
@@ -338,8 +357,8 @@ function view() {
   return `<div class="fo pl" data-key="pl">
     <button class="fo-x" data-act="pl-close" aria-label="Close the player (it keeps running)">×</button>
     <p class="fo-k">${h(P.name.toUpperCase())} · STEP ${P.i + 1} OF ${N}</p>
-    <div class="fo-ring${st.over ? ' over' : ''}" data-pl-ring><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="trk" cx="100" cy="100" r="${R}"/><circle class="bar" data-pl-r cx="100" cy="100" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - st.frac)).toFixed(1)}"/></svg>
-      <div class="fo-c"><span class="fo-ic">${h(x.icon)}</span><b class="num" data-pl-t>${st.over ? `+${clock(s - goal)}` : clock(goal - s)}</b><small data-pl-s>${P.p ? 'Paused' : st.over ? `${x.min} min is up · Next when done` : `of ${x.min} min`}</small></div></div>
+    <div class="fo-ring${st.over ? ' over' : ''}${x.rest ? ' is-rest' : ''}" data-pl-ring><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="trk" cx="100" cy="100" r="${R}"/><circle class="bar" data-pl-r cx="100" cy="100" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - st.frac)).toFixed(1)}"/></svg>
+      <div class="fo-c"><span class="fo-ic">${h(x.icon)}</span><b class="num" data-pl-t>${st.over ? `+${clock(s - goal)}` : clock(goal - s)}</b><small data-pl-s>${P.p ? 'Paused' : st.over ? (x.rest ? 'Rest complete · Next when ready' : `${x.min} min is up · Next when done`) : x.rest ? 'Breathe slowly · let your mind reset' : `of ${x.min} min`}</small></div></div>
     <h2 class="fo-n">${h(x.n)}</h2>
     <p class="pl-nx muted" data-pl-l>${nx >= 0 ? `Next: ${h(P.steps[nx].icon)} ${h(P.steps[nx].n)} · ` : 'Last step · '}about ${dur(Math.max(1, Math.round(left / 60)))} left, done by ${hm(H)}</p>
     <div class="pl-b"><button class="btn" data-act="pl-back"${P.i ? '' : ' disabled'} aria-label="Back a step">‹</button><button class="btn" data-act="pl-skip">Skip</button><button class="btn primary" data-act="pl-next">${nx >= 0 ? '✓ Next' : '✓ Finish'}</button></div>
@@ -372,9 +391,9 @@ function tick() {
     const t = el.querySelector('[data-pl-t]'), r = el.querySelector('[data-pl-r]'), s = el.querySelector('[data-pl-s]'), ring = el.querySelector('[data-pl-ring]');
     if (t) t.textContent = st.over ? `+${clock(st.s - st.goal)}` : clock(st.goal - st.s);
     if (r) r.style.strokeDashoffset = (C * (1 - st.frac)).toFixed(1);
-    if (s) s.textContent = st.P.p ? 'Paused' : st.over ? `${st.x.min} min is up · Next when done` : `of ${st.x.min} min`;
+    if (s) s.textContent = st.P.p ? 'Paused' : st.over ? (st.x.rest ? 'Rest complete · Next when ready' : `${st.x.min} min is up · Next when done`) : st.x.rest ? 'Breathe slowly · let your mind reset' : `of ${st.x.min} min`;
     if (ring) ring.classList.toggle('over', st.over);
-    if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(2); ding(); playSfx('gong'); }
+    if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(st.x.rest ? 'urgeBreath' : 2); ding(); playSfx('gong'); }
   }
   paintBar();
 }

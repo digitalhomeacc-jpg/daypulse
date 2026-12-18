@@ -2,10 +2,10 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin, active, floorOn, floorDone } from '../core.js';
-import { CHECK, haptic, toast, openSheet, closeSheet, ICON, ii } from '../ui.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin, active, floorOn, floorDone } from '../core.js';
+import { CHECK, haptic, toast, openSheet, closeSheet, refreshSheet, ICON, ii } from '../ui.js';
 import { SCREENS, replace, push, current } from '../nav.js';
-import { ACT, app, commit } from '../act.js';
+import { ACT, CHANGE, app, commit } from '../act.js';
 import { note, related } from './kit.js';
 import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
 import { blocksOf } from './blocks.js';
@@ -17,7 +17,9 @@ import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
-import { proBar, energyStrip, inboxOf } from '../replan.js';
+import { proBar, energyStrip, inboxOf, freeGaps } from '../replan.js';
+import { groupsOf, groupedKeysOf, resolveGroup, groupRow, shiftTimeRelative } from '../groups.js';
+import { playSfx } from '../sfx.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -105,19 +107,23 @@ function timerStrip() {
 export function renderRoot() {
   const d = S.ui.flowDay || today();
   setVibe();
-  return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<button class="link" data-act="bl-add" data-d="${d}">Add</button>`)}
+  return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<span class="fl-hacts"><button class="link" data-act="grp-create" data-d="${d}">+ Group</button><button class="link" data-act="bl-add" data-d="${d}">Add</button></span>`)}
     ${timerStrip()}
     ${renderFlowBody(d).replace('<div class="ds"', '<div class="ds root"')}`;
 }
 SCREENS.flow = {
   title: p => (p?.d && p.d !== today() ? dayName(p.d) : 'Flow'),
-  action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
+  action: p => { const d = (p && p.d) || today(); return `<span class="fl-hacts"><button class="link" data-act="grp-create" data-d="${d}">+ Group</button><button class="link" data-act="bl-add" data-d="${d}">Add</button></span>`; },
   render(p = {}) { return renderFlowBody(p.d || today()); },
 };
 function renderFlowBody(d) {
   const T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
+    const r = peekDay(d);
     const B = { ...B0, ...placed(B0, lt, d) };
     const wake = B.open.filter(x => x.t.wake), tray = B.open.filter(x => !x.t.wake);
+    const gKeys = groupedKeysOf(d);
+    const grpItems = groupsOf(d).map(g => resolveGroup(d, g)).filter(rg => rg.items.length).map(rg => ({ grp: rg, at: rg.at, len: rg.totalLen, span: rg.totalLen }));
+    const soloTimed = B.timed.filter(x => !gKeys.has(x.t.key));
     // Duty: where you really were (the Duty timer's stretches, with the gaps you were away), the
     // planned shift as the frame; else the planned shift.
     const segs = pgDay(d)?.planned?.segs || [], real = d <= T ? dutySegs(d, M) : [];
@@ -126,22 +132,29 @@ function renderFlowBody(d) {
     const duty = real.length ? real.map(([a, b, live], i) => ({ duty: 1, real: 1, at: a, len: Math.max(5, b - a), live, i, n: real.length, pa, pb, st: st0,
       span: live && pb != null && pb > b ? pb - a : Math.max(5, b - a) }))
       : segs.map(([a, b]) => { const x = { duty: 1, at: a, len: b - a }; x.st = dutyState(d, x, M); return x; });
-    // PG27's study blocks, where they are (planned there; minutes done come from its timers).
-    const pgb = pgFlow(d).map(b => ({ pg: b, at: slot(toMin(b.from)), len: +b.m }));
+    // PG27's study blocks, skipping the cumulative lectures wrapper when individual lectures exist.
+    const pgTodayRec = pgToday(d);
+    const hasIndivLecs = (pgTodayRec?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+    const flowBlocks = pgFlow(d).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
+    const pgb = flowBlocks.map(b => ({ pg: b, at: slot(toMin(b.from)), len: +b.m }));
     // Your calendar (duty rosters, exams, classes): fixed blocks in the day. All-day ones on top.
     const CE = calEvents(d), cev = CE.filter(e => !e.all && !(duty.length && calKind(e) === 'duty')).map(e => ({ cal: e, at: e.at, len: e.len })), allDay = CE.filter(e => e.all);
     const bed = bedMin(), bedM = bed < 240 ? bed + 1440 : bed;
-    // PG27 today's lectures/revisions/mistakes: timed ones sit at their time; untimed open ones fill free gaps so the evening doesn't look empty.
-    const pgi = [], pgTodayRec = pgToday(d);
+    // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed open fill free gaps.
+    const pgi = [];
     if (pgTodayRec?.items?.length) {
       const pinnedPg = new Set([...B0.timed, ...B0.open].map(x => x.t.it?.pg).filter(Boolean));
-      const pgItemsList = pgTodayRec.items.filter(it => it?.k && it.kind !== 'blk' && !pinnedPg.has(it.k) && !peekDay(d)?.c?.[`x:pg:${it.k}`]);
+      const pgItemsList = pgTodayRec.items.filter(it => it?.k && it.kind !== 'blk' && !pinnedPg.has(it.k) && !r?.c?.[`x:pg:${it.k}`]);
       const pgTimed = [];
-      let flowLecLeft = pgFlow(d).filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
+      let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
       const pgUntimed = [];
       for (const it of pgItemsList) {
+        const k = `pg:${it.k}`, movedAt = r?.c?.[`l:${k}`], inInbox = !!r?.c?.[`ib:${k}`];
+        if (inInbox || gKeys.has(k)) continue;
         const est = Math.max(10, Math.round(+it.m || 30));
-        if (it.at && /^\d{1,2}:\d{2}/.test(it.at)) {
+        if (movedAt && /^\d{1,2}:\d{2}/.test(movedAt)) {
+          pgTimed.push({ pgItem: it, at: slot(toMin(movedAt)), len: est, moved: true });
+        } else if (it.at && /^\d{1,2}:\d{2}/.test(it.at)) {
           const at = slot(toMin(it.at));
           if (!pgb.some(y => Math.abs(y.at - at) <= 5 && Math.abs(y.len - est) <= 10)) pgTimed.push({ pgItem: it, at, len: est });
         } else if (!it.done) {
@@ -155,7 +168,7 @@ function renderFlowBody(d) {
       pgi.push(...pgTimed);
       if (pgUntimed.length) {
         const startCur = isT ? Math.ceil((M + 2) / 5) * 5 : 9 * 60;
-        const busy = [...B.timed, ...duty.filter(x => x.st.s !== 'miss' && x.st.s !== 'leave'), ...pgb, ...cev, ...pgTimed]
+        const busy = [...soloTimed, ...grpItems, ...duty.filter(x => x.st.s !== 'miss' && x.st.s !== 'leave'), ...pgb, ...cev, ...pgTimed]
           .filter(y => !y.done).map(y => [y.at, y.at + (y.span || y.len)]).sort((p, q) => p[0] - q[0]);
         const gaps = []; let cur = startCur;
         for (const [ba, bb] of busy) {
@@ -199,7 +212,7 @@ function renderFlowBody(d) {
       else o.push(x);
       return o;
     }, []);
-    const L = [...B.timed, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
+    const L = [...soloTimed, ...grpItems, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
     const cur = isT ? (L.find(x => x.t && (lt?.key === x.t.key || routineOwns(x.t.key))) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && !routineProgress(d, x.t)?.settled && x.v?.s !== 'miss' && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done && !routineProgress(d, x.t)?.settled) : null)) : null;
@@ -233,7 +246,7 @@ function renderFlowBody(d) {
       if (dCur || (x.blk && x.live && isT && !nowPut)) nowPut = true;
       // So does an event from your calendar going on now (a class, a meeting).
       if (x.cal && isT && !nowPut && M >= x.at && M < x.at + x.len) nowPut = true;
-      out.push(x.duty ? dutyRow(d, x, M, dCur) : x.blk ? blkRow(d, x) : x.pg ? pgRow(d, x, M) : x.pgItem ? pgItemRow(d, x, M) : x.cal ? calRow(d, x, M) : item(d, x, M, cur, lt, P));
+      out.push(x.grp ? groupRow(d, x.grp, M) : x.duty ? dutyRow(d, x, M, dCur) : x.blk ? blkRow(d, x) : x.pg ? pgRow(d, x, M) : x.pgItem ? pgItemRow(d, x, M) : x.cal ? calRow(d, x, M) : item(d, x, M, cur, lt, P));
       if (!off) end = Math.max(end ?? 0, x.at + (x.span || x.len));
     }
     if (!nowPut) { flushScr(M); out.push(nowRow(L.length ? 'the plan is behind you' : '')); }
@@ -263,6 +276,7 @@ function renderFlowBody(d) {
 // waking day), now as a teal line. Tap a piece to glide the list to it.
 const DS0 = 240, DSW = 1440;
 function stripOf(x) {
+  if (x.grp) return [`fl-grp-${x.grp.g.id}`, '#4cc9c0', x.grp.items.length > 0 && x.grp.doneCount === x.grp.items.length];
   if (x.t) return [`fl-${x.t.key}`, colorOf(x.t), x.done];
   if (x.blk) { const m = moment(x.blk.c); return [`fl-b-${x.blk.id}`, m?.color || 'var(--accent)', 1]; }
   if (x.duty) return [`fl-duty-${x.at}`, '#f97316', 0];
@@ -334,11 +348,103 @@ function pgRow(d, x, M) {
     <div class="fl-b"><a class="fl-n" href="${pgUrl(`blk:${b.id}`)}"><b>${h(b.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(b.m)}${lab ? ` · ${lab}` : ''}${b.what ? ` · ${h(b.what)}` : ''} · <span class="faint">PG27</span></small></a></div><span></span></div>`;
 }
 function pgItemRow(d, x, M) {
-  const it = x.pgItem, a = x.at, e = a + x.len, isT = d === today();
+  const it = x.pgItem, a = x.at, e = a + x.len, isT = d === today(), k = `pg:${it.k}`;
   const s = it.done ? 'done' : isT && M >= a && M < e ? 'now' : '';
-  return `<div class="fl-i fl-pg ${s === 'done' ? 's-done' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pgi-${h(it.k)}"><div class="fl-tm num">${hm(a)}<small>${hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${PGC[it.kind] || '#3b82f6'};height:${pillH(x.len)}px">${it.done ? '<i class="fl-fill" style="height:100%"></i>' : ''}<span>${PGI[it.kind] || '📚'}</span></div>
-    <div class="fl-b"><a class="fl-n" href="${pgUrl(it.k)}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.auto ? ' · unscheduled' : ''} · <span class="faint">PG27</span></small></a></div><span></span></div>`;
+  return `<div class="fl-i fl-pg ${s === 'done' ? 's-done' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pgi-${h(it.k)}">
+    <button class="fl-tm num" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}" aria-label="Edit time for ${h(it.t || 'Study')}">${hm(a)}<small>${hm(e % 1440)}</small></button>
+    <div class="fl-p fl-pv" style="--c:${PGC[it.kind] || '#3b82f6'};height:${pillH(x.len)}px">${it.done ? '<i class="fl-fill" style="height:100%"></i>' : ''}<span>${PGI[it.kind] || '📚'}</span></div>
+    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : x.auto ? ' · unscheduled' : ''} · <span class="faint">PG27</span></small></button></div>
+    <a class="fl-ext" href="${pgUrl(it.k)}" aria-label="Open ${h(it.t || 'Study')} in PG27">↗</a>
+  </div>`;
 }
+let PGK = null; // { d, pk, key, fallbackAt }
+function pgSheetCur() {
+  if (!PGK) return null;
+  const it = (pgToday(PGK.d)?.items || []).find(x => x?.k === PGK.pk);
+  if (!it) return null;
+  const r = peekDay(PGK.d), raw = r?.c?.[`l:${PGK.key}`] || it.at;
+  const at = raw && /^\d{1,2}:\d{2}/.test(raw) ? slot(toMin(raw)) : PGK.fallbackAt;
+  const len = Math.max(10, Math.round(+it.m || 30));
+  return { ...PGK, it, at, len, hasExplicit: !!(raw && /^\d{1,2}:\d{2}/.test(raw)) };
+}
+function pgSheetView() {
+  const c = pgSheetCur(); if (!c) return '';
+  const { d, it, at, len, key } = c, end = at != null ? at + len : null;
+  return `<div class="tm-h"><span class="tm-ic">${PGI[it.kind] || '📚'}</span><div class="grow"><h3>${h(it.t || 'Study')}</h3><p class="sh-sub num">${dayWord(d)} · ${at != null ? `${hm(at)}–${hm(end % 1440)}` : 'Unscheduled'} · ${dur(len)}${it.s ? ` · ${h(it.s)}` : ''} · PG27</p></div></div>
+    <div class="lbl bl-lbl"><span>Schedule</span></div>
+    <div class="card flush tm-list">
+      <div class="row bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">${at != null ? `Starts ${hm(at)}` : 'No time set'}</div></span>
+        <div class="bl-sched-b">
+          ${at != null ? `<button class="btn sm" data-act="fl-pg-shift" data-v="-1">↑ Earlier</button><button class="btn sm" data-act="fl-pg-shift" data-v="1">↓ Later</button><button class="btn sm" data-act="fl-pg-nudge" data-v="-15">−15m</button><button class="btn sm" data-act="fl-pg-nudge" data-v="15">+15m</button>` : ''}
+          <label class="btn sm tpick">Pick<input type="time" data-ch="fl-pg-at" value="${at != null ? toHM(at % 1440) : ''}" aria-label="Time"></label>
+          <button class="btn sm" data-act="fl-pg-nextgap">Next gap</button>
+        </div>
+      </div>
+      <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>
+      <button class="row" data-act="fl-pg-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>
+      <a class="row" href="${pgUrl(it.k)}"><span class="em">↗</span><span class="grow"><div class="t">Open in PG27</div></span><span class="faint">›</span></a>
+    </div>`;
+}
+function movePgTime(c, toHMVal) {
+  const { d, key } = c, r = day(d); r.c ||= {};
+  const was = { l: r.c[`l:${key}`], ib: r.c[`ib:${key}`] };
+  r.c[`l:${key}`] = toHMVal;
+  delete r.c[`ib:${key}`];
+  stampDay(d);
+  return () => {
+    const R = day(d);
+    if (was.l === undefined) delete R.c[`l:${key}`]; else R.c[`l:${key}`] = was.l;
+    if (was.ib === undefined) delete R.c[`ib:${key}`]; else R.c[`ib:${key}`] = was.ib;
+    stampDay(d); commit(); if (PGK) refreshSheet();
+  };
+}
+ACT['fl-pg-open'] = el => {
+  const d = el.dataset.d || today(), key = el.dataset.k || '', pk = key.startsWith('pg:') ? key.slice(3) : key;
+  PGK = { d, pk, key: `pg:${pk}`, fallbackAt: el.dataset.at != null ? +el.dataset.at : null };
+  haptic(); openSheet(pgSheetView, { cls: 'tm', onClose: () => { PGK = null; } });
+};
+CHANGE['fl-pg-at'] = el => {
+  const c = pgSheetCur(); if (!c || !el.value) return;
+  const undo = movePgTime(c, el.value);
+  playSfx('tick'); haptic(); commit(); refreshSheet();
+  toast(`${c.it.t || 'Study'} · ${hm(toMin(el.value))}`, undo);
+};
+ACT['fl-pg-nudge'] = el => {
+  const c = pgSheetCur(); if (!c || c.at == null) return;
+  const toM = ((c.at + +el.dataset.v) % 1440 + 1440) % 1440, to = toHM(toM);
+  const undo = movePgTime(c, to);
+  playSfx('tick'); haptic(); commit(); refreshSheet();
+  toast(`${c.it.t || 'Study'} · ${hm(toM)}`, undo);
+};
+ACT['fl-pg-shift'] = el => {
+  const c = pgSheetCur(); if (!c || c.at == null) return;
+  const toM = shiftTimeRelative(c.d, c.key, +el.dataset.v, c.at, c.len), to = toHM(toM % 1440);
+  const undo = movePgTime(c, to);
+  playSfx('tick'); haptic(); commit(); refreshSheet();
+  toast(`${c.it.t || 'Study'} · ${hm(toM % 1440)}`, undo);
+};
+ACT['fl-pg-nextgap'] = () => {
+  const c = pgSheetCur(); if (!c) return;
+  const gaps = freeGaps(c.d, c.len); const alt = gaps.length ? gaps : freeGaps(c.d, 5);
+  if (!alt.length) { toast('No free gap left before lights out'); return; }
+  const atMin = alt[0][0], to = toHM(atMin % 1440);
+  const undo = movePgTime(c, to);
+  haptic(2); commit(); refreshSheet();
+  toast(`${c.it.t || 'Study'} → ${hm(atMin % 1440)}`, undo);
+};
+ACT['fl-pg-inbox'] = () => {
+  const c = pgSheetCur(); if (!c) return;
+  const { d, key, it } = c, r = day(d); r.c ||= {};
+  const was = { l: r.c[`l:${key}`], ib: r.c[`ib:${key}`] };
+  delete r.c[`l:${key}`]; r.c[`ib:${key}`] = 1;
+  stampDay(d); haptic(); commit(); closeSheet();
+  toast(`Moved to Inbox · ${it.t || 'Study'}`, () => {
+    const R = day(d);
+    if (was.l === undefined) delete R.c[`l:${key}`]; else R.c[`l:${key}`] = was.l;
+    if (was.ib === undefined) delete R.c[`ib:${key}`]; else R.c[`ib:${key}`] = was.ib;
+    stampDay(d); commit();
+  });
+};
 // An event from your calendar: fixed, in its calendar's colour; duty and exams marked.
 function calRow(d, x, M) {
   const e = x.cal, a = x.at, z = a + x.len, isT = d === today(), k = calKind(e);
@@ -425,7 +531,7 @@ function item(d, x, M, cur, lt, P) {
   const frac = prog ? prog.done / prog.total : 0;
   const fill = done && !took ? '<i class="fl-fill" style="height:100%"></i>' : took ? fillOf(took, len) : partial ? fillOf(frac * len, len) : '';
   return `<div class="fl-i ${st}${isCur ? ' fl-cur' : ''}${live ? ' live' : ''}" data-key="fl-${h(k)}">
-    <div class="fl-tm num">${at != null ? `${hm(at)}<small>${hm(endM % 1440)}</small>` : '☀️'}</div>
+    <button class="fl-tm num" data-act="bl-open" data-k="${h(k)}" data-d="${d}" aria-label="Edit time for ${h(t.name)}">${at != null ? `${hm(at)}<small>${hm(endM % 1440)}</small>` : '☀️'}</button>
     <div class="fl-p fl-pv" style="--c:${colorOf(t)};height:${pillH(len)}px">${fill}<span>${h(taskIcon(t))}</span>${playingHere ? '<i class="fl-pulse"></i>' : ''}${overOf(took, len)}</div>
     <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${partPill}${steps}${ordTxt(d, t, at, done)}</small></button>
       ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done && !settledPart && !allSk && v !== 'miss' ? curBox(d, x, M, lt, P, len) : ''}</div>
@@ -504,7 +610,7 @@ ACT['fl-nowgo'] = () => { haptic(); document.querySelector('#view .fl-cur, #view
 function blkRow(d, x) {
   const b = x.blk, m = moment(b.c), a = x.at, e = a + x.len, span = `${hm(a)}–${x.live ? 'now' : hm(e % 1440)} · ${dur(x.len)}`;
   const name = m ? showName(m) : b.c, ic = m?.icon || '⏱', col = m?.color || 'var(--accent)';
-  return `<div class="fl-i s-done${x.live ? ' fl-cur live' : ''}" data-key="fl-b-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${col};height:${pillH(x.len)}px"><i class="fl-fill" style="height:100%"></i><span>${h(ic)}</span>${x.live ? '<i class="fl-pulse"></i>' : ''}</div>
+  return `<div class="fl-i s-done${x.live ? ' fl-cur live' : ''}" data-key="fl-b-${h(b.id)}"><button class="fl-tm num" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}" aria-label="Edit time for ${h(name)}">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></button><div class="fl-p fl-pv" style="--c:${col};height:${pillH(x.len)}px"><i class="fl-fill" style="height:100%"></i><span>${h(ic)}</span>${x.live ? '<i class="fl-pulse"></i>' : ''}</div>
     <div class="fl-b"><button class="fl-n" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}"><b>${h(b.src === 'ck' && b.note ? b.note : name)}</b><small>${b.src === 'ck' && b.note ? `${h(name)} · ${span}` : `${span}${b.note ? ` · ${h(b.note)}` : ''}`}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></button></div>
     <button class="fl-ck" data-act="fl-blk-del" data-id="${h(b.id)}"${x.ids ? ` data-ids="${h(x.ids.join(','))}"` : ''} aria-label="Delete ${h(name)}" title="Delete">×</button></div>`;
 }

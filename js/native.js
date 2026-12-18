@@ -18,7 +18,7 @@ import { pace } from './views/quit.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
-import { pgDay, pgFlow } from './pg27.js';
+import { pgDay, pgFlow, pgToday } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun, stopRoutine, routineOwns } from './player.js';
 import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
@@ -196,6 +196,7 @@ function glance(t) {
     const r = peekDay(t), lt = liveTask(), rows = [];
     const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
     for (const x of tasksOn(t)) {
+      if (r?.c?.[`ib:${x.key}`]) continue;
       const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
       const rt = (out.rt || []).find(y => y.k === x.key); let m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
       // Done (or going) late: the row sits where it really happened, as in Flow.
@@ -210,10 +211,11 @@ function glance(t) {
       const ms = r?.c?.[`v:${x.key}`] === 'miss' && nowMin() >= a ? 1 : 0;
       rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ...(ms ? { ms: 1 } : {}), ty: rt ? 'r' : isPg ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(isPg ? { pk: pgFocusKind(x.pg) } : {}) });
     }
-    // PG27's scheduled study blocks from its day plan (never ideal-day placeholders).
+    // PG27's scheduled study blocks from its day plan (skip cumulative lectures wrapper when individual lectures exist).
     const PGFI = { lectures: '🎬', revision: '🔁', anki: '🃏', qbank: '❓', pyq: '📜', notes: '📝' };
     const PGFK = { anki: 'anki', qbank: 'qbank', pyq: 'pyq', notes: 'notes' };
-    const flowBlocks = pgFlow(t);
+    const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+    const flowBlocks = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
     for (const b of flowBlocks) {
       const a = slot(mm(b.from)), m = Math.max(5, Math.round(+b.m || 30)), got = Math.round(+b.got || 0), ok = got >= m * 0.8 ? 1 : 0;
       if (rows.some(y => y.ty === 'pg' && Math.abs(y.a - a) <= 5 && Math.abs(y.m - m) <= 10)) continue;
@@ -233,7 +235,7 @@ function glance(t) {
     const untimedPg = [];
     for (const x of tasksOn(t)) {
       if (!(x.kind === 'pg' || (x.kind === 'plan' && x.it.pg))) continue;
-      if (r?.c?.[`l:${x.key}`] || x.at || isDone(t, x.key) || r?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
+      if (r?.c?.[`ib:${x.key}`] || r?.c?.[`l:${x.key}`] || x.at || isDone(t, x.key) || r?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
       const est = Math.max(5, Math.round(+x.est || 30));
       if ((x.pg?.kind || 'new') === 'new' && flowLecLeft >= Math.min(15, est * 0.5)) {
         flowLecLeft = Math.max(0, flowLecLeft - est);

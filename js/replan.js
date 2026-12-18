@@ -4,7 +4,7 @@
 // Private things (the vault, private names) never enter a plan, a preview or the AI prompt.
 import { S, h, today, addDays, peekDay, day, stampDay, nowMin, hm, dur, slot, plural, modeOf, fmtDay } from './core.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic } from './ui.js';
-import { ACT, commit } from './act.js';
+import { ACT, CHANGE, commit } from './act.js';
 import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine, routineStepCounts } from './tasks.js';
 import { pgDay, pgFlow, pgToday, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { ideal, dutyOf, lightsOutFor, wakeFor } from './ideal.js';
@@ -41,13 +41,14 @@ export function pool(d) {
     if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
     if (t.kind === 'pg' && (!t.pg || t.pg.kind === 'blk' || t.pg.done)) continue;
     if (isPriv(t.name) || isDone(d, t.key) || r?.c?.[`x:${t.key}`] || routineStepCounts(d, t)?.settled) continue;
-    const raw = r?.c?.[`l:${t.key}`] || t.at, at = slot(toMin(raw));
+    const inInbox = !!r?.c?.[`ib:${t.key}`];
+    const raw = inInbox ? null : (r?.c?.[`l:${t.key}`] || t.at), at = slot(toMin(raw));
     const est = Math.max(5, Math.min(240, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
     const run = lt?.key === t.key && lt.d === d;
     const len = Math.max(5, est - Math.round(tookOf(d, t.key) || 0));
     const pg = t.kind === 'pg' || !!t.it.pg;
-    const fixed = MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '';
-    out.push({ t, key: t.key, name: t.name, icon: taskIcon(t), at, len, run, pg, pgk: t.kind === 'pg' ? t.pg.k : null, star: !!(t.it.star || t.it.pin), fixed, tier: t.it.star || t.it.pin ? 0 : pg ? 1 : 2 });
+    const fixed = inInbox ? '' : (MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '');
+    out.push({ t, key: t.key, name: t.name, icon: taskIcon(t), at, len, run, pg, pgk: t.kind === 'pg' ? t.pg.k : null, inInbox, star: !!(t.it.star || t.it.pin), fixed, tier: t.it.star || t.it.pin ? 0 : pg ? 1 : 2 });
   }
   return out;
 }
@@ -57,7 +58,9 @@ function anchorsOf(d, from, P) {
   const A = [], add = (a, b, x) => { if (b > from && b > a) A.push({ ...x, a: Math.max(a, from), b, a0: a }); };
   const segs = dutySegs(d);
   for (const [a, b] of segs) add(a - PRE, b + POST, { kind: 'duty', icon: '🩺', name: 'Duty', sub: `${hm(a)}–${hm(b)} + buffers` });
+  const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
   for (const b of pgFlow(d)) {
+    if (hasIndivLecs && b.kind === 'lectures') continue;
     if ((+b.got || 0) >= (+b.m || 0) * 0.8) continue;
     const a = slot(toMin(b.from)); if (a == null) continue;
     add(a, a + Math.round(+b.m), { kind: 'pg', icon: '📚', name: b.t || 'PG27 study' });
@@ -99,7 +102,7 @@ export function freeGaps(d, min = 10) {
   const busy = [...anchorsOf(d, from, P), ...P.filter(x => !x.fixed && !x.run && x.at != null && x.at + x.len > from).map(x => ({ a: x.at, b: x.at + need(x) }))];
   return gapsOf(busy, from, to).filter(([a, b]) => b - a >= min);
 }
-export const inboxOf = d => pool(d).filter(x => x.at == null && !x.fixed && !x.run).sort((p, q) => p.tier - q.tier);
+export const inboxOf = d => pool(d).filter(x => (x.at == null && !x.fixed && !x.run) || x.inInbox).sort((p, q) => p.tier - q.tier);
 
 /* ---------- 1. Replan ---------- */
 export function buildReplan(d = today()) {
@@ -238,16 +241,23 @@ function snap(ds) {
   const S0 = ds.map(x => [x, S.days[x] ? JSON.parse(JSON.stringify(S.days[x])) : null]);
   return () => { for (const [x, v] of S0) { S.days[x] = v || { t: 0, mode: S.settings.mode, c: {} }; stampDay(x); } commit(); toast('Put back as it was'); };
 }
-// Give one thing a time on day d: a to-do gets the day's time; a PG27 item is pinned as a to-do.
+// Give one thing a time on day d: clears any Inbox flag and sets its time cleanly without duplicating PG27 items.
 function place(d, x, at) {
   const r = day(d); r.c ||= {};
-  if (x.pgk) addTask(d, x.name, x.len, 'study', { at: toHM(at % 1440), pg: x.pgk });
-  else r.c[`l:${x.key}`] = toHM(at % 1440);
+  const hmStr = toHM(at % 1440);
+  delete r.c[`ib:${x.key}`];
+  if (x.key.startsWith('t:')) {
+    const it = (r.tasks || []).find(y => `t:${y.id}` === x.key);
+    if (it) { it.at = hmStr; delete it.when; delete r.c[`l:${x.key}`]; } else r.c[`l:${x.key}`] = hmStr;
+  } else {
+    r.c[`l:${x.key}`] = hmStr;
+  }
 }
 // Off to the next day: a one-off moves (same id, history and all) and waits for the morning; a
 // repeat is skipped today; a PG27 item comes along as a study to-do.
 function later(d, x) {
   const r = day(d), nx = addDays(d, 1); r.c ||= {};
+  delete r.c[`ib:${x.key}`];
   if (x.key.startsWith('t:')) { const t = moveTask(d, x.key.slice(2), nx); if (t) { delete t.at; t.when = 'wake'; t.moves = (t.moves || 0) + 1; } }
   else if (x.pgk) { r.c[`x:${x.key}`] = 1; addTask(nx, x.name, x.len, 'study', { when: 'wake' }); }
   else r.c[`x:${x.key}`] = 1;
@@ -289,11 +299,18 @@ function slotView() {
   const s = slotFor; if (!s) return '';
   const x = inboxOf(s.d).find(y => y.key === s.key); if (!x) return '<p class="lead">Already placed.</p>';
   const G = freeGaps(s.d, 5), fit = G.filter(([a, b]) => b - a >= need(x)), small = G.filter(([a, b]) => b - a < need(x));
-  return `<div class="px-sh"><h3>${h(x.icon)} ${h(x.name)}</h3><p class="lead">${dur(x.len)}${x.pg && sprints(x.len) ? ` · ${sprints(x.len)}` : ''}${x.star ? ' · ★ important' : ''}. Pick a free gap ${dayLab(s.d)}.</p>
+  const best = fit[0] || G[0];
+  const defT = toHM((best ? best[0] : startOf(s.d)) % 1440);
+  return `<div class="px-sh"><h3>${h(x.icon)} ${h(x.name)}</h3><p class="lead">${dur(x.len)}${x.pg && sprints(x.len) ? ` · ${sprints(x.len)}` : ''}${x.star ? ' · ★ important' : ''}. Place back on Flow ${dayLab(s.d)}.</p>
+    <div class="px-btns" style="margin-bottom:10px">
+      ${best ? `<button class="btn primary" data-act="px-slotat" data-at="${best[0]}">⚡ Next free gap (${hm(best[0])})</button>` : ''}
+      <label class="btn tpick">🕐 Pick exact time<input type="time" data-ch="px-slot-time" value="${defT}" aria-label="Pick exact time"></label>
+      <button class="btn" data-act="px-slot-grp">📦 Add to group</button>
+    </div>
     <div class="lbl">Free gaps</div>
     ${fit.length ? `<div class="px-gaps">${fit.map(g => `<button class="px-g num" data-act="px-slotat" data-at="${g[0]}">${gapTxt(g)}</button>`).join('')}</div>` : `<p class="hint">No gap ${dayLab(s.d)} is ${dur(need(x))} long${small.length ? `; the biggest is ${dur(Math.max(...small.map(([a, b]) => b - a)))}` : ''}.</p>`}
     ${small.length && fit.length ? `<p class="faint small">${plural(small.length, 'smaller gap')} skipped.</p>` : ''}
-    <div class="px-btns">${s.d === today() ? `<button class="btn primary" data-act="px-now">▶ Start now</button>` : ''}<button class="btn" data-act="px-tmr">→ Move to ${dayLab(addDays(s.d, 1))}</button></div>
+    <div class="px-btns">${s.d === today() ? `<button class="btn" data-act="px-now">▶ Start now</button>` : ''}<button class="btn" data-act="px-tmr">→ Move to ${dayLab(addDays(s.d, 1))}</button></div>
   </div>`;
 }
 export function openSlot(d, key) { slotFor = { d, key }; openSheet(slotView, { cls: 'px-sheet', onClose: () => { slotFor = null; } }); }
@@ -302,6 +319,17 @@ ACT['px-slotat'] = el => {
   const s = slotFor, x = s && inboxOf(s.d).find(y => y.key === s.key); if (!x) return;
   const undo = snap([s.d]); place(s.d, x, +el.dataset.at); stampDay(s.d); closeSheet(); haptic(2); commit();
   toast(`${x.name} · ${hm(+el.dataset.at)}`, undo);
+};
+CHANGE['px-slot-time'] = el => {
+  const s = slotFor, x = s && inboxOf(s.d).find(y => y.key === s.key); if (!x || !el.value) return;
+  const at = slot(toMin(el.value)); if (at == null) return;
+  const undo = snap([s.d]); place(s.d, x, at); stampDay(s.d); closeSheet(); haptic(2); commit();
+  toast(`${x.name} · ${hm(at % 1440)}`, undo);
+};
+ACT['px-slot-grp'] = () => {
+  const s = slotFor; if (!s) return;
+  closeSheet();
+  setTimeout(() => import('./groups.js').then(m => m.openAddToGroup(s.d, s.key)), 220);
 };
 ACT['px-now'] = el => { const s = slotFor; if (!s) return; closeSheet(); ACT['tk-go']?.({ dataset: { k: s.key } }, el); };
 ACT['px-tmr'] = () => {

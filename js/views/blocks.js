@@ -84,8 +84,8 @@ const LAB = { part: '◐ In progress', ok: '✓ On time', late: '⏰ Late', miss
 export function blocksOf(d) {
   const dp = dayPlan(d), r = peekDay(d);
   const L = dp.items.filter(x => isPlan(x.t) && !r?.c?.[`x:${x.t.key}`]);
-  const timed = L.filter(x => x.at != null).map(x => ({ ...x, v: verdict(d, x), len: Math.max(10, x.est || 30) })).sort((a, b) => a.at - b.at);
-  const open = L.filter(x => x.at == null);
+  const timed = L.filter(x => x.at != null && !r?.c?.[`ib:${x.t.key}`]).map(x => ({ ...x, v: verdict(d, x), len: Math.max(10, x.est || 30) })).sort((a, b) => a.at - b.at);
+  const open = L.filter(x => x.at == null || !!r?.c?.[`ib:${x.t.key}`]);
   const n = k => timed.filter(x => x.v.s === k).length;
   const judged = n('ok') + n('late') + n('miss');
   const lates = timed.filter(x => x.v.s === 'late' && x.v.late).map(x => x.v.late);
@@ -265,7 +265,9 @@ function sheet() {
   // 6. Compact Unified Schedule & Reschedule Strip
   const schedHtml = `<div class="lbl bl-lbl"><span>Schedule</span></div><div class="card flush tm-list" data-key="bl-acts">
     <div class="row bl-sched" data-key="bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">${x.at != null ? `Starts ${hm(x.at)}` : 'No time set'}</div></span>
-      <div class="bl-sched-b">${x.at != null ? `<button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button>` : ''}<label class="btn sm tpick">Pick<input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label>${d >= T ? '<button class="btn sm" data-act="bl-nextgap">Next gap</button>' : ''}</div></div>
+      <div class="bl-sched-b">${x.at != null ? `<button class="btn sm" data-act="bl-shift" data-v="-1" aria-label="Move earlier">↑ Earlier</button><button class="btn sm" data-act="bl-shift" data-v="1" aria-label="Move later">↓ Later</button><button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button>` : ''}<label class="btn sm tpick">Pick<input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label>${d >= T ? '<button class="btn sm" data-act="bl-nextgap">Next gap</button>' : ''}</div></div>
+    ${!done && d >= T ? `<button class="row" data-act="grp-add-for" data-k="${h(k)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>` : ''}
+    ${x.at != null && !done && d >= T ? '<button class="row" data-act="bl-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>' : ''}
     ${t.kind === 'plan' && !done ? '<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Move to tomorrow</div></span><span class="faint">›</span></button>' : ''}
     ${t.kind === 'repeat' && d === T && !done && !prog?.settled ? '<button class="row" data-act="bl-skip-today"><span class="em">⏭</span><span class="grow"><div class="t">Skip today</div></span><span class="faint">›</span></button>' : ''}
     <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Edit task / repeat settings</div></span><span class="faint">›</span></button>
@@ -462,7 +464,8 @@ ACT['bl-man-save'] = () => {
 function movePlannedTime(c, to) {
   const { d, x } = c, r = day(d), k = x.t.key;
   const it = x.t.kind === 'plan' ? (r.tasks || []).find(y => y.id === x.t.it.id) : null;
-  const was = { at: it?.at, when: it?.when, l: r.c[`l:${k}`], v: r.c[`v:${k}`], vm: r.c[`vm:${k}`] };
+  const was = { at: it?.at, when: it?.when, l: r.c[`l:${k}`], ib: r.c[`ib:${k}`], v: r.c[`v:${k}`], vm: r.c[`vm:${k}`] };
+  delete r.c[`ib:${k}`];
   if (it) { it.at = to; delete it.when; delete r.c[`l:${k}`]; } else r.c[`l:${k}`] = to;
   // Preserve real logged progress and verdicts; only clear a stale 'miss' when moved ahead today.
   if (r.c[`v:${k}`] === 'miss' && d === today() && slot(hhmm(to)) > nowMin()) {
@@ -473,7 +476,7 @@ function movePlannedTime(c, to) {
     const R = day(d), I = it && (R.tasks || []).find(y => y.id === x.t.it.id);
     const put = (o, f, val) => { if (val === undefined) delete o[f]; else o[f] = val; };
     if (I) { put(I, 'at', was.at); put(I, 'when', was.when); }
-    put(R.c, `l:${k}`, was.l); put(R.c, `v:${k}`, was.v); put(R.c, `vm:${k}`, was.vm);
+    put(R.c, `l:${k}`, was.l); put(R.c, `ib:${k}`, was.ib); put(R.c, `v:${k}`, was.v); put(R.c, `vm:${k}`, was.vm);
     stampDay(d); commit(); if (K) refreshSheet();
   };
 }
@@ -490,6 +493,34 @@ ACT['bl-nudge'] = el => {
   const undo = movePlannedTime(c, to);
   playSfx('tick'); haptic(); commit(); refreshSheet();
   toast(`${c.x.t.name} · ${hm(hhmm(to))}`, undo);
+};
+ACT['bl-shift'] = el => {
+  const c = cur(); if (!c || c.x.at == null) return;
+  const dir = +el.dataset.v, len = Math.max(10, c.x.est || 30);
+  import('../groups.js').then(m => {
+    const toM = m.shiftTimeRelative(c.d, c.key, dir, c.x.at, len);
+    const to = toHM(toM % 1440);
+    const undo = movePlannedTime(c, to);
+    playSfx('tick'); haptic(); commit(); refreshSheet();
+    toast(`${c.x.t.name} · ${hm(toM % 1440)}`, undo);
+  });
+};
+ACT['bl-inbox'] = () => {
+  const c = cur(); if (!c) return;
+  const { d, x, key } = c, r = day(d);
+  const it = x.t.kind === 'plan' ? (r.tasks || []).find(y => y.id === x.t.it.id) : null;
+  const was = { at: it?.at, when: it?.when, l: r.c[`l:${key}`], ib: r.c[`ib:${key}`] };
+  if (it) { delete it.at; delete it.when; }
+  delete r.c[`l:${key}`];
+  r.c[`ib:${key}`] = 1;
+  stampDay(d); haptic(); commit(); closeSheet();
+  toast(`Moved to Inbox · ${x.t.name}`, () => {
+    const R = day(d), I = it && (R.tasks || []).find(y => y.id === x.t.it.id);
+    const put = (o, f, val) => { if (val === undefined) delete o[f]; else o[f] = val; };
+    if (I) { put(I, 'at', was.at); put(I, 'when', was.when); }
+    put(R.c, `l:${key}`, was.l); put(R.c, `ib:${key}`, was.ib);
+    stampDay(d); commit();
+  });
 };
 ACT['bl-nextgap'] = () => {
   const c = cur(); if (!c) return;
