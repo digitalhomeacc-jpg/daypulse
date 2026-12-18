@@ -53,6 +53,7 @@ import { autoTag, reviewBuilt } from './guess.js';
 import { APP_VERSION } from './version.js';
 import * as motion from './motion.js';
 import * as nav from './nav.js';
+import { mountCharts } from './charts.js';
 
 const TABS = [['today', 'Today', ICON.today], ['flow', 'Flow', ICON.map], ['control', 'Control', ICON.control], ['health', 'Body', ICON.health]];
 const VIEWS = { today: todayV.render, flow: flowV.renderRoot, control: controlV.render, health: healthV.render };
@@ -77,8 +78,10 @@ function render() {
   if (m && old) motion.page(m, old, oldY);
   paintTabs(); refreshSheet(); tick(); paintBar(); paintChrome();
   extra.badge(); extra.checkAch(); motion.countUp(view);
+  mountCharts(view);
 }
 app.render = () => { if (!raf) raf = requestAnimationFrame(render); };
+try { window.matchMedia?.('(min-width: 760px)')?.addEventListener?.('change', () => app.render()); } catch { /* older Safari */ }
 const scrolls = {};
 app.go = tab => {
   tab = nav.canonTab(tab);

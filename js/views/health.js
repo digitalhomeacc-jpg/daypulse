@@ -1,6 +1,6 @@
 // Health & Fuel: a 0–100 Recovery Readiness score from the Watch + PG27, Apple Watch metrics,
 // hydration, a 1-tap high-protein food logger, and a 14-day weight trend.
-import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, floorDone, floorOn, chk, countOn, peekDay, touch } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, floorDone, floorOn, chk, countOn, peekDay, touch, tracked } from '../core.js';
 import { ring, bar, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { playSfx } from '../sfx.js';
@@ -12,13 +12,14 @@ import { kcalGoal, paceVerdict, sessions7, setsOn, nextPlan, gymOn, addSet, delS
 import { startRest } from '../rest.js';
 import { PG27_PATH } from '../config.js';
 import { studyWeek, reviewDue } from '../coach.js';
-import { score, scoreTone } from '../analysis.js';
+import { score, scoreTone, fx, SD, PG } from '../analysis.js';
 import { paint } from '../ledger.js';
 import { topBar } from './today.js';
 import { openEditor } from './editor.js';
 import { openStudio, openSettings, openCloud, openData } from './settings.js';
 import { measHist } from './build.js';
 import { stepsSrc } from '../tasks.js';
+import { renderScrubChart } from '../charts.js';
 
 /* ---------- readiness ---------- */
 function baseline(d, f) { const v = []; for (let i = 1; i <= 14; i++) { const x = f(addDays(d, -i)); if (x != null) v.push(x); } return v.length >= 3 ? avg(v) : null; }
@@ -54,6 +55,36 @@ const fmtV = (k, v) => v == null ? '–' : k === 'sleep' ? dur(v * 60) : k === '
 const latest = (k, n = 3) => { for (let i = 0; i < n; i++) { const d = addDays(today(), -i), v = hval(d, k); if (v != null) return { d, v }; } return null; };
 const has = k => days(14).some(d => hval(d, k) != null);
 const tone = s => s == null ? '' : s < 45 ? 'bad' : s < 62 ? 'warn' : '';
+
+function bodyTelemetry(d) {
+  const mode = ['study', 'score', 'fuel'].includes(S.ui.bodyChart) ? S.ui.bodyChart : 'study';
+  const L = days(14, d);
+  const cfg = mode === 'study' ? {
+    days: L,
+    height: 164,
+    ariaLabel: 'Study and Sleep 14-day trend',
+    a: { label: 'Study', values: L.map(x => { const s = fx(x).study; return s || (tracked(x) || x === d ? 0 : null); }), color: '#4CC9C0', fmt: v => dur(v), axisFmt: v => v >= 60 ? `${Math.round(v / 60 * 10) / 10}h` : `${Math.round(v)}m`, goal: SD(), min: 0 },
+    b: { label: 'Sleep', values: L.map(x => fx(x).sleep), color: '#E5B84B', fmt: v => `${f1(v)}h`, axisFmt: v => `${f1(v)}h`, min: 0 },
+  } : mode === 'score' ? {
+    days: L,
+    height: 164,
+    ariaLabel: 'Score and Readiness 14-day trend',
+    a: { label: 'Score', values: L.map(x => score(x)?.v ?? null), color: '#4CC9C0', fmt: v => `${Math.round(v)}%`, axisFmt: v => `${Math.round(v)}`, goal: 80, min: 0, max: 100 },
+    b: { label: 'Readiness', values: L.map(x => readiness(x)?.score ?? null), color: '#E5B84B', fmt: v => `${Math.round(v)}`, axisFmt: v => `${Math.round(v)}`, min: 0, max: 100 },
+  } : {
+    days: L,
+    height: 164,
+    ariaLabel: 'Protein and Water 14-day trend',
+    a: { label: 'Protein', values: L.map(x => { const p = protein(x); return p > 0 || fx(x).meals ? Math.round(p) : null; }), color: '#4CC9C0', fmt: v => `${Math.round(v)} g`, axisFmt: v => `${Math.round(v)}g`, goal: PG(), min: 0 },
+    b: { label: 'Water', values: L.map(x => { const w = water(x); return w > 0 ? +(w / 1000).toFixed(2) : null; }), color: '#E5B84B', fmt: v => `${v.toFixed(1)} L`, axisFmt: v => `${v.toFixed(1)}L`, min: 0 },
+  };
+  const pills = [['study', 'Study × Sleep'], ['score', 'Score × Readiness'], ['fuel', 'Protein × Water']];
+  return `${sec('14-Day Telemetry', 'b-telh', `<button type="button" class="link small" ${go('insights')}>Insights ${ICON.chev}</button>`)}
+  <div class="card tel-card" data-key="b-tel">
+    <div class="tel-pills" role="tablist">${pills.map(([k, lab]) => `<button type="button" class="tel-pill" data-act="body-chart" data-v="${k}" aria-pressed="${mode === k}">${lab}</button>`).join('')}</div>
+    ${renderScrubChart('body-tel', cfg)}
+  </div>`;
+}
 
 export function render() {
   const d = today(), R = readiness(d), wl = water(d), wg = +S.settings.waterGoal || 3000, glass = +S.settings.glass || 250;
@@ -129,6 +160,7 @@ export function render() {
       <a class="btn sm primary" href="${h(PG27_PATH)}" style="margin-top:8px">PG27 ↗</a>
     </div>
   </div>
+  ${bodyTelemetry(d)}
   ${sec('Honest trends · 7 days', 'b-trh')}
   <div class="card flush b-trends" data-key="b-trends">
     <button type="button" class="row" ${go('study')}><span class="em">📚</span><span class="grow"><div class="t">Study</div><div class="s num">${dur(wk.done)} · ${dur(Math.round(wk.done / 7))}/day</div></span><span class="b-mini">${mini(w7.map(x => paint(x).totals.study || 0), 'var(--accent)')}</span><span class="faint">${ICON.chev}</span></button>
@@ -138,7 +170,7 @@ export function render() {
   ${watchItems.length ? group('Watch & vitals', [row({ id: 'metrics', icon: '⌚', title: 'All Watch metrics', sub: watchItems.slice(0, 3).map(k => `${WM[k][0]} ${fmtV(k, latest(k)?.v)}${WM[k][1] ? ` ${WM[k][1]}` : ''}`).join(' · ') })], 'h-watch') : ''}
   <button type="button" class="card tap b-more-btn" data-key="b-more" data-act="body-more">
     <span class="em">⚙️</span>
-    <span class="grow"><b>More & Settings</b><small class="muted">Your year, Rules, People, Plan vs actual, Backup, PG27 Sync & Settings</small></span>
+    <span class="grow"><b>More & Settings</b><small class="muted">Insights, Your year, Rules, People, Backup & Settings</small></span>
     <span class="faint">${ICON.chev}</span>
   </button>`;
 }
@@ -150,6 +182,7 @@ function moreDrawerView() {
   return `<div class="shead"><h3>More & Settings</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
   <div class="lbl">Progress & Review</div>
   <div class="card flush">
+    ${nav('insights', '📊', 'Insights & Telemetry', 'Score ring, 90-day grid, trends & patterns')}
     ${nav('self', '🪞', 'Self-analysis', 'Day Score · best vs worst days')}
     ${nav('year', '📅', 'Your year', 'Every day\'s score & best study hour')}
     ${nav('plan', '⏱', 'Plan vs actual', 'How long things really take')}
@@ -295,6 +328,7 @@ SCREENS.water = { title: () => 'Water', render() {
 /* ---------- actions ---------- */
 ACT['h-water'] = el => { const v = +el.dataset.v, e = addEvent('water', v); haptic(); commit(); toast(`+${v} ml`, () => { removeEvent(e.id); commit(); }); };
 ACT['h-water-undo'] = () => { const w = S.events.filter(e => e.k === 'water' && e.at >= new Date().setHours(0, 0, 0, 0)).pop(); if (!w) return; removeEvent(w.id); haptic(); commit(); toast(`Removed ${w.v} ml`); };
+ACT['body-chart'] = el => { S.ui.bodyChart = el.dataset.v; haptic(); playSfx('tick'); app.render(); };
 ACT['h-studio'] = () => openStudio('health');
 ACT['body-qmeal'] = () => {
   const d = today(), pp = proteinPlan(d), f = pp?.items?.[0]?.f || active('foods')[0];

@@ -36,6 +36,7 @@ import { todayPro, energyBudget } from '../replan.js';
 import { playSfx } from '../sfx.js';
 import { VW, VH } from '../batcanvas.js';
 import { ritualPill } from '../ritual.js';
+import { renderBatWeekStrip } from '../charts.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
@@ -219,10 +220,15 @@ function bento(d) {
   </div>`;
 }
 
-// Intel & Briefings: the cards you read rather than tick, folded under one pill (closed by default).
-ACT['td-intel'] = () => { S.ui.intelOpen = !S.ui.intelOpen; haptic(); app.render(); };
+// Intel & Briefings: the cards you read rather than tick, folded under one pill on phones and expanded on iPad.
+const isWide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 760px)').matches;
+ACT['td-intel'] = () => {
+  const cur = S.ui.intelOpen != null ? !!S.ui.intelOpen : isWide();
+  S.ui.intelOpen = !cur;
+  haptic(); app.render();
+};
 function intel(parts) {
-  const P = parts.filter(x => x && x.trim()), open = !!S.ui.intelOpen;
+  const P = parts.filter(x => x && x.trim()), open = S.ui.intelOpen != null ? !!S.ui.intelOpen : isWide();
   return `<button type="button" class="intel-h${open ? ' on' : ''}" data-key="intel-h" data-act="td-intel" aria-expanded="${open}"><span class="intel-i">${ICON.sparkle}</span><span class="grow"><b>Intel & Briefings</b><small>${open ? 'This week, coach, blueprint, your days' : 'This week, coach, blueprint, mood, journal'}</small></span><span class="pill intel-n num">${P.length}</span><span class="pg-car">${ICON.chev}</span></button>
   ${open ? `<div class="intel" data-key="intel">${P.join('')}</div>` : ''}`;
 }
@@ -233,22 +239,24 @@ export function render() {
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" ${go('search')} aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
   ${ritualPill(d)}
-  ${bento(d)}
-  ${setupCard()}
-  ${rulesCard()}
-  ${nowCard()}
-  ${ckCard()}
-  ${briefCard(mood)}
-  ${calStrip(d)}
-  ${wxStrip(d)}
-  ${filterChips()}
-  ${dayCard(d)}
-  ${intel([weekCard(d), aiCard(d), blueprintCard('td-bp'), cleanCard() || (k => k ? tipCard(k) : '')(nextTip()), doctorCard(d), coach && !pickMood ? ''
-    : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
-    <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`,
-  `<div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
-  ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' }),
-    row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `${ii('flame')} ${n}` : '')(jStreak(d)) })], 'tyd')}`])}`;
+  <div class="td-cockpit" data-key="td-cockpit">
+    <div class="td-bento-wrap" data-key="td-bento">${bento(d)}</div>
+    <div class="td-main" data-key="td-main">${setupCard()}
+      ${rulesCard()}
+      ${nowCard()}
+      ${ckCard()}
+      ${briefCard(mood)}
+      ${calStrip(d)}
+      ${wxStrip(d)}
+      ${filterChips()}
+      ${dayCard(d)}</div>
+    <div class="td-intel-wrap" data-key="td-iw">${intel([renderBatWeekStrip(d, 'td-batw'), weekCard(d), aiCard(d), blueprintCard('td-bp'), cleanCard() || (k => k ? tipCard(k) : '')(nextTip()), doctorCard(d), coach && !pickMood ? ''
+      : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
+      <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`,
+    `<div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
+    ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' }),
+      row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `${ii('flame')} ${n}` : '')(jStreak(d)) })], 'tyd')}`])}</div>
+  </div>`;
 }
 let pickMood = false;
 
