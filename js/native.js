@@ -288,8 +288,10 @@ function glance(t) {
     const n = tonight(), o = lightsOutFor(n), sm = shutdownMin();
     let e = o != null ? o : sm != null ? sm + 30 : 1410; if (e < 240) e += 1440;
     /* Study planned comes only from PG27's own day plan (its study blocks and open tasks), never ideal-day placeholders. */
-    const F = pgFlow(t), st = F.length ? F.map(b => ({ a: slot(+b.from.slice(0, 2) * 60 + +b.from.slice(3, 5)), m: Math.round(+b.m), got: Math.round(+b.got || 0) })) : null;
-    const pgOpen = tasksOn(t).filter(x => (x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) && !isDone(t, x.key) && !peekDay(t)?.c?.[`x:${x.key}`]);
+    const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+    const F = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
+    const st = F.length ? F.map(b => ({ a: slot(+b.from.slice(0, 2) * 60 + +b.from.slice(3, 5)), m: Math.round(+b.m), got: Math.round(+b.got || 0) })) : null;
+    const pgOpen = tasksOn(t).filter(x => (x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) && !isDone(t, x.key) && !peekDay(t)?.c?.[`x:${x.key}`] && !peekDay(t)?.c?.[`ib:${x.key}`]);
     const pgTasksLeft = pgOpen.reduce((s, x) => s + Math.max(0, Math.round((+x.est || 0) - Math.max(+x.pg?.got || 0, tookOf(t, x.key)))), 0);
     const pgFlowLeft = F.reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
     const pgLeft = Math.max(pgTasksLeft, pgFlowLeft);

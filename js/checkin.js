@@ -56,13 +56,18 @@ const onDuty = (d, h) => (dutyPlanned(d)?.segs || []).some(([a, b]) => a < h + H
 export const driftKinds = () => (S.lists.driftKinds || (S.lists.driftKinds = [])).filter(x => !x.archived);
 // Words of the private habit: never a chip, never a kind's name.
 const vaultWords = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).map(norm).filter(w => w.length >= 3);
-// What to offer: Duty first when the hour is in your shift, then your timers (good ones first, most
-// used lately), then your drift kinds.
+// What to offer: moments adjacent to the gap (±90m) first, then Duty during shift, then good & most used timers, plus allMs/allDk for full picker.
 export function choices(o) {
   const used = {}; for (const b of S.blocks.slice(-300)) used[b.c] = (used[b.c] || 0) + 1;
-  const ms = active('moments').filter(m => !m.vault && !['screen', 'sleep', 'idle', 'leisure'].includes(m.id))
-    .sort((a, b) => (o?.duty && b.id === 'duty') - (o?.duty && a.id === 'duty') || (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1) || (used[b.id] || 0) - (used[a.id] || 0)).slice(0, 6);
-  return { ms, dk: driftKinds().slice(0, 8) };
+  const adj = new Set();
+  if (o?.h != null) {
+    const d0 = dayStart(today()), now = Date.now(), lo = d0 + (o.h - 90) * 6e4, hi = d0 + (o.h + 150) * 6e4;
+    for (const b of S.blocks) if (b.c && (b.b ?? now) >= lo && b.a <= hi) adj.add(b.c);
+  }
+  const allMs = active('moments').filter(m => !m.vault && !['screen', 'sleep', 'idle', 'leisure'].includes(m.id))
+    .sort((a, b) => (adj.has(b.id) ? 1 : 0) - (adj.has(a.id) ? 1 : 0) || (o?.duty && b.id === 'duty') - (o?.duty && a.id === 'duty') || (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1) || (used[b.id] || 0) - (used[a.id] || 0));
+  const allDk = driftKinds();
+  return { ms: allMs.slice(0, 6), dk: allDk.slice(0, 8), allMs, allDk };
 }
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 const like = (a, b) => { a = norm(a); b = norm(b); return !!a && !!b && (a === b || (b.length >= 3 && a.includes(b)) || (a.length >= 3 && b.includes(a))); };

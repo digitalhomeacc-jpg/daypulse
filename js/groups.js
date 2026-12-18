@@ -139,12 +139,12 @@ export function groupRow(d, res, M) {
     const restPill = idx > 0 && restMin > 0
       ? `<div class="grp-rest" aria-label="${restMin} minute breathing rest"><span>🌬 ${restMin}m breathing rest</span></div>`
       : '';
-    return `${restPill}<div class="grp-it${it.done ? ' done' : ''}" data-key="gi-${h(it.key)}">
+    return `${restPill}<button type="button" class="grp-it${it.done ? ' done' : ''}" data-key="gi-${h(it.key)}" data-act="grp-item-tap" data-k="${h(it.key)}" data-d="${d}">
       <span class="grp-tm num">${hm(it.start)}–${hm(it.end % 1440)}</span>
       <span class="grp-ic">${h(it.icon)}</span>
       <span class="grow grp-nm">${h(it.name)}</span>
       <span class="grp-ln num">${dur(it.len)}${it.done ? ' ✓' : ''}</span>
-    </div>`;
+    </button>`;
   }).join('');
   return `<div class="fl-i fl-grp${allDone ? ' s-done' : ''}${isNow ? ' fl-cur' : ''}" data-key="fl-grp-${h(g.id)}" style="--c:#4cc9c0">
     <button class="fl-tm num" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}" aria-label="Edit group ${h(g.name)}">${hm(at)}<small>${hm(end % 1440)}</small></button>
@@ -169,7 +169,7 @@ export function todayGroupCard(d, res) {
   const { g, at, end, totalLen, restMin, items, doneCount } = res;
   const allDone = items.length > 0 && doneCount === items.length;
   const isT = d === today();
-  const chips = items.map(it => `<span class="td-grp-chip${it.done ? ' done' : ''}"><span>${h(it.icon)}</span><span class="td-grp-nm">${h(it.name)}</span><small class="num">${it.done ? '✓' : hm(it.start)}</small></span>`).join('');
+  const chips = items.map(it => `<button type="button" class="td-grp-chip${it.done ? ' done' : ''}" data-act="grp-item-tap" data-k="${h(it.key)}" data-d="${d}"><span>${h(it.icon)}</span><span class="td-grp-nm">${h(it.name)}</span><small class="num">${it.done ? '✓' : hm(it.start)}</small></button>`).join('');
   return `<div class="td-grp${allDone ? ' done' : ''}" data-key="td-grp-${h(g.id)}">
     <div class="td-grp-hd">
       <button class="td-grp-t grow" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}">
@@ -287,6 +287,13 @@ function addToView() {
 /* ---------- Actions ---------- */
 ACT['grp-create'] = el => openGroupCreate(el.dataset.d || today());
 ACT['grp-open'] = el => openGroupEdit(el.dataset.d || today(), el.dataset.id);
+ACT['grp-item-tap'] = el => {
+  const d = el.dataset.d || today(), key = el.dataset.k;
+  if (!key) return;
+  haptic();
+  if (key.startsWith('pg:') && ACT['fl-pg-open']) { ACT['fl-pg-open']({ dataset: { d, k: key } }); return; }
+  import('./menu.js').then(m => m.openMenu(d, key));
+};
 ACT['grp-add-for'] = el => { const d = el.dataset.d || today(), k = el.dataset.k; closeSheet(); setTimeout(() => openAddToGroup(d, k), 220); };
 ACT['grp-play'] = el => {
   const d = el.dataset.d || today(), g = groupsOf(d).find(x => x.id === el.dataset.id);

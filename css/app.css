@@ -2746,7 +2746,32 @@ button.fl-tm:active { opacity: .7; transform: scale(.96); color: var(--accent); 
 html.has-fab #app { padding-bottom: calc(var(--tabbar) + var(--sab) + 112px); }
 html.has-play.has-fab #app { padding-bottom: calc(var(--tabbar) + var(--sab) + 168px); }
 .qa-fab {
+  width: 48px; height: 48px; border-radius: 24px;
   box-shadow: 0 0 0 4px rgba(0, 0, 0, .58), 0 10px 26px rgba(0, 0, 0, .68), inset 0 1px 0 rgba(255, 255, 255, .28);
 }
+html.has-play .qa-fab { bottom: calc(var(--tabbar) + var(--sab) + 84px); }
+
+/* ---------- 9.66.1 Status-bar shield, .fl-p cap, Check-in dropdown & interactive group buttons ---------- */
+.top, .topbar { top: max(env(safe-area-inset-top, 0px), var(--ios-sat, 0px)); }
+.top.scrolled::before, .topbar.scrolled::before {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px;
+  background: rgba(8, 10, 14, .92); pointer-events: none;
+}
+.fl-p { max-height: 84px !important; }
+.ck-sel {
+  width: 100%; margin: 8px 0 8px; min-height: 40px; padding: 6px 12px; border-radius: 12px;
+  background: rgba(20, 24, 32, .88); border: 1px solid rgba(255, 255, 255, .1);
+  color: var(--text); font-size: 13.5px; font-weight: 550;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+button.grp-it, button.td-grp-chip {
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: transform .15s var(--spring), background-color .15s, border-color .15s;
+}
+button.grp-it { width: 100%; }
+button.grp-it:active, button.td-grp-chip:active {
+  transform: scale(.975); background: rgba(76, 201, 192, .12); border-color: rgba(76, 201, 192, .32);
+}
+
 
 

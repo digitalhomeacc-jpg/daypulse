@@ -151,10 +151,14 @@ export function openBlockEdit(id, dd = null) {
 }
 // Unplanned logging starts on today's clock date.
 ACT['m-unplanned'] = ACT['m-past'] = () => { const n = minOfDay(Date.now()); B = { d: iso(new Date()), a: Math.max(0, n - 30), b: n, c: null, mode: 'past' }; openSheet(blockSheet); };
+export function openGapLog(d, a, b) {
+  const g = guessAt(d, a, b);
+  B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 };
+  openSheet(blockSheet);
+}
 ACT['m-gap'] = el => {
-  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay()), a = +el.dataset.a, b = +el.dataset.b, g = guessAt(d, a, b);
-  // The guess for this gap comes pre-picked, so confirming it is one tap on Save.
-  B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 }; openSheet(blockSheet);
+  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay()), a = +el.dataset.a, b = +el.dataset.b;
+  openGapLog(d, a, b);
 };
 ACT['g-fill'] = el => fillNow(el.dataset.d || today());
 ACT['g-drop'] = el => { dropGuess(el.dataset.d, el.dataset.k); haptic(); commit(); };

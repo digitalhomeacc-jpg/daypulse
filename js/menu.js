@@ -54,7 +54,10 @@ function view() {
   if (!past && !fut && measured && !(pg && done) && (!miss || on)) Q.push(on ? [IC.stop, 'Stop', 'tm-play', ' on'] : [IC.play, 'Start', 'tm-play']);
   if (!fut) Q.push(done ? [IC.undo, 'Not done', 'tm-tick', ' dim'] : [IC.done, 'Done', 'tm-tick', ' good']);
   if (!past && !fut && !done && !['floor', 'rep'].includes(t.kind)) Q.push([IC.later, 'Later', 'tm-later', ' warn']);
-  if (!past && !done && ['plan', 'repeat', 'pg'].includes(t.kind)) Q.push(skipped ? [IC.undo, 'Unskip', 'tm-skip', ' dim'] : [IC.skip, fut ? 'Skip it' : 'Skip today', 'tm-skip', ' dim']);
+  if (!past && !done && ['plan', 'repeat', 'pg'].includes(t.kind)) {
+    Q.push(['📥', 'Inbox', 'tm-inbox', ' dim']);
+    Q.push(skipped ? [IC.undo, 'Unskip', 'tm-skip', ' dim'] : [IC.skip, fut ? 'Skip it' : 'Skip today', 'tm-skip', ' dim']);
+  }
   const hd = holder(d, t), est = +hd?.est || null;
   // One line each: icon · label · value ›. What you use most first; removing it sits apart, at the bottom.
   const rows = [], live = !past && !fut && measured && !pg && !done && !miss;
@@ -130,6 +133,17 @@ ACT['tm-skip'] = () => {
   const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d), k = `x:${key}`, was = !!r.c[k];
   if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); closeSheet();
   toast(was ? `Back on · ${t.name}` : `Skipped ${d === today() ? 'today' : fmtDay(d)} · ${t.name}`, was ? null : () => { delete day(d).c[k]; stampDay(d); commit(); });
+};
+ACT['tm-inbox'] = () => {
+  const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d);
+  const snap = JSON.parse(JSON.stringify(r));
+  r.c[`ib:${key}`] = 1;
+  delete r.c[`l:${key}`];
+  delete r.c[`x:${key}`];
+  if (t.kind === 'plan') { const it = (r.tasks || []).find(x => x.id === t.it.id); if (it) { delete it.at; delete it.when; } }
+  if (Array.isArray(r.groups)) r.groups = r.groups.map(g => ({ ...g, keys: (g.keys || []).filter(k => k !== key) })).filter(g => g.keys.length);
+  stampDay(d); closeSheet(); haptic(); commit();
+  toast(`Moved to Inbox · ${t.name}`, () => { S.days[d] = snap; stampDay(d); commit(); });
 };
 function setEst(v) {
   const c = cur(); if (!c?.t) return; const hd = holder(c.d, c.t); if (!hd) return;

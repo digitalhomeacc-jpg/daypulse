@@ -367,9 +367,11 @@ ACT['px-tmr'] = () => {
 function gapView() {
   const g = gapFor; if (!g) return '';
   const len = g.b - g.a, I = inboxOf(g.d), fit = I.filter(x => need(x) <= len), rest = I.filter(x => need(x) > len);
+  const canLog = g.d < today() || (g.d === today() && g.a < nowMin());
   const it = (x, ok) => `<button class="px-r${ok ? '' : ' dim'}" data-act="px-gapput" data-k="${h(x.key)}"${ok ? '' : ' disabled'}><span class="em">${h(x.icon)}</span><span class="grow"><b>${x.star ? '★ ' : ''}${h(x.name)}</b><small>${dur(x.len)}${ok ? '' : ' · too long for this gap'}</small></span><span class="px-t">${ok ? '＋' : ''}</span></button>`;
   return `<div class="px-sh"><h3>${dur(len)} free</h3><p class="lead num">${hm(g.a)}–${hm(g.b)} ${dayLab(g.d)}</p>
     ${I.length ? `<div class="lbl">Slot from Inbox</div><div class="px-list">${fit.map(x => it(x, 1)).join('')}${rest.slice(0, 4).map(x => it(x, 0)).join('')}</div>` : '<p class="hint">Your Inbox is empty: nothing waiting for a time.</p>'}
+    ${canLog ? `<button class="btn block" style="margin-bottom:8px" data-act="px-gaplog">⏱ Log what you did here</button>` : ''}
     <button class="btn primary block" data-act="px-gapnew">＋ New task at ${hm(g.a)}</button>
   </div>`;
 }
@@ -379,6 +381,10 @@ ACT['px-gapput'] = el => {
   const g = gapFor, x = g && inboxOf(g.d).find(y => y.key === el.dataset.k); if (!x) return;
   const at = up5(g.a), undo = snap([g.d]); place(g.d, x, at); stampDay(g.d); closeSheet(); haptic(2); commit();
   toast(`${x.name} · ${hm(at)}`, undo);
+};
+ACT['px-gaplog'] = () => {
+  const g = gapFor; if (!g) return; closeSheet();
+  setTimeout(() => import('./views/map.js').then(m => m.openGapLog(g.d, g.a, g.b)), 60);
 };
 ACT['px-gapnew'] = () => {
   const g = gapFor; if (!g) return; closeSheet();

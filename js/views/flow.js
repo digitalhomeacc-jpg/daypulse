@@ -107,13 +107,13 @@ function timerStrip() {
 export function renderRoot() {
   const d = S.ui.flowDay || today();
   setVibe();
-  return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<span class="fl-hacts"><button class="link" data-act="grp-create" data-d="${d}">+ Group</button><button class="link" data-act="bl-add" data-d="${d}">Add</button></span>`)}
+  return `${topBar('Flow', d === today() ? 'Timeline & quick timers' : dayWord(d), `<button class="link" data-act="bl-add" data-d="${d}">Add</button>`)}
     ${timerStrip()}
     ${renderFlowBody(d).replace('<div class="ds"', '<div class="ds root"')}`;
 }
 SCREENS.flow = {
   title: p => (p?.d && p.d !== today() ? dayName(p.d) : 'Flow'),
-  action: p => { const d = (p && p.d) || today(); return `<span class="fl-hacts"><button class="link" data-act="grp-create" data-d="${d}">+ Group</button><button class="link" data-act="bl-add" data-d="${d}">Add</button></span>`; },
+  action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) { return renderFlowBody(p.d || today()); },
 };
 function renderFlowBody(d) {
@@ -316,14 +316,14 @@ function inboxPill(d, tray) {
     : `<p class="px-empty">Park untimed tasks here or tap Not today on any block.</p>`;
   return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox">
     <div class="px-ih">
-      <button class="px-ib grow" data-act="fl-inbox" aria-expanded="${!!open}"><span class="px-it">📥 Inbox</span><span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
-      ${!past ? `<button class="px-iadd" data-act="fl-inbox-add" data-d="${d}">＋ Add</button>` : ''}
+      <button class="px-ib grow" data-act="fl-inbox" data-d="${d}" aria-expanded="${!!open}"><span class="px-it">📥 Inbox</span><span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
+      ${!past ? `<button class="px-iadd" data-act="grp-create" data-d="${d}">＋ Group</button><button class="px-iadd" data-act="fl-inbox-add" data-d="${d}">＋ Add</button>` : ''}
     </div>
     ${open ? body : ''}
   </div>`;
 }
-ACT['fl-inbox'] = () => {
-  const d = S.ui.flowDay || today();
+ACT['fl-inbox'] = el => {
+  const d = el?.dataset?.d || S.ui.flowDay || today();
   const n = d < today() ? 0 : inboxOf(d).length;
   const cur = S.ui.flInbox === undefined ? n > 0 : !!S.ui.flInbox;
   S.ui.flInbox = !cur; haptic(); app.render();
