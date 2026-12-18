@@ -16,6 +16,7 @@ import * as sync from '../sync.js';
 import { openReset, openDebrief, openShield } from './flows.js';
 import { openSettings } from './settings.js';
 import { openEditor } from './editor.js';
+import { routineProgress } from '../player.js';
 import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
 import { studyWeek, studyMovers, mondayOf } from '../coach.js';
@@ -142,7 +143,8 @@ function dayCard(d) {
   const loose = floor.filter(f => !inRt.has(f.id));
   const main = order(d, by('today')), autos = by('auto'), pg = by('pg');
 
-  const openRt = routines.filter(t => !isDone(d, t.key)), doneRt = routines.filter(t => isDone(d, t.key));
+  const isSettledRt = t => isDone(d, t.key) || !!routineProgress(d, t)?.settled;
+  const openRt = routines.filter(t => !isSettledRt(t)), doneRt = routines.filter(t => isSettledRt(t));
   const openFl = loose.filter(f => !floorDone(d, f)), doneFl = loose.filter(f => floorDone(d, f));
   const openMain = main.filter(t => !isDone(d, t.key)), doneMain = main.filter(t => isDone(d, t.key));
   const doneCount = doneRt.length + doneFl.length + doneMain.length;
@@ -155,12 +157,13 @@ function dayCard(d) {
   const dutySegs = pgd?.planned?.segs || pgd?.duty?.segs || [], dutyMins = paint(d).totals.duty || 0;
   const dutyRow = du && !du.archived ? `<div class="frow u-duty${dutyLive ? ' run' : ''}" data-key="u-duty"><div class="row"><span class="em">${h(du.icon || '🩺')}</span><span class="grow"><div class="t">${h(showName(du))}</div><div class="s num">${dutyLive ? `<span class="tk-live">⏱ <span data-since="${running().a}"></span> live · started ${hm(minOfDay(running().a))}</span>` : [dutyMins ? `${dur(dutyMins)} today` : '', dutySegs.length ? `shift ${dutySegs.map(([a, b]) => `${hm(a)}–${hm(b % 1440)}`).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Hospital duty'}</div></span><button type="button" class="btn sm${dutyLive ? '' : ' primary'}" data-act="m-duty">${dutyLive ? 'Stop' : '▶ Start'}</button></div></div>` : '';
 
-  const counted = [...routines, ...loose, ...main, ...pg];
-  const doneAll = doneCount + pg.filter(t => isDone(d, t.key)).length;
+  const activeRts = routines.filter(t => !routineProgress(d, t)?.allSkipped);
+  const counted = [...activeRts, ...loose, ...main, ...pg];
+  const doneAll = activeRts.filter(t => isDone(d, t.key) || !!routineProgress(d, t)?.partialSettled).length + doneFl.length + doneMain.length + pg.filter(t => isDone(d, t.key)).length;
   const fs = d === today() && hour >= 12 ? focusScore(d) : null;
   const passed = main.filter(t => passedOf(d, t, live) === 'ask');
   const awake = d === today() ? awakeLeft() : null;
-  const need = [...main, ...pg].filter(t => !isDone(d, t.key) && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
+  const need = [...main, ...pg].filter(t => !isDone(d, t.key) && !routineProgress(d, t)?.settled && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
   const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left.` : need ? `${dur(need)} left planned${pg.some(t => !isDone(d, t.key)) ? ' (PG27 incl.)' : ''} · ${dur(awake)} of day left` : `Nothing else planned · ${dur(awake)} of day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';

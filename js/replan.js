@@ -5,7 +5,7 @@
 import { S, h, today, addDays, peekDay, day, stampDay, nowMin, hm, dur, slot, plural, modeOf, fmtDay } from './core.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic } from './ui.js';
 import { ACT, commit } from './act.js';
-import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine } from './tasks.js';
+import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine, routineStepCounts } from './tasks.js';
 import { pgDay, pgFlow, pgToday, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { ideal, dutyOf, lightsOutFor, wakeFor } from './ideal.js';
 import { calEvents, calKind } from './cal.js';
@@ -40,7 +40,7 @@ export function pool(d) {
     if (!['plan', 'repeat', 'pg'].includes(t.kind) || t.wake) continue;
     if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
     if (t.kind === 'pg' && (!t.pg || t.pg.kind === 'blk' || t.pg.done)) continue;
-    if (isPriv(t.name) || isDone(d, t.key) || r?.c?.[`x:${t.key}`]) continue;
+    if (isPriv(t.name) || isDone(d, t.key) || r?.c?.[`x:${t.key}`] || routineStepCounts(d, t)?.settled) continue;
     const raw = r?.c?.[`l:${t.key}`] || t.at, at = slot(toMin(raw));
     const est = Math.max(5, Math.min(240, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
     const run = lt?.key === t.key && lt.d === d;

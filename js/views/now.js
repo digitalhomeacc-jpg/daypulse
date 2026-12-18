@@ -153,6 +153,7 @@ export function moves(now = new Date()) {
   }
   // Planned for a time or for first thing after waking: due now, or it didn't happen (yet).
   if (!lt) for (const { t, how, a } of dueNow(now.getTime())) {
+    if (routineProgress(d, t)?.settled) continue;
     const sh = shortOf(t), atMs = dayStart(d) + a * 6e4, ic = taskIcon(t), est = t.est ? dur(t.est) : '';
     // The first of a run, or a routine: Start opens the player (one step at a time).
     const ch = chainFrom(d), rt = t.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length), play = ch[0]?.key === t.key && (rt || ch.length >= 2);

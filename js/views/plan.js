@@ -13,7 +13,7 @@ import { exOf, planOf } from '../body.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
-import { chainFrom, playing, routineStepDone, routineOwns, routineProgress, firstStartOf } from '../player.js';
+import { chainFrom, playing, routineStepDone, routineStepSkipped, routineOwns, routineProgress, firstStartOf } from '../player.js';
 import { stepsOf } from '../tasks.js';
 import { internCount } from './duty.js';
 import { topStrip, focusScore } from './drive.js';
@@ -33,8 +33,10 @@ const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 
 // check, not a place in "still planned". 'miss' when you said so; 'ask' when nobody has.
 export function passedOf(d, t, live = liveTask()) {
   if (d !== today() || isDone(d, t.key) || t.wake || t.kind === 'pg' || (live?.key === t.key && live.d === d)) return null;
-  // Started is not "passed": open in the routine player, a timer that ran, or a step ticked.
-  if (routineOwns(t.key) || tookOf(d, t.key) > 0 || (routineProgress(d, t)?.done || 0) > 0) return null;
+  const prog = routineProgress(d, t);
+  if (prog?.allSkipped) return 'miss';
+  // Started or settled partial is not "passed".
+  if (prog?.settled || (prog?.done || 0) > 0 || routineOwns(t.key) || tookOf(d, t.key) > 0) return null;
   const at = atOf(d, t); if (!at) return null;
   const v = peekDay(d)?.c?.[`v:${t.key}`]; const M = nowMin();
   /* A 'missed' saved before its time came (an end-of-day routine read as last night's) doesn't count. */
@@ -51,7 +53,8 @@ function gymBit(d, t) {
 }
 export function taskSub(d, t, live = liveTask()) {
   const done = isDone(d, t.key), took = tookOf(d, t.key), m = timerOf(t.it), gb = m?.id === 'gym' && !done && d === today() ? gymBit(d, t, live) : '';
-  const prog = routineProgress(d, t), partial = !done && !!(prog && prog.done > 0 && prog.done < prog.total), stepTxt = prog && prog.done > 0 && !done ? `${prog.done}/${prog.total} steps` : '';
+  const prog = routineProgress(d, t), settledPart = !!prog?.partialSettled, allSk = !!prog?.allSkipped;
+  const partial = !done && !!(prog && prog.done > 0 && prog.done < prog.total), stepTxt = prog && prog.done > 0 && !done ? `${prog.done}/${prog.total} steps` : '';
   const st0 = firstStartOf(d, t.key), at0 = atOf(d, t);
   if (live?.key === t.key && live.d === d) return `${at0 && st0 != null ? `🕐 ${hm(mins(at0))} · started ${hm(st0)} · ` : ''}<span class="tk-live">⏱ <span class="num" data-since="${live.a}"></span>${took - Math.round((Date.now() - live.a) / 6e4) > 0 ? ` + ${dur(took - Math.round((Date.now() - live.a) / 6e4))}` : ''}</span>${t.est ? ` of ${dur(t.est)}` : ''}${stepTxt ? ` · ${stepTxt}` : ''}${gb ? ` · ${gb}` : ''}`;
   // Open in the routine player (its current step's own timer may be another task's): say so.
@@ -60,7 +63,11 @@ export function taskSub(d, t, live = liveTask()) {
   const g = gap == null ? '' : Math.abs(gap) < 3 ? ' <span class="good-t">on plan</span>' : gap > 0 ? ` <span class="${gap > t.est * 0.25 ? 'bad-t' : 'warn-t'}">+${dur(gap)}</span>` : ` <span class="good-t">−${dur(-gap)}</span>`;
   const bits = [], at = atOf(d, t), short = +peekDay(d)?.c?.[`s:${t.key}`] || 0, ap = autoOf(t.it) ? autoProg(t.it, d) : null;
   if (t.wake && !done) bits.push('☀️ First thing');
-  else if (at && !done) { const ps = passedOf(d, t, live); bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${st0 != null ? ` · started ${hm(st0)}` : ''}${ps === 'miss' ? ' · <span class="bad-t">✗ missed</span>' : ps ? ' · <span class="warn-t">passed: did you?</span>' : alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`); }
+  else if (at && !done) {
+    if (settledPart) bits.push(`🕐 ${hm(mins(at))}${st0 != null ? ` · started ${hm(st0)}` : ''}`);
+    else if (allSk) bits.push(`🕐 ${hm(mins(at))} · <span class="faint">⏭ skipped today</span>`);
+    else { const ps = passedOf(d, t, live); bits.push(`🕐 ${hm(mins(at))}${at !== t.at && t.at ? ' (moved)' : ''}${st0 != null ? ` · started ${hm(st0)}` : ''}${ps === 'miss' ? ' · <span class="bad-t">✗ missed</span>' : ps ? ' · <span class="warn-t">passed: did you?</span>' : alarmOf(t.it) >= 0 && t.kind !== 'pg' ? ' ⏰' : ''}`); }
+  } else if (!done && allSk) bits.push('<span class="faint">⏭ skipped today</span>');
   if (t.kind === 'pg') bits.push(h(t.pg?.s || PG_KIND[t.pg?.kind] || 'PG27'));
   if (at && !done && orderOf(t.it)) { const oa = orderedAt(d, t.key); bits.push(oa ? `<span class="good-t">🛵 ordered ${hm(minOfDay(oa))}</span>` : `🛵 order by ${hm((mins(at) - orderOf(t.it) + 1440) % 1440)}`); }
   if (t.since && t.since < d && !done) bits.push(`<span class="warn-t">due since ${t.since === addDays(d, -1) ? 'yesterday' : fmtDay(t.since)}</span>`);
@@ -72,7 +79,8 @@ export function taskSub(d, t, live = liveTask()) {
   if (done && took) bits.push(`${t.est ? `${dur(t.est)} planned · ` : ''}took ${dur(took)}${g}`);
   else if (took) bits.push(`took ${dur(took)}${t.est ? ` of ${dur(t.est)}` : ''}`);
   else if (t.est) bits.push(`${dur(t.est)}`);
-  if (stepTxt) bits.push(partial ? `<span class="part-t">◐ ${stepTxt}</span>` : stepTxt);
+  if (settledPart) bits.push(`<span class="part-pill">◐ ${prog.done}/${prog.total} done</span>`);
+  else if (stepTxt) bits.push(partial ? `<span class="part-t">◐ ${stepTxt}</span>` : stepTxt);
   if (!done && !took && t.kind !== 'pg' && !at && !t.wake) bits.push(m ? `${m.icon || '⏱'} ${h(showName(m))}` : '⏱ its own timer');
   if (t.it.moved) bits.push(`moved to ${fmtDay(t.it.moved)}`);
   return bits.join(' · ');
@@ -84,10 +92,11 @@ export const awakeLeft = () => { const now = new Date(), M = now.getHours() * 60
 const tkBadges = it => `${it.note ? '<i class="tk-b" aria-label="Has a note">📝</i>' : ''}${it.sub?.length ? `<i class="tk-b num${it.sub.every(x => x.done) ? ' good-t' : ''}" aria-label="Checklist">☑︎${it.sub.filter(x => x.done).length}/${it.sub.length}</i>` : ''}`;
 export function taskRow(d, t, live = liveTask()) {
   const done = isDone(d, t.key), on = live?.key === t.key && live.d === d, past = d < today(), miss = passedOf(d, t, live) === 'miss';
+  const prog = routineProgress(d, t), partial = !done && !!prog?.partial, settledPart = !!prog?.partialSettled, settled = !!prog?.settled;
   return `<div class="frow tk-r${on ? ' run' : ''}" data-key="tk-${t.key}" data-menu="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''}><button class="row${done ? ' on done' : ''}" data-act="tk-tick" data-k="${h(t.key)}"${past ? ` data-d="${d}"` : ''}>
-      <span class="chk">${CHECK}</span><span class="em">${h(taskIcon(t))}</span>
+      <span class="chk${partial ? ` part${settledPart ? ' settled' : ''}` : ''}"${partial ? ` style="--p:${Math.round(prog.done / prog.total * 100)}%"` : ''}>${CHECK}</span><span class="em">${h(taskIcon(t))}</span>
       <span class="grow"><div class="t">${t.it.star ? '<i class="tk-star" aria-label="Important">★</i>' : ''}${h(t.name)}${tkBadges(t.it)}</div><div class="s">${taskSub(d, t, live)}</div>${(ap => ap && !ap.done && ap.frac > 0 ? `<i class="tk-bar"><i style="width:${Math.round(ap.frac * 100)}%"></i></i>` : '')(autoOf(t.it) ? autoProg(t.it, d) : null)}</span></button>
-    ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (miss && !on) || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
+    ${t.kind === 'pg' || t.it.pg ? `<a class="fx pg-go" href="${h(pgLink(t.pg?.k || t.it.pg))}" aria-label="Open in PG27">↗</a>` : ''}${past || (miss && !on) || (settled && !on) || (done && t.kind === 'pg') || ['steps', 'protein', 'water', 'sleep', 'duty'].includes(autoOf(t.it)?.k) ? '' : `<button class="fx tk-play${on ? ' on' : ''}" data-act="tk-play" data-k="${h(t.key)}" aria-label="${on ? 'Stop' : 'Start'} ${h(t.name)}">${on ? '■' : '▶'}</button>`}<button class="fx tk-more" data-act="tm-open" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} aria-label="More for ${h(t.name)}"><i></i><i></i><i></i></button></div>`;
 }
 export const totals = d => { const P = plans(d); return { n: P.length, done: P.filter(t => isDone(d, t.key)).length, est: P.reduce((a, t) => a + (t.est || 0), 0), took: tasksOn(d).reduce((a, t) => a + tookOf(d, t.key), 0), doneEst: P.filter(t => isDone(d, t.key)).reduce((a, t) => a + (t.est || 0), 0) }; };
 
@@ -205,10 +214,10 @@ export function weekCard(d) {
 // A routine (brush + shower + skincare under one name, one time, one timer) on the Floor card.
 export function routineRow(d, t, live = liveTask()) {
   // Its steps, each ticked in this routine (a Brush shared with the Night routine has its own tick here).
-  const items = stepsOf(t.it, d);
+  const items = stepsOf(t.it, d), prog = routineProgress(d, t);
   const P = playing(), mine = P?.src === t.key, miss = passedOf(d, t, live) === 'miss';
-  const go_ = d === today() && !isDone(d, t.key) && (!miss || mine) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${(t.it.steps || t.it.items || []).length} steps`}</button>` : '';
-  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(s => `<button class="chip${routineStepDone(d, t, s) ? ' on' : ''}" data-act="rt-step" data-k="${h(t.key)}" ${s.f ? `data-f="${h(s.f)}"` : `data-n="${h(s.n)}"`}>${h(s.icon || '•')} ${h(s.n)}</button>`).join('')}</div>`;
+  const go_ = d === today() && !isDone(d, t.key) && !prog?.settled && (!miss || mine) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${items.length} steps`}</button>` : '';
+  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(s => { const dn = routineStepDone(d, t, s), sk = !dn && routineStepSkipped(d, t, s); return `<button class="chip${dn ? ' on' : sk ? ' sk' : ''}" data-act="rt-step" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} ${s.f ? `data-f="${h(s.f)}"` : `data-n="${h(s.n)}"`}>${sk ? '⏭ ' : ''}${h(s.icon || '•')} ${h(s.n)}</button>`; }).join('')}</div>`;
 }
 // The task-only live card (tasks whose timer isn't a Map timer).
 export function liveTaskCard() {

@@ -1,7 +1,7 @@
 // Map: Duty timer, quick unplanned logging, and the 24-hour timeline. PG27 pre-paints sleep, duty
 // and study (badged PG27), Screen Time fills in from the App automations, groups track the rest.
 import { stopRoutine, routineOwns } from '../player.js';
-import { S, h, today, iso, addDays, fmtDay, dur, hm, active, moment, showName, running, startMoment, toggleMoment, stopMoment, removeBlock, uid, dayOf, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf, touch } from '../core.js';
+import { S, h, today, iso, addDays, fmtDay, dur, hm, active, moment, showName, running, startMoment, toggleMoment, stopMoment, removeBlock, uid, dayOf, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf, touch, day, peekDay, stampDay } from '../core.js';
 import { seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import { paint } from '../ledger.js';
@@ -14,7 +14,7 @@ import { fillNow } from './now.js';
 import { SCREENS } from '../nav.js';
 import { go } from './kit.js';
 import { sec } from './kit.js';
-import { taskBy } from '../tasks.js';
+import { taskBy, recalcTaskMins } from '../tasks.js';
 
 const SRC = ['', 'PG27', '', 'Screen', 'Watch / iPhone'];
 const MCOL = ['#38bdf8', '#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#a78bfa', '#2dd4bf', '#eab308', '#fb7185', '#22c55e'];
@@ -187,15 +187,31 @@ ACT['b-save'] = () => {
   if (!B?.c) return;
   const d0 = dayStart(B.d); let a = d0 + B.a * 6e4, b = d0 + B.b * 6e4; if (b <= a) b += 864e5; // crosses midnight
   const x = B.id ? S.blocks.find(y => y.id === B.id) : null;
+  const taskKey = x?.task;
   if (x) { x.c = B.c; x.note = B.note || ''; x.a = a; if (!B.live) x.b = b; x.u = Date.now(); }
   else S.blocks.push({ id: uid(), c: B.c, a, b, note: B.note || '', u: Date.now() });
+  if (taskKey && !B.live) {
+    const dd = dayOf(a), m = recalcTaskMins(dd, taskKey), r = day(dd);
+    if (m > 0) (r.tm ||= {})[taskKey] = m; else if (r.tm) delete r.tm[taskKey];
+    stampDay(dd);
+  }
   B = null; haptic(); commit(); closeSheet(); toast('Saved');
 };
 ACT['b-del'] = () => {
   const x = B?.id ? S.blocks.find(y => y.id === B.id) : null;
-  const copy = x ? { ...x } : null;
-  removeBlock(B.id); B = null; haptic(); commit(); closeSheet();
-  toast('Entry deleted', copy ? () => { delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a); commit(); } : null);
+  const copy = x ? { ...x } : null, dd = copy ? dayOf(copy.a) : null, prevTm = copy?.task ? peekDay(dd)?.tm?.[copy.task] : undefined;
+  removeBlock(B.id);
+  if (copy?.task && dd) {
+    const m = recalcTaskMins(dd, copy.task), r = day(dd);
+    if (m > 0) (r.tm ||= {})[copy.task] = m; else if (r.tm) delete r.tm[copy.task];
+    stampDay(dd);
+  }
+  B = null; haptic(); commit(); closeSheet();
+  toast('Entry deleted', copy ? () => {
+    delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a);
+    if (copy.task && dd) { const r = day(dd); if (prevTm === undefined) { if (r.tm) delete r.tm[copy.task]; } else (r.tm ||= {})[copy.task] = prevTm; stampDay(dd); }
+    commit();
+  } : null);
 };
 export const _parse = parseD;
 

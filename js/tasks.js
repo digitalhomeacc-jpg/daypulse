@@ -48,13 +48,54 @@ export function timerOf(it) {
 export const nameMins = n => { const m = /(\d+)\s*\+?\s*-?\s*min/i.exec(n || ''), hh = /(\d+(?:\.\d)?)\s*h(?:ours?|rs?)?\b/i.exec(n || ''); return m ? +m[1] : hh ? Math.round(+hh[1] * 60) : null; };
 
 /* ---------- tasks on a day ---------- */
+// Pure routine-step state helpers (shared with player.js, blocks.js, replan.js without cycles).
+export const stepIdOf = s => s.f || s.n;
+export const stepDoneKey = (taskKey, s) => `rs:${taskKey}:${stepIdOf(s)}`;
+export const stepSkipKey = (taskKey, s) => `rx:${taskKey}:${stepIdOf(s)}`;
+export function isRoutineStepDone(d, taskKey, s) {
+  const c = peekDay(d)?.c || {};
+  if (c[stepDoneKey(taskKey, s)] || c[taskKey]) return true;
+  if (!s.f) return false;
+  const f = active('floor').find(x => x.id === s.f);
+  return !!(f && floorDone(d, f) && floorOwner(d, s.f) === taskKey);
+}
+export const isRoutineStepSkipped = (d, taskKey, s) => !isRoutineStepDone(d, taskKey, s) && !!peekDay(d)?.c?.[stepSkipKey(taskKey, s)];
+export function routineStepCounts(d, t) {
+  if (!t?.it || !isRoutine(t.it)) return null;
+  const L = stepsOf(t.it, d); if (!L.length) return null;
+  let done = 0, skipped = 0;
+  for (const s of L) {
+    if (isRoutineStepDone(d, t.key, s)) done++;
+    else if (isRoutineStepSkipped(d, t.key, s)) skipped++;
+  }
+  const total = L.length, left = Math.max(0, total - done - skipped);
+  return {
+    done, skipped, left, total,
+    partial: done > 0 && done < total,
+    partialSettled: left === 0 && done >= 1 && done < total,
+    allSkipped: left === 0 && done === 0 && skipped === total,
+    settled: left === 0,
+  };
+}
+export const recalcTaskMins = (d, key) => S.blocks.filter(b => b.task === key && b.b != null && dayOf(b.a) === d).reduce((a, b) => a + Math.max(1, Math.round((b.b - b.a) / 6e4)), 0);
+
 // What you planned for the day, then the Floor, then the reps.
 // The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
 // Counts only: no names, so nothing private shows here or in its breakdown.
 export function dayParts(d = today()) {
-  const r = peekDay(d), T = tasksOn(d).filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`]);
-  const F = floorOn(d), G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
-  const parts = [['To-dos', T.filter(t => isDone(d, t.key)).length, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
+  const r = peekDay(d), allTasks = tasksOn(d);
+  const rts = allTasks.filter(t => t.kind === 'repeat' && isRoutine(t.it) && !r?.c?.[`x:${t.key}`]);
+  const skippedFloor = new Set();
+  for (const f of floorOn(d)) {
+    if (floorDone(d, f)) continue;
+    const owners = rts.filter(t => stepsOf(t.it, d).some(s => s.f === f.id));
+    if (owners.length && owners.every(t => isRoutineStepSkipped(d, t.key, { f: f.id }))) skippedFloor.add(f.id);
+  }
+  const T = allTasks.filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`] && !routineStepCounts(d, t)?.allSkipped);
+  const F = floorOn(d).filter(f => floorDone(d, f) || !skippedFloor.has(f.id));
+  const G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
+  const doneT = T.filter(t => isDone(d, t.key) || !!routineStepCounts(d, t)?.partialSettled).length;
+  const parts = [['To-dos', doneT, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
   const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
   return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
 }
@@ -90,7 +131,7 @@ export const isDone = (d, key) => {
     if (isRoutine(t.it)) {
       const st = stepsOf(t.it, d), c = peekDay(d)?.c || {};
       const fd = id => { const f = active('floor').find(x => x.id === id); return f ? floorDone(d, f) : false; };
-      if (st.length && st.every(s => c[`rs:${key}:${s.f || s.n}`] || (s.f && fd(s.f) && floorOwner(d, s.f) === key))) return true;
+      if (st.length && st.every(s => c[stepDoneKey(key, s)] || (s.f && fd(s.f) && floorOwner(d, s.f) === key))) return true;
     }
     // "Brush" planned for the morning and "Brush teeth" on the Floor are the same thing.
     const tw = key.startsWith('t:') && !t.it.items ? floorTwin(t.name) : null; if (tw && floorDone(d, tw)) return true;
@@ -122,8 +163,9 @@ function tick(d, key, on = true, at = Date.now()) {
   if (on && key.startsWith('r:')) {
     const rp = repeats().find(x => `r:${x.id}` === key);
     for (const s of stepsOf(rp, d)) {
-      const sk = `rs:${key}:${s.f || s.n}`;
+      const sk = stepDoneKey(key, s);
       if (!r.c[sk]) r.c[sk] = Math.round(at);
+      delete r.c[stepSkipKey(key, s)];
       if (s.f) {
         const f = active('floor').find(x => x.id === s.f);
         if (f && !floorDone(d, f)) { tick(d, `f:${s.f}`, true, at); r.c[`rtw:${key}:${s.f}`] = 1; }
@@ -160,8 +202,8 @@ export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; r
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
   if (r.c) {
-    delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`dt:${key}`];
-    for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`)) delete r.c[k];
+    delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`va:${key}`]; delete r.c[`vt:${key}`]; delete r.c[`vo:${key}`]; delete r.c[`dt:${key}`];
+    for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`) || k.startsWith(`rx:${key}:`)) delete r.c[k];
     if (key.startsWith('r:')) {
       for (const k of Object.keys(r.c)) if (k.startsWith(`rtw:${key}:`)) {
         const id = k.slice(`rtw:${key}:`.length); delete r.c[k];
@@ -174,7 +216,12 @@ export function untick(d, key) {
       }
     }
   }
-  if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
+  const tbs = tickBlocks(d, key);
+  if (tbs.length || r.tm?.[key] != null) {
+    for (const b of tbs) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); }
+    const realMins = recalcTaskMins(d, key);
+    if (realMins > 0) (r.tm ||= {})[key] = realMins; else if (r.tm) delete r.tm[key];
+  }
   stampDay(d);
 }
 
