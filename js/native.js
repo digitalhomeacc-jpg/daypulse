@@ -220,11 +220,14 @@ function glance(t) {
       rows.push({ k: `pgb:${b.id || a}`, i: PGFI[b.kind] || '📚', n: b.what ? `${b.t || 'Study'} · ${b.what}` : (b.t || 'PG27 study'), a, m, ok, ty: 'pg', run: 0, ra: 0, pk: PGFK[b.kind] || 'other' });
     }
     // Duty: the Duty timer's real stretches today; else where PG27 says you were; else the plan.
-    const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b ?? now) - b.a >= 5 * 6e4);
+    const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b == null || b.b - b.a >= 5 * 6e4));
     const DM = []; for (const b of DB.sort((p, q) => p.a - q.a)) { const l = DM[DM.length - 1], e = b.b ?? now; if (l && b.a - l[1] < 5 * 6e4) { l[1] = Math.max(l[1], e); l[2] = l[2] || b.b == null; } else DM.push([b.a, e, b.b == null]); }
+    const pSegs = pgDay(t)?.planned?.segs?.length ? pgDay(t).planned.segs : pgDay(t)?.duty?.segs?.length ? pgDay(t).duty.segs : null;
+    const pIdeal = !pSegs && ideal() ? dutyOf(t, dutyPlanned(t), pgLinked()) : null;
+    const pb = pSegs ? pSegs[pSegs.length - 1][1] : pIdeal ? pIdeal[1] : null;
     const ds = DM.length ? DM.map(([a, e, live]) => [minOfDay(a), minOfDay(a) + Math.round((e - a) / 6e4), live]) : (pgDay(t)?.duty?.segs || pgDay(t)?.planned?.segs || []).map(([a, b]) => [a, b, false]);
     const att = pgDay(t)?.att, offDuty = !DM.length && (att === 'missed' || att === 'leave');
-    for (const [a, b, live] of ds) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, b - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(offDuty ? { ms: 1 } : {}), ...(live ? { ra: DB.find(b => b.b == null).a } : {}) });
+    for (const [a, b, live] of ds) { const end = live && pb != null && pb > b ? pb : b; rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, end - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(offDuty ? { ms: 1 } : {}), ...(live ? { ra: DB.find(b => b.b == null).a } : {}) }); }
     // Untimed open PG27 tasks (lectures, revisions, mistakes): placed into remaining free gaps so the evening never looks empty.
     let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
     const untimedPg = [];
