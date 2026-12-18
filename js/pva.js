@@ -2,7 +2,7 @@
 // (when it really started, how long it took, whether it got done, moved or dropped).
 // A task you plan by hand is new each day, so it's followed by its name; repeats, Floor items and
 // reps by their own key.
-import { slot, S, today, addDays, peekDay, dayOf, minOfDay, minIn, parseD, active } from './core.js';
+import { slot, S, today, addDays, peekDay, dayOf, minOfDay, minIn, parseD, active, onSave } from './core.js';
 import { tasksOn, isDone, tookOf, timerOf, taskIcon, orderOf, orderedAt, autoOf, doneAt } from './tasks.js';
 
 export const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -108,17 +108,42 @@ export function dayPlan(d) {
 // habits that track themselves (steps, protein, water, sleep, duty).
 const AUTOK = ['steps', 'protein', 'water', 'sleep', 'duty'];
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-export function flowOut() {
+export function flowOut(mirror = true) {
   const out = [], vw = active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(w => w && w.length >= 3).map(w => w.toLowerCase());
   const priv = n => vw.some(w => String(n).toLowerCase().includes(w));
   for (const d of [today(), addDays(today(), 1)]) {
     const r = peekDay(d);
     for (const x of dayPlan(d).planned) {
-      const t = x.t; if (t.kind === 'pg' || r?.c?.[`x:${t.key}`] || timerOf(t.it)?.vault || priv(t.name) || AUTOK.includes(autoOf(t.it)?.k)) continue;
+      const t = x.t; if (t.kind === 'pg' || r?.c?.[`x:${t.key}`] || r?.c?.[`ib:${t.key}`] || timerOf(t.it)?.vault || priv(t.name) || AUTOK.includes(autoOf(t.it)?.k)) continue;
       if (x.at == null && !t.wake) continue;
       out.push({ d, k: t.key, n: String(t.name).slice(0, 60), i: taskIcon(t), c: timerOf(t.it)?.color || null, at: x.at != null ? toHM(x.at) : null, wake: t.wake ? 1 : 0, m: +x.est || 0,
         done: x.done ? 1 : 0, st: x.st, took: Math.round(x.took || 0), star: t.it.star ? 1 : 0, o: orderOf(t.it), od: orderedAt(d, t.key), pt: +r?.c?.[`pt:${t.key}`] || 0 });
     }
   }
+  if (mirror) mirrorFlowLocal(out);
   return out;
 }
+export function pgMovesOut() {
+  const out = {};
+  for (const d of [today(), addDays(today(), 1)]) {
+    const r = peekDay(d); if (!r) continue;
+    const by = {}, c = r.c || {};
+    for (const [k, v] of Object.entries(c)) {
+      if (k.startsWith('l:pg:') && v) (by[k.slice(5)] ||= {}).at = v;
+      else if (k.startsWith('ib:pg:') && v) (by[k.slice(6)] ||= {}).ib = 1;
+    }
+    for (const g of (r.groups || [])) {
+      if (!g?.keys?.length) continue;
+      for (const k of g.keys) if (k.startsWith('pg:')) (by[k.slice(3)] ||= {}).g = g.name || g.id || 1;
+    }
+    if (Object.keys(by).length) out[d] = by;
+  }
+  return out;
+}
+export function mirrorFlowLocal(fl = null) {
+  try {
+    localStorage.setItem('pg27.dpflow', JSON.stringify(fl ?? flowOut(false)));
+    localStorage.setItem('pg27.dpmoves', JSON.stringify(pgMovesOut()));
+  } catch { /* ignore */ }
+}
+onSave(() => mirrorFlowLocal());
