@@ -503,7 +503,6 @@ CHANGE['tk-at'] = el => { if (!draft) return; draft.at = el.value || ''; draft.w
 ACT['tk-slot'] = el => { if (!draft || !el.dataset.v) return; keepName(); draft.at = el.dataset.v; draft.when = 'at'; haptic(); refreshSheet(); };
 ACT['tk-alarm'] = el => { if (!draft) return; keepName(); draft.alarm = +el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-order'] = el => { if (!draft) return; keepName(); draft.order = +el.dataset.v || 0; haptic(); refreshSheet(); };
-CHANGE['tk-order-n'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.order = v >= 5 ? Math.min(180, v) : 0; haptic(); refreshSheet(); };
 ACT['tk-pgp'] = el => { if (!draft) return; const x = pgItems(today()).filter(y => !isDone(today(), y.key))[+el.dataset.i]; if (!x) return; draft.name = x.name; draft.est = x.est; draft.m = 'study'; draft.pg = x.pg.k; if (x.at) draft.at = x.at; haptic(); refreshSheet(); };
 ACT['tk-rep'] = () => { if (!draft) return; keepName(); const x = { name: draft.name, est: draft.est, m: draft.m || undefined, at: draft.at || '', when: draft.when === 'wake' ? 'wake' : undefined, alarm: draft.at ? draft.alarm : undefined, order: draft.at && +draft.order ? +draft.order : undefined }; closeSheet(); setTimeout(() => openRepeat(null, x), 280); };
 ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); refreshSheet(); };
@@ -543,7 +542,7 @@ ACT['tk-add'] = el => {
   const d = draft.d; haptic(2); commit(); closeSheet();
   if (go) { play(key); return; }
   const when = t.when === 'wake' ? ' · first thing after waking' : at ? ` · ${hm(hhmm(at))}${alarmOf(t) >= 0 ? `, alarm ${alarmOf(t) ? `${alarmOf(t)} min before` : 'at the time'}` : ''}${orderOf(t) ? `, order ${orderOf(t)} min before` : ''}` : '';
-  toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d === addDays(today(), 1) ? 'Tomorrow' : d > today() ? fmtDay(d) : 'Added'} · ${t.name}${when}`);
+  toast(`${d === addDays(today(), 1) ? 'Tomorrow' : d > today() ? fmtDay(d) : 'Added'} · ${t.name}${when}`);
 };
 // Saving an edited one-off task: same id, so its tick, time taken and timer history stay with it.
 function saveEdit(name, at) {
@@ -937,7 +936,6 @@ ACT['rp-sadd'] = () => {
   ownSteps(rdraft).push(f && !rdraft.steps.some(x => x.f === f.id) ? { f: f.id } : { n: n.slice(0, 40), min: guessMin(n) }); stepsChanged(rdraft); haptic(); rr();
   setTimeout(() => document.querySelector('[data-in="rp-sn"]')?.focus(), 60);
 };
-ACT['rp-sest'] = () => { if (!rdraft) return; keepRName(); rdraft.est = stepsOf(rdraft).reduce((a, x) => a + x.min, 0); rdraft.autoEst = 1; haptic(); rr(); };
 addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="rp-sn"]') && rdraft) { e.preventDefault(); ACT['rp-sadd'](); } });
 const rr = () => { keepRName(); if (isLive()) persist(); refreshSheet(); };
 let nameT = 0;
@@ -968,7 +966,6 @@ ACT['rp-anytime'] = () => { if (!rdraft) return; keepRName(); delete rdraft.when
 ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === 'wake') delete rdraft.when; else { rdraft.when = 'wake'; rdraft.at = ''; } haptic(); rr(); };
 ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
 ACT['rp-order'] = el => { if (!rdraft) return; keepRName(); rdraft.order = +el.dataset.v || 0; haptic(); rr(); };
-CHANGE['rp-order-n'] = el => { if (!rdraft) return; keepRName(); const v = Math.round(+el.value); rdraft.order = v >= 5 ? Math.min(180, v) : 0; haptic(); rr(); };
 ACT['rp-auto'] = () => { if (!rdraft) return; keepRName(); if (rdraft.noauto) delete rdraft.noauto; else rdraft.noauto = 1; haptic(); rr(); };
 const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]')?.value; if (rdraft && v != null) rdraft.name = v; };
 ACT['rp-est'] = el => { if (!rdraft) return; delete rdraft.autoEst; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
@@ -1005,7 +1002,6 @@ ACT['rp-skipnext'] = () => {
 ACT['rp-hist'] = () => { if (!rdraft || !isLive()) return; const id = rdraft.id; persist(true); closeSheet(); setTimeout(() => push('task', { id: `r:${id}` }), 60); };
 ACT['rp-new'] = () => openRepeat(null);
 ACT['rp-edit'] = el => openRepeat(el.dataset.id);
-ACT['rp-skip'] = el => { const d = today(), r = day(d); r.c[`x:${el.dataset.k}`] = 1; stampDay(d); haptic(); commit(); toast('Skipped today', () => { delete day(d).c[`x:${el.dataset.k}`]; stampDay(d); commit(); }); };
 
 // The to-do a Map timer runs now: due now first, then the next by its time, then one with no time.
 // A night routine at 00:30 is tonight's (the end of the day). Duty and Sleep stay timers.
@@ -1154,7 +1150,6 @@ function laterView() {
   const curAt = peekDay(d)?.c?.[`l:${t.key}`] || t.at;
   const baseM = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? Math.max(M, slot(hhmm(curAt))) : M;
   const opts = [[30, '+30m'], [60, '+1h'], [120, '+2h']].map(([n, l]) => [baseM + n, l]).filter(([m]) => m < 1620).map(([m, l]) => [hh(m), `${l} · ${hm(m % 1440)}`]);
-  for (const [x, l] of [['19:00', 'At 7p'], ['21:30', 'Before bed · 9:30p']]) if (slot(hhmm(x)) > M + 30) opts.push([x, l]);
   const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
     <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}<label class="chip tpick">🕐 Exact time<input type="time" data-ch="tk-later-at" value="${pickVal}" aria-label="Exact time"></label></div>
@@ -1194,7 +1189,6 @@ ACT['tk-go'] = el => {
   if (el.dataset.since) startedAt(+el.dataset.since);
   if (el.dataset.short) toast(`${taskIcon(t)} ${t.name} · short version, ${dur(+el.dataset.short)}`);
 };
-ACT['tk-later-open'] = el => openLater(el.dataset.k);
 
 /* ---------- alarms before timed tasks ---------- */
 // it.alarm: minutes before its time (10 unless you chose; 0 = at the time, -1 = none). Up to 6 at a
@@ -1225,7 +1219,6 @@ ACT['tk-ordered'] = el => {
   const at = laterOf(d, key) || t.at, eta = at ? Math.max(slot(hhmm(at)), nowMin() + orderOf(t.it)) : null;
   toast(`🛵 Ordered · ${t.name}${eta ? `, here around ${hm(eta % 1440)}` : ''}`);
 };
-ACT['tk-unorder'] = el => { const d = el.dataset.d || today(), key = el.dataset.k, r = peekDay(d); if (!r?.c?.[`o:${key}`]) return; delete day(d).c[`o:${key}`]; stampDay(d); haptic(); commit(); toast('Not ordered yet'); };
 const ORD = [20, 30, 45, 60];
 // The "I order it" chips, for a meal (or anything you set it on) at a time.
 export const orderBox = (v, act) => `<div class="lbl">🛵 I order it in</div>

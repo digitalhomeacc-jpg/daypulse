@@ -151,7 +151,7 @@ export function paintChrome() {
 barHook.paint = paintChrome;
 document.addEventListener('dp:live', paintChrome);
 document.addEventListener('dp:sheet', paintChrome);
-setInterval(() => { if (document.visibilityState === 'visible') paintChrome(); }, 1000);
+setInterval(() => { if (document.visibilityState === 'visible' && liveState()) paintChrome(); }, 1000);
 
 /* ---------- Quick '+' Bottom Sheet ---------- */
 function quickView() {

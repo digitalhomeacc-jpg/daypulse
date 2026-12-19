@@ -242,7 +242,6 @@ export function openSetup(at) {
   openSheet(frame, { cls: 'tall setup' });
 }
 ACT['setup'] = () => openSetup();
-ACT['setup-hide'] = () => { setup.hidden = 1; persist(); haptic(); app.render(); toast('Find it any time in Settings'); };
 
 // "Finish Setting Up DayPulse", like the iPhone's own card, until it's done or dismissed.
 export function setupCard() {

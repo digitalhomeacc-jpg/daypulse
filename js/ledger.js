@@ -3,7 +3,8 @@
 import { S, today, dayStart, addDays, dayOf, moment, active, screenSessions, iso } from './core.js';
 import { sleepSegs, pgDay, pgLive, nightSpan } from './pg27.js';
 import { sensedOn } from './sensed.js';
-import { calEvents } from './cal.js';
+let _calEvents = () => [];
+export function setCalEvents(fn) { _calEvents = fn; }
 
 // Your Sleep moment (Shutdown → the wake brief) is time in bed. On a night the Watch recorded, the
 // Watch says when you were asleep; the rest of the moment is this, so the map never pads sleep.
@@ -48,7 +49,7 @@ function raw(d, now, ahead = false) {
   // What the Watch and the iPhone sensed (workouts, walks, rides) fills what no timer covered.
   for (const [a, b, c] of sensedOn(d)) put([[(Math.max(a, d0) - d0) / 6e4, (Math.min(b, d1) - d0) / 6e4]], c, 4, upTo);
   // Calendar events fill remaining slots at lower priority than real timers, duty, study, and sleep.
-  for (const e of calEvents(d)) {
+  for (const e of _calEvents(d)) {
     if (e.all || e.at == null || e.len == null) continue;
     put([[e.at, e.at + e.len]], 'cal', 5, upTo);
   }

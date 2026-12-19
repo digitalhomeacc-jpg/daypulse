@@ -200,9 +200,7 @@ const QUICK_HINTS = [
   ['+500ml', 'Fill query: +500ml'],
   ['40g whey', 'Fill query: 40g whey'],
   ['25m cardio at 7pm', 'Fill query: 25m cardio at 7pm'],
-  ['replan', 'Run Replan'],
   ['gotham', 'Play Gotham Night'],
-  ['urge', 'Open 90s Urge Wave'],
 ];
 
 function buildGroups(raw) {

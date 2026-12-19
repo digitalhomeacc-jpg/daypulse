@@ -236,7 +236,6 @@ SCREENS.hprog = {
       ${stats([[cur ? fmtA(hb, cur.per) : '–', 'a day, this week'], [base != null ? fmtA(hb, base) : '–', 'a day, week 1'], [vb == null ? '–' : `${vb > 0 ? '+' : vb < 0 ? '−' : ''}${Math.abs(vb)}%`, 'vs week 1', vb < 0 ? 'good-t' : vb > 0 ? 'bad-t' : ''], [capStreak(hb), 'days under cap']])}
       ${say(verdict)}
       ${sec('12 weeks', 'hp12', 'a day on average')}${card(bars(per, { goal: cap || null, over: true, color: hb.color, label: i => `Week of ${fmtDay(W[i].mon)}`, tip: v => `${fmtA(hb, v)} a day` }), 'hp-b')}
-      ${group('Week by week', W.slice().reverse().filter(w => w.days).slice(0, 8).map(w => row({ key: `hpw-${w.mon}`, title: `Week of ${fmtDay(w.mon)}`, sub: `${fmtH(hb, w.tot)} in all · ${w.under}/${w.days} days within cap${w.money ? ` · ${rupee(w.money)}` : ''}`, value: fmtA(hb, w.per), chev: false })), 'hp-w')}
       ${card(`<div class="kv small"><span class="muted">Days at zero, 30 days</span><span class="num">${zero}</span><span class="muted">Best week</span><span class="num">${best ? `${fmtA(hb, best.per)} a day · ${fmtDay(best.mon)}` : '–'}</span>${pc != null ? `<span class="muted">Taper, this week</span><span class="num">cap ${fmtH(hb, pc)} · week ${planWeek(hb) + 1} of ${hb.plan.caps.length}</span>` : ''}</div>`, 'hp-k')}
       ${related([['hreduce', { id: hb.id }, '🛠️', 'Reduce it'], ['caps', null, '🎯', 'Under cap, all habits']])}`;
   },

@@ -13,7 +13,6 @@ import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, stopTask
 // confirm it (or tick the task).
 import { dayPlan } from '../pva.js';
 import { pgDay, dutyAttend } from '../pg27.js';
-import { openFocus } from '../focus.js';
 import { openBlockEdit } from './map.js';
 import { routineOwns, routineProgress, startRoutine, startRoutineStep, startRun, playing, pauseRoutine, advanceRoutine, toggleRoutineStep, toggleRoutineStepSkip } from '../player.js';
 import { openCockpit } from '../cockpit.js';
@@ -137,7 +136,7 @@ SCREENS.blocks = {
       </div>
       <div class="bl-key"><span><i class="s-ok"></i>On time</span><span><i class="s-late"></i>Late</span><span><i class="s-miss"></i>Missed</span><span><i class="s-next"></i>Coming</span><span><i class="bl-rk"></i>Timer ran</span></div>
       ${sec('On time, 2 weeks', 'bl-r', '% of the blocks you marked')}${card(bars(rate, { dayList: D, max: 100, goal: 80, color: 'var(--accent)', tip: v => `${v}% on time` }), 'bl-rb')}
-      ${note('A block counts as on time when it started within 10 minutes of its time. A timer you start answers for you (and its start is the real time); everything else, you mark: it takes one tap, and the pattern is the point.')}
+      ${note('On time = started within 10 min.')}
       ${related([['pday', { d: d <= T ? d : T }, '📊', 'Plan vs actual'], ['plan', null, '⏱', 'How long things really take']])}`;
   },
 };
@@ -186,13 +185,11 @@ function sheet() {
       if (nxStep) {
         primHtml = `<div class="bl-prim" data-key="bl-prim">
           <button class="btn primary grow" data-act="bl-step-go" data-sid="${h(nxStep.id)}">▶︎ ${prog.done > 0 ? 'Resume' : 'Start'} · ${h(nxStep.s.n)}</button>
-          <button class="btn" data-act="bl-cockpit-start">Cockpit</button>
         </div>`;
       }
     } else if (!prog) {
       primHtml = `<div class="bl-prim" data-key="bl-prim">
         <button class="btn primary grow" data-act="bl-start">▶︎ Start</button>
-        <button class="btn" data-act="bl-cockpit-start">Cockpit</button>
       </div>`;
     }
   }
@@ -224,7 +221,7 @@ function sheet() {
   }
 
   // 4. Smart Status / Outcome Bar (Never Contradictory)
-  let statusHtml = '';
+  let statusHtml = '', hasSkipInStatus = false;
   if (prog?.partialSettled) {
     statusHtml = `<div class="bl-ver settled" data-key="bl-ver"><span class="part-pill">◐ Partial · ${prog.done}/${prog.total} done</span><span class="grow small muted">${x.st != null ? `Started ${hm(x.st)}` : ''}${took ? `${x.st != null ? ' · ' : ''}took ${dur(took)}` : ''}</span><button class="link small" data-act="bl-restore-skip">Restore skipped</button></div>`;
   } else if (prog?.allSkipped) {
@@ -241,6 +238,7 @@ function sheet() {
       const showLate = showChips && (K.lateOpen || (v?.s === 'late' && v?.by === 'you'));
       const skipLab = t.kind === 'repeat' && d === T ? 'Skip today' : 'Missed';
       const skipVal = t.kind === 'repeat' && d === T ? 'skip' : 'miss';
+      if (showChips && skipVal === 'skip') hasSkipInStatus = true;
       statusHtml = `${showChips ? `<div class="bl-q" data-key="bl-q">
         <button class="ok${v?.s === 'ok' || v?.s === 'done' ? ' on' : ''}" data-act="bl-v" data-v="ok"><b>✓</b>Done</button>
         <button class="late${v?.s === 'late' || K.lateOpen ? ' on' : ''}" data-act="bl-v" data-v="late"><b>⏰</b>Late</button>
@@ -250,28 +248,30 @@ function sheet() {
     }
   }
 
-  // 5. All Logged Timer Sessions Inline + inline manual logging
+  // 5. All Logged Timer Sessions Inline + inline manual logging (collapsed under <details> when routine steps are shown)
   const defAt = K.manAt || (x.at != null ? toHM(x.at) : toHM(Math.max(0, minOfDay(Date.now()) - K.manMins)));
-  const sessionsHtml = `<div class="lbl bl-lbl"><span>Logged time${blks.length ? ` · ${blks.length} ${blks.length === 1 ? 'session' : 'sessions'}` : ''}</span><button class="link small" data-act="bl-man-tog">${K.manOpen ? 'Close' : '+ Log time manually'}</button></div>
-    ${blks.length ? `<div class="card flush bl-sess" data-key="bl-sess">${blks.map(b => {
-      const m = Math.max(1, Math.round(((b.b ?? Date.now()) - b.a) / 6e4));
-      return `<div class="row bl-sitem" data-key="bs-${h(b.id)}"><span class="em">⏱</span><span class="grow num"><div class="t">${hm(minOfDay(b.a))}–${b.b == null ? 'now' : hm(minOfDay(b.b))} · ${b.b == null ? 'live' : dur(m)}</div>${b.src === 'tick' || b.note ? `<div class="s">${h(b.note || 'Logged manually')}</div>` : ''}</span><button class="btn sm" data-act="bl-edit-blk" data-id="${h(b.id)}" data-d="${d}">Edit</button><button class="iconbtn sm bl-sdel" data-act="bl-del-blk" data-id="${h(b.id)}" data-d="${d}" aria-label="Delete session">×</button></div>`;
-    }).join('')}</div>` : ''}
-    ${K.manOpen ? `<div class="card bl-man" data-key="bl-man">
-      <div class="chips scroll" data-key="bl-man-m">${[5, 10, 15, 20, 30, 45, 60].map(m => `<button class="chip${K.manMins === m ? ' on' : ''}" data-act="bl-man-m" data-v="${m}">${dur(m)}</button>`).join('')}</div>
-      <div class="bl-man-r"><label class="grow">Started <input type="time" class="in sm" data-in="bl-man-at" value="${defAt}" aria-label="Manual start time"></label><button class="btn sm primary" data-act="bl-man-save">Save</button></div>
-    </div>` : ''}`;
+  const sessCard = blks.length ? `<div class="card flush bl-sess" data-key="bl-sess">${blks.map(b => {
+    const m = Math.max(1, Math.round(((b.b ?? Date.now()) - b.a) / 6e4));
+    return `<div class="row bl-sitem" data-key="bs-${h(b.id)}"><span class="em">⏱</span><span class="grow num"><div class="t">${hm(minOfDay(b.a))}–${b.b == null ? 'now' : hm(minOfDay(b.b))} · ${b.b == null ? 'live' : dur(m)}</div>${b.src === 'tick' || b.note ? `<div class="s">${h(b.note || 'Logged manually')}</div>` : ''}</span><button class="btn sm" data-act="bl-edit-blk" data-id="${h(b.id)}" data-d="${d}">Edit</button><button class="iconbtn sm bl-sdel" data-act="bl-del-blk" data-id="${h(b.id)}" data-d="${d}" aria-label="Delete session">×</button></div>`;
+  }).join('')}</div>` : '';
+  const manCard = K.manOpen ? `<div class="card bl-man" data-key="bl-man">
+    <div class="chips scroll" data-key="bl-man-m">${[5, 10, 15, 20, 30, 45, 60].map(m => `<button class="chip${K.manMins === m ? ' on' : ''}" data-act="bl-man-m" data-v="${m}">${dur(m)}</button>`).join('')}</div>
+    <div class="bl-man-r"><label class="grow">Started <input type="time" class="in sm" data-in="bl-man-at" value="${defAt}" aria-label="Manual start time"></label><button class="btn sm primary" data-act="bl-man-save">Save</button></div>
+  </div>` : '';
+  const sessionsHtml = prog && blks.length
+    ? `<details class="bl-det" style="margin-top:8px"><summary class="link small">Edit raw sessions (${blks.length})</summary>${sessCard}<button class="link small" style="margin-top:6px" data-act="bl-man-tog">${K.manOpen ? 'Close' : '+ Log time manually'}</button>${manCard}</details>`
+    : `<div class="lbl bl-lbl"><span>Logged time${blks.length ? ` · ${blks.length} ${blks.length === 1 ? 'session' : 'sessions'}` : ''}</span><button class="link small" data-act="bl-man-tog">${K.manOpen ? 'Close' : '+ Log time manually'}</button></div>${sessCard}${manCard}`;
 
   // 6. Compact Unified Schedule & Reschedule Strip
   const schedHtml = `<div class="lbl bl-lbl"><span>Schedule</span></div><div class="card flush tm-list" data-key="bl-acts">
     <div class="row bl-sched" data-key="bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">${x.at != null ? `Starts ${hm(x.at)}` : 'No time set'}</div></span>
-      <div class="bl-sched-b">${x.at != null ? `<button class="btn sm" data-act="bl-shift" data-v="-1" aria-label="Move earlier">↑ Earlier</button><button class="btn sm" data-act="bl-shift" data-v="1" aria-label="Move later">↓ Later</button><button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button>` : ''}<label class="btn sm tpick">Pick<input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label>${d >= T ? '<button class="btn sm" data-act="bl-nextgap">Next gap</button>' : ''}</div></div>
+      <div class="bl-sched-b">${x.at != null ? `<button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button>` : ''}<label class="btn sm tpick">Pick<input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label></div></div>
     ${!done && d >= T ? `<button class="row" data-act="grp-add-for" data-k="${h(k)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>` : ''}
     ${x.at != null && !done && d >= T ? '<button class="row" data-act="bl-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>' : ''}
     ${t.kind === 'plan' && !done ? '<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Move to tomorrow</div></span><span class="faint">›</span></button>' : ''}
-    ${t.kind === 'repeat' && d === T && !done && !prog?.settled ? '<button class="row" data-act="bl-skip-today"><span class="em">⏭</span><span class="grow"><div class="t">Skip today</div></span><span class="faint">›</span></button>' : ''}
+    ${!hasSkipInStatus && t.kind === 'repeat' && d === T && !done && !prog?.settled ? '<button class="row" data-act="bl-skip-today"><span class="em">⏭</span><span class="grow"><div class="t">Skip today</div></span><span class="faint">›</span></button>' : ''}
     <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Edit task / repeat settings</div></span><span class="faint">›</span></button>
-  </div>${d >= T ? daySlotsHtml(d, Math.max(10, x.est || 30), 'bl-slot', k) : ''}`;
+  </div>${d >= T ? `<details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, Math.max(10, x.est || 30), 'bl-slot', k)}</details>` : ''}`;
 
   return `${headerHtml}${primHtml}${stepsHtml}${statusHtml}${sessionsHtml}${schedHtml}`;
 }
@@ -547,7 +547,6 @@ ACT['bl-skip-today'] = () => {
   toast(`Skipped today · ${x.t.name}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); });
 };
 ACT['bl-start'] = () => { const c = cur(); if (!c) return; closeSheet(); runner.run?.(c.key); };
-ACT['bl-focus'] = () => { const c = cur(); if (!c) return; closeSheet(); later('Focus', () => openFocus(c.key), 300); };
 ACT['bl-edit-blk'] = el => { const id = el.dataset.id, dd = el.dataset.d; closeSheet(); later('Edit block', () => openBlockEdit(id, dd), 300); };
 ACT['bl-tmr'] = () => { const c = cur(); if (!c) return; closeSheet(); laterTo(c.key, 'tmr'); commit(); };
 ACT['bl-menu'] = () => { const c = cur(); if (!c) return; closeSheet(); setTimeout(() => import('../menu.js').then(m => m.openMenu(c.d, c.key)), 300); };

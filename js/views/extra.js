@@ -148,8 +148,7 @@ SCREENS.year = {
     return `${stats([[avgV ?? '–', 'average score', scoreTone(avgV)], [got.filter(v => v >= 75).length, 'days 75+', 'good-t'], [pr, `protein days in a row · best ${prBest}`], [Math.max(...hs) ? `${best % 12 || 12}${best < 12 ? 'a' : 'p'}` : '–', 'best study hour']])}
       ${card(`<div class="yr" data-key="yr"><div class="yr-m">${months.join('')}</div><div class="yr-g">${cells.join('')}</div></div><div class="yr-k"><span>Less</span><i class="y1"></i><i class="y2"></i><i class="y3"></i><i class="y4"></i><span>More</span></div>`, 'yr-c')}
       ${sec('Day score, week by week', 'yr-w', '12 weeks')}${card(line(W, { color: 'var(--accent)', fmt: v => v, label: i => i === 11 ? 'This week' : `Week to ${fmtDay(addDays(T, -7 * (11 - i)))}` }), 'yr-wl')}
-      ${Math.max(...hs) ? `${sec('When you study', 'yr-h', 'PG27, 6 weeks')}${card(hours(hs, { color: 'var(--blue)', tip: v => dur(v) }), 'yr-hh')}` : ''}
-      ${note(`Each square is a day's score (sleep, duty, study, gym, food, the Floor, habits, screens). Tap one for the day. ${Math.max(...hs) ? `Your most-studied hour is ${best % 12 || 12}${best < 12 ? ' am' : ' pm'}: guard it.` : ''}`)}
+      ${note(`Each square is a day's score. Tap one for the day.`)}
       ${related([['ach', null, '🏆', 'Achievements'], ['self', null, '🪞', 'Self-analysis']])}`;
   },
 };

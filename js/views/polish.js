@@ -63,20 +63,6 @@ export function helped(n = 60) {
   const best = new Map(); for (const x of out.sort((a, b) => Math.abs(b.eff) - Math.abs(a.eff))) if (!best.has(x.F.id)) best.set(x.F.id, x);
   return [...best.values()];
 }
-SCREENS.helped = {
-  title: () => 'What helped',
-  render() {
-    const L = helped(), tracked = Object.keys(S.days).filter(d => d <= today() && d >= addDays(today(), -59) && Object.keys(S.days[d].c || {}).length).length;
-    if (!L.length) return `${card(`<p style="margin:0"><b>Not enough days yet.</b></p><p class="hint" style="margin:6px 0 0">Each comparison needs at least 3 days with a thing and 3 without, over the last 60 days (${plural(tracked, 'day')} so far). Keep using the top 3, the shutdown, people and the gym, and this fills in.</p>`, 'hp-0')}
-      ${note('Only your own days: no averages from other people, and nothing counted that you didn\'t log.')}`;
-    const r = x => row({ id: 'factor', p: { m: x.M.id, f: x.F.id }, key: `hp-${x.F.id}`, icon: x.F.i, title: h(x.side),
-      sub: `${h(x.M.n)}: <b class="good-t">${showVal(x.M, x.good)}</b> vs ${showVal(x.M, x.bad)} · ${x.nGood} vs ${x.nBad} days`, value: strength(x.eff) === 'strong' ? '<b class="good-t">Strong</b>' : '<span class="faint">Some</span>' });
-    const act = L.filter(x => x.F.act), rest = L.filter(x => !x.F.act);
-    return `${group('Your own moves', act.map(r), 'hp-act')}${group('Everything else that went with better days', rest.map(r), 'hp-rest')}
-      ${note('Days with something vs days without it, over the last 60 days. "Strong" is a clear gap for your numbers; it shows what went together, which is a good hint, not proof. Tap one to see the days.')}`;
-  },
-};
-
 /* ---------- NOW ---------- */
 export function polishMoves(add, d, H) {
   if (H >= 18 && H < 23 && backupDue() && !isSnz('backup')) {

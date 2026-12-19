@@ -114,9 +114,8 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
       row({ act: 'fl-anc', data: `data-id="${h(f.id)}"`, key: 'hs-anc', icon: '🔗', title: 'Anchor', sub: anchorOf(f) ? anchorLine(f, d) : 'Hang it off something you already do', value: anchorOf(f) ? h(anchorOf(f)[2]) : 'None' }),
       row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Group', sub: tm ? 'Ticking it counts toward this group' : 'Pick the group this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
       u ? row({ key: 'hs-u', icon: '⌛', title: 'It usually takes you', value: dur(u), chev: false }) : ''], 'hs-ez')}
-    ${card(`<p class="small" style="margin:0;line-height:1.45">${line}</p>`, 'hs-l')}
     ${!f.grad && st.cur >= 21 ? `<button class="btn block" data-key="hs-gr" data-act="hs-grad" data-id="${h(f.id)}">Make it a built habit</button>` : ''}
-    ${note('Strength rises every day you do it and slips a little when you don\'t, so one missed day never wipes out a month.')}
+    ${note('Strength builds daily; one miss never resets it.')}
     ${related([['fday', { id: f.id, d }, '📅', 'Today, in detail'], ['ctx', { m: `f:${f.id}` }, '🧩', 'What makes you do it, or skip it'], ['floor', null, '🧱', 'The whole Floor'], ['consistency', null, '🗓️', 'Consistency']])}`;
 } };
 

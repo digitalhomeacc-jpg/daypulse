@@ -55,7 +55,6 @@ function view() {
   if (!fut) Q.push(done ? [IC.undo, 'Not done', 'tm-tick', ' dim'] : [IC.done, 'Done', 'tm-tick', ' good']);
   if (!past && !fut && !done && !['floor', 'rep'].includes(t.kind)) Q.push([IC.later, 'Later', 'tm-later', ' warn']);
   if (!past && !done && ['plan', 'repeat', 'pg'].includes(t.kind)) {
-    Q.push(['📥', 'Inbox', 'tm-inbox', ' dim']);
     Q.push(skipped ? [IC.undo, 'Unskip', 'tm-skip', ' dim'] : [IC.skip, fut ? 'Skip it' : 'Skip today', 'tm-skip', ' dim']);
   }
   const hd = holder(d, t), est = +hd?.est || null;
@@ -67,13 +66,11 @@ function view() {
   if (t.kind === 'rep') rows.push(['tm-edit', '✏️', 'Edit personality reps', '', '›']);
   if (['plan', 'repeat'].includes(t.kind)) rows.push(['tm-star', '⭐', 'Important', `<span class="tgl${it.star ? ' on' : ''}" aria-hidden="true"></span>`, '', '', it.star ? 'true' : 'false']);
   if (live) rows.push(['tm-focus', '🎯', on ? 'Focus mode' : 'Start in Focus', '', '›']);
-  if (live && !on && !took) rows.push(['tm-two', '⏳', 'Just 2 minutes', '', '']);
   if (done && measured && !pg) rows.push(['tm-took', '⏱', took ? 'Time it took' : 'How long did it take?', took ? dur(took) : '', '›']);
   rows.push(['tm-hist', '📊', 'History', '', '›']);
   if (t.kind === 'floor') rows.push(['tm-streak', '🔥', 'Streak & calendar', '', '›']);
   if (!pg && measured) rows.push(['tm-link', m?.icon || '⏱', 'Group', h(m ? showName(m) : 'None'), '›']);
-  if (!past && !done && (t.kind === 'plan' || pg) && d === T) rows.push(['tm-tmr', '☀️', 'Tomorrow, first thing', '', '']);
-  if (t.kind === 'plan') rows.push(['tm-dup', '⧉', 'Duplicate', '', '']);
+  if (t.kind === 'plan') rows.push(['tm-dup', '⧉', 'Duplicate', '', '›']);
   const del = t.kind === 'plan' ? ['tm-drop', `Remove from ${d === T ? 'today' : fut && d === addDays(T, 1) ? 'tomorrow' : fmtDay(d)}`] : t.kind === 'repeat' ? ['tm-delrep', 'Delete repeat'] : null;
   const lenOn = hd && !pg && measured && !(t.kind === 'repeat' && isRoutine(hd)), custom = est && !LENS.includes(est);
   return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
@@ -84,7 +81,7 @@ function view() {
     ${t.kind === 'plan' ? subBlock(d, it) : ''}
     ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
     ${pg ? `<a class="btn block" href="${h(pgLink(t.pg?.k || it.pg))}" style="margin:0 0 12px">↗ Open in PG27</a>` : ''}
-    ${t.kind === 'plan' && !past ? `<div class="chips scroll tm-x" data-key="tm-x">${!it.note && !M.note ? '<button class="chip" data-act="tm-addnote">📝 Note</button>' : ''}${!it.sub?.length && !M.sub ? '<button class="chip" data-act="tm-addsub">☑️ Checklist</button>' : ''}${d !== T ? '<button class="chip" data-act="tm-today">Do it today</button>' : ''}<label class="chip tpick">📅 Move to a day<input type="date" data-ch="tm-move" min="${T}" aria-label="Move to a day"></label></div>` : ''}
+    ${t.kind === 'plan' && !past ? `<div class="chips scroll tm-x" data-key="tm-x">${d !== T ? '<button class="chip" data-act="tm-today">Do it today</button>' : ''}<label class="chip tpick">📅 Move to a day<input type="date" data-ch="tm-move" min="${T}" aria-label="Move to a day"></label></div>` : ''}
     <div class="card flush tm-list" data-key="tm-list">${rows.map(([a, i, ti, v, chev, , pr]) => `<button class="row tm-r" data-act="${a}"${pr ? ` role="switch" aria-checked="${pr}"` : ''}><span class="em">${h(i)}</span><span class="grow t">${h(ti)}</span>${v ? `<span class="rv">${v}</span>` : ''}${chev ? `<span class="faint">${chev}</span>` : ''}</button>`).join('')}</div>
     ${del ? `<button class="btn block tm-del" data-key="tm-del" data-act="${del[0]}">🗑 ${h(del[1])}</button>` : ''}`;
 }

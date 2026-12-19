@@ -541,7 +541,6 @@ ACT['hb-minus'] = el => {
   if (hb) { const n = countOn(today(), hb.id); toast(`Removed the ${clock(last.at)} one · ${showName(hb)} · ${hb.unit === 'min' ? dur(n) : qty(n)} today`); }
 };
 INPUT['c-vol'] = el => { S.settings.noiseVol = +el.value; audio.setVol(+el.value); touch('settings'); clearTimeout(INPUT._vt); INPUT._vt = setTimeout(() => commit(), 500); };
-ACT['c-noise-off'] = () => { audio.stop(); haptic(); app.render(); };
 ACT['c-screen-total'] = el => {
   const dev = +el.dataset.v, m = prompt(`${DEVICES[dev]} Screen Time today, in minutes (Settings → Screen Time)`);
   const v = parseInt(m, 10); if (!(v >= 0 && v < 1440)) return;
@@ -550,7 +549,6 @@ ACT['c-screen-total'] = el => {
 };
 
 /* ---------- one habit ---------- */
-ACT['hb-open'] = el => push('watch', { id: el.dataset.id });
 ACT['hb-unlock'] = el => unlockVault(() => app.render());
 ACT['hb-taper'] = el => { const hb = habit(el.dataset.id); if ((+hb.cap || 0) <= 0) return toast('Already at zero'); hb.cap = Math.max(0, (+hb.cap || 0) - (hb.unit === 'min' ? 15 : 1)); touch('lists'); haptic(); commit(); toast(`New cap ${hb.unit === 'min' ? dur(hb.cap) : hb.cap}. One step down.`); };
 ACT['hb-edit'] = () => openEditor('habits');

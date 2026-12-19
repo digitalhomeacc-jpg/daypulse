@@ -12,7 +12,7 @@ import { pgCache } from '../pg27.js';
 import { openEditor, LISTS } from './editor.js';
 import { openPin } from './flows.js';
 import { APP_VERSION } from '../version.js';
-import { widgetsSec, dmWidgetsSec, nudgeSec, menuCode, silentCode, extraGet, get } from './widgets.js';
+import { widgetsSec, dmWidgetsSec, nudgeSec, menuCode, silentCode, get } from './widgets.js';
 import { openSetup, setupProgress } from './setup.js';
 import { tile } from '../install.js';
 import { calib, baselineOf } from '../coach.js';
@@ -31,10 +31,10 @@ function mainView() {
   const idealSub = lo != null && wk != null ? `Lights out ${hm(lo % 1440)} · Wake ${hm(wk % 1440)}` : 'Set everyday lights out & wake time';
   return `<div class="shead"><h3>Settings</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
   ${a ? `<button class="grouped g-acct" data-act="s-cloud"><span class="g-av">${h((a.email || '?')[0].toUpperCase())}</span><span class="grow"><div class="g-t">${h(a.email)}</div><div class="g-s">PG27 account · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}</div></span><span class="g-chev">${ICON.chev}</span></button>` : ''}
-  <div class="grouped">
-    ${navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`)}
+  ${!dmApp() || !a ? `<div class="grouped">
+    ${dmApp() ? '' : navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`)}
     ${a ? '' : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study')}
-  </div>
+  </div>` : ''}
   ${dmApp() ? `<div class="grouped">${navRow('s-dm', ICON.sliders, '#30b0c7', 'DoctorMe settings', 'Places, alarms, haptics, Apple Health, setup check')}${navRow('s-siri', ICON.sparkle, '#bf5af2', 'Siri & AI', 'What you can say · on-device AI')}${navRow('s-cal', ICON.cal, '#ff453a', 'Calendar & Reminders', 'Your calendar in Flow · your plan on the calendar · to-dos both ways')}${navRow('s-music', ICON.wave, '#ff2d55', 'Music & sound', 'Study playlist with Study · noise at lights out')}${navRow('s-wx', ICON.cloud, '#0a84ff', 'Weather & daylight', 'Walk window · sunset · low-daylight days')}</div>` : ''}
   <div class="grouped">
     ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
@@ -135,15 +135,16 @@ function studioView() {
   if (SEC === 'nudge') sec = nudgeSec();
   if (SEC === 'tap') sec = `<div class="card"><h2>Easiest: use a DP button</h2><p class="hint" style="margin:0 0 10px">Got DP Core and the buttons from the Widgets tab? Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → pick any DP shortcut, e.g. <b>DP Air Break - C Rs10</b>. For a log with only a vibration (no notification):</p>
       <div class="btns">${getL(silentCode(S.settings.backTap2 || 'cigs:10'), 'Get DP Silent Tap')}</div><p class="hint">Logs whatever is picked below, with a vibration only. Re-get it after changing the pick.</p></div>
-    <div class="card"><h2>Double Tap · instant silent log</h2>
+    <div class="card"><details><summary style="cursor:pointer;font-weight:700">Manual setup</summary>
+      <h2 style="margin-top:10px">Double Tap · instant silent log</h2>
       <label class="field"><span>What a double tap logs</span><select class="in" data-ch="s-bt2">${KINDS().filter(k => !OPENERS.includes(k[0])).map(([k, l]) => `<option value="${k}" ${k === bt2 ? 'selected' : ''}>${h(l)}</option>`).join('')}</select></label>
       <div class="field"><span>URL</span><code>${h(U('daypulse_quick_log'))}</code></div><div class="field"><span>JSON body</span><code>${h(body(bt2))}</code></div>
       <div class="btns">${cp(U('daypulse_quick_log'), 'URL')}${cp(body(bt2), 'Body')}</div>
       <ol class="steps"><li>Shortcuts → <b>+</b> → name it <b>DP Tap</b>.</li><li>Add <b>Get Contents of URL</b>, paste the URL. Show More → Method <b>POST</b>, Request Body <b>JSON</b>: add <b>k</b> (Text) = your key, <b>kind</b> (Text) = <b>${h(bt2)}</b>, <b>val</b> (Number) = 1.</li><li>Add <b>Vibrate Device</b>.</li><li>Settings → Accessibility → Touch → <b>Back Tap</b> → <b>Double Tap</b> → DP Tap.</li></ol>
-      <p class="hint">It runs in the background: one vibration, no Safari, stamped to the second on your 24h map the next time DayPulse opens.</p></div>
-    <div class="card"><h2>Triple Tap · beat an urge</h2>${seg('s-bt3', S.settings.backTap3 || 'sos', [['sos', 'Open SOS'], ['urge_resisted', 'Silent log']])}
+      <p class="hint">It runs in the background: one vibration, no Safari, stamped to the second on your 24h map the next time DayPulse opens.</p>
+      <h2>Triple Tap · beat an urge</h2>${seg('s-bt3', S.settings.backTap3 || 'sos', [['sos', 'Open SOS'], ['urge_resisted', 'Silent log']])}
       ${(S.settings.backTap3 || 'sos') === 'sos' ? `<div class="field" style="margin-top:12px"><span>Open URLs</span><code>${h(appUrl())}#sos</code></div>${cp(`${appUrl()}#sos`)}<ol class="steps"><li>New shortcut <b>DP SOS</b> → <b>Open URLs</b> → paste.</li><li>Back Tap → <b>Triple Tap</b> → DP SOS. Opens straight into the 90-second shield.</li></ol>`
-        : `<div class="field" style="margin-top:12px"><span>JSON body (same URL as above)</span><code>${h(body('urge_resisted'))}</code></div>${cp(body('urge_resisted'), 'Body')}`}</div>`;
+        : `<div class="field" style="margin-top:12px"><span>JSON body (same URL as above)</span><code>${h(body('urge_resisted'))}</code></div>${cp(body('urge_resisted'), 'Body')}`}</details></div>`;
   if (SEC === 'action' && dmApp()) sec = `<div class="card"><h2>Use a DoctorMe Control</h2><p class="hint" style="margin:0 0 10px">Settings → <b>Action Button</b> → <b>Controls</b> → <b>DoctorMe</b> → <b>Quick log</b>, then pick the button (water, a counter, a timer, a Floor item or Shutdown). Or <b>+ Water</b>, <b>Urge beaten</b>, <b>Shutdown</b>, <b>Study timer</b>, <b>PG27 focus</b>. No Shortcut needed.</p></div>`;
   else if (SEC === 'action') sec = `<div class="card"><h2>Get it ready-made</h2><p class="hint" style="margin:0 0 10px">A menu Shortcut built from the list below (needs DP Core from the Widgets tab). Settings → <b>Action Button</b> → Shortcut → <b>DP Menu</b>. Edit the list, then get it again.</p>
       <div class="btns">${getL(menuCode(), 'Get DP Menu')}</div><p class="hint">Items that open DayPulse open it in Safari: iOS doesn't let anything open a Home Screen web app directly.</p></div>
@@ -151,19 +152,14 @@ function studioView() {
       ${S.actionMap.map((x, i) => `<div class="ed" data-key="am-${x.id}"><input class="in sm grow" data-in="s-am" data-i="${i}" data-f="label" value="${h(x.label)}"><select class="in sm" style="width:42%" data-ch="s-amk" data-i="${i}">${KINDS().map(([k, l]) => `<option value="${k}" ${k === x.kind ? 'selected' : ''}>${h(l)}</option>`).join('')}</select>
         <div class="mv"><button data-act="s-am-mv" data-i="${i}" data-v="-1">${ICON.up}</button><button data-act="s-am-mv" data-i="${i}" data-v="1">${ICON.down}</button></div><button class="minus" data-act="s-am-del" data-i="${i}">${ICON.x}</button></div>`).join('')}
       <button class="btn block sm" style="margin-top:10px" data-act="s-am-add">${ICON.plus} Add item</button></div>
-    <div class="card"><h2>Build it once</h2>
-      <div class="field"><span>Menu URL</span><code>${h(U('daypulse_menu'))}</code></div><div class="field"><span>Log URL</span><code>${h(U('daypulse_quick_log'))}</code></div>
+    <div class="card"><details><summary style="cursor:pointer;font-weight:700">Manual setup</summary>
+      <div class="field" style="margin-top:10px"><span>Menu URL</span><code>${h(U('daypulse_menu'))}</code></div><div class="field"><span>Log URL</span><code>${h(U('daypulse_quick_log'))}</code></div>
       <div class="btns">${cp(U('daypulse_menu'), 'Menu URL')}${cp(U('daypulse_quick_log'), 'Log URL')}</div>
       <ol class="steps"><li>New shortcut <b>DayPulse</b>.</li><li><b>Get Contents of URL</b> → Menu URL, POST, JSON: <b>k</b> = your key.</li><li><b>Choose from List</b> → Contents of URL.</li><li><b>Get Contents of URL</b> → Log URL, POST, JSON: <b>k</b> = key, <b>kind</b> = <b>menu</b>, <b>note</b> = <b>Chosen Item</b>.</li><li><b>If</b> Contents of URL <b>begins with</b> https → <b>Open URLs</b> (Contents of URL). Otherwise → <b>Vibrate Device</b>.</li><li>Settings → <b>Action Button</b> → Shortcut → DayPulse.</li></ol>
-      <p class="hint">Items that open the app (Get-Up Reset, SOS, Debrief) come back as a link, so step 5 opens DayPulse right on that screen.</p></div>`;
+      <p class="hint">Items that open the app (Get-Up Reset, SOS, Debrief) come back as a link, so step 5 opens DayPulse right on that screen.</p></details></div>`;
   if (SEC === 'health') {
     const tpl = `{"k":"${key || '<your key>'}","payload":{"move":"<Active Energy>","exercise":"<Exercise Minutes>","stand":"<Stand Hours>","steps":"<Steps>","hrv":"<HRV>","rhr":"<Resting HR>","vo2":"<VO2 Max>","spo2":"<Blood Oxygen>","weight":"<Weight>","workouts":"<Workouts>","wk":"<Workout lines>","ss":"<Sleep starts>","se":"<Sleep ends>","kcal":"<Dietary Energy>","protein":"<Protein>","carbs":"<Carbohydrates>","fat":"<Total Fat>","water":"<Water>"}}`;
-    sec = `${dmApp() ? `<div class="card"><h2>Food from Google Health (and other apps)</h2>
-      <p class="hint" style="margin-top:0">Apple only lets DoctorMe read Health itself on an install signed with a paid developer account. On yours (a free Apple ID) a Shortcut reads Health and hands it to DoctorMe on this iPhone, offline:</p>
-      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>App</b> → <b>DoctorMe</b> → <b>Is Opened</b> → <b>Run Immediately</b>, Notify off.</li>
-        <li>For each of <b>Dietary Energy, Protein, Carbohydrates, Total Fat, Water, Steps</b>: <b>Find Health Samples</b> where Type is it and Start Date is <b>today</b> → <b>Calculate Statistics</b> → <b>Sum</b>.</li>
-        <li>Add DoctorMe's <b>Health data</b> action and put each sum in its field (Calories, Protein, Carbs, Fat, Water in ml, Steps). Leave out any you don't want.</li></ol>
-      <p class="hint">What other apps logged shows on Fuel as <b>From Apple Health</b> and counts in calories, protein, water and the day. Meals DayPulse itself sent to Health aren't counted twice. Want it more often than when you open the app? Add the same steps to a Time of Day automation (every few hours).</p></div>` : ''}<div class="card"><h2>One silent nightly automation</h2>
+    const legacyHealth = `<div class="card"><h2>One silent nightly automation</h2>
       <div class="field"><span>URL</span><code>${h(U('daypulse_health_push'))}</code></div>${cp(U('daypulse_health_push'), 'URL')}
       <div class="field" style="margin-top:12px"><span>JSON body</span><code>${h(tpl)}</code></div>
       <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>Time of Day</b> 11:45 PM, Daily → <b>Run Immediately</b>, Notify off.</li>
@@ -173,7 +169,14 @@ function studioView() {
         <li><b>Sleep</b>: Find Health Samples → Sleep Analysis, last 2 days → <b>Start Date</b> and <b>End Date</b> → Format Date ISO 8601 → into <b>ss</b> and <b>se</b>. (Already have PG27's Health Shortcut? Reuse its ss/se steps.)</li>
         <li><b>Dictionary</b> with the keys above → <b>Get Contents of URL</b>: POST, JSON, <b>k</b> = key, <b>payload</b> = Dictionary.</li></ol>
       <p class="hint">Workouts in <b>wk</b> fill only time no timer covered; a sport gets its own timer the first time (Table tennis, Running…), counted as good time.</p>
-      <p class="hint">Sleep, HRV and RHR in this push are also written to PG27's health row in PG27's own format, so this one automation replaces PG27's separate Health Shortcut. Any field can be left out.</p></div>
+      <p class="hint">Sleep, HRV and RHR in this push are also written to PG27's health row in PG27's own format, so this one automation replaces PG27's separate Health Shortcut. Any field can be left out.</p></div>`;
+    sec = `${dmApp() ? `<div class="card"><h2>Food from Google Health (and other apps)</h2>
+      <p class="hint" style="margin-top:0">Apple only lets DoctorMe read Health itself on an install signed with a paid developer account. On yours (a free Apple ID) a Shortcut reads Health and hands it to DoctorMe on this iPhone, offline:</p>
+      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>App</b> → <b>DoctorMe</b> → <b>Is Opened</b> → <b>Run Immediately</b>, Notify off.</li>
+        <li>For each of <b>Dietary Energy, Protein, Carbohydrates, Total Fat, Water, Steps</b>: <b>Find Health Samples</b> where Type is it and Start Date is <b>today</b> → <b>Calculate Statistics</b> → <b>Sum</b>.</li>
+        <li>Add DoctorMe's <b>Health data</b> action and put each sum in its field (Calories, Protein, Carbs, Fat, Water in ml, Steps). Leave out any you don't want.</li></ol>
+      <p class="hint">What other apps logged shows on Fuel as <b>From Apple Health</b> and counts in calories, protein, water and the day. Meals DayPulse itself sent to Health aren't counted twice. Want it more often than when you open the app? Add the same steps to a Time of Day automation (every few hours).</p></div>
+      <div class="card"><details><summary style="cursor:pointer;font-weight:700">Manual setup (legacy cloud Health push)</summary>${legacyHealth}</details></div>` : legacyHealth}
     <div class="card"><h2>Watch workouts, live</h2>
       <p class="hint" style="margin-top:0">Your sport's timer starts when you start a workout on your Apple Watch and stops when you end it, to the minute. Needs DoctorMe 1.0.27 or later.</p>
       <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>Apple Watch Workout</b> → <b>Starts</b>, pick the workout (Table Tennis…, or Any) → <b>Run Immediately</b>.</li>
@@ -181,24 +184,6 @@ function studioView() {
         <li>Again for <b>Ends</b> → Watch workout → Event <b>ended</b>, same name.</li></ol>
       <p class="hint">With <b>Any</b>, leave the name empty: it lands as Workout, and Ends stops whichever Watch workout is running. The iPhone's own motion (walks, runs, rides, time in a vehicle) fills untimed time by itself, with Motion &amp; Fitness allowed.</p></div>`;
   }
-  if (SEC === 'screen') sec = `<div class="card"><h2>Ready-made</h2><p class="hint" style="margin:0 0 10px">Needs DP Core. On the iPad too: DP Core notices it's an iPad, and both devices are added together.</p>
-      <div class="btns">${extraGet(0)}${extraGet(1)}</div>
-      <ol class="steps"><li>Shortcuts → <b>Automation → + → App</b> → pick Instagram, YouTube, X, Reddit… → <b>Is Opened</b> → <b>Run Immediately</b>, <b>Notify When Run</b> off → Run Shortcut <b>DP App Opened</b>.</li><li>Again with <b>Is Closed</b> → <b>DP App Closed</b>.</li><li>Both log in the background with no banner. Your total shows on Control and the 24h map.</li></ol></div>
-    <div class="card"><h2>Screen Time → time wasted</h2>
-      <p class="hint" style="margin:0 0 10px">iOS never shares Screen Time with web apps or Shortcuts. What works automatically: an automation that fires when a time-sink app opens and closes. DayPulse times every session, adds them up for iPhone and iPad, paints them on the 24h map and counts them as Idle / Drift.</p>
-      <div class="field"><span>URL (both automations)</span><code>${h(U('daypulse_quick_log'))}</code></div>${cp(U('daypulse_quick_log'), 'URL')}
-      <div class="field" style="margin-top:12px"><span>Opened · body (iPhone)</span><code>${h(body('app_open', 1, ',"note":"Social"'))}</code></div>
-      <div class="field"><span>Closed · body (iPhone)</span><code>${h(body('app_close', 1))}</code></div>
-      <div class="btns">${cp(body('app_open', 1, ',"note":"Social"'), 'Opened')}${cp(body('app_close', 1), 'Closed')}</div>
-      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>App</b> → choose Instagram, YouTube, X, Snapchat, Reddit, Netflix… → <b>Is Opened</b> → <b>Run Immediately</b>, Notify off.</li>
-        <li>Action: <b>Get Contents of URL</b>, POST, JSON body <b>Opened</b>.</li><li>Same again with <b>Is Closed</b> and body <b>Closed</b>.</li>
-        <li><b>iPad:</b> the same two automations on the iPad with <b>"val": 2</b>.</li>
-        <li>Want per-app totals? Make one pair per app and put the app's name in <b>note</b>.</li></ol>
-      <p class="hint"><b>No need to swipe apps closed.</b> Going to the Home Screen or another app counts as closing. Locking the phone inside an app sends nothing, so a session with no close counts as your usual session (${screenModel().U} min now), and any session at most ${screenModel().L} min. Typing Apple's number in the Night Debrief fits both to your real use.</p>
-      <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="screenAsDrift" ${S.settings.screenAsDrift ? 'checked' : ''}><span>Count Screen Time as time wasted (Idle / Drift)</span></label>
-      <label class="toggle"><input type="checkbox" data-ch="s-set" data-k="checkin" ${S.settings.checkin !== false ? 'checked' : ''}><span>Hourly check-in: ask what any untimed time was (fills a timer, or a kind of Idle / Drift)</span></label>
-      <label class="field"><span>Daily Screen Time limit (minutes)</span><input class="in sm" type="number" data-in="s-num" data-k="screenCap" value="${S.settings.screenCap}"></label>
-      <p class="hint">PG27 sees it too: DayPulse saves each day's Screen Time in your synced data, and PG27 can show it under Wasted.</p></div>`;
   if (SEC === 'links') sec = `<div class="card"><h2>Deep links · work offline</h2><p class="hint" style="margin:0 0 10px">For Shortcuts "Open URLs", widgets or the Home Screen. Logged on this phone instantly, synced later.</p>
       ${[['cigs:10', 1], ['cigs:25', 1], ['urge_resisted', 1], ['water', 250], ['toggle:study', 1], ['toggle:gang', 1], ['reset', 1]].map(([k, v]) => { const u = `${appUrl()}#quick?kind=${encodeURIComponent(k)}&val=${v}`; return `<div class="field"><span>${h(kindLabel(k))}</span><div class="hstack"><code class="grow">${h(u)}</code>${cp(u, '')}</div></div>`; }).join('')}
       <p class="hint">Also: <b>#sos</b>, <b>#reset</b>, <b>#debrief</b>, <b>#map</b>, <b>#health</b>.</p></div>`;
@@ -267,7 +252,8 @@ for (const k of Object.keys(LISTS)) ACT[`s-ed-${k}`] = () => openEditor(k);
 const NUMS = [['studyWeek', 'NEET PG study target (hours a week)'], ['waterGoal', 'Water goal (ml)'], ['glass', 'One glass (ml)'], ['proteinGoal', 'Protein goal (g)'], ['sleepGoal', 'Sleep goal (h)'], ['weightGoal', 'Goal weight (kg)']];
 function goalsView() {
   return `<div class="shead">${back('s-main')}<h3>Goals & baseline</h3></div>
-  <div class="card"><h2>Default day</h2>${seg('s-mode', S.settings.mode, [['low', '🔋 Low-Battery'], ['full', '⚡ Full-Build']])}</div>
+  <div class="card"><h2>Default day</h2>${seg('s-mode', S.settings.mode, [['low', '🔋 Low-Battery'], ['full', '⚡ Full-Build']])}
+    <label class="toggle" style="margin-top:10px"><input type="checkbox" data-ch="s-set" data-k="checkin" ${S.settings.checkin !== false ? 'checked' : ''}><span>Hourly check-in: ask what any untimed time was</span></label></div>
   <div class="card">${NUMS.map(([k, l]) => `<label class="field"><span>${l}</span><input class="in sm" type="number" step="any" inputmode="decimal" data-in="s-num" data-k="${k}" value="${S.settings[k] ?? ''}"></label>`).join('')}</div>
   <div class="card"><h2>Your baseline (measured)</h2>${(() => { const c = calib(); return c.done ? active('habits').map(hb => `<div class="hstack small" style="padding:5px 0"><span style="width:26px">${h(hb.icon)}</span><span class="grow">${h(showName(hb))}</span><span class="num">${hb.unit === 'min' ? dur(baselineOf(hb, c)) : (Math.round(baselineOf(hb, c) * 10) / 10)} a day</span></div>`).join('') + `<p class="hint">The average of your first 7 tracked days. "Reclaimed" compares every day after it with this.</p>` : `<p class="hint" style="margin:0">Calibration: ${c.days.length} of 7 tracked days. Your baseline is measured from your own logs, never typed in or estimated.</p>`; })()}
     <label class="field"><span>Tracking since</span><input class="in sm" type="date" data-in="s-start" value="${S.settings.start}"></label></div>`;
@@ -288,7 +274,6 @@ function dataView() {
     <p class="hint">${backupLine()} · a reminder comes on Now when it's a week old${sync.account() ? ' (a month, with cloud sync on)' : ''}. ${S.events.length} events · ${S.blocks.length} mapped blocks · ${Object.keys(S.days).length} days.</p></div>
   <div class="card"><h2>Danger</h2><button class="btn danger block" data-act="s-wipe">Erase DayPulse on this phone</button><p class="hint">Your cloud copy stays. Sign in again to bring it back.</p></div>`;
 }
-ACT['s-export'] = () => backupNow();
 // One file for a deeper look at your real numbers. Built before share() so the tap still counts as the
 // user's gesture; falls back to a plain download where the share sheet can't take files.
 ACT['s-share-ai'] = () => {
@@ -325,4 +310,3 @@ ACT['upd-check'] = async el => {
   else { if (s) s.textContent = r === 'none' ? `Up to date · ${APP_VERSION.v}` : 'Can\'t check right now (offline?)'; toast(r === 'none' ? `You're on the latest version (${APP_VERSION.v})` : 'Couldn\'t check: no connection?'); }
 };
 ACT['s-wipe'] = el => { if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Tap again to erase'; return; } for (const k of Object.keys(localStorage)) if (k.startsWith('daypulse')) localStorage.removeItem(k); location.reload(); };
-export const _s = { dur, habit };

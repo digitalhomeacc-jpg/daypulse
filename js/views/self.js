@@ -13,7 +13,7 @@ import { fx, score, scoreTone, PARTS, pastDays, ROWS, usualOf, bestWorst, weeks1
 
 const ord = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const say = (t, key) => card(`<p class="small" style="margin:0;line-height:1.5">${t}</p>`, key);
-const PART_GO = { duty: ['sa-duty', null], study: ['study', null], habits: ['caps', null], sleep: ['sleep', null], gym: ['gym', null], fuel: ['fuel', null], clean: ['floor', null], screen: ['screen', null], sink: ['gb', null] };
+const PART_GO = { duty: ['sa-duty', null], study: ['study', null], habits: ['gb', null], sleep: ['sleep', null], gym: ['gym', null], fuel: ['fuel', null], clean: ['floor', null], screen: ['screen', null], sink: ['gb', null] };
 const PART_M = { duty: 'duty', study: 'study', habits: 'slips', sleep: 'sleep', gym: 'gym', fuel: 'protein', clean: 'floor', screen: 'screen', sink: 'sink' };
 function dayNav(s, d, key) {
   const prev = addDays(d, -1), next = addDays(d, 1), t = today();
@@ -65,7 +65,7 @@ SCREENS.self = {
       ${group('Look at yourself', [
         row({ id: 'sa-day', p: { d: t }, key: 'sa-1', icon: '🪞', title: 'Today against your usual', sub: 'Every number, next to what\'s normal for you' }),
         row({ id: 'sa-score', key: 'sa-2', icon: '📊', title: 'Your score, 60 days', sub: 'Which part pulls it down most' }),
-        row({ id: 'sa-best', key: 'sa-3', icon: '🏆', title: 'Best days vs worst days', sub: 'What your best days have that your worst don\'t' }),
+        bestWorst(30).need ? '' : row({ id: 'sa-best', key: 'sa-3', icon: '🏆', title: 'Best days vs worst days', sub: 'What your best days have that your worst don\'t' }),
         row({ id: 'ctx', p: { m: 'score' }, key: 'sa-4', icon: '🧩', title: 'What makes a good day', sub: top ? `${top.F.yes}: ${Math.round(top.a)} vs ${Math.round(top.b)}` : 'Sleep, duty, gym, screens, the night before…' }),
         row({ id: 'sa-duty', key: 'sa-5', icon: '🩺', title: 'Duty attendance', sub: W.rows.length ? `${W.rate == null ? 'No answers yet' : `${pct(W.rate)} attended`} · ${plural(W.missed, 'missed day')}, 30 days` : 'Plan duty in PG27 and answer after it', value: W.missed ? `<b class="bad-t">${W.missed}</b>` : '' }),
         row({ id: 'sa-why', key: 'sa-6', icon: '💬', title: 'Your reasons', sub: rk ? `${QL[rk[0]][1]}: ${topReason(rk[1]) ? `${h(topReason(rk[1])[0])} ×${topReason(rk[1])[1]}` : `${rk[1].n} answers`}` : 'Answer the day\'s questions and the patterns show here' }),
@@ -205,7 +205,7 @@ SCREENS['sa-duty'] = {
   title: () => 'Duty attendance',
   render() {
     const W = dutyLog(90), D = drivers('duty'), bad = D?.ok.filter(s => s.eff < 0 && strength(s.eff) !== 'none') || [], R = reasons(90).duty;
-    if (!pgLinked() && !W.rows.length) return say('Duty comes from PG27: plan it there, answer "on duty / on leave / missed" after it, and this screen counts every day.', 'du-e');
+    if (!pgLinked() && !W.rows.length) return card('<p class="small" style="margin:0 0 10px">Duty comes from PG27: plan it there and answer after it.</p><button class="btn sm primary" data-act="s-cloud">Open Settings → Cloud & PG27</button>', 'du-e');
     const L = W.rows.filter(r => r.d <= today()).slice(-42);
     const ctx = r => { const x = fx(r.d), y = fx(addDays(r.d, -1)), bits = []; if (x.sleep != null) bits.push(`${dur(x.sleep * 60)} sleep`); if (x.late >= 30) bits.push(`up ${dur(x.late)} late`); if (y.over) bits.push('over a cap the day before'); if (y.screen >= 120) bits.push(`${dur(y.screen)} screens the day before`); const a = answerOf(r.d, 'duty'); if (a?.c?.length) bits.push(`“${a.c.join(', ')}”`); else if (r.why) bits.push(`PG27: ${PG_WHY[r.why] || r.why}`); return bits.join(' · '); };
     const B = internBalance(), bf = B ? (B.limit ? Math.min(1, B.leaves / B.limit) : B.leaves ? 1 : 0) : 0;

@@ -158,7 +158,6 @@ export function groupRow(d, res, M) {
         </button>
         <div class="grp-acts">
           ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play set</button>` : ''}
-          <button class="btn sm" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}">Edit</button>
         </div>
       </div>
       <div class="grp-list">${body}</div>
@@ -182,7 +181,6 @@ export function todayGroupCard(d, res) {
       </button>
       <div class="grp-acts">
         ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play</button>` : ''}
-        <button class="btn sm" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}">Edit</button>
       </div>
     </div>
     <div class="td-grp-chips">${chips}</div>
@@ -206,18 +204,18 @@ function createView() {
   return `<div class="shead"><h3>New movable group</h3><button class="navbtn" data-act="sheet-close">Cancel</button></div>
     <p class="lead">Group 2+ items into one movable set with automatic breathing rests between them.</p>
     <input class="in" data-in="grp-cname" value="${h(C.name)}" maxlength="48" placeholder="Group name (e.g. Evening study sprint)">
+    <div class="lbl bl-lbl"><span>Pick items (${C.keys.size} selected)</span></div>
+    ${cands.length ? `<div class="card flush bl-steps">${cands.map(x => {
+      const on = C.keys.has(x.key);
+      return `<button class="row${on ? ' on' : ''}" data-act="grp-ctog" data-k="${h(x.key)}"><span class="chk">${CHECK}</span><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.name)}</div><div class="s num">${dur(x.len)}${x.kind === 'pg' ? ' · PG27' : ''}</div></span></button>`;
+    }).join('')}</div>` : '<p class="hint">No ungrouped open tasks or PG27 items left today.</p>'}
     <div class="lbl bl-lbl"><span>Start time & breathing rest</span>${sel.length >= 2 ? `<span class="faint num">Total ${dur(total)}</span>` : ''}</div>
     <div class="card grp-cfg">
       <div class="grp-cfg-r"><span class="grow">Starts at</span><input type="time" class="in sm" data-ch="grp-cat" value="${C.at}" aria-label="Group start time"></div>
       <div class="grp-cfg-r" style="margin-top:8px"><span>Rest between items</span></div>
       <div class="chips scroll" style="margin-top:6px">${REST_OPTS.map(m => `<button class="chip${C.restMin === m ? ' on' : ''}" data-act="grp-crest" data-v="${m}">${m ? `🌬 ${m}m` : 'No rest'}</button>`).join('')}</div>
     </div>
-    ${daySlotsHtml(d, total || 30, 'grp-slot')}
-    <div class="lbl bl-lbl"><span>Pick items (${C.keys.size} selected)</span></div>
-    ${cands.length ? `<div class="card flush bl-steps">${cands.map(x => {
-      const on = C.keys.has(x.key);
-      return `<button class="row${on ? ' on' : ''}" data-act="grp-ctog" data-k="${h(x.key)}"><span class="chk">${CHECK}</span><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.name)}</div><div class="s num">${dur(x.len)}${x.kind === 'pg' ? ' · PG27' : ''}</div></span></button>`;
-    }).join('')}</div>` : '<p class="hint">No ungrouped open tasks or PG27 items left today.</p>'}
+    <details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, total || 30, 'grp-slot')}</details>
     <button class="btn primary block" style="margin-top:14px" data-act="grp-csave"${C.keys.size >= 2 ? '' : ' disabled'}>Create group (${C.keys.size})</button>`;
 }
 
@@ -241,15 +239,13 @@ function editView() {
     <div class="card flush tm-list">
       <div class="row bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">Starts ${hm(res.at)}</div></span>
         <div class="bl-sched-b">
-          <button class="btn sm" data-act="grp-shift" data-v="-1" aria-label="Move earlier">↑ Earlier</button>
-          <button class="btn sm" data-act="grp-shift" data-v="1" aria-label="Move later">↓ Later</button>
           <button class="btn sm" data-act="grp-nudge" data-v="-15">−15m</button>
           <button class="btn sm" data-act="grp-nudge" data-v="15">+15m</button>
           <label class="btn sm tpick">Pick<input type="time" data-ch="grp-eat" value="${toHM(res.at)}" aria-label="Group start time"></label>
         </div>
       </div>
     </div>
-    ${daySlotsHtml(d, res.totalLen, 'grp-slot', `grp:${g.id}`)}
+    <details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, res.totalLen, 'grp-slot', `grp:${g.id}`)}</details>
     <div class="lbl bl-lbl"><span>Breathing rest between items</span></div>
     <div class="chips scroll" style="margin-bottom:12px">${REST_OPTS.map(m => `<button class="chip${res.restMin === m ? ' on' : ''}" data-act="grp-erest" data-v="${m}">${m ? `🌬 ${m}m` : 'No rest'}</button>`).join('')}</div>
     <div class="lbl bl-lbl"><span>Items (${res.items.length})</span><button class="link small" data-act="grp-eadd-tog">${E.adding ? 'Done' : '+ Add item'}</button></div>

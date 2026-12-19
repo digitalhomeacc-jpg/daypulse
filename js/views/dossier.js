@@ -143,7 +143,6 @@ ACT['ds-start'] = el => {
   if (v === 'go:shut') return import('./flows.js').then(m => m.openShutdown());
   if (v.startsWith('go:')) push(v.slice(3));
 };
-export const _ds = { app, chk, addDays };
 
 /* ---------- a 30-day sparkline with an optional baseline ---------- */
 export function spark(vals, { base = null, color = 'var(--accent)', h: H = 64 } = {}) {

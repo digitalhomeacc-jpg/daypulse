@@ -306,4 +306,3 @@ ACT.debrief = () => openDebrief();
 ACT.shield = () => openShield();
 ACT['edit-floor'] = () => openEditor('floor');
 ACT['edit-reps'] = () => openEditor('reps');
-ACT['edit-edge'] = () => openEditor('edge');

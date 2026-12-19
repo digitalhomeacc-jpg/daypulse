@@ -178,9 +178,7 @@ function moreDrawerView() {
   <div class="card flush">
     ${nav('year', '📅', 'Your year', 'Every day\'s score & best study hour')}
     ${nav('plan', '⏱', 'Plan vs actual', 'How long things really take')}
-    ${nav('consistency', '🗓️', 'Consistency', 'Full days & streak map')}
     ${nav('hours', '⌛', 'Your week', 'Where the hours went')}
-    ${nav('studylink', '📚', 'Habits vs study', 'What moves your study')}
     ${sh('pdf', '📄', 'Weekly report PDF', 'Last 7 days to keep or send')}
     ${due ? sh('review', '🗓️', 'Week review', 'This week vs last, one change') : ''}
   </div>
@@ -190,10 +188,8 @@ function moreDrawerView() {
     ${nav('rules', '📌', 'Rules for tomorrow', 'Decisions kept or broken')}
     ${nav('people', '🤝', 'People', 'Who to keep in touch with')}
     ${nav('gb', '⚖️', 'Good & bad habits', 'Timers & daily allowances')}
-    ${nav('helped', '🌱', 'What helped', 'Intentional habits that lift score')}
     ${nav('home', '🧺', 'Room, laundry & nights', 'Home chores & wind-down')}
     ${nav('ach', '🏆', 'Achievements', 'Milestones & streaks')}
-    ${nav('pattern', '🔍', 'Patterns', 'Correlations across your days', { k: 'sleep' })}
   </div>`;
 }
 

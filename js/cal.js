@@ -9,6 +9,7 @@ import { slot, S, today, addDays, dayOf, dayStart, minOfDay, day, peekDay, stamp
 import { tasksOn, isDone, setDone, addTask, timerOf } from './tasks.js';
 import { pgFlow } from './pg27.js';
 import { isPriv } from './ai.js';
+import { setCalEvents } from './ledger.js';
 
 const KEY = 'dp.cal';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -33,6 +34,7 @@ export function calEvents(d) {
     at: e.all ? null : Math.max(0, Math.round((e.a - d0) / 6e4)), len: e.all ? null : Math.max(5, Math.round((Math.min(e.b, d1) - Math.max(e.a, d0)) / 6e4)) }))
     .sort((x, y) => (x.all ? -1 : x.at) - (y.all ? -1 : y.at));
 }
+setCalEvents(calEvents);
 // Duty and exams named in your calendar, for the day's facts and the coach.
 const DUTY = /\b(duty|shift|posting|ward|casualty|emergency|icu|ot|on.?call)\b/i, EXAM = /\b(exam|test|viva|neet|mock|ospe|assessment)\b/i;
 export const calKind = e => DUTY.test(e.t) ? 'duty' : EXAM.test(e.t) ? 'exam' : '';

@@ -1,13 +1,12 @@
 // Unified time-awareness layer: read-only helpers combining every known time source on day d
 // (Watch/PG27 sleep, DayPulse timers, PG27 study/live, PG27 duty, Watch/iPhone sensed activity,
 // and Calendar events) so Check-in, Flow, 24h Map, Guesses, and Replan agree on every minute.
-// Zero circular imports: only depends on core, pg27, ideal, cal, sensed, and coach.
+// Zero circular imports: only depends on core, pg27, ideal, cal, and sensed.
 import { S, today, addDays, dayStart, minOfDay, minIn, eventsOn, moment } from './core.js';
 import { sleepSegs, sleepHours, nightSpan, pgDay, pgLive, dutyPlanned } from './pg27.js';
 import { ideal, wakeFor, lightsOutFor } from './ideal.js';
 import { calEvents } from './cal.js';
 import { sensedOn } from './sensed.js';
-import { shutdownMin } from './coach.js';
 
 /** Normalize a timestamp (epoch ms or minute-of-day) to epoch ms on day d. */
 export const msOf = (v, d) => {
@@ -46,7 +45,8 @@ export function wakeOfDay(d = today()) {
 export function bedOfDay(d = today()) {
   const lo = lightsOutFor(d);
   if (lo != null) return lo < 240 ? lo + 1440 : lo;
-  const sm = shutdownMin();
+  const m0 = /^(\d{1,2}):(\d{2})$/.exec(String(S.settings.shutdown || ''));
+  const sm = m0 ? +m0[1] * 60 + +m0[2] : null;
   if (sm != null) {
     const m = sm + 30;
     return m < 240 ? m + 1440 : m;
