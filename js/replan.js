@@ -450,18 +450,22 @@ export function energyStrip(d, { compact = false } = {}) {
   if (d < today()) return '';
   const E = energyBudget(d), mode = modeOf(d), over = E.loadMins > E.capMins + 10;
   const w = Math.round(Math.min(100, E.capMins ? E.loadMins / E.capMins * 100 : 0));
-  const pill = E.suggestLow && mode !== 'low' ? `<button class="pill px-pd" data-act="px-mode" data-v="low" data-d="${d}">🔋 Switch to Post-Duty Mode</button>`
-    : mode === 'low' ? `<button class="pill px-fb" data-act="px-mode" data-v="full" data-d="${d}" aria-label="Post-Duty mode is on. Switch back to Full-Build">⚡ Switch to Full-Build</button>` : '';
-  if (compact) return `<span class="px-badge${E.pct < 75 ? ' low' : ''} num" data-key="px-badge" title="${h(E.why.join(', '))}">⚡ ${energyText(E)}</span>`;
-  return `<div class="px-energy${over ? ' over' : ''}" data-key="px-en"><div class="px-et"><b class="num">⚡ ${energyText(E)}</b><span class="num">${dur(E.loadMins)} scheduled · ${dur(E.capMins)} realistic</span></div>
+  const recMode = E.suggestLow ? 'low' : 'full';
+  const showSwitch = recMode !== mode;
+  const pill = !showSwitch ? ''
+    : mode === 'low' ? `<button class="pill px-fb" data-act="px-mode" data-v="full" data-d="${d}" aria-label="Post-Duty mode is on. Switch back to Full-Build">⚡ Switch to Full-Build</button>`
+    : `<button class="pill px-pd" data-act="px-mode" data-v="low" data-d="${d}">🔋 Switch to Post-Duty Mode</button>`;
+  const headTxt = mode === 'low' ? `🔋 Low-Battery · ${E.pct}% capacity` : `⚡ ${energyText(E)}`;
+  if (compact) return `<span class="px-badge${E.pct < 75 || mode === 'low' ? ' low' : ''} num" data-key="px-badge" title="${h(E.why.join(', '))}">${headTxt}</span>`;
+  return `<div class="px-energy${over ? ' over' : ''}" data-key="px-en"><div class="px-et"><b class="num">${headTxt}</b><span class="num">${dur(E.loadMins)} scheduled · ${dur(E.capMins)} realistic</span></div>
     <i class="px-eb"><i style="width:${w}%"></i></i>${E.why.length ? `<small class="faint">${h(E.why.join(' · '))}</small>` : ''}${pill ? `<div class="px-ep">${pill}</div>` : ''}</div>`;
 }
-// Flow's Structured Pro bar: the Replan pill and the Day draft button.
+// Flow's Structured Pro bar: only shown when a replan is actually needed.
 export function proBar(d) {
-  const T = today(), need0 = d === T ? replanNeed(d) : null, canDraft = d === T || d === addDays(T, 1);
-  if (!need0 && !canDraft) return '';
-  const why = need0 ? [need0.late ? `${need0.late} late` : '', need0.over ? `${need0.over} won't fit` : ''].filter(Boolean).join(' · ') : '';
-  return `<div class="px-bar" data-key="px-bar">${need0 ? `<button class="pill px-pill" data-act="px-open" data-d="${d}">↻ Replan <small>${why}</small></button>` : ''}${canDraft ? `<button class="pill px-dr" data-act="px-draft" data-d="${d}">✨ Draft day</button>` : ''}</div>`;
+  const T = today(), need0 = d === T ? replanNeed(d) : null;
+  if (!need0) return '';
+  const why = [need0.late ? `${need0.late} late` : '', need0.over ? `${need0.over} won't fit` : ''].filter(Boolean).join(' · ');
+  return `<div class="px-bar" data-key="px-bar"><button class="pill px-pill" data-act="px-open" data-d="${d}">↻ Replan <small>${why}</small></button></div>`;
 }
 // Today: a banner when the rest of the day needs a replan; a Draft button with 2+ unplaced things.
 export function todayPro(d) {
@@ -469,5 +473,5 @@ export function todayPro(d) {
   const n = replanNeed(d), inbox = inboxOf(d).length;
   const ban = n ? `<button class="px-ban" data-key="px-ban" data-act="px-open" data-d="${d}"><span class="em">↻</span><span class="grow"><b>${n.over ? 'Overplanned' : 'Running behind'}</b><small>${[n.late ? `${plural(n.late, 'thing')} slipped by` : '', n.over ? `${n.over} won't fit before lights out` : ''].filter(Boolean).join(' · ')}</small></span><span class="pill px-pill">Replan</span></button>` : '';
   const dr = inbox >= 2 ? `<button class="pill px-dr" data-act="px-draft" data-d="${d}">✨ Draft day <small>${inbox} unplaced</small></button>` : '';
-  return ban || dr ? `<div class="px-today" data-key="px-today">${ban}<div class="px-tb">${energyStrip(d, { compact: true })}${dr}</div></div>` : '';
+  return ban || dr ? `<div class="px-today" data-key="px-today">${ban}${dr ? `<div class="px-tb">${dr}</div>` : ''}</div>` : '';
 }

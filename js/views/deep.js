@@ -325,7 +325,8 @@ ACT['fd-tick'] = el => {
 };
 
 /* ---------- the hub's "look deeper" rows, with a one-line answer each ---------- */
-export function deepRows(hb) {
+export function deepRows() { return []; }
+function _unusedDeepRows(hb) {
   const id = hb.id, d = today(), ev = eventsOn(d, id).sort((a, b) => a.at - b.at), w = riskWindow([id], 30), tc = triggerCounts([id], 30), D = drivers(`h:${id}`);
   const top = D?.ok.find(s => strength(s.eff) !== 'none'), G = gaps(id), W = weekly(id, 3), due = planDue(hb), E = effects(id), cost = E?.rows.filter(r => r.ok && strength(r.eff) !== 'none' && r.eff < 0).sort((a, b) => a.eff - b.eff)[0];
   const fm = median(firstLast(id, 14).map(r => r.first)), cur = W[2]?.per, prev = W[1]?.per, ch = cur != null && prev ? Math.round((cur - prev) / prev * 100) : null;

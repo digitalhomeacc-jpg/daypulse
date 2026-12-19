@@ -169,7 +169,8 @@ function dayCard(d) {
   const need = [...main, ...pg].filter(t => !isDone(d, t.key) && !routineProgress(d, t)?.settled && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
-  const fit = awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left.` : need ? `${dur(need)} left planned${pg.some(t => !isDone(d, t.key)) ? ' (PG27 incl.)' : ''} · ${dur(awake)} of day left` : `Nothing else planned · ${dur(awake)} of day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
+  const proHtml = todayPro(d).replace('>⚡ ', `>${ICON.bolt} `);
+  const fit = !proHtml && awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left.` : need ? `${dur(need)} left planned${pg.some(t => !isDone(d, t.key)) ? ' (PG27 incl.)' : ''} · ${dur(awake)} of day left` : `Nothing else planned · ${dur(awake)} of day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
 
   const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
   const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';
@@ -178,7 +179,7 @@ function dayCard(d) {
 
   const headRight = `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${counted.length && doneAll === counted.length ? '<b class="good-t">✓ All done</b>' : `${doneAll}/${counted.length}`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low' : '⚡ Full'}</button></span>`;
 
-  const card = `<div class="sec" data-key="day-h"><button class="sec-l" ${go('plan')}>${ICON.check}Today's Day<span class="faint">${ICON.chev}</span></button>${headRight}</div>${fit}${todayPro(d).replace('>⚡ ', `>${ICON.bolt} `)}${d === today() ? topStrip(d) : ''}
+  const card = `<div class="sec" data-key="day-h"><span class="sec-l">${ICON.check}Today's Day</span>${headRight}</div>${fit}${proHtml}${d === today() ? topStrip(d) : ''}
   <div class="card flush" data-key="day">
     ${sMain ? `${d === today() ? runRow(d) : ''}${dutyRow}` : ''}${A || f === 'floor' ? bundle : ''}
     ${sFl ? `${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(x => floorRow(d, x)).join('')}` : ''}${A ? `${empty}${quick}` : ''}${sMain ? `${activeGroups.map(rg => todayGroupCard(d, rg)).join('')}${openMain.map(t => taskRow(d, t, live)).join('')}` : ''}
@@ -226,22 +227,10 @@ function bento(d) {
   </div>`;
 }
 
-// Intel & Briefings: the cards you read rather than tick, folded under one pill on phones and expanded on iPad.
-const isWide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 760px)').matches;
-ACT['td-intel'] = () => {
-  const cur = S.ui.intelOpen != null ? !!S.ui.intelOpen : isWide();
-  S.ui.intelOpen = !cur;
-  haptic(); app.render();
-};
-function intel(parts) {
-  const P = parts.filter(x => x && x.trim()), open = S.ui.intelOpen != null ? !!S.ui.intelOpen : isWide();
-  return `<button type="button" class="intel-h${open ? ' on' : ''}" data-key="intel-h" data-act="td-intel" aria-expanded="${open}"><span class="intel-i">${ICON.sparkle}</span><span class="grow"><b>Intel & Briefings</b><small>${open ? 'This week, coach, blueprint, your days' : 'This week, coach, blueprint, mood, journal'}</small></span><span class="pill intel-n num">${P.length}</span><span class="pg-car">${ICON.chev}</span></button>
-  ${open ? `<div class="intel" data-key="intel">${P.join('')}</div>` : ''}`;
-}
-
 export function render() {
   setVibe();
   const d = today(), rec = peekDay(d), T = tier(), mood = rec?.mood, hour = new Date().getHours(), coach = mood ? COACH[mood] : null;
+  const yd = addDays(d, -1);
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" data-act="cmdk-open" aria-label="Spotlight search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
   ${ritualPill(d)}
@@ -251,33 +240,22 @@ export function render() {
       ${rulesCard()}
       ${nowCard()}
       ${ckCard()}
-      ${briefCard(mood)}
       ${calStrip(d)}
-      ${wxStrip(d)}
       ${filterChips()}
       ${dayCard(d)}</div>
-    <div class="td-intel-wrap" data-key="td-iw">${intel([renderBatWeekStrip(d, 'td-batw'), weekCard(d), aiCard(d), blueprintCard('td-bp'), cleanCard() || (k => k ? tipCard(k) : '')(nextTip()), doctorCard(d), coach && !pickMood ? ''
-      : `<div class="card" data-key="mood"><h2>How's the battery?</h2>
-      <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>`,
-    `<div class="sec" data-key="days-h"><button class="sec-l" ${go('week', { w: mondayOf(d) })}>Your days<span class="faint">${ICON.chev}</span></button><span class="end"><button class="link" ${go('calendar', { m: d.slice(0, 7) })}>Calendar</button></span></div>
-    ${group('', [row({ id: 'day', p: { d: addDays(d, -1) }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(addDays(d, -1)) ? daySummary(addDays(d, -1)) : 'App not opened', value: tracked(addDays(d, -1)) ? `${Math.round(dayPct(addDays(d, -1)) * 100)}%` : '' }),
-      row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(addDays(d, -1)) && tracked(addDays(d, -1)) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `${ii('flame')} ${n}` : '')(jStreak(d)) })], 'tyd')}`])}</div>
+    <div class="td-intel-wrap" data-key="td-iw">
+      ${!coach || pickMood ? `<div class="card" data-key="mood"><h2>How's the battery?</h2>
+        <div class="mood">${MOODS.map(([v, e]) => `<button data-act="mood" data-v="${v}" aria-pressed="${mood === v}" aria-label="Mood ${v}">${e}</button>`).join('')}</div></div>` : ''}
+      ${group('', [
+        row({ id: 'day', p: { d: yd }, key: 'tyday', icon: '↩️', title: 'Yesterday', sub: tracked(yd) ? daySummary(yd) : 'App not opened', value: tracked(yd) ? `${Math.round(dayPct(yd) * 100)}%` : '' }),
+        row({ id: 'journal', key: 'tjournal', icon: '📖', title: 'Journal', sub: written(d) ? 'Tonight\'s page is written' : hour >= 18 ? 'Tonight\'s page is waiting' : !written(yd) && tracked(yd) ? 'Yesterday\'s page is empty' : 'A page a night, started by your numbers', value: (n => n ? `${ii('flame')} ${n}` : '')(jStreak(d)) }),
+        row({ id: 'insights', key: 'tins', icon: '📊', title: 'Insights & Week', sub: 'Score ring, 90-day grid, trends & patterns' }),
+      ], 'tyd')}
+    </div>
   </div>`;
 }
 let pickMood = false;
 
-// NEET PG is the headline: this week's study (PG27 + DayPulse) against your weekly target, and
-// what moves it, from your own days.
-function pgCard(d) {
-  const W = studyWeek(d), mv = studyMovers(), max = Math.max(60, ...W.days.map(x => x.m || 0)), gap = W.done - W.pace;
-  const status = W.done >= W.goal ? '<span class="pill good">Target hit</span>' : Math.abs(gap) < 30 ? '<span class="pill">On pace</span>' : gap > 0 ? `<span class="pill good">${dur(gap)} ahead</span>` : `<span class="pill warn">${dur(-gap)} behind</span>`;
-  return `<div class="card pgcard tap" data-key="pg" role="button" ${go('study')}>
-    <div class="kick"><span>NEET PG · THIS WEEK</span><span class="end">${status}<span class="faint">${ICON.chev}</span></span></div>
-    <div class="pg-n"><b class="num">${dur(W.done)}</b><span class="muted"> of ${dur(W.goal)}</span></div>
-    <div class="pg-days">${W.days.map(x => `<div class="${x.d === d ? 'on' : ''}${x.m == null ? ' fut' : ''}"><i style="height:${x.m ? Math.max(6, Math.round(x.m / max * 100)) : 4}%"></i><span>${DOW[parseD(x.d).getDay()][0]}</span></div>`).join('')}</div>
-    ${mv.length ? `<p class="hint" style="margin:10px 0 0">${h(mv[0].k === 'sleep' ? 'Short nights cost you study' : 'One habit is costing you study')} · tap for more</p>` : ''}
-  </div>`;
-}
 // The morning items still open, for one "Morning routine done" tap.
 const MORNING = ['up', 'brush', 'shower', 'am'];
 // shown: only what is still on the Floor; ticked: built ones too, so they don't count as missed.

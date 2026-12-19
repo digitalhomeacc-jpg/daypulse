@@ -275,7 +275,7 @@ function renderFlowBody(d) {
     // M is already in this day's frame (past 1440 only while a night carries it).
     const Mx = M, fromB = isT && end != null ? Math.max(end, Mx) : null;
     if (fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
-    if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bed)}</span><i>${ii('moon')}</i><span class="faint small">Bed</span></div>`);
+    if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bedM)}</span><i>${ii('moon')}</i><span class="faint small">Bed</span></div>`);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
@@ -283,14 +283,10 @@ function renderFlowBody(d) {
     return `${dayStrip(d, L, isT ? M : null)}<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
-      ${isT ? ancLine(d) : ''}
       ${d >= T ? proBar(d) + energyStrip(d).replace('<b class="num">⚡ ', `<b class="num">${ICON.bolt} `) : ''}
       ${inboxPill(d, tray)}
-      ${L.length || wake.length ? `<div class="fl-zoom" data-key="fl-zoom"><span class="fl-leg"><i class="lg-p"></i>planned <i class="lg-f"></i>took <i class="lg-o"></i>over</span><span class="fl-zb"><button data-act="fl-zoom" data-v="-1" aria-label="Zoom out"${zoomI() ? '' : ' disabled'}>−</button><b>${Z().n}</b><button data-act="fl-zoom" data-v="1" aria-label="Zoom in"${zoomI() < 3 ? '' : ' disabled'}>＋</button></span></div>` : ''}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.map(rail).join('') || ''}</div>
-      ${!L.length && !wake.length && !slRow ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}
-      ${note('Tap a block to start it, move it, or say how it went. Start plays it step by step with what comes next, so the day keeps rolling.')}
-      ${d > T ? related([['plan', null, '⏱', 'How long things really take']]) : dayMore(d)}`;
+      ${!L.length && !wake.length && !slRow ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}`;
 }
 // The 24h day-strip: every timed thing at its place and length in its colour (4 am to 4 am, the
 // waking day), now as a teal line. Tap a piece to glide the list to it.
@@ -320,8 +316,6 @@ ACT['fl-strip'] = el => {
 };
 // A timed row carries its pill's colour on the whole row, for the tinted surface and its left rail.
 const rail = r => { if (!r.startsWith('<div class="fl-i')) return r; const c = /--c:([^;"]+)/.exec(r); return c ? r.replace('<div class="fl-i', `<div style="--c:${c[1]}" class="fl-i`) : r; };
-// One page for a day: the day's page (from the Day widget, the calendar, Insights) is Flow too.
-SCREENS.day = SCREENS.flow;
 // The Inbox: what has no time yet (your to-dos and PG27's open items), one pill that opens to
 // chips; tap one to slot it into a real free gap, start it now, or move it on. Past days keep the
 // old tray (place it where it happened).
@@ -337,7 +331,7 @@ function inboxPill(d, tray) {
   return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox">
     <div class="px-ih">
       <button class="px-ib grow" data-act="fl-inbox" data-d="${d}" aria-expanded="${!!open}"><span class="px-it">📥 Inbox</span><span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
-      ${!past ? `<button class="px-iadd" data-act="grp-create" data-d="${d}">＋ Group</button><button class="px-iadd" data-act="fl-inbox-add" data-d="${d}">＋ Add</button>` : ''}
+      ${!past ? `<button class="px-iadd" data-act="grp-create" data-d="${d}">＋ Group</button>` : ''}
     </div>
     ${open ? body : ''}
   </div>`;

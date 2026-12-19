@@ -111,12 +111,12 @@ export function render() {
   <div class="body-grid" data-key="body-grid">
     <div class="card b-card bt-sleep" data-key="bc-sleep">
       <button type="button" class="b-card-top" ${go('sleep')}>
-        <div class="b-k"><span>${ii('moon')} Sleep</span>${R ? `<span class="pill ${tone(R.score) === 'bad' ? 'warn' : tone(R.score) ? 'warn' : 'good'}">${R.score}</span>` : ''}</div>
+        <div class="b-k"><span>${ii('moon')} Sleep</span></div>
         <div class="b-v num">${sl ? dur(sl.v * 60) : '–'}</div>
-        <div class="b-s">${R ? `Readiness · ${R.label[0]}` : h(sleepSub(sl, d))}</div>
+        <div class="b-s">${h(sleepSub(sl, d))}</div>
         <div class="b-viz">${mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)')}</div>
       </button>
-      <div class="b-card-acts"><button type="button" class="btn sm" ${go('ready')}>${R ? `Readiness ${R.score}` : 'Readiness'}</button></div>
+      <div class="b-card-acts"><button type="button" class="btn sm" ${go('ready')}>${R ? `Readiness ${R.score} · ${R.label[0]}` : 'Readiness'}</button></div>
     </div>
     <div class="card b-card bt-fuel" data-key="bc-fuel">
       <button type="button" class="b-card-top" ${go('fuel')}>
@@ -125,7 +125,7 @@ export function render() {
         <div class="b-s">${kg ? `${Math.round(kcal(d)).toLocaleString('en-IN')} / ${kg.toLocaleString('en-IN')} kcal` : `${Math.round(wl)} / ${wg} ml water`}</div>
         <div class="b-viz">${bar(kg ? kcal(d) / kg : pr / pg, 'warn')}</div>
       </button>
-      <div class="b-card-acts"><button type="button" class="btn sm" data-act="h-water" data-v="${glass}">+${glass}ml</button><button type="button" class="btn sm primary" data-act="body-qmeal">+ Meal</button></div>
+      <div class="b-card-acts"><button type="button" class="btn sm" data-act="h-water" data-v="${glass}">+${glass}ml</button><button type="button" class="btn sm primary" data-act="body-qmeal">Log meal</button></div>
     </div>
     <div class="card b-card bt-gym" data-key="bc-gym">
       <button type="button" class="b-card-top" ${go('gym')}>
@@ -134,7 +134,7 @@ export function render() {
         <div class="b-s">${gList.length ? `${gCur ? `Next ${h(gExName)}` : 'Session done'}` : `Next: ${h(nextPlan(d)[1])}`}</div>
         <div class="b-viz">${mini(w7.map(x => setsOn(x) || null), 'var(--accent-2)')}</div>
       </button>
-      <div class="b-card-acts"><button type="button" class="btn sm primary" data-act="body-qset">${gList.length ? '+ Set' : 'Start'}</button></div>
+      <div class="b-card-acts"><button type="button" class="btn sm primary" data-act="body-qset">${gList.length && gCur ? `+ ${h(gExName)}` : gList.length ? 'Open gym' : 'Start'}</button></div>
     </div>
     <div class="card b-card bt-looks" data-key="bc-looks">
       <button type="button" class="b-card-top" ${go('weight')}>
@@ -161,35 +161,26 @@ export function render() {
     </div>
   </div>
   ${bodyTelemetry(d)}
-  ${sec('Honest trends · 7 days', 'b-trh')}
-  <div class="card flush b-trends" data-key="b-trends">
-    <button type="button" class="row" ${go('study')}><span class="em">📚</span><span class="grow"><div class="t">Study</div><div class="s num">${dur(wk.done)} · ${dur(Math.round(wk.done / 7))}/day</div></span><span class="b-mini">${mini(w7.map(x => paint(x).totals.study || 0), 'var(--accent)')}</span><span class="faint">${ICON.chev}</span></button>
-    <button type="button" class="row" ${go('sleep')}><span class="em">😴</span><span class="grow"><div class="t">Sleep</div><div class="s num">${slAvg != null ? `${dur(slAvg * 60)} avg · ${sl7.length}/7 nights` : 'Waiting for Watch sleep'}</div></span><span class="b-mini">${mini(w7.map(x => hval(x, 'sleep')), 'var(--violet)')}</span><span class="faint">${ICON.chev}</span></button>
-    <button type="button" class="row" ${go('caps')}><span class="em">🎯</span><span class="grow"><div class="t">Habits</div><div class="s num">${capsPct != null ? `${Math.round(capsPct * 100)}% under cap · 7 days` : 'Track days to measure'}</div></span><span class="b-mini">${mini(w7.map(x => hbs.reduce((a, hb) => a + countOn(x, hb.id), 0)), 'var(--warn)')}</span><span class="faint">${ICON.chev}</span></button>
-  </div>
   ${watchItems.length ? group('Watch & vitals', [row({ id: 'metrics', icon: '⌚', title: 'All Watch metrics', sub: watchItems.slice(0, 3).map(k => `${WM[k][0]} ${fmtV(k, latest(k)?.v)}${WM[k][1] ? ` ${WM[k][1]}` : ''}`).join(' · ') })], 'h-watch') : ''}
   <button type="button" class="card tap b-more-btn" data-key="b-more" data-act="body-more">
-    <span class="em">⚙️</span>
-    <span class="grow"><b>More & Settings</b><small class="muted">Insights, Your year, Rules, People, Backup & Settings</small></span>
+    <span class="em">📂</span>
+    <span class="grow"><b>More</b><small class="muted">Your year, Rules, People, Journal & Reports</small></span>
     <span class="faint">${ICON.chev}</span>
   </button>`;
 }
 
 function moreDrawerView() {
-  const due = reviewDue(), last = S.health[today()]?.at || S.health[addDays(today(), -1)]?.at;
+  const due = reviewDue();
   const nav = (id, ic, t, s = '', p = null) => `<button type="button" class="row" data-act="body-go" data-id="${id}"${p ? ` data-p="${h(JSON.stringify(p))}"` : ''}><span class="em">${ic}</span><span class="grow"><div class="t">${h(t)}</div>${s ? `<div class="s">${h(s)}</div>` : ''}</span><span class="faint">${ICON.chev}</span></button>`;
   const sh = (v, ic, t, s = '') => `<button type="button" class="row" data-act="body-sheet" data-v="${v}"><span class="em">${ic}</span><span class="grow"><div class="t">${h(t)}</div>${s ? `<div class="s">${h(s)}</div>` : ''}</span><span class="faint">${ICON.chev}</span></button>`;
-  return `<div class="shead"><h3>More & Settings</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
+  return `<div class="shead"><h3>More</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
   <div class="lbl">Progress & Review</div>
   <div class="card flush">
-    ${nav('insights', '📊', 'Insights & Telemetry', 'Score ring, 90-day grid, trends & patterns')}
-    ${nav('self', '🪞', 'Self-analysis', 'Day Score · best vs worst days')}
     ${nav('year', '📅', 'Your year', 'Every day\'s score & best study hour')}
     ${nav('plan', '⏱', 'Plan vs actual', 'How long things really take')}
     ${nav('consistency', '🗓️', 'Consistency', 'Full days & streak map')}
     ${nav('hours', '⌛', 'Your week', 'Where the hours went')}
     ${nav('studylink', '📚', 'Habits vs study', 'What moves your study')}
-    ${nav('caps', '🎯', 'Under cap', 'Watchlist cap adherence')}
     ${sh('pdf', '📄', 'Weekly report PDF', 'Last 7 days to keep or send')}
     ${due ? sh('review', '🗓️', 'Week review', 'This week vs last, one change') : ''}
   </div>
@@ -203,14 +194,6 @@ function moreDrawerView() {
     ${nav('home', '🧺', 'Room, laundry & nights', 'Home chores & wind-down')}
     ${nav('ach', '🏆', 'Achievements', 'Milestones & streaks')}
     ${nav('pattern', '🔍', 'Patterns', 'Correlations across your days', { k: 'sleep' })}
-  </div>
-  <div class="lbl">Sync, Data & Settings</div>
-  <div class="card flush">
-    ${sh('cloud', '☁️', 'PG27 & Cloud Sync', 'Account, sync state & PG27 bridge')}
-    ${sh('data', '📦', 'Backup & Health Export', 'Backups, AI export & JSON/XML import')}
-    ${sh('studio', '⌚', 'Silent Watch Automation', last ? `Last delivery ${clock(last)}` : 'Apple Health Shortcut')}
-    ${sh('import', '📥', 'Import Apple Health', 'export.xml, CSV or JSON')}
-    ${sh('settings', '⚙️', 'Settings', 'Goals, Privacy & PIN, Personal North Star, Accent')}
   </div>`;
 }
 
@@ -330,11 +313,7 @@ ACT['h-water'] = el => { const v = +el.dataset.v, e = addEvent('water', v); hapt
 ACT['h-water-undo'] = () => { const w = S.events.filter(e => e.k === 'water' && e.at >= new Date().setHours(0, 0, 0, 0)).pop(); if (!w) return; removeEvent(w.id); haptic(); commit(); toast(`Removed ${w.v} ml`); };
 ACT['body-chart'] = el => { S.ui.bodyChart = el.dataset.v; haptic(); playSfx('tick'); app.render(); };
 ACT['h-studio'] = () => openStudio('health');
-ACT['body-qmeal'] = () => {
-  const d = today(), pp = proteinPlan(d), f = pp?.items?.[0]?.f || active('foods')[0];
-  if (f) { ACT['h-food']?.({ dataset: { id: f.id } }); return; }
-  haptic(); push('fuel');
-};
+ACT['body-qmeal'] = () => { haptic(); push('fuel'); };
 ACT['body-qset'] = () => {
   const d = today(), g = gymOn(d);
   if (!g.length) {

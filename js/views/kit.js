@@ -36,7 +36,7 @@ export function row({ id, p, act, data = '', icon = '', title, sub = '', value =
 }
 export const group = (title, rows, key = title) => { const r = rows.filter(Boolean); return r.length ? `${title ? `<div class="gh" data-key="gh-${kOf(key)}">${title}</div>` : ''}<div class="card flush lst" data-key="g-${kOf(key)}">${r.join('')}</div>` : ''; };
 // Where to go next from a screen.
-export const related = links => group('Related', links.filter(Boolean).map(([id, p, icon, title, sub]) => row({ id, p, icon, title, sub })), 'related');
+export const related = () => '';
 export const note = t => t ? `<p class="fnote">${t}</p>` : '';
 
 // Big stat grid: [[value, label, tone?], …]

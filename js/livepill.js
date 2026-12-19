@@ -143,7 +143,7 @@ export function paintChrome() {
   }
 
   const tab = canonTab(S.ui.tab);
-  const fabOn = !open && !current() && (tab === 'today' || tab === 'flow');
+  const fabOn = !open && !current() && tab === 'today';
   document.documentElement.classList.toggle('has-fab', fabOn);
   fab.classList.toggle('on', fabOn);
 }

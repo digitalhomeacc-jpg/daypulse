@@ -28,7 +28,7 @@ SCREENS.fuel = { title: () => 'Fuel', action: () => `<button class="link" data-a
     ${group('', [row({ act: 'bd-body', key: 'bd-t', icon: '🎯', title: 'Targets from your body', sub: G?.t ? `${G.t.w} kg · burns ~${K(G.t.tdee)} kcal a day · +${G.t.surplus} to gain` : 'Height, age and activity → your calories and macros', value: kg ? `${K(kg)} kcal` : 'Set up', chev: true }),
       us.length ? `<div class="row" data-key="bd-hs"><span class="em">❤️</span><span class="grow"><div class="t">Apple Health</div><div class="s">${plural(us.length, 'food')} not sent yet · ${K(us.reduce((a, e) => a + (+e.kcal || 0), 0))} kcal</div></span>${isAdded(foodHealthCode()) ? '<button class="btn sm primary" data-act="bd-send">Send</button>' : addBtn(foodHealthCode(), 'Add DP Food to Health', 'btn sm')}</div>`
         : meals(d).length ? row({ key: 'bd-hs', icon: '❤️', title: 'Apple Health', sub: 'Today\'s food is in the Health app', value: '✓', chev: false }) : ''], 'f-rows')}
-    ${sec('Your foods · tap to log', 'fsec', '<button class="link" data-act="bd-lib">Food library</button>')}<div class="foods" data-key="foods">${active('foods').map(f => foodBtn(f, 'h-food')).join('')}</div>
+    ${sec('Your foods · tap to log', 'fsec')}<div class="foods" data-key="foods">${active('foods').map(f => foodBtn(f, 'h-food')).join('')}</div>
     <button class="btn block" style="margin-top:10px" data-key="bd-lib2" data-act="bd-lib">🍛 Indian food library · roti, dal, eggs, milk…</button>
     ${combosRow()}
     ${suppsCard()}

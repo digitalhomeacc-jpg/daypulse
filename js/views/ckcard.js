@@ -12,10 +12,9 @@ export function ckCard() {
   const chip = (k, id, lab) => `<button class="chip" data-act="ck-pick" ${b} data-k="${k}" data-id="${h(id)}">${lab}</button>`;
   const optMs = allMs.map(m => `<option value="m:${h(m.id)}">${h(m.icon || '⏱')} ${h(showName(m))}</option>`).join('');
   const optDk = allDk.length ? `<optgroup label="Saved activities">${allDk.map(x => `<option value="d:${h(x.id)}">⏳ ${h(x.name)}</option>`).join('')}</optgroup>` : '';
-  const dlOpts = [...allMs.map(m => showName(m)), ...allDk.map(x => x.name)].map(n => `<option value="${h(n)}">`).join('');
-  return `<div class="card ck" data-key="ck">
+  return `<div class="card ck" data-key="ck" style="padding:12px 14px">
     <div class="ck-h"><b>What were you doing, ${hm(o.h)}–${hm(o.h + 60)}?</b>${L.length > 1 ? `<span class="faint small num">1 of ${L.length}</span>` : ''}</div>
-    <p class="hint" style="margin:2px 0 8px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
+    <p class="hint" style="margin:2px 0 6px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
     <div class="chips flat">${ms.map(m => chip('m', m.id, `${h(m.icon || '⏱')} ${h(showName(m))}`)).join('')}${dk.map(x => chip('d', x.id, `⏳ ${h(x.name)}`)).join('')}${chip('idle', '', '⏳ Just idle')}</div>
     <select class="in sm ck-sel" data-ch="ck-drop" ${b} aria-label="Pick any timer or activity">
       <option value="">Link to any timer or activity…</option>
@@ -23,7 +22,7 @@ export function ckCard() {
       ${optDk}
       <optgroup label="Other"><option value="idle:">⏳ Just idle</option></optgroup>
     </select>
-    <div class="ck-in"><input class="in sm" data-in="ck-txt" list="ck-list" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><datalist id="ck-list">${dlOpts}</datalist><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button>${L.length > 2 ? `<button class="link small" data-act="ck-skip-all">Skip all ${L.length}</button>` : ''}</div>
+    <div class="ck-in"><input class="in sm" data-in="ck-txt" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button>${L.length > 2 ? `<button class="link small" data-act="ck-skip-all">Skip all ${L.length}</button>` : ''}</div>
   </div>`;
 }
 const done = msg => { if (!msg) return; haptic(); commit(); toast(msg); };

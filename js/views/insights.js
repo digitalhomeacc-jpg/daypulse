@@ -172,9 +172,7 @@ function insightsBody() {
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
     row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
     row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}
-  ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `${c.days.length} of 7 days done · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
   ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
-  ${x || sx ? group('', [row({ id: 'exp', icon: '🧪', title: x ? `Experiment · day ${Math.min(7, x.day)} of 7` : 'An experiment is ready', sub: x ? h(S.exp.plan) : `${sx.n} ${h(showName(sx.hb))} logs came "${h(sx.t.name.toLowerCase())}"` })], 'exp') : ''}
   ${tiles('i-tiles', [
     tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: 'full days, 30d', viz: heatStrip(range(14)) }),
     tile({ id: 'hours', icon: '⏱️', title: 'Your week', value: topCat ? dur(tot[topCat.id]) : '–', sub: topCat ? `${h(showName(topCat))}, 7 days` : 'Nothing mapped', c: topCat?.color || 'var(--accent)', viz: weekStack(tot) }),
@@ -254,9 +252,6 @@ SCREENS.caps = { title: () => 'Under cap', render() {
   return `${group('Finished days at or under the cap · 30 days', active('habits').map(hb => { const ok = done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length; return row({ id: 'watch', p: { id: hb.id }, icon: h(hb.icon), title: h(showName(hb)), sub: `${capStreak(hb)} days in a row now`, value: done.length ? `${ok}/${done.length}` : '–' }); }), 'caps')}
     ${note(done.length ? '' : 'Today only counts once it\'s over.')}`;
 } };
-
-SCREENS.exp = { title: () => 'Experiments', render() { return expCard().replace('class="card glow"', 'class="card"'); } };
-SCREENS.calib = { title: () => 'Calibration', render() { return calibCard(calib()) || card('<p class="hint" style="margin:0">Done: every insight has its baseline.</p>', 'cal-d'); } };
 
 ACT['i-review'] = el => openReview(el.dataset.v);
 ACT['i-exp-start'] = el => { startExp(el.dataset.h, el.dataset.t); haptic(2); commit(); toast('Experiment on. Day 1 of 7.'); };
