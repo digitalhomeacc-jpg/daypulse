@@ -283,6 +283,9 @@ export function startGroup(d, group, quiet = false) {
 runner.run = startRun;
 runner.stop = () => stopRoutine();
 // A start by mistake: the player lets go of it without a trace (no plays entry, nothing ticked).
+runner.drop = () => { const d = playDay(), P = playing(); if (!P) return null; const copy = { ...P, steps: P.steps.slice() }; delete day(d).play; stampDay(d); closeIt(); return copy; };
+runner.info = () => { const P = playing(); return P ? { name: P.name, src: P.src, i: P.i, n: P.steps.length, more: nextOpen(playDay(), P, P.i) >= 0 } : null; };
+runner.skipStep = () => next('skip');
 runner.cancel = key => { const d = playDay(), P = playing(); if (!P || !P.steps.some(x => keyOf(x) === key)) return; delete day(d).play; stampDay(d); closeIt(); };
 
 /* ---------- moving through it ---------- */
@@ -373,7 +376,7 @@ function view() {
     <p class="pl-nx muted" data-pl-l>${nx >= 0 ? `Next: ${h(P.steps[nx].icon)} ${h(P.steps[nx].n)} · ` : 'Last step · '}about ${dur(Math.max(1, Math.round(left / 60)))} left, done by ${hm(H)}</p>
     <div class="pl-b"><button class="btn" data-act="pl-back"${P.i ? '' : ' disabled'} aria-label="Back a step">‹</button><button class="btn" data-act="pl-skip">Skip</button><button class="btn primary" data-act="pl-next">${nx >= 0 ? '✓ Next' : '✓ Finish'}</button></div>
     <div class="card flush pl-list" data-key="pl-list">${rows}</div>
-    <div class="pl-f"><button class="link small" data-act="pl-pause">${P.p ? '▶︎ Resume' : '⏸ Pause'}</button><button class="link small faint" data-act="pl-end">End here</button></div>
+    <div class="pl-f"><button class="link small" data-act="pl-pause">${P.p ? '▶︎ Resume' : '⏸ Pause'}</button><button class="link small" data-act="tk-notnow">Not now</button><button class="link small faint" data-act="pl-end">End here</button></div>
   </div>`;
 }
 function finView() {

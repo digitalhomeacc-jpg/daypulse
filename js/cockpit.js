@@ -4,10 +4,10 @@
 // seconds with rings and a slow haptic swell. Private names never show: titles come from the same
 // places the Live Pill uses, and nothing from the vault is ever live here.
 import { S, h, today, day, peekDay, stampDay, dur, addEvent } from './core.js';
-import { haptic, toast, ICON } from './ui.js';
+import { haptic, toast, ICON, closeSheet, sheetOpen } from './ui.js';
 import { ACT, commit } from './act.js';
 import { playBarState, playing } from './player.js';
-import { liveTask, taskBy, dayParts } from './tasks.js';
+import { liveTask, taskBy, dayParts, notNowFlow } from './tasks.js';
 import { pgLive } from './pg27.js';
 import { PG27_PATH } from './config.js';
 import * as audio from './audio.js';
@@ -16,7 +16,7 @@ import { openShield } from './views/flows.js';
 import { VW, VH } from './batcanvas.js';
 
 const clock = s => { s = Math.max(0, Math.round(s)); const H = Math.floor(s / 3600), M = Math.floor(s / 60) % 60, X = s % 60; return `${H ? `${H}:` : ''}${String(M).padStart(H ? 2 : 1, '0')}:${String(X).padStart(2, '0')}`; };
-let el = null, iv = 0, key = '', paused = null, ext = {}, urge = null;
+let el = null, iv = 0, key = '', paused = null, ext = {}, urge = null, ckNoise = false;
 
 // What's live now, in the Cockpit's terms (null: nothing, unless a to-do was just paused here).
 function live() {
@@ -42,7 +42,7 @@ const NZ = [['', 'Off'], ['brown', 'Brown'], ['rain', 'Rain'], ['gotham', 'Gotha
 function html(L) {
   const dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1))), W = 300, H = Math.round(300 * VH / VW);
   const nz = audio.playing() || '', nzL = NZ.find(x => x[0] === nz)?.[1] || 'Off';
-  return `<div class="ck-top"><button class="ck-x" data-act="ck-close" aria-label="Close the Cockpit">${ICON.chev}</button><span class="ck-kind">${L.kind === 'play' ? 'Routine' : L.kind === 'pg' ? 'PG27 study' : 'Focus'}</span>${L.details ? `<button class="ck-det" data-act="ck-details">Details</button>` : L.kind === 'pg' ? `<a class="ck-det" href="${h(PG27_PATH)}">Open PG27</a>` : '<span></span>'}</div>
+  return `<div class="ck-top"><button class="ck-x" data-act="ck-close" aria-label="Close the Cockpit">${ICON.chev}</button><span class="ck-kind">${L.kind === 'play' ? 'Routine' : L.kind === 'pg' ? 'PG27 study' : 'Focus'}</span><span class="ck-tr">${L.kind === 'pg' ? '' : `<button class="ck-det ck-nn" data-act="ck-notnow">Not now</button>`}${L.details ? `<button class="ck-det" data-act="ck-details">Details</button>` : L.kind === 'pg' ? `<a class="ck-det" href="${h(PG27_PATH)}">Open PG27</a>` : ''}</span></div>
     <div class="ck-mid">
       <canvas class="bat-cv ck-cv" data-w="${W}" data-h="${H}" data-pct="${dayParts(today()).pct}" data-ring="${ringOf(L).toFixed(3)}" width="${W * dpr}" height="${H * dpr}" aria-hidden="true"></canvas>
       <h2 class="ck-t">${h(L.title)}</h2>
@@ -95,9 +95,10 @@ ACT['ck-close'] = () => { haptic(); closeCockpit(); };
 ACT['ck-details'] = () => { const L = live(); closeCockpit(); if (L?.details) setTimeout(() => ACT[L.details]?.({ dataset: { k: L.k } }), 280); };
 ACT['ck-nz'] = () => {
   const cur = audio.playing() || '', i = NZ.findIndex(x => x[0] === cur), nx = NZ[(i + 1) % NZ.length][0];
-  if (nx) audio.play(nx, +S.settings.noiseVol || 0.5); else audio.stop();
+  if (nx) { audio.play(nx, +S.settings.noiseVol || 0.5); ckNoise = true; } else { audio.stop(); ckNoise = false; }
   haptic(); setTimeout(() => paint(true), 50);
 };
+ACT['ck-notnow'] = () => { haptic(); if (sheetOpen()) closeSheet(); document.documentElement.classList.add('ck-sheet'); notNowFlow(() => { if (ckNoise) { audio.stop(); ckNoise = false; } paused = null; closeCockpit(); }); };
 ACT['ck-pause'] = () => {
   const L = live(); if (!L) return;
   if (L.kind === 'play') { ACT['pl-pause']?.(); }
@@ -139,4 +140,5 @@ ACT['ck-urge'] = () => { urge = { at: Date.now(), cyc: -1 }; haptic(); paint(tru
 ACT['ck-urge-end'] = () => { urge = null; haptic(); paint(true); };
 ACT['ck-urge-full'] = () => { urge = null; closeCockpit(); setTimeout(() => openShield(), 280); };
 ACT['ck-urge-won'] = () => { addEvent('urge_resisted', 1, { sw: 'wave' }); urge = null; haptic(2); commit(); toast('Urge beaten. Logged.'); paint(true); };
+document.addEventListener('dp:sheet', () => { if (!sheetOpen()) setTimeout(() => !sheetOpen() && document.documentElement.classList.remove('ck-sheet'), 500); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && el) closeCockpit(); });

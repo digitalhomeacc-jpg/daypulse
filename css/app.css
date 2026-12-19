@@ -3002,3 +3002,6 @@ button.grp-it:active, button.td-grp-chip:active {
 .in-day-h .in-bd-pill { grid-column: 1; justify-self: start; }
 .in-day-x { padding: 0 14px 12px; }
 .in-trends { margin-bottom: 4px; }
+.ck-tr { display: flex; gap: 8px; align-items: center; }
+.ck-det.ck-nn { color: var(--muted); }
+html.ck-on.ck-sheet .sheet-root { z-index: 98; }
