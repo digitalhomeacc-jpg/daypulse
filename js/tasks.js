@@ -306,7 +306,7 @@ export function untick(d, key) {
 const later = msg => setTimeout(() => toast(msg), 1300);
 // The task's timer: its Map timer when it has one, else its own.
 // The player (set by player.js): every Start of a to-do runs it there, step by step.
-export const runner = { run: null, stop: null };
+export const runner = { run: null, stop: null, drop: null, info: null, skipStep: null };
 const play = (key, o = {}) => runner.run ? runner.run(key, o) : startTask(key, o.since);
 export function startTask(key, at = Date.now()) {
   const d = today(), t = taskBy(d, key); if (!t) return null;
@@ -361,6 +361,49 @@ export function cancelTask(key) {
   for (const e of eventsOn(d, 'task').filter(e => e.key === key && e.at >= lt.a - 6e4)) removeEvent(e.id);
   stampDay(d); return t || { name: 'To-do' };
 }
+// "Not now" for anything live: a Map timer, a plain task run, a Routine or Focus set (even paused).
+// Nothing is logged or ticked, no ghost block stays, and it is quiet for 30 minutes (autoStart, dueNow).
+// Returns { key, name, routine, d } or null. notNowLive adds the save and the sync.
+function notNowCore(key = '*') {
+  const d = today(), lt = liveTask(), r = running();
+  const P = runner.drop ? runner.drop() : null; // deletes day.play, closes the player sheet
+  if (!P && !lt && !(r && (r.task || r.auto))) return null;
+  const stepK = x => x?.g || x?.k || null;
+  const keys = new Set([P && !/^(run|grp:)/.test(P.src || '') ? P.src : null, lt?.key, key !== '*' ? key : null, P ? stepK(P.steps?.[P.i]) : null].filter(Boolean));
+  const owner = key !== '*' ? key : (P && !/^(run|grp:)/.test(P.src || '') ? P.src : lt?.key || stepK(P?.steps?.[P?.i]) || null);
+  if (lt) cancelTask('*');
+  else { const r2 = running(); if (r2 && (r2.task || r2.auto)) removeBlock(r2.id); const x = runOf(); if (x) delete day(x.d).run; }
+  const c = day(d).c, now = Date.now();
+  for (const k of keys) {
+    const t = taskBy(d, k); c[`a:${k}:${laterOf(d, k) || t?.at || 'wake'}`] = 1;
+    S.ui.snooze = { ...(S.ui.snooze || {}), [`nn:${k}`]: now + 30 * 6e4 };
+  }
+  stampDay(d);
+  const t = owner && taskBy(d, owner);
+  return { key: owner, name: t?.name || P?.name || 'To-do', routine: !!P, d };
+}
+export function notNowLive(key = '*') { const x = notNowCore(key); if (x) { haptic(); commit(); } return x; }
+// The button: a routine with more steps asks "skip this step or stop it?"; anything else stops at once and asks when.
+export function notNowFlow(after) {
+  const pi = runner.info?.();
+  if (pi?.more) { notNowAfter = after; openSheet(nnView); return; }
+  nnStop(after);
+}
+let notNowAfter = null;
+function nnStop(after) {
+  const x = notNowLive('*'); if (!x) { after?.(); return; }
+  after?.(); toast('Stopped · nothing logged');
+  if (x.key && taskBy(today(), x.key)) setTimeout(() => openLater(x.key), 300);
+}
+function nnView() {
+  const pi = runner.info?.(); if (!pi) { setTimeout(closeSheet, 0); return ''; }
+  return `<h3>${h(pi.name)}: not now</h3><p class="lead">Step ${pi.i + 1} of ${pi.n}. Nothing gets logged for what you stop.</p>
+    <div class="chips flat"><button class="chip" data-act="nn-skip">Skip just this step</button><button class="chip" data-act="nn-stop">Stop routine</button><button class="chip" data-act="nn-keep">Keep going</button></div>`;
+}
+ACT['nn-skip'] = () => { const a = notNowAfter; notNowAfter = null; closeSheet(); runner.skipStep?.(); a?.(); };
+ACT['nn-stop'] = () => { const a = notNowAfter; notNowAfter = null; closeSheet(); setTimeout(() => nnStop(a), 260); };
+ACT['nn-keep'] = () => { notNowAfter = null; closeSheet(); };
+ACT['tk-notnow'] = () => notNowFlow();
 // Done by mistake: open again, within a few minutes of the tick (the minutes it ran stay logged).
 export function undoDone(key, at = Date.now()) {
   const d = today(), t = taskBy(d, key); if (!t || !isDone(d, key)) return null;
@@ -1170,6 +1213,7 @@ export function dueNow(now = Date.now()) {
   const d = today(), M = minIn(d, now), lt = liveTask(), w = wakeAt(d), out = [];
   for (const t of tasksOn(d)) {
     if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || (t.kind === 'pg' && isPgMuted(t.pg?.k || t.it?.k || t.it?.pg)) || peekDay(d)?.c?.[`v:${t.key}`] === 'miss') continue;
+    if (S.ui?.snooze?.[`nn:${t.key}`] > now) continue; // "Not now": quiet for 30 min
     const at = laterOf(d, t.key) || t.at;
     if (at) {
       const a = slot(hhmm(at)), win = Math.max(+t.est || 30, 30) + 30;
@@ -1189,10 +1233,13 @@ export function autoStart(now = Date.now()) {
   const d = today();
   for (const { t, how, a } of dueNow(now)) {
     if (how === 'missed' || t.it.noauto) continue;
+    // Midnight guard: no first-thing task between 00:00 and 04:00 unless a wake was really logged today.
+    if (t.wake && new Date(now).getHours() < 4 && !(eventsOn(d, 'wake').length || nightSpan(d)?.[1])) continue;
     const f = `a:${t.key}:${laterOf(d, t.key) || t.at || 'wake'}`;
     if (peekDay(d)?.c?.[f]) continue;
     day(d).c[f] = 1; stampDay(d);
     play(t.key, { quiet: true });
+    const pp = peekDay(d)?.play; if (pp && (pp.src === t.key || pp.steps?.some(x => (x.g || x.k) === t.key))) pp.auto = 1;
     const b = running(); if (b?.task === t.key) b.auto = 1; else if (day(d).run?.k === t.key) day(d).run.auto = 1;
     return { t, how, a };
   }
@@ -1201,6 +1248,7 @@ export function autoStart(now = Date.now()) {
 // "Yes, I'm on it" keeps the timer; "Not now" takes it back (no time counted) and asks when.
 export function confirmAuto(yes) {
   const r = running(), d = today();
+  const pl = peekDay(d)?.play; if (pl?.auto) { if (yes) { delete pl.auto; stampDay(d); return pl.src; } return notNowCore('*')?.key || null; }
   // Not on it: the run it started stops too, with nothing counted.
   if (r?.task && r.auto) { delete r.auto; r.u = Date.now(); if (!yes) { const k = r.task; removeBlock(r.id); runner.stop?.(); return k; } return r.task; }
   const x = peekDay(d)?.run; if (x?.auto) { const k = x.k; if (yes) delete x.auto; else { delete day(d).run; runner.stop?.(); } stampDay(d); return k; }
@@ -1228,8 +1276,9 @@ function laterView() {
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
     <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}<label class="chip tpick">🕐 Exact time<input type="time" data-ch="tk-later-at" value="${pickVal}" aria-label="Exact time"></label></div>
     ${_daySlotsHtml(d, Math.max(10, +t.est || 30), 'tk-later', t.key)}
-    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="inbox">📥 Inbox</button><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
+    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later-no">Just dismiss</button><button class="chip" data-act="tk-later" data-v="inbox">📥 Inbox</button><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
 }
+ACT['tk-later-no'] = () => closeSheet();
 ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };
 CHANGE['tk-later-at'] = el => { if (el.value && laterTo(laterFor, el.value)) closeSheet(); };
 // Later today at a time, inbox, tomorrow first thing, or skip today.
