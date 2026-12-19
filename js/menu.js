@@ -5,7 +5,7 @@ import { slot, nowMin, S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress, nextOf } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress, nextOf, priOf, baseWeightOf } from './tasks.js';
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
@@ -73,11 +73,16 @@ function view() {
   if (t.kind === 'plan') rows.push(['tm-dup', '⧉', 'Duplicate', '', '›']);
   const del = t.kind === 'plan' ? ['tm-drop', `Remove from ${d === T ? 'today' : fut && d === addDays(T, 1) ? 'tomorrow' : fmtDay(d)}`] : t.kind === 'repeat' ? ['tm-delrep', 'Delete repeat'] : null;
   const lenOn = hd && !pg && measured && !(t.kind === 'repeat' && isRoutine(hd)), custom = est && !LENS.includes(est);
+  const pri = priOf(t, d), bw = baseWeightOf(t);
+  const priRow = ['plan', 'repeat', 'pg'].includes(t.kind)
+    ? `<div class="tm-lenrow" data-key="tm-pri"><span class="tm-ll">Priority</span><div class="chips scroll tm-len">${[['high', 'High · ×3'], ['normal', `Normal · ×${bw}`], ['low', 'Low · ×0.5']].map(([v, lbl]) => `<button class="chip${pri === v ? ' on' : ''}" data-act="tm-pri" data-v="${v}">${lbl}</button>`).join('')}</div></div>`
+    : '';
   return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
     ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
     ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
     ${lenOn ? `<div class="tm-lenrow" data-key="tm-len"><span class="tm-ll">${t.kind === 'repeat' ? 'Length' : t.kind === 'plan' ? 'Planned' : 'Usually'}</span><div class="chips scroll tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${n % 60 ? dur(n) : `${n / 60}h`}</button>`).join('')}<label class="chip mins${custom ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${custom ? est : ''}" placeholder="Custom" aria-label="Custom length in minutes">${custom ? ' min' : ''}</label></div></div>` : ''}
+    ${priRow}
     ${t.kind === 'plan' ? subBlock(d, it) : ''}
     ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
     ${pg ? `<a class="btn block" href="${h(pgLink(t.pg?.k || it.pg))}" style="margin:0 0 12px">↗ Open in PG27</a>` : ''}
@@ -150,6 +155,19 @@ function setEst(v) {
 }
 ACT['tm-est'] = el => { const c = cur(); const v = +el.dataset.v; setEst(+holder(c.d, c.t)?.est === v ? null : v); };
 CHANGE['tm-mins'] = el => { const v = Math.round(+el.value); setEst(v >= 1 ? Math.min(600, v) : null); };
+ACT['tm-pri'] = el => {
+  const c = cur(); if (!c?.t) return; const v = el.dataset.v;
+  if (c.t.kind === 'pg') {
+    const r = day(c.d), k = `pri:${c.key}`;
+    if (v === 'normal') delete r.c[k]; else r.c[k] = v;
+    stampDay(c.d);
+  } else {
+    const hd = holder(c.d, c.t); if (!hd) return;
+    if (v === 'normal') delete hd.pri; else hd.pri = v;
+    if (c.t.kind === 'plan') stampDay(c.d); else touch('lists');
+  }
+  haptic(); commit(); refreshSheet();
+};
 ACT['tm-took'] = () => then(({ d, key }) => askTime(d, key));
 ACT['tm-link'] = () => then(({ d, key }) => openLink(d, key));
 ACT['tm-edit'] = () => then(({ d, t }) => {

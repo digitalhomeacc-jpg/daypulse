@@ -81,6 +81,32 @@ export function routineStepCounts(d, t) {
 }
 export const recalcTaskMins = (d, key) => S.blocks.filter(b => b.task === key && b.b != null && dayOf(b.a) === d).reduce((a, b) => a + Math.max(1, Math.round((b.b - b.a) / 6e4)), 0);
 
+// Priority weights for the bat emblem fill (PG27/Study = 3, Gym/health = 2, Other/Floor = 1, High = 3, Low = 0.5).
+const GYM_MOMENTS = new Set(['gym', 'w-run', 'w-cycle', 'w-swim', 'w-yoga', 'w-tt', 'w-badminton', 'w-racket', 'w-football', 'w-cricket', 'w-basketball', 'w-volleyball', 'w-dance', 'w-fight', 'w-other', 'walk']);
+const GYM_RE = /\b(gym|workout|exercise|cardio|lift\w*|barbell|push-?ups?|pull-?ups?|squats?|deadlifts?|bench|run|running|walk|yoga)\b/i;
+export function baseWeightOf(t) {
+  if (!t) return 1;
+  if (t.kind === 'pg') return 3;
+  if (t.kind === 'floor') return 1;
+  if (t.it?.pg) return 3;
+  const mid = timerOf(t.it)?.id;
+  if (mid === 'study') return 3;
+  if (mid && GYM_MOMENTS.has(mid)) return 2;
+  if (t.it?.gp) return 2;
+  if (!t.it?.m && GYM_RE.test(t.name || '')) return 2;
+  return 1;
+}
+export function priOf(t, d) {
+  const p = t?.kind === 'pg' ? peekDay(d)?.c?.[`pri:${t.key}`] : t?.it?.pri;
+  return p === 'high' || p === 'low' ? p : 'normal';
+}
+export function weightOf(t, d) {
+  const p = priOf(t, d);
+  if (p === 'high') return 3;
+  if (p === 'low') return 0.5;
+  return baseWeightOf(t);
+}
+
 // What you planned for the day, then the Floor, then the reps.
 // The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
 // Counts only: no names, so nothing private shows here or in its breakdown.
@@ -96,10 +122,24 @@ export function dayParts(d = today()) {
   const T = allTasks.filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`] && !routineStepCounts(d, t)?.allSkipped);
   const F = floorOn(d).filter(f => floorDone(d, f) || !skippedFloor.has(f.id));
   const G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
-  const doneT = T.filter(t => isDone(d, t.key) || !!routineStepCounts(d, t)?.partialSettled).length;
-  const parts = [['To-dos', doneT, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
-  const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
-  return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
+  let doneT = 0, wdnT = 0, wallT = 0;
+  for (const t of T) {
+    const w = weightOf(t, d);
+    wallT += w;
+    if (isDone(d, t.key) || !!routineStepCounts(d, t)?.partialSettled) { doneT++; wdnT += w; }
+  }
+  const doneF = F.filter(f => floorDone(d, f)).length, wdnF = doneF, wallF = F.length;
+  let doneG = 0, wdnG = 0, wallG = 0;
+  for (const x of G) {
+    const w = weightOf({ key: `pg:${x.k}`, kind: 'pg', it: x, name: x.t }, d);
+    wallG += w;
+    if (isDone(d, `pg:${x.k}`)) { doneG++; wdnG += w; }
+  }
+  const parts = [['To-dos', doneT, T.length, wdnT, wallT], ['The Floor', doneF, F.length, wdnF, wallF], ['PG27', doneG, G.length, wdnG, wallG]];
+  const dn = doneT + doneF + doneG, all = T.length + F.length + G.length;
+  const wdn = wdnT + wdnF + wdnG, wall = wallT + wallF + wallG;
+  const pct = !wall ? 0 : dn >= all ? 100 : Math.min(99, Math.round(wdn / wall * 100));
+  return { parts, dn, all, wdn, wall, pct };
 }
 export function tasksOn(d) {
   const r = peekDay(d), out = [];

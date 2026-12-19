@@ -75,11 +75,18 @@ function greet(d) {
     <i class="gr-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></i>${ns ? `<div class="ns-line ns-today">${h(ns)}</div>` : ''}</div>
     ${batEmblem(dayParts(d).pct)}</div>`;
 }
+const fmtW = x => Number.isInteger(x) ? String(x) : x.toFixed(1);
 ACT['bat-break'] = () => openSheet(() => {
   const P = dayParts(today());
-  return `<h3 class="bb-h">${ICON.target} Today, all of it</h3><p class="lead num">${P.dn} of ${P.all} done · <b>${P.pct}% complete</b></p>
-    <div class="card flush bb-list">${P.parts.map(([n, a, b]) => `<div class="row"><span class="grow"><div class="t">${n}</div></span><span class="num bb-v">${a}/${b}</span><i class="bb-bar"><i style="width:${b ? Math.round(a / b * 100) : 0}%"></i></i></div>`).join('')}</div>
-    <p class="hint">${P.parts.map(([n, a, b]) => `${n} ${a}/${b}`).join(' · ')} · ${P.pct}% complete</p>
+  const wlbl = (n, b, wt) => {
+    if (!b || wt == null) return n;
+    if (n === 'PG27' && Math.abs(wt - b * 3) < 0.01) return `${n} ×3`;
+    if (n === 'The Floor' && Math.abs(wt - b) < 0.01) return `${n} ×1`;
+    return `${n} (${fmtW(wt)} wt)`;
+  };
+  return `<h3 class="bb-h">${ICON.target} Today, all of it</h3><p class="lead num">${P.dn} of ${P.all} done · ${fmtW(P.wdn)}/${fmtW(P.wall)} wt · <b>${P.pct}% complete</b></p>
+    <div class="card flush bb-list">${P.parts.map(([n, a, b, wd, wt]) => `<div class="row"><span class="grow"><div class="t">${wlbl(n, b, wt)}</div></span><span class="num bb-v">${a}/${b}</span><i class="bb-bar"><i style="width:${wt ? Math.round(wd / wt * 100) : (b ? Math.round(a / b * 100) : 0)}%"></i></i></div>`).join('')}</div>
+    <p class="hint">Bat fills by priority weight: PG27 & Study ×3 · Gym & health ×2 · Other & Floor ×1 · Low ×0.5.</p>
     <button class="btn block" data-act="bat-close">Close</button>`;
 }, { cls: 'bb-sheet' });
 ACT['bat-close'] = () => closeSheet();
