@@ -130,7 +130,6 @@ ACT['gum-log'] = el => {
   const n = gumsOn(d, hb.id), cap = W?.gcap;
   toast(`🫧 Nicotine gum ${L?.mg || 2} mg · ${n}${cap != null ? ` of ${cap}` : ''} today${cap != null && n > cap ? ' (over the plan)' : ''}`, () => { if (e) removeEvent(e.id); commit(); });
 };
-ACT['gum-minus'] = el => { const d = today(), e = eventsOn(d, 'urge_resisted').filter(x => x.sw === 'nrt' && (!x.on || x.on === el.dataset.id)).pop(); if (!e) return toast('No gum logged today'); removeEvent(e.id); haptic(); commit(); toast(`Removed the ${clock(e.at)} gum · ${gumsOn(d, el.dataset.id)} today`); };
 ACT['lad-alt'] = el => {
   const hb = habit(el.dataset.id), W = where(hb), alt = W && habit(W.s.alt); if (!alt) return;
   const e = addEvent(alt.id, 1, { sw: hb.id, ...(+alt.cost ? { cost: +alt.cost } : {}) }); haptic(2); commit();

@@ -153,6 +153,7 @@ export function moves(now = new Date()) {
   }
   // Planned for a time or for first thing after waking: due now, or it didn't happen (yet).
   if (!lt) for (const { t, how, a } of dueNow(now.getTime())) {
+    if (routineProgress(d, t)?.settled) continue;
     const sh = shortOf(t), atMs = dayStart(d) + a * 6e4, ic = taskIcon(t), est = t.est ? dur(t.est) : '';
     // The first of a run, or a routine: Start opens the player (one step at a time).
     const ch = chainFrom(d), rt = t.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length), play = ch[0]?.key === t.key && (rt || ch.length >= 2);
@@ -484,4 +485,3 @@ ACT['rv-open'] = () => openReview(mondayOf(today()));
 ACT.mv = el => { const m = REG.get(el.dataset.k); const a = m?.[el.dataset.w || 'go']; if (!a) return; if (pick?.k === m.k) pick = null; haptic(); a[1](); };
 ACT['mv-pick'] = el => { if (!REG.has(el.dataset.k)) return; pick = { k: el.dataset.k, at: Date.now() }; haptic(); app.render(); requestAnimationFrame(() => document.querySelector('[data-key="now"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); };
 ACT['mv-later'] = el => { S.ui.snooze = { ...(S.ui.snooze || {}), [el.dataset.k]: Date.now() + 45 * 6e4 }; for (const [k, v] of Object.entries(S.ui.snooze)) if (v < Date.now()) delete S.ui.snooze[k]; haptic(); commit(); toast('Hidden for 45 minutes'); };
-ACT['mv-stop'] = () => { const lt0 = running(); if (lt0?.task && routineOwns(lt0.task) && stopRoutine()) { haptic(); return; } const r = stopMoment(Date.now(), { resume: true }); if (r) r.u = Date.now(); haptic(); commit(); if (r) toast(`${showName(moment(r.c))} · ${dur((r.b - r.a) / 6e4)} mapped`); };

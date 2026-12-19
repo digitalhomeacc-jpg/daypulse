@@ -360,4 +360,3 @@ export function lockApp() {
   });
   draw(); document.body.append(lockEl);
 }
-export const lastClock = clock;

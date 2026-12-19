@@ -9,7 +9,7 @@ import { SYNC } from './config.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import { ingestPg27State, ingestPg27Health, pgCache, PGV } from './pg27.js';
 import { pgDoneOut, alarmsOutDp, briefOut, applyPgTicks } from './tasks.js';
-import { flowOut } from './pva.js';
+import { flowOut, pgMovesOut } from './pva.js';
 
 const AUTH = 'daypulse.auth', PG_AUTH = 'pg27.auth';
 const conf = () => ({ url: SYNC.url.replace(/\/$/, ''), key: SYNC.anonKey });
@@ -89,7 +89,7 @@ function strip(st) {
   // Screen Time per day, iPhone + iPad added together: PG27 reads this (read only) for "Wasted".
   // Tasks ticked here that PG27 should mark (revisions, lectures, mistakes), and the alarms for
   // PG27's alarm Shortcut to hand to the Clock app.
-  try { o.pgDone = pgDoneOut(); o.alarmsOut = alarmsOutDp(); o.brief = briefOut(); o.flowOut = flowOut(); } catch (e) { console.warn(e); }
+  try { o.pgDone = pgDoneOut(); o.alarmsOut = alarmsOutDp(); o.brief = briefOut(); o.flowOut = flowOut(); o.pgMoves = pgMovesOut(); } catch (e) { console.warn(e); }
   o.screenDays = {};
   for (let i = 0; i < 45; i++) { const d = addDays(today(), -i), m = screenMins(d); if (m.total) o.screenDays[d] = { total: m.total, iphone: m.iphone, ipad: m.ipad }; }
   // Exercise and sport per day (the Gym timer, walks, Watch workouts like table tennis): PG27 reads

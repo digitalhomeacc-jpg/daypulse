@@ -8,27 +8,18 @@
 import { S, today, day, peekDay, stampDay, dayStart, dayOf, minOfDay, minIn, addDays, eventsOn, removeEvent, active, showName, uid, hm, dur } from './core.js';
 import { ideal, wakeFor, lightsOutFor } from './ideal.js';
 import { dutyPlanned } from './pg27.js';
-import { sensedOn } from './sensed.js';
+import { wakeOfDay, actualSpans, mergedSpans } from './timeline.js';
 
 const H = 60, MIN_GAP = 15;
-// Up from: the wake you logged today, else the ideal day's wake, else 7a.
-function upFrom(d) {
-  const w = eventsOn(d, 'wake')[0]; if (w) return minOfDay(w.at);
-  const sl = S.blocks.filter(b => b.c === 'sleep' && b.b && minOfDay(b.b) < 14 * 60 && dayStart(d) <= b.b && b.b < dayStart(d) + 864e5).pop();
-  if (sl) return minOfDay(sl.b);
-  return wakeFor(d) ?? 7 * 60;
-}
 // Lights out tonight (minutes after today's midnight), else 1a.
 const outAt = d => { const o = ideal() ? lightsOutFor(d) : null; return o ?? 25 * 60; };
-// Minutes in [a, b) (minutes of day d) covered by any timer (running ones up to now).
+// Minutes in [a, b) (minutes of day d) covered by any known source (sleep, timers, PG27 study/live, duty, sensed, calendar).
 function covered(d, a, b) {
-  const d0 = dayStart(d), now = Date.now(), iv = [];
-  for (const x of S.blocks) { const s = (x.a - d0) / 6e4, e = ((x.b ?? now) - d0) / 6e4; if (e > a && s < b) iv.push([Math.max(a, s), Math.min(b, e)]); }
-  // What the Watch or the iPhone sensed (a workout, a walk, a ride) answers that time already.
-  for (const [x, y] of sensedOn(d)) { const s = (x - d0) / 6e4, e = (y - d0) / 6e4; if (e > a && s < b) iv.push([Math.max(a, s), Math.min(b, e)]); }
-  iv.sort((p, q) => p[0] - q[0]); const out = [];
-  for (const x of iv) { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push([...x]); }
-  return out;
+  const iv = [];
+  for (const [s, e] of mergedSpans(actualSpans(d))) {
+    if (e > a && s < b) iv.push([Math.max(a, s), Math.min(b, e)]);
+  }
+  return iv;
 }
 // The untimed stretches (5 min+) of one hour, in minutes of the day.
 function gapsIn(d, h) {
@@ -42,7 +33,7 @@ const mins = G => Math.round(G.reduce((m, [a, b]) => m + b - a, 0));
 // that you haven't answered. Oldest first.
 export function openHours(d = today(), now = Date.now()) {
   if (d !== today()) return [];
-  const M = minOfDay(now), up = upFrom(d), out = [], ck = peekDay(d)?.ck || {}, end = Math.min(Math.floor(M / H) * H, outAt(d));
+  const M = minIn(d, now), up = wakeOfDay(d), out = [], ck = peekDay(d)?.ck || {}, end = Math.min(Math.floor(M / H) * H, outAt(d));
   for (let h = Math.floor(up / H) * H; h + H <= end; h += H) {
     if (ck[h]) continue;
     const G = gapsIn(d, h).map(([a, b]) => [Math.max(a, up), b]).filter(([a, b]) => b - a >= 5), m = mins(G);
@@ -56,13 +47,18 @@ const onDuty = (d, h) => (dutyPlanned(d)?.segs || []).some(([a, b]) => a < h + H
 export const driftKinds = () => (S.lists.driftKinds || (S.lists.driftKinds = [])).filter(x => !x.archived);
 // Words of the private habit: never a chip, never a kind's name.
 const vaultWords = () => active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).map(norm).filter(w => w.length >= 3);
-// What to offer: Duty first when the hour is in your shift, then your timers (good ones first, most
-// used lately), then your drift kinds.
+// What to offer: moments adjacent to the gap (±90m) first, then Duty during shift, then good & most used timers, plus allMs/allDk for full picker.
 export function choices(o) {
   const used = {}; for (const b of S.blocks.slice(-300)) used[b.c] = (used[b.c] || 0) + 1;
-  const ms = active('moments').filter(m => !m.vault && !['screen', 'sleep', 'idle', 'leisure'].includes(m.id))
-    .sort((a, b) => (o?.duty && b.id === 'duty') - (o?.duty && a.id === 'duty') || (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1) || (used[b.id] || 0) - (used[a.id] || 0)).slice(0, 6);
-  return { ms, dk: driftKinds().slice(0, 8) };
+  const adj = new Set();
+  if (o?.h != null) {
+    const d0 = dayStart(today()), now = Date.now(), lo = d0 + (o.h - 90) * 6e4, hi = d0 + (o.h + 150) * 6e4;
+    for (const b of S.blocks) if (b.c && (b.b ?? now) >= lo && b.a <= hi) adj.add(b.c);
+  }
+  const allMs = active('moments').filter(m => !m.vault && !['screen', 'sleep', 'idle', 'leisure'].includes(m.id))
+    .sort((a, b) => (adj.has(b.id) ? 1 : 0) - (adj.has(a.id) ? 1 : 0) || (o?.duty && b.id === 'duty') - (o?.duty && a.id === 'duty') || (a.kind === 'good' ? 0 : 1) - (b.kind === 'good' ? 0 : 1) || (used[b.id] || 0) - (used[a.id] || 0));
+  const allDk = driftKinds();
+  return { ms: allMs.slice(0, 6), dk: allDk.slice(0, 8), allMs, allDk };
 }
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 const like = (a, b) => { a = norm(a); b = norm(b); return !!a && !!b && (a === b || (b.length >= 3 && a.includes(b)) || (a.length >= 3 && b.includes(a))); };
@@ -103,7 +99,8 @@ export function ckBlocks() {
 }
 // Fill one hour with an answer.
 export function answer(h, a, d = today()) {
-  const o = openHours(d).find(x => x.h === h) || { h, gaps: gapsIn(d, h), m: mins(gapsIn(d, h)) }; if (!o.m) return null;
+  const up = wakeOfDay(d), fb = gapsIn(d, h).map(([s, e]) => [Math.max(s, up), e]).filter(([s, e]) => e - s >= 5);
+  const o = openHours(d).find(x => x.h === h) || { h, gaps: fb, m: mins(fb) }; if (!o.m) return null;
   const r = day(d), d0 = dayStart(d);
   if (a.k === 'new') {
     const ex = driftKinds().find(x => norm(x.name) === norm(a.name));
@@ -158,7 +155,7 @@ export function skipHour(h, d = today()) { const r = day(d); (r.ck || (r.ck = {}
 // duty), "What were you doing?". The app only asks if some of that hour wasn't on a timer.
 export function checkAlarms(now = Date.now()) {
   if (S.settings.checkin === false) return [];
-  const d = today(), out = [], M = minIn(d, now), up = upFrom(d), lo = outAt(d); // M: minutes into today's day (past 1440 while a night shift carries it)
+  const d = today(), out = [], M = minIn(d, now), up = wakeOfDay(d), lo = outAt(d); // M: minutes into today's day (past 1440 while a night shift carries it)
   for (let h = Math.ceil((M + 1) / H) * H; h <= Math.min(lo, M + 12 * H); h += H) {
     if (h - H < up) continue;
     if ((dutyPlanned(d)?.segs || []).some(([a, b]) => a <= h - H && b >= h)) continue;

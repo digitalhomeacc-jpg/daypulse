@@ -168,19 +168,16 @@ function insightsBody() {
     row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
     row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which groups build you and which are time sinks')(fx(today())), value: '' }),
     row({ id: 'rules', key: 'ins-rules', icon: '📌', title: 'Rules for tomorrow', sub: (L => L.length ? `Today: ${h(L[0].text)}${L.length > 1 ? ` +${L.length - 1}` : ''}` : 'Decide at night, see it first thing, kept or broken counted')(rulesOn()), value: '' }),
-    row({ id: 'helped', key: 'ins-helped', icon: '🌱', title: 'What helped', sub: 'Of the things you do on purpose, which your better days had', value: '' }),
     row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
     row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
     row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}
-  ${!c.done ? group('', [row({ id: 'calib', icon: '⏳', title: 'Week 1 · calibration', sub: `${c.days.length} of 7 days done · some insights wait for data`, value: bar(c.days.length / 7) })], 'cal') : ''}
   ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
-  ${x || sx ? group('', [row({ id: 'exp', icon: '🧪', title: x ? `Experiment · day ${Math.min(7, x.day)} of 7` : 'An experiment is ready', sub: x ? h(S.exp.plan) : `${sx.n} ${h(showName(sx.hb))} logs came "${h(sx.t.name.toLowerCase())}"` })], 'exp') : ''}
   ${tiles('i-tiles', [
     tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: 'full days, 30d', viz: heatStrip(range(14)) }),
     tile({ id: 'hours', icon: '⏱️', title: 'Your week', value: topCat ? dur(tot[topCat.id]) : '–', sub: topCat ? `${h(showName(topCat))}, 7 days` : 'Nothing mapped', c: topCat?.color || 'var(--accent)', viz: weekStack(tot) }),
-    tile({ id: 'studylink', icon: '📚', title: 'Habits vs study', value: sl.length || '–', sub: sl.length ? `${sl.length === 1 ? 'habit' : 'habits'} measured` : 'Collecting days', c: 'var(--blue)' }),
-    tile({ id: 'caps', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
-  ${group('Your patterns', insights().map(p => row({ id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
+    tile({ id: 'ctx', p: { m: 'study' }, icon: '📚', title: 'Habits vs study', value: sl.length || '–', sub: sl.length ? `${sl.length === 1 ? 'habit' : 'habits'} measured` : 'Collecting days', c: 'var(--blue)' }),
+    tile({ id: 'gb', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
+  ${group('Your patterns', insights().map(p => row(p.need != null ? { icon: p.em, title: p.title, sub: p.short, chev: false } : { id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
 }
 export function render() { return `${topBar('Insights', 'From your own data only')}${insightsBody()}`; }
 // The last 14 days as squares, for a tile.
@@ -238,25 +235,6 @@ SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === 
     ${entCard}
     ${related([['hours', null, '⏱️', 'Your week'], ['day', { d: today() }, '🗓️', 'Today on the Map']])}`;
 } };
-
-SCREENS.studylink = { title: () => 'Habits vs study', render() {
-  const L = studyLink();
-  if (!L.src) return `${card('<p class="hint" style="margin:0">Link PG27 (Settings → Cloud & PG27) or map Study moments, and this shows what each habit costs you in study time.</p>', 'sl-0')}`;
-  const ok = L.rows.filter(r => r.ok), wait = L.rows.filter(r => !r.ok);
-  return `${ok.map(r => card(`<div class="hstack" style="margin-bottom:10px"><span style="font-size:22px">${h(r.hb.icon)}</span><b class="grow">${h(showName(r.hb))}</b>${r.diff < -20 ? `<span class="pill warn">${dur(-r.diff)} less</span>` : '<span class="pill">No clear cost</span>'}</div>
-      ${versus([r.mode === 'any' ? 'With it' : 'Over cap', r.a, `${r.na} days`], [r.mode === 'any' ? 'Without' : 'Within cap', r.b, `${r.nb} days`], dur)}<div class="small muted" style="margin-top:8px">${r.next ? 'Next-day study' : 'Same-day study'}</div>`, `sl-${r.hb.id}`)).join('')}
-    ${wait.length ? group('Still collecting', wait.map(r => row({ id: 'watch', p: { id: r.hb.id }, icon: h(r.hb.icon), title: h(showName(r.hb)), sub: `${r.na} vs ${r.nb} days · needs 3 on each side` })), 'sl-w') : ''}
-    ${related([['study', null, '📚', 'NEET PG study']])}`;
-} };
-
-SCREENS.caps = { title: () => 'Under cap', render() {
-  const done = range(30).filter(d => d < today() && tracked(d));
-  return `${group('Finished days at or under the cap · 30 days', active('habits').map(hb => { const ok = done.filter(d => countOn(d, hb.id) <= (+hb.cap || 0)).length; return row({ id: 'watch', p: { id: hb.id }, icon: h(hb.icon), title: h(showName(hb)), sub: `${capStreak(hb)} days in a row now`, value: done.length ? `${ok}/${done.length}` : '–' }); }), 'caps')}
-    ${note(done.length ? '' : 'Today only counts once it\'s over.')}`;
-} };
-
-SCREENS.exp = { title: () => 'Experiments', render() { return expCard().replace('class="card glow"', 'class="card"'); } };
-SCREENS.calib = { title: () => 'Calibration', render() { return calibCard(calib()) || card('<p class="hint" style="margin:0">Done: every insight has its baseline.</p>', 'cal-d'); } };
 
 ACT['i-review'] = el => openReview(el.dataset.v);
 ACT['i-exp-start'] = el => { startExp(el.dataset.h, el.dataset.t); haptic(2); commit(); toast('Experiment on. Day 1 of 7.'); };

@@ -45,20 +45,20 @@ function watchCard(key) {
 // exactly as the phone shows them. Safari keeps the Shortcuts guide below.
 export function dmWidgetsSec() {
   const li = (t, s) => `<li><b>${t}</b>${s ? ` · ${s}` : ''}</li>`;
-  return `<div class="card"><h2>DoctorMe's widgets</h2>
-    <p class="hint" style="margin:0 0 10px">Long-press the Home Screen → <b>Edit</b> → <b>Add Widget</b> → <b>DoctorMe</b>. Each one is a different job, not a different size of the same thing.</p>
+  return `<div class="card"><details open><summary style="cursor:pointer;font-weight:700">Home Screen</summary>
+    <p class="hint" style="margin:8px 0 10px">Long-press the Home Screen → <b>Edit</b> → <b>Add Widget</b> → <b>DoctorMe</b>. Each one is a different job, not a different size of the same thing.</p>
     <ol class="steps">${li('Today', 'medium or large: your to-dos and PG27\'s list for the day. Tap one: <b>Starting now</b> runs its timer, <b>Already done</b> ticks it. Each shows what you planned against what it took')}${li('Now', 'small: the one running, its clock against its plan, and Done. Nothing running: the next one, with Start and Done. <b>Medium or large: your ideal day as it happens</b>. The part you\'re in (Morning, Duty, Block 1, Gym, Close the day…) with how far along it is, what\'s next, one tap for it (Start sprint 1, + Set, Phone on the charger), and the Today strip: study against goal, your counted habit against its cap, the basics, last night\'s sleep. It turns to the next part by itself. Turn on Ideal day below')}${li('Log', 'small or medium: one tap each, with today\'s count. Edit Widget picks the buttons')}${li('Timers', 'small, medium or large: tap to start or stop. Edit Widget: DayPulse or PG27, and which timers')}${li('Day', 'medium or large: your score, planned against what it took today, and how far over plan you usually run')}${li('PG27', 'study today and the focus timer')}${li('Habit', 'small or medium: one habit (Edit Widget picks it). Today against its cap, when the next one fits your pace, its risky hours, money and 7 days. Buttons: <b>+1</b>, <b>Urge beaten</b> for that habit, and <b>Gum instead</b>')}${li('Next move', 'small, medium or large: what matters most right now, worked out from your own patterns, with its one-tap action')}${li('Routine', 'small, medium or large: a routine step by step (Edit Widget picks it; otherwise the next one due). Each step with its minutes and time, the one now counting down, done ones crossed off. <b>Start</b>, <b>Done</b> and <b>Skip</b> right on the widget')}${li('Timeline', 'medium or large: the time left till lights out, running live; the study still planned; how much is free and when (the free time runs down live while you\'re in it). Then today on one rail. To-dos, routines, PG27 lectures and duty at their times, the free time between, a line at now. Start or tick the one now')}${li('Gym', 'small, medium or large: your session set by set. The next set\'s weight and reps, a rest countdown, <b>+ Set</b> in one tap. Before you start: the next plan, with <b>Start</b>')}${li('Fuel', 'small, medium or large: protein and calories against your goals, and water. One tap logs the food that closes the gap, or a glass')}${li('Battery', 'small or medium: how full you are today, 1 to 5, in one tap, and your last 7 days')}${li('PG27 list', 'small, medium or large: today\'s revisions and new lectures. Tick one off on the widget, or tap it to open it in PG27')}${li('Exams', 'small, medium or large: every exam ahead counting down live, days and then the hours, minutes and seconds ticking. The next GT rehearsal, whether your revisions fit, weeks and Sundays left, today\'s study. Exams come from PG27 → Settings')}</ol>
-    <p class="hint">Logging, ticking and "starting or done?" happen inside the widget, so it redraws at once. Starting or stopping a timer takes a moment longer: it also starts the Lock Screen timer.</p></div>
-  <div class="card"><h2>Lock Screen</h2>
-    <p class="hint" style="margin:0 0 10px">Long-press the Lock Screen → <b>Customize</b> → <b>Lock Screen</b> → the widget row → <b>DoctorMe</b>.</p>
+    <p class="hint">Logging, ticking and "starting or done?" happen inside the widget, so it redraws at once. Starting or stopping a timer takes a moment longer: it also starts the Lock Screen timer.</p></details></div>
+  <div class="card"><details><summary style="cursor:pointer;font-weight:700">Lock Screen</summary>
+    <p class="hint" style="margin:8px 0 10px">Long-press the Lock Screen → <b>Customize</b> → <b>Lock Screen</b> → the widget row → <b>DoctorMe</b>.</p>
     <ol class="steps">${li('Now', 'the running clock, or what\'s next')}${li('At a glance', 'score, water, done, planned against took')}${li('Day', 'your score as a ring')}${li('Habit', 'count against cap and the next pace time')}${li('Next move')}${li('Routine', 'the step now and its countdown')}${li('Timeline', 'now and what\'s next')}${li('Gym', 'the next set and the rest countdown')}${li('Fuel', 'protein against your goal')}${li('Battery', '1 to 5 right on the Lock Screen')}${li('PG27 list', 'what\'s left to revise')}${li('Exams', 'days and the live clock to your exam')}${li('+ Water')}${li('Urge beaten', 'for one habit, named on the widget (Edit Widget picks it)')}${li('Shutdown')}${li('PG27')}</ol>
-    <p class="hint">The Lock Screen timer and the Dynamic Island aren't in this list: they appear on their own when a timer runs.</p></div>
-  <div class="card"><h2>Controls and the Action button</h2>
-    <p class="hint" style="margin:0 0 10px">Control Center → long-press → <b>Add a Control</b> → <b>DoctorMe</b>. The same Controls go on the Lock Screen's two bottom buttons, and on the Action button: Settings → <b>Action Button</b> → <b>Controls</b> → DoctorMe.</p>
+    <p class="hint">The Lock Screen timer and the Dynamic Island aren't in this list: they appear on their own when a timer runs.</p></details></div>
+  <div class="card"><details><summary style="cursor:pointer;font-weight:700">Controls</summary>
+    <p class="hint" style="margin:8px 0 10px">Control Center → long-press → <b>Add a Control</b> → <b>DoctorMe</b>. The same Controls go on the Lock Screen's two bottom buttons, and on the Action button: Settings → <b>Action Button</b> → <b>Controls</b> → DoctorMe.</p>
     <ol class="steps">${li('Quick log', 'then pick the button: water, a counter, a timer, a Floor item or Shutdown')}${li('+ Water')}${li('Urge beaten', 'pick the habit when you add it')}${li('Shutdown')}${li('Sleep')}${li('Duty')}${li('Floor: next')}${li('Study timer')}${li('PG27 focus')}${li('Routine: next step', 'on the Action button, one press ticks the step and starts the next')}</ol>
     <p class="hint">An urge is always logged against a habit. If a button doesn't say which (an old one), DayPulse picks the likeliest: the habit whose risky hour it is, else your last one. The toast says which.</p>
     <p class="hint">Not seeing them after installing a new build? Restart the iPhone once: iOS refreshes its list of widgets then.</p>
-    <div class="btns"><button class="btn sm" data-act="s-dm">DoctorMe settings</button></div></div>`;
+    <div class="btns"><button class="btn sm" data-act="s-dm">DoctorMe settings</button></div></details></div>`;
 }
 
 export function widgetsSec() {
@@ -117,7 +117,6 @@ export function nudgeSec() {
       <li>Wake brief: <b>Automation → + → Alarm → Is Stopped</b> → Run Immediately → <b>DP Wake Brief</b>. When you stop your alarm it shows the first move you pinned last night and PG27's duty for the day.</li></ol></div>
   ${handsFreeCard()}`;
 }
-export const extraGet = i => get(button(extras[i]), `Get ${extras[i].name}`);
 // Hands-free: a place or the charger logs for you.
 export const handsFreeCard = () => `<div class="card" data-key="free"><h2>📍 Hands-free logging</h2>
     <p class="hint" style="margin:0 0 10px">Arrive at the hospital → Duty starts; leave → it ends. The same for the gym. The charger between 10:30 pm and 4 am runs your Shutdown.</p>
@@ -658,4 +657,3 @@ Script.complete();
 }
 CHANGE['w-shut'] = el => { S.settings.shutdown = /^\d{2}:\d{2}$/.test(el.value) ? el.value : ''; touch('settings'); haptic(); commit(); toast(S.settings.shutdown ? `Shutdown at ${hm(shutdownMin())}` : 'Shutdown off'); };
 ACT['w-copy-script'] = () => { copy(scriptableScript(sync.status.key)); haptic(); };
-export const _w = { dur, toast, safeName };

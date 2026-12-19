@@ -7,7 +7,7 @@
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
 import { slot, minIn, S, h, eventsOn, removeEvent, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
-import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache } from './pg27.js';
+import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache, isPgMuted, mutePg, unmutePg, mutedPg } from './pg27.js';
 import { paint } from './ledger.js';
 import { playSfx } from './sfx.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
@@ -17,6 +17,8 @@ import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
 import { isAdded, addBtn } from './install.js';
 import { kcalGoal, setsOn, gymOn, nextPlan, planOf, planList, startPlan } from './body.js';
 import { confetti } from './motion.js';
+let _daySlotsHtml = () => '';
+export function setDaySlotsHtml(fn) { _daySlotsHtml = fn; }
 
 /* ---------- which timer a task belongs to ---------- */
 const RULES = [
@@ -48,15 +50,126 @@ export function timerOf(it) {
 export const nameMins = n => { const m = /(\d+)\s*\+?\s*-?\s*min/i.exec(n || ''), hh = /(\d+(?:\.\d)?)\s*h(?:ours?|rs?)?\b/i.exec(n || ''); return m ? +m[1] : hh ? Math.round(+hh[1] * 60) : null; };
 
 /* ---------- tasks on a day ---------- */
+// Pure routine-step state helpers (shared with player.js, blocks.js, replan.js without cycles).
+export const stepIdOf = s => s.f || s.n;
+export const stepDoneKey = (taskKey, s) => `rs:${taskKey}:${stepIdOf(s)}`;
+export const stepSkipKey = (taskKey, s) => `rx:${taskKey}:${stepIdOf(s)}`;
+export function isRoutineStepDone(d, taskKey, s) {
+  const c = peekDay(d)?.c || {};
+  if (c[stepDoneKey(taskKey, s)] || c[taskKey]) return true;
+  if (!s.f) return false;
+  const f = active('floor').find(x => x.id === s.f);
+  return !!(f && floorDone(d, f) && floorOwner(d, s.f) === taskKey);
+}
+export const isRoutineStepSkipped = (d, taskKey, s) => !isRoutineStepDone(d, taskKey, s) && !!peekDay(d)?.c?.[stepSkipKey(taskKey, s)];
+export function routineStepCounts(d, t) {
+  if (!t?.it || !isRoutine(t.it)) return null;
+  const L = stepsOf(t.it, d); if (!L.length) return null;
+  let done = 0, skipped = 0;
+  for (const s of L) {
+    if (isRoutineStepDone(d, t.key, s)) done++;
+    else if (isRoutineStepSkipped(d, t.key, s)) skipped++;
+  }
+  const total = L.length, left = Math.max(0, total - done - skipped);
+  return {
+    done, skipped, left, total,
+    partial: done > 0 && done < total,
+    partialSettled: left === 0 && done >= 1 && done < total,
+    allSkipped: left === 0 && done === 0 && skipped === total,
+    settled: left === 0,
+  };
+}
+export const recalcTaskMins = (d, key) => S.blocks.filter(b => b.task === key && b.b != null && dayOf(b.a) === d).reduce((a, b) => a + Math.max(1, Math.round((b.b - b.a) / 6e4)), 0);
+
+// Priority weights for the bat emblem fill (PG27/Study = 3, Gym/health = 2, Other/Floor = 1, High = 3, Low = 0.5).
+const GYM_MOMENTS = new Set(['gym', 'w-run', 'w-cycle', 'w-swim', 'w-yoga', 'w-tt', 'w-badminton', 'w-racket', 'w-football', 'w-cricket', 'w-basketball', 'w-volleyball', 'w-dance', 'w-fight', 'w-other', 'walk']);
+const GYM_RE = /\b(gym|workout|exercise|cardio|lift\w*|barbell|push-?ups?|pull-?ups?|squats?|deadlifts?|bench|run|running|walk|yoga)\b/i;
+export function baseWeightOf(t) {
+  if (!t) return 1;
+  if (t.kind === 'pg') return 3;
+  if (t.kind === 'floor') return 1;
+  if (t.it?.pg) return 3;
+  const mid = timerOf(t.it)?.id;
+  if (mid === 'study') return 3;
+  if (mid && GYM_MOMENTS.has(mid)) return 2;
+  if (t.it?.gp) return 2;
+  if (!t.it?.m && GYM_RE.test(t.name || '')) return 2;
+  return 1;
+}
+export function priOf(t, d) {
+  const p = t?.kind === 'pg' ? peekDay(d)?.c?.[`pri:${t.key}`] : t?.it?.pri;
+  return p === 'high' || p === 'low' ? p : 'normal';
+}
+export function weightOf(t, d) {
+  const p = priOf(t, d);
+  if (p === 'high') return 3;
+  if (p === 'low') return 0.5;
+  return baseWeightOf(t);
+}
+
 // What you planned for the day, then the Floor, then the reps.
 // The day in one number: to-dos (one-offs and repeats due), the Floor and PG27's list for today.
 // Counts only: no names, so nothing private shows here or in its breakdown.
 export function dayParts(d = today()) {
-  const r = peekDay(d), T = tasksOn(d).filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`]);
-  const F = floorOn(d), G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
-  const parts = [['To-dos', T.filter(t => isDone(d, t.key)).length, T.length], ['The Floor', F.filter(f => floorDone(d, f)).length, F.length], ['PG27', G.filter(x => isDone(d, `pg:${x.k}`)).length, G.length]];
-  const dn = parts.reduce((a, p) => a + p[1], 0), all = parts.reduce((a, p) => a + p[2], 0);
-  return { parts, dn, all, pct: all ? Math.round(dn / all * 100) : 0 };
+  const r = peekDay(d), allTasks = tasksOn(d);
+  const rts = allTasks.filter(t => t.kind === 'repeat' && isRoutine(t.it) && !r?.c?.[`x:${t.key}`]);
+  const skippedFloor = new Set();
+  for (const f of floorOn(d)) {
+    if (floorDone(d, f)) continue;
+    const owners = rts.filter(t => stepsOf(t.it, d).some(s => s.f === f.id));
+    if (owners.length && owners.every(t => isRoutineStepSkipped(d, t.key, { f: f.id }))) skippedFloor.add(f.id);
+  }
+  const T = allTasks.filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`] && !routineStepCounts(d, t)?.allSkipped);
+  const F = floorOn(d).filter(f => floorDone(d, f) || !skippedFloor.has(f.id));
+  const G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`] && !r?.c?.[`ib:pg:${x.k}`] && !isPgMuted(x.k));
+  let doneT = 0, wdnT = 0, wallT = 0;
+  for (const t of T) {
+    const w = weightOf(t, d);
+    wallT += w;
+    if (isDone(d, t.key) || !!routineStepCounts(d, t)?.partialSettled) { doneT++; wdnT += w; }
+  }
+  const doneF = F.filter(f => floorDone(d, f)).length, wdnF = doneF, wallF = F.length;
+  let doneG = 0, wdnG = 0, wallG = 0;
+  for (const x of G) {
+    const w = weightOf({ key: `pg:${x.k}`, kind: 'pg', it: x, name: x.t }, d);
+    wallG += w;
+    if (isDone(d, `pg:${x.k}`)) { doneG++; wdnG += w; }
+  }
+  const parts = [['To-dos', doneT, T.length, wdnT, wallT], ['The Floor', doneF, F.length, wdnF, wallF], ['PG27', doneG, G.length, wdnG, wallG]];
+  const dn = doneT + doneF + doneG, all = T.length + F.length + G.length;
+  const wdn = wdnT + wdnF + wdnG, wall = wallT + wallF + wallG;
+  const pct = !wall ? 0 : dn >= all ? 100 : Math.min(99, Math.round(wdn / wall * 100));
+  return { parts, dn, all, wdn, wall, pct };
+}
+// Projected Bat emblem & PG27 gain when completing an open item on today or a future day.
+export function impactOf(d, t) {
+  if (!t || d < today() || isDone(d, t.key)) return null;
+  const P = dayParts(d), w = weightOf(t, d);
+  const nextPct = P.wall ? Math.min(100, Math.round((P.wdn + w) / P.wall * 100)) : P.pct;
+  const gainBat = Math.max(0, nextPct - P.pct);
+  const isPg = t.kind === 'pg' || !!t.it?.pg || timerOf(t.it)?.id === 'study';
+  const pgPart = P.parts.find(p => p[0] === 'PG27');
+  const doneG = pgPart ? pgPart[1] : 0, allG = pgPart ? pgPart[2] : 0;
+  const est = Math.round(+(t.est || t.it?.m || t.pg?.m || 0));
+  return { w, pct: P.pct, nextPct, gainBat, isPg, doneG, allG, est };
+}
+export function impactBarHtml(d, t) {
+  const x = impactOf(d, t); if (!x) return '';
+  const sub = x.isPg
+    ? (x.allG > 0
+      ? `📚 PG27 today ${x.doneG}/${x.allG} → ${Math.min(x.allG, x.doneG + 1)}/${x.allG}${x.est ? ` · +${dur(x.est)} study` : ''}`
+      : (x.est ? `📚 +${dur(x.est)} study toward weekly goal` : ''))
+    : '';
+  return `<div class="imp-card" data-key="imp">
+    <div class="imp-top">
+      <span>If you do this · 🦇 Bat <b class="num">${x.pct}% → ${x.nextPct}%</b></span>
+      <span class="imp-pill num">+${x.gainBat}%</span>
+    </div>
+    <div class="imp-bar" role="progressbar" aria-valuenow="${x.nextPct}" aria-valuemin="0" aria-valuemax="100">
+      <i class="imp-cur" style="width:${x.pct}%"></i><i class="imp-gain" style="left:${x.pct}%;width:${x.gainBat}%"></i>
+    </div>
+    ${sub ? `<div class="imp-sub num">${sub}</div>` : ''}
+  </div>`;
 }
 export function tasksOn(d) {
   const r = peekDay(d), out = [];
@@ -76,13 +189,16 @@ export function floorTwin(name) {
   const A = words(name); if (!A.length || !A.some(w => w.length >= 4)) return null;
   return active('floor').find(f => { const B = words(f.name); return B.length && (A.every(w => B.includes(w)) || B.every(w => A.includes(w))); }) || null;
 }
+// "Not done" set here on something PG27 says is done: the local un:pg:<pk> flag wins until it's ticked again.
+const pgUn = (d, pk) => !!peekDay(d)?.c?.[`un:pg:${pk}`];
+const pgOfKey = (d, key) => key.startsWith('pg:') ? key.slice(3) : (key.startsWith('r:') || key.startsWith('t:')) ? taskBy(d, key)?.it?.pg || null : null;
 export const isDone = (d, key) => {
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); return f ? floorDone(d, f) : false; }
   if (chk(d, key)) return true;
-  if (key.startsWith('pg:')) return pgDone(d, key.slice(3));
+  if (key.startsWith('pg:')) return !pgUn(d, key.slice(3)) && pgDone(d, key.slice(3));
   if (key.startsWith('r:') || key.startsWith('t:')) {
     const t = taskBy(d, key); if (!t) return false;
-    if (t.it.pg && pgDone(d, t.it.pg)) return true;
+    if (t.it.pg && !pgUn(d, t.it.pg) && pgDone(d, t.it.pg)) return true;
     // A routine is done when each Floor item in it is, unless another routine has one of them too:
     // brushing in the morning doesn't do the night routine's brushing. Those need their own tick.
     // Each step counts on its own: its own tick in this routine (rs:), or its Floor item when no
@@ -90,7 +206,7 @@ export const isDone = (d, key) => {
     if (isRoutine(t.it)) {
       const st = stepsOf(t.it, d), c = peekDay(d)?.c || {};
       const fd = id => { const f = active('floor').find(x => x.id === id); return f ? floorDone(d, f) : false; };
-      if (st.length && st.every(s => c[`rs:${key}:${s.f || s.n}`] || (s.f && fd(s.f) && floorOwner(d, s.f) === key))) return true;
+      if (st.length && st.every(s => c[stepDoneKey(key, s)] || (s.f && fd(s.f) && floorOwner(d, s.f) === key))) return true;
     }
     // "Brush" planned for the morning and "Brush teeth" on the Floor are the same thing.
     const tw = key.startsWith('t:') && !t.it.items ? floorTwin(t.name) : null; if (tw && floorDone(d, tw)) return true;
@@ -116,14 +232,16 @@ export const liveTask = () => { const r = running(); if (r?.task) return { key: 
 
 function tick(d, key, on = true, at = Date.now()) {
   const r = day(d);
+  if (on) { const pk = pgOfKey(d, key); if (pk) delete r.c[`un:pg:${pk}`]; }
   if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
   // A routine (brush + shower + skincare) done = each of its steps & Floor items done (marked rtw: so untick restores cleanly).
   if (on && key.startsWith('r:')) {
     const rp = repeats().find(x => `r:${x.id}` === key);
     for (const s of stepsOf(rp, d)) {
-      const sk = `rs:${key}:${s.f || s.n}`;
+      const sk = stepDoneKey(key, s);
       if (!r.c[sk]) r.c[sk] = Math.round(at);
+      delete r.c[stepSkipKey(key, s)];
       if (s.f) {
         const f = active('floor').find(x => x.id === s.f);
         if (f && !floorDone(d, f)) { tick(d, `f:${s.f}`, true, at); r.c[`rtw:${key}:${s.f}`] = 1; }
@@ -159,9 +277,10 @@ export function setDone(d, key, on = true, at = Date.now()) { if (on) tick(d, ke
 export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; return v > 0 ? v : null; }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
+  { const pk = pgOfKey(d, key); if (pk) r.c[`un:pg:${pk}`] = 1; }
   if (r.c) {
-    delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`dt:${key}`];
-    for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`)) delete r.c[k];
+    delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`va:${key}`]; delete r.c[`vt:${key}`]; delete r.c[`vo:${key}`]; delete r.c[`dt:${key}`];
+    for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`) || k.startsWith(`rx:${key}:`)) delete r.c[k];
     if (key.startsWith('r:')) {
       for (const k of Object.keys(r.c)) if (k.startsWith(`rtw:${key}:`)) {
         const id = k.slice(`rtw:${key}:`.length); delete r.c[k];
@@ -174,7 +293,12 @@ export function untick(d, key) {
       }
     }
   }
-  if (tickBlocks(d, key).length || r.tm?.[key] != null) { for (const b of tickBlocks(d, key)) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); } if (r.tm) delete r.tm[key]; }
+  const tbs = tickBlocks(d, key);
+  if (tbs.length || r.tm?.[key] != null) {
+    for (const b of tbs) { S.blocks.splice(S.blocks.indexOf(b), 1); S.gone[b.id] = Date.now(); }
+    const realMins = recalcTaskMins(d, key);
+    if (realMins > 0) (r.tm ||= {})[key] = realMins; else if (r.tm) delete r.tm[key];
+  }
   stampDay(d);
 }
 
@@ -350,8 +474,6 @@ export function afterTick(d, key, was) {
 ACT['tk-tick'] = el => {
   const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), key = el.dataset.k;
   if (beforeTick(d, key)) return;
-  if (key.startsWith('pg:') && !chk(d, key) && pgDone(d, key.slice(3))) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
-  if (!key.startsWith('pg:') && taskBy(d, key)?.it?.pg && !chk(d, key) && pgDone(d, taskBy(d, key).it.pg)) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
   const was = isDone(d, key); if (was) untick(d, key); else tick(d, key, true); haptic(); commit(); afterTick(d, key, was);
   if (!was && d === today() && key.startsWith('t:')) { const L = tasksOn(d).filter(t => t.kind === 'plan'); if (L.length >= 2 && L.every(t => isDone(d, t.key))) setTimeout(() => { haptic(2); confetti(); toast(`Everything you planned today: done. ${L.length} of ${L.length}.`); }, 450); }
 };
@@ -424,6 +546,7 @@ function addView() {
     <div class="lbl">When</div>
     <div class="chips flat" style="margin:8px 0 8px"><button class="chip${!draft.when && !draft.at ? ' on' : ''}" data-act="tk-when" data-v="">Any time</button><button class="chip${draft.when === 'wake' ? ' on' : ''}" data-act="tk-when" data-v="wake">☀️ First thing after waking</button><button class="chip${draft.at ? ' on' : ''}" data-act="tk-when" data-v="at">🕐 At a time</button></div>
     ${draft.at !== '' || draft.when === 'at' ? `<input class="in" type="time" data-ch="tk-at" value="${h(draft.at || '')}" style="margin-bottom:8px">
+      ${draft.d >= t0 ? _daySlotsHtml(draft.d, +draft.est || 30, 'tk-slot', draft.id ? `t:${draft.id}` : null) : ''}
       <div class="chips flat" style="margin:0 0 10px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${+draft.alarm === v ? ' on' : ''}" data-act="tk-alarm" data-v="${v}">${l}</button>`).join('')}</div>
       ${MEALISH.test(draft.name || '') || +draft.order ? orderBox(draft.order, 'tk-order') : ''}` : ''}
     ${draft.when === 'wake' ? `<p class="hint">It's the first thing on your screen when you're up (your Sleep timer ends, the Watch sees you wake, or you open the app), and its timer starts by itself. Slept in? It offers a short version instead of letting it slide.</p>` : ''}
@@ -450,9 +573,9 @@ const keepName = () => { if (!draft) return; const q = k => document.querySelect
 ACT['tk-day'] = el => { if (!draft) return; keepName(); draft.d = el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-when'] = el => { if (!draft) return; keepName(); const v = el.dataset.v; draft.when = v; if (v !== 'at') draft.at = ''; else if (!draft.at) draft.at = ''; haptic(); refreshSheet(); if (v === 'at') setTimeout(() => document.querySelector('[data-ch="tk-at"]')?.focus(), 200); };
 CHANGE['tk-at'] = el => { if (!draft) return; draft.at = el.value || ''; draft.when = draft.at ? '' : 'at'; };
+ACT['tk-slot'] = el => { if (!draft || !el.dataset.v) return; keepName(); draft.at = el.dataset.v; draft.when = 'at'; haptic(); refreshSheet(); };
 ACT['tk-alarm'] = el => { if (!draft) return; keepName(); draft.alarm = +el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-order'] = el => { if (!draft) return; keepName(); draft.order = +el.dataset.v || 0; haptic(); refreshSheet(); };
-CHANGE['tk-order-n'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.order = v >= 5 ? Math.min(180, v) : 0; haptic(); refreshSheet(); };
 ACT['tk-pgp'] = el => { if (!draft) return; const x = pgItems(today()).filter(y => !isDone(today(), y.key))[+el.dataset.i]; if (!x) return; draft.name = x.name; draft.est = x.est; draft.m = 'study'; draft.pg = x.pg.k; if (x.at) draft.at = x.at; haptic(); refreshSheet(); };
 ACT['tk-rep'] = () => { if (!draft) return; keepName(); const x = { name: draft.name, est: draft.est, m: draft.m || undefined, at: draft.at || '', when: draft.when === 'wake' ? 'wake' : undefined, alarm: draft.at ? draft.alarm : undefined, order: draft.at && +draft.order ? +draft.order : undefined }; closeSheet(); setTimeout(() => openRepeat(null, x), 280); };
 ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); refreshSheet(); };
@@ -492,7 +615,7 @@ ACT['tk-add'] = el => {
   const d = draft.d; haptic(2); commit(); closeSheet();
   if (go) { play(key); return; }
   const when = t.when === 'wake' ? ' · first thing after waking' : at ? ` · ${hm(hhmm(at))}${alarmOf(t) >= 0 ? `, alarm ${alarmOf(t) ? `${alarmOf(t)} min before` : 'at the time'}` : ''}${orderOf(t) ? `, order ${orderOf(t)} min before` : ''}` : '';
-  toast(go ? `⏱ ${t.name}${t.est ? ` · ${dur(t.est)} planned` : ''}. Go.` : `${d === addDays(today(), 1) ? 'Tomorrow' : d > today() ? fmtDay(d) : 'Added'} · ${t.name}${when}`);
+  toast(`${d === addDays(today(), 1) ? 'Tomorrow' : d > today() ? fmtDay(d) : 'Added'} · ${t.name}${when}`);
 };
 // Saving an edited one-off task: same id, so its tick, time taken and timer history stay with it.
 function saveEdit(name, at) {
@@ -738,6 +861,7 @@ function nowOf(k, t, { pg, sd, gymAt }) {
   if (k === 'study') return `${dur(paint(t).totals.study || 0)} of ${dur(Math.round(sd))}`;
   const fl = floorOn(t); return `${fl.filter(f => floorDone(t, f)).length} of ${fl.length} on the Floor`;
 }
+export { isPgMuted, mutePg, unmutePg, mutedPg };
 // Today's to-dos for the widget: what's planned, repeats and PG27, timed ones by time (no Floor, no reps).
 export function widgetTasks(d = today()) {
   // What you planned and PG27's list: not the goals that tick themselves (steps, water, study
@@ -748,7 +872,7 @@ export function widgetTasks(d = today()) {
   // the top; ones whose time is well past (missed) come after what's still ahead.
   const M = d === today() ? nowMin() : -1, ord = x => x.at == null ? 9999 : slot(x.at);
   const missed = x => !x.ok && x.at != null && M >= 240 && ord(x) + Math.max(30, x.e || 0) + 30 < M;
-  return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
+  return tl.filter(t => !chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`) && !(t.kind === 'pg' && (isPgMuted(t.it?.pg) || t.pg?.muted))).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
     .map(x => missed(x) ? { ...x, ms: 1 } : x)
     .sort((a, b) => a.ok - b.ok || (a.ms || 0) - (b.ms || 0) || ord(a) - ord(b) || b.w - a.w).slice(0, 14);
 }
@@ -886,7 +1010,6 @@ ACT['rp-sadd'] = () => {
   ownSteps(rdraft).push(f && !rdraft.steps.some(x => x.f === f.id) ? { f: f.id } : { n: n.slice(0, 40), min: guessMin(n) }); stepsChanged(rdraft); haptic(); rr();
   setTimeout(() => document.querySelector('[data-in="rp-sn"]')?.focus(), 60);
 };
-ACT['rp-sest'] = () => { if (!rdraft) return; keepRName(); rdraft.est = stepsOf(rdraft).reduce((a, x) => a + x.min, 0); rdraft.autoEst = 1; haptic(); rr(); };
 addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="rp-sn"]') && rdraft) { e.preventDefault(); ACT['rp-sadd'](); } });
 const rr = () => { keepRName(); if (isLive()) persist(); refreshSheet(); };
 let nameT = 0;
@@ -917,7 +1040,6 @@ ACT['rp-anytime'] = () => { if (!rdraft) return; keepRName(); delete rdraft.when
 ACT['rp-wake'] = () => { if (!rdraft) return; keepRName(); if (rdraft.when === 'wake') delete rdraft.when; else { rdraft.when = 'wake'; rdraft.at = ''; } haptic(); rr(); };
 ACT['rp-alarm'] = el => { if (!rdraft) return; keepRName(); rdraft.alarm = +el.dataset.v; haptic(); rr(); };
 ACT['rp-order'] = el => { if (!rdraft) return; keepRName(); rdraft.order = +el.dataset.v || 0; haptic(); rr(); };
-CHANGE['rp-order-n'] = el => { if (!rdraft) return; keepRName(); const v = Math.round(+el.value); rdraft.order = v >= 5 ? Math.min(180, v) : 0; haptic(); rr(); };
 ACT['rp-auto'] = () => { if (!rdraft) return; keepRName(); if (rdraft.noauto) delete rdraft.noauto; else rdraft.noauto = 1; haptic(); rr(); };
 const keepRName = () => { const v = document.querySelector('[data-in="rp-name"]')?.value; if (rdraft && v != null) rdraft.name = v; };
 ACT['rp-est'] = el => { if (!rdraft) return; delete rdraft.autoEst; rdraft.est = +rdraft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); rr(); };
@@ -954,7 +1076,6 @@ ACT['rp-skipnext'] = () => {
 ACT['rp-hist'] = () => { if (!rdraft || !isLive()) return; const id = rdraft.id; persist(true); closeSheet(); setTimeout(() => push('task', { id: `r:${id}` }), 60); };
 ACT['rp-new'] = () => openRepeat(null);
 ACT['rp-edit'] = el => openRepeat(el.dataset.id);
-ACT['rp-skip'] = el => { const d = today(), r = day(d); r.c[`x:${el.dataset.k}`] = 1; stampDay(d); haptic(); commit(); toast('Skipped today', () => { delete day(d).c[`x:${el.dataset.k}`]; stampDay(d); commit(); }); };
 
 // The to-do a Map timer runs now: due now first, then the next by its time, then one with no time.
 // A night routine at 00:30 is tonight's (the end of the day). Duty and Sleep stay timers.
@@ -1099,25 +1220,34 @@ export function openLater(key) { laterFor = key; openSheet(laterView, { onClose:
 function laterView() {
   const d = today(), t = laterFor && taskBy(d, laterFor); if (!t) return '';
   // Stored as HH:MM (what laterOf, the alarms and the timeline read), never as display text like "2:30p".
-  const M = nowMin(), hh = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const opts = [[30, 'In 30 min'], [60, 'In 1 hour'], [120, 'In 2 hours']].map(([n, l]) => [Math.ceil((M + n) / 15) * 15, l]).filter(([m]) => m < 1440).map(([m, l]) => [hh(m), l]);
-  for (const [x, l] of [['19:00', 'At 7 pm'], ['21:30', 'Before bed · 9:30 pm']]) if (hhmm(x) > M + 30) opts.push([x, l]);
+  const M = nowMin(), hh = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const curAt = peekDay(d)?.c?.[`l:${t.key}`] || t.at;
+  const baseM = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? Math.max(M, slot(hhmm(curAt))) : M;
+  const opts = [[30, '+30m'], [60, '+1h'], [120, '+2h']].map(([n, l]) => [baseM + n, l]).filter(([m]) => m < 1620).map(([m, l]) => [hh(m), `${l} · ${hm(m % 1440)}`]);
+  const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
-    <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}</div>
-    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
+    <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}<label class="chip tpick">🕐 Exact time<input type="time" data-ch="tk-later-at" value="${pickVal}" aria-label="Exact time"></label></div>
+    ${_daySlotsHtml(d, Math.max(10, +t.est || 30), 'tk-later', t.key)}
+    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="inbox">📥 Inbox</button><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
 }
 ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };
-// Later today at a time, tomorrow first thing, or skip today.
+CHANGE['tk-later-at'] = el => { if (el.value && laterTo(laterFor, el.value)) closeSheet(); };
+// Later today at a time, inbox, tomorrow first thing, or skip today.
 export function laterTo(key, v) {
   const d = today(), t = key && taskBy(d, key); if (!t) return false;
   const r = day(d);
-  if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
+  if (v === 'inbox') {
+    r.c[`ib:${key}`] = 1; delete r.c[`l:${key}`]; delete r.c[`x:${key}`];
+    if (t.kind === 'plan') { const it = (r.tasks || []).find(x => x.id === t.it.id); if (it) { delete it.at; delete it.when; } }
+    if (Array.isArray(r.groups)) r.groups = r.groups.map(g => ({ ...g, keys: (g.keys || []).filter(k => k !== key) })).filter(g => g.keys.length);
+    toastAfter(`Moved to Inbox · ${t.name}`);
+  } else if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
   else if (v === 'tmr') {
     r.c[`x:${key}`] = 1;
     if (t.kind === 'plan') { const n = addTask(addDays(d, 1), t.name, t.est, t.it.m, { ...t.it, when: 'wake', at: null }); n.from = t.it.from || d; n.moves = (t.it.moves || 0) + 1; t.it.moved = addDays(d, 1); }
     else if (t.kind === 'pg') addTask(addDays(d, 1), t.name, t.est, 'study', { when: 'wake' });
     toastAfter(`Tomorrow, first thing · ${t.name}`);
-  } else { if (!/^\d{1,2}:\d{2}$/.test(v || '')) return false; r.c[`l:${key}`] = v; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
+  } else { if (!/^\d{1,2}:\d{2}$/.test(v || '')) return false; r.c[`l:${key}`] = v; delete r.c[`ib:${key}`]; toastAfter(`${t.name} · back at ${hm(hhmm(v))}, timer and all`); }
   stampDay(d); haptic(); commit(); return true;
 }
 // Said at once, so the tap's Undo stays on this toast (main.js adds it). Said late, it replaced the Undo toast.
@@ -1133,7 +1263,6 @@ ACT['tk-go'] = el => {
   if (el.dataset.since) startedAt(+el.dataset.since);
   if (el.dataset.short) toast(`${taskIcon(t)} ${t.name} · short version, ${dur(+el.dataset.short)}`);
 };
-ACT['tk-later-open'] = el => openLater(el.dataset.k);
 
 /* ---------- alarms before timed tasks ---------- */
 // it.alarm: minutes before its time (10 unless you chose; 0 = at the time, -1 = none). Up to 6 at a
@@ -1164,7 +1293,6 @@ ACT['tk-ordered'] = el => {
   const at = laterOf(d, key) || t.at, eta = at ? Math.max(slot(hhmm(at)), nowMin() + orderOf(t.it)) : null;
   toast(`🛵 Ordered · ${t.name}${eta ? `, here around ${hm(eta % 1440)}` : ''}`);
 };
-ACT['tk-unorder'] = el => { const d = el.dataset.d || today(), key = el.dataset.k, r = peekDay(d); if (!r?.c?.[`o:${key}`]) return; delete day(d).c[`o:${key}`]; stampDay(d); haptic(); commit(); toast('Not ordered yet'); };
 const ORD = [20, 30, 45, 60];
 // The "I order it" chips, for a meal (or anything you set it on) at a time.
 export const orderBox = (v, act) => `<div class="lbl">🛵 I order it in</div>
@@ -1181,6 +1309,29 @@ export function alarmsAhead(now = Date.now()) {
     const ms = dayStart(d) + (slot(hhmm(at)) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|${t.key}|${at}|${b}`, x = new Date(ms);
     out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
+  }
+  // Focus sets with a start time ring at that time (you tap Play set; nothing starts by itself), and so do
+  // timed PG27 items that aren't inside a set. Same rules as a to-do: open, not skipped, not inboxed, not hidden.
+  for (const d of [today(), addDays(today(), 1)]) {
+    const r = peekDay(d), gs = (r?.groups || []).filter(g => g && Array.isArray(g.keys) && g.keys.length), covered = new Set();
+    const nameOf = key => { const t = taskBy(d, key); if (t) return t.name; const it = (pgToday(d)?.items || []).find(x => `pg:${x.k}` === key); return it?.t || ''; };
+    for (const g of gs) {
+      for (const k of g.keys) covered.add(k);
+      if (!g.at || !/^\d{1,2}:\d{2}$/.test(g.at)) continue;
+      const open = g.keys.filter(k => !isDone(d, k) && !r?.c?.[`x:${k}`] && !r?.c?.[`ib:${k}`] && !(k.startsWith('pg:') && isPgMuted(k.slice(3))));
+      if (!open.length) continue;
+      const ms = dayStart(d) + slot(hhmm(g.at)) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+      const id = `${d}|dp|grp:${g.id}|${g.at}|0`, x = new Date(ms), nm = String(g.name || 'Focus set').replace(/\|/g, '/'), first = String(nameOf(open[0]) || '').replace(/\|/g, '/');
+      out.push({ id, d, key: `grp:${g.id}`, name: g.name || 'Focus set', ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${nm}${first ? ` · ${first}` : ''}`, sent: !!r?.al?.[id] || far.has(id) });
+    }
+    for (const t of tasksOn(d)) {
+      if (t.kind !== 'pg' || covered.has(t.key)) continue;
+      const pk = t.pg?.k || t.it?.k || t.it?.pg, at = laterOf(d, t.key) || t.at; if (!at || !/^\d{1,2}:\d{2}$/.test(at)) continue;
+      if (isDone(d, t.key) || r?.c?.[`x:${t.key}`] || r?.c?.[`ib:${t.key}`] || isPgMuted(pk)) continue;
+      const ms = dayStart(d) + slot(hhmm(at)) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+      const id = `${d}|dp|${t.key}|${at}|0`, x = new Date(ms);
+      out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')} now`, sent: !!r?.al?.[id] || far.has(id) });
+    }
   }
   // Food you order: one more alarm, when it's time to order.
   for (const d of [today(), addDays(today(), 1)]) for (const t of tasksOn(d)) {

@@ -44,8 +44,6 @@ ACT['id-tog'] = () => { const I = own(); I.on = I.on ? 0 : 1; save(I.on ? 'Ideal
 ACT['id-add'] = el => { const I = own(), k = el.dataset.k, L = I[k] = I[k] || [], last = L[L.length - 1]; L.push([addDays(last?.[0] > today() ? last[0] : today(), 7), last?.[1] || (k === 'wake' ? '07:00' : '00:00')]); save(); };
 ACT['id-del'] = el => { const I = own(), L = I[el.dataset.k] || []; if (L.length > 1) L.splice(+el.dataset.i, 1); save(); };
 const setStep = (k, part) => el => { const I = own(), L = I[k] || [], i = +el.dataset.i; if (!L[i]) return; const v = el.value; if (part === 'd' ? !/^\d{4}-\d{2}-\d{2}$/.test(v) : mm(v) == null) return; L[i][part === 'd' ? 0 : 1] = v; L.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); save(); };
-CHANGE['idw-d'] = setStep('wake', 'd'); CHANGE['idw-t'] = setStep('wake', 't');
-CHANGE['ido-d'] = setStep('out', 'd'); CHANGE['ido-t'] = setStep('out', 't');
 CHANGE['id-sun'] = el => { own().sun = mm(el.value) != null ? el.value : ''; save(); };
 CHANGE['id-nm'] = el => { const v = Math.round(+el.value); if (v >= 5 && v <= 60) { own().napMax = v; save(); } };
 CHANGE['id-nb'] = el => { if (mm(el.value) != null) { own().napBy = el.value; save(); } };

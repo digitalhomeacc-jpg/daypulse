@@ -11,6 +11,7 @@ const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt'
 const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
 import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt, dayParts } from './tasks.js';
+import { bedInfo, mergedFree } from './timeline.js';
 import { dayPlan, allTasks, startOf } from './pva.js';
 import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
@@ -18,7 +19,7 @@ import { pace } from './views/quit.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
-import { pgDay, pgFlow } from './pg27.js';
+import { pgDay, pgFlow, pgToday } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun, stopRoutine, routineOwns } from './player.js';
 import { shieldSnap } from './views/flows.js';
 import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
@@ -101,7 +102,7 @@ export function nativeSnap() {
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
       alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,
         // Each reminder's button: start the to-do, or mark the food ordered.
-        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
+        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : a.id.includes('|dp|grp:') ? { l: 'Play set', k: 'grp_play', n: a.key.slice(4), fg: 1 } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
       live: liveList(t, r, rm, w),
       ...glance(t),
       health: healthList(t),
@@ -196,41 +197,70 @@ function glance(t) {
     const r = peekDay(t), lt = liveTask(), rows = [];
     const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
     for (const x of tasksOn(t)) {
+      if (r?.c?.[`ib:${x.key}`]) continue;
       const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
       const rt = (out.rt || []).find(y => y.k === x.key); let m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
       // Done (or going) late: the row sits where it really happened, as in Flow.
       const ok = isDone(t, x.key), live = lt?.key === x.key && lt.d === t, s0 = ok || live ? startOf(t, x.key) : null, dt = ok && !s0 ? doneAt(t, x.key) : null;
       /* A time before 4 am is the end of the day (the 00:30 night routine is tonight's, not last night's). */
       let a = slot(mm(at)), len = m;
+      const took = ok || live ? tookOf(t, x.key) : 0;
       const sm = s0 ? slot(minIn(t, s0)) : null, dm = dt ? minIn(t, dt) : null;
-      if (sm != null && Math.abs(sm - a) > 10) { a = sm; len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
-      else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) a = Math.max(0, slot(dm) - Math.round(m));
+      if (ok && took > 0) {
+        if (sm != null && Math.abs(sm - a) > 10) a = sm;
+        len = Math.max(1, Math.round(took));
+      } else if (sm != null && Math.abs(sm - a) > 10) {
+        a = sm; len = Math.max(m, Math.round(took || 0));
+      } else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) {
+        a = Math.max(0, slot(dm) - Math.round(m));
+      }
       m = len;
       const isPg = x.kind === 'pg' || (x.kind === 'plan' && x.it.pg);
       const ms = r?.c?.[`v:${x.key}`] === 'miss' && nowMin() >= a ? 1 : 0;
       rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ...(ms ? { ms: 1 } : {}), ty: rt ? 'r' : isPg ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(isPg ? { pk: pgFocusKind(x.pg) } : {}) });
     }
-    // PG27's scheduled study blocks from its day plan (never ideal-day placeholders).
+    // PG27's scheduled study blocks from its day plan (skip cumulative lectures wrapper when individual lectures exist).
     const PGFI = { lectures: '🎬', revision: '🔁', anki: '🃏', qbank: '❓', pyq: '📜', notes: '📝' };
     const PGFK = { anki: 'anki', qbank: 'qbank', pyq: 'pyq', notes: 'notes' };
-    const flowBlocks = pgFlow(t);
+    const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+    const flowBlocks = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
     for (const b of flowBlocks) {
       const a = slot(mm(b.from)), m = Math.max(5, Math.round(+b.m || 30)), got = Math.round(+b.got || 0), ok = got >= m * 0.8 ? 1 : 0;
       if (rows.some(y => y.ty === 'pg' && Math.abs(y.a - a) <= 5 && Math.abs(y.m - m) <= 10)) continue;
       rows.push({ k: `pgb:${b.id || a}`, i: PGFI[b.kind] || '📚', n: b.what ? `${b.t || 'Study'} · ${b.what}` : (b.t || 'PG27 study'), a, m, ok, ty: 'pg', run: 0, ra: 0, pk: PGFK[b.kind] || 'other' });
     }
     // Duty: the Duty timer's real stretches today; else where PG27 says you were; else the plan.
-    const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b ?? now) - b.a >= 5 * 6e4);
+    const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b == null || b.b - b.a >= 5 * 6e4));
     const DM = []; for (const b of DB.sort((p, q) => p.a - q.a)) { const l = DM[DM.length - 1], e = b.b ?? now; if (l && b.a - l[1] < 5 * 6e4) { l[1] = Math.max(l[1], e); l[2] = l[2] || b.b == null; } else DM.push([b.a, e, b.b == null]); }
+    const pSegs = pgDay(t)?.planned?.segs?.length ? pgDay(t).planned.segs : pgDay(t)?.duty?.segs?.length ? pgDay(t).duty.segs : null;
+    const pIdeal = !pSegs && ideal() ? dutyOf(t, dutyPlanned(t), pgLinked()) : null;
+    const pb = pSegs ? pSegs[pSegs.length - 1][1] : pIdeal ? pIdeal[1] : null;
     const ds = DM.length ? DM.map(([a, e, live]) => [minOfDay(a), minOfDay(a) + Math.round((e - a) / 6e4), live]) : (pgDay(t)?.duty?.segs || pgDay(t)?.planned?.segs || []).map(([a, b]) => [a, b, false]);
     const att = pgDay(t)?.att, offDuty = !DM.length && (att === 'missed' || att === 'leave');
-    for (const [a, b, live] of ds) rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, b - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(offDuty ? { ms: 1 } : {}), ...(live ? { ra: DB.find(b => b.b == null).a } : {}) });
+    for (const [a, b, live] of ds) { const end = live && pb != null && pb > b ? pb : b; rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, end - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(offDuty ? { ms: 1 } : {}), ...(live ? { ra: DB.find(b => b.b == null).a } : {}) }); }
+    // Live & completed unscheduled moments today (merged within 5 min).
+    const MB = S.blocks.filter(b => dayOf(b.a) === t && !b.task && b.c !== 'duty' && b.c !== 'screen' && b.c !== 'sleep' && moment(b.c) && !moment(b.c).vault).sort((p, q) => p.a - q.a);
+    const MM = [];
+    for (const b of MB) {
+      const e = b.b ?? now, live = b.b == null;
+      let prev = null;
+      for (let i = MM.length - 1; i >= 0; i--) { if (MM[i].c === b.c && b.a - MM[i].e < 5 * 6e4) { prev = MM[i]; break; } }
+      if (prev) { prev.e = Math.max(prev.e, e); prev.live = prev.live || live; if (live) prev.ra = b.a; }
+      else MM.push({ c: b.c, a: b.a, e, live, ra: live ? b.a : 0 });
+    }
+    for (const mb of MM) {
+      const durM = Math.max(1, Math.round((mb.e - mb.a) / 6e4));
+      if (!mb.live && durM < 10) continue;
+      const mom = moment(mb.c), name = showName(mom), a = slot(minIn(t, mb.a));
+      if (rows.some(y => y.n === name && Math.max(y.a, a) < Math.min(y.a + y.m, a + durM))) continue;
+      rows.push({ k: `mom:${mb.c}:${a}`, i: mom.icon || '⏱️', n: name, a, m: durM, ok: mb.live ? 0 : 1, ty: 'm', run: mb.live ? 1 : 0, ...(mb.live ? { ra: mb.ra || mb.a } : {}) });
+    }
     // Untimed open PG27 tasks (lectures, revisions, mistakes): placed into remaining free gaps so the evening never looks empty.
     let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
     const untimedPg = [];
     for (const x of tasksOn(t)) {
       if (!(x.kind === 'pg' || (x.kind === 'plan' && x.it.pg))) continue;
-      if (r?.c?.[`l:${x.key}`] || x.at || isDone(t, x.key) || r?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
+      if (r?.c?.[`ib:${x.key}`] || r?.c?.[`l:${x.key}`] || x.at || isDone(t, x.key) || r?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
       const est = Math.max(5, Math.round(+x.est || 30));
       if ((x.pg?.kind || 'new') === 'new' && flowLecLeft >= Math.min(15, est * 0.5)) {
         flowLecLeft = Math.max(0, flowLecLeft - est);
@@ -239,16 +269,10 @@ function glance(t) {
       untimedPg.push(x);
     }
     if (untimedPg.length) {
-      const nTon = tonight(), oLO = lightsOutFor(nTon), smLO = shutdownMin();
-      let endM = oLO != null ? oLO : smLO != null ? smLO + 30 : 1410; if (endM < 240) endM += 1440;
+      const endM = bedInfo(t).bed;
       const startCur = Math.ceil((slot(nowMin()) + 2) / 5) * 5;
-      const busy = rows.filter(y => !y.ok && !y.ms).map(y => [y.a, y.a + y.m]).sort((p, q) => p[0] - q[0]);
-      const gaps = []; let cur = startCur;
-      for (const [ba, bb] of busy) {
-        if (ba > cur && cur < endM) gaps.push([cur, Math.min(ba, endM)]);
-        cur = Math.max(cur, bb);
-      }
-      if (cur < endM) gaps.push([cur, endM]);
+      const busy = rows.filter(y => !y.ok && !y.ms).map(y => [y.a, y.a + y.m]);
+      const gaps = mergedFree(busy, startCur, endM).windows.map(([ga, gb]) => [ga, gb]);
       let overflowAt = Math.max(endM, ...busy.map(([, bb]) => bb));
       for (const x of untimedPg) {
         const len = Math.max(5, Math.round((+x.est || 30) - Math.min(+x.est || 30, Math.max(+x.pg?.got || 0, tookOf(t, x.key)))));
@@ -274,23 +298,33 @@ function glance(t) {
         rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: placedAt, m: len, ok: 0, ty: 'pg', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, pk: pgFocusKind(x.pg), un: 1 });
       }
     }
-    return rows.sort((x, y) => x.a - y.a).slice(0, 24);
+    return rows.sort((x, y) => x.a - y.a).slice(0, 30);
   });
-  // The end of today for the Timeline's "left" and "free": lights out from the ideal day, else
-  // half an hour after Shutdown, else 11:30 pm. In ms, with the day's midnight as the rows' base.
+  // The end of today for the Timeline's "left" and "free": respects day(t).bed override, else
+  // lights out / shutdown + 30 / 11:30 pm, auto-extended to include the last planned block.
   safe('tle', () => {
-    // Measured from tonight's date: after midnight today() has moved on but tonight hasn't.
-    const n = tonight(), o = lightsOutFor(n), sm = shutdownMin();
-    let e = o != null ? o : sm != null ? sm + 30 : 1410; if (e < 240) e += 1440;
+    const bi = bedInfo(t);
+    let e = bi.bed;
+    if (!bi.override && Array.isArray(out.tl)) {
+      for (const r of out.tl) {
+        if (r.ok || r.ms || r.un) continue;
+        const re = (r.a || 0) + Math.max(5, r.m || 0);
+        if (re > e && re <= 1860) e = re;
+      }
+    }
     /* Study planned comes only from PG27's own day plan (its study blocks and open tasks), never ideal-day placeholders. */
-    const F = pgFlow(t), st = F.length ? F.map(b => ({ a: slot(+b.from.slice(0, 2) * 60 + +b.from.slice(3, 5)), m: Math.round(+b.m), got: Math.round(+b.got || 0) })) : null;
-    const pgOpen = tasksOn(t).filter(x => (x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) && !isDone(t, x.key) && !peekDay(t)?.c?.[`x:${x.key}`]);
+    const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+    const F = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
+    const st = F.length ? F.map(b => ({ a: slot(+b.from.slice(0, 2) * 60 + +b.from.slice(3, 5)), m: Math.round(+b.m), got: Math.round(+b.got || 0) })) : null;
+    const pgOpen = tasksOn(t).filter(x => (x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) && !isDone(t, x.key) && !peekDay(t)?.c?.[`x:${x.key}`] && !peekDay(t)?.c?.[`ib:${x.key}`]);
     const pgTasksLeft = pgOpen.reduce((s, x) => s + Math.max(0, Math.round((+x.est || 0) - Math.max(+x.pg?.got || 0, tookOf(t, x.key)))), 0);
     const pgFlowLeft = F.reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
     const pgLeft = Math.max(pgTasksLeft, pgFlowLeft);
     const pgCount = pgOpen.length;
     const att = pgDay(t)?.att;
-    return { b: parseD(t).getTime(), e: parseD(n).getTime() + e * 6e4, src: o != null ? 'lights out' : 'bed', pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
+    const baseMs = parseD(t).getTime();
+    const src = bi.override ? 'bed' : bi.autoExtended ? 'last block' : (lightsOutFor(t) != null ? 'lights out' : 'bed');
+    return { b: baseMs, e: baseMs + e * 6e4, src, pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
   });
   // Siri and the Shortcuts app: what the questions are answered from ("How's my day", "How did I
   // sleep", "What's next", "My next set"), and the lists the voice commands pick from.
@@ -545,6 +579,10 @@ function custom(x, at) {
   if (k === 'routine_skip') { if (!playing()) return null; atTime(at, () => ACT['pl-skip']()); return 'Step skipped'; }
   if (k === 'run_start') { if (playing()) return null; atTime(at, () => startRun(note || null)); return playing() ? 'Started what\'s next' : null; }
   if (k === 'routine_next') { if (!playing()) return null; changeSrc('Lock Screen: next step', 'shortcut'); atTime(at, () => ACT['pl-next']()); return 'Next step'; }
+  if (k === 'grp_play') { // the user tapped "Play set" on the notification: that tap is what starts it
+    if (playing() || !note) return null;
+    atTime(at, () => ACT['grp-play']?.({ dataset: { id: note, d } })); return 'Set started';
+  }
   if (k === 'ordered') {
     const t = taskBy(d, note); if (!t) return null;
     const r = day(d); if (!r.c[`o:${note}`]) { r.c[`o:${note}`] = at; stampDay(d); }

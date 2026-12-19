@@ -236,7 +236,6 @@ SCREENS.hprog = {
       ${stats([[cur ? fmtA(hb, cur.per) : '–', 'a day, this week'], [base != null ? fmtA(hb, base) : '–', 'a day, week 1'], [vb == null ? '–' : `${vb > 0 ? '+' : vb < 0 ? '−' : ''}${Math.abs(vb)}%`, 'vs week 1', vb < 0 ? 'good-t' : vb > 0 ? 'bad-t' : ''], [capStreak(hb), 'days under cap']])}
       ${say(verdict)}
       ${sec('12 weeks', 'hp12', 'a day on average')}${card(bars(per, { goal: cap || null, over: true, color: hb.color, label: i => `Week of ${fmtDay(W[i].mon)}`, tip: v => `${fmtA(hb, v)} a day` }), 'hp-b')}
-      ${group('Week by week', W.slice().reverse().filter(w => w.days).slice(0, 8).map(w => row({ key: `hpw-${w.mon}`, title: `Week of ${fmtDay(w.mon)}`, sub: `${fmtH(hb, w.tot)} in all · ${w.under}/${w.days} days within cap${w.money ? ` · ${rupee(w.money)}` : ''}`, value: fmtA(hb, w.per), chev: false })), 'hp-w')}
       ${card(`<div class="kv small"><span class="muted">Days at zero, 30 days</span><span class="num">${zero}</span><span class="muted">Best week</span><span class="num">${best ? `${fmtA(hb, best.per)} a day · ${fmtDay(best.mon)}` : '–'}</span>${pc != null ? `<span class="muted">Taper, this week</span><span class="num">cap ${fmtH(hb, pc)} · week ${planWeek(hb) + 1} of ${hb.plan.caps.length}</span>` : ''}</div>`, 'hp-k')}
       ${related([['hreduce', { id: hb.id }, '🛠️', 'Reduce it'], ['caps', null, '🎯', 'Under cap, all habits']])}`;
   },
@@ -325,7 +324,8 @@ ACT['fd-tick'] = el => {
 };
 
 /* ---------- the hub's "look deeper" rows, with a one-line answer each ---------- */
-export function deepRows(hb) {
+export function deepRows() { return []; }
+function _unusedDeepRows(hb) {
   const id = hb.id, d = today(), ev = eventsOn(d, id).sort((a, b) => a.at - b.at), w = riskWindow([id], 30), tc = triggerCounts([id], 30), D = drivers(`h:${id}`);
   const top = D?.ok.find(s => strength(s.eff) !== 'none'), G = gaps(id), W = weekly(id, 3), due = planDue(hb), E = effects(id), cost = E?.rows.filter(r => r.ok && strength(r.eff) !== 'none' && r.eff < 0).sort((a, b) => a.eff - b.eff)[0];
   const fm = median(firstLast(id, 14).map(r => r.first)), cur = W[2]?.per, prev = W[1]?.per, ch = cur != null && prev ? Math.round((cur - prev) / prev * 100) : null;

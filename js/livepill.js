@@ -143,7 +143,7 @@ export function paintChrome() {
   }
 
   const tab = canonTab(S.ui.tab);
-  const fabOn = !open && !current() && (tab === 'today' || tab === 'flow');
+  const fabOn = !open && !current() && tab === 'today';
   document.documentElement.classList.toggle('has-fab', fabOn);
   fab.classList.toggle('on', fabOn);
 }
@@ -151,7 +151,7 @@ export function paintChrome() {
 barHook.paint = paintChrome;
 document.addEventListener('dp:live', paintChrome);
 document.addEventListener('dp:sheet', paintChrome);
-setInterval(() => { if (document.visibilityState === 'visible') paintChrome(); }, 1000);
+setInterval(() => { if (document.visibilityState === 'visible' && liveState()) paintChrome(); }, 1000);
 
 /* ---------- Quick '+' Bottom Sheet ---------- */
 function quickView() {

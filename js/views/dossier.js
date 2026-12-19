@@ -1,9 +1,9 @@
 // The habit dossiers' shared parts: cost/payback pills, the tappable 24-hour clock, and the bottom
 // sheets that keep you on the page (an hour of the clock, one log, one day of a Floor item).
 // Names go through showName (Stealth), and a vault habit never reaches here while it's locked.
-import { S, P, h, today, addDays, dayOf, fmtDay, clock, hm, dur, plural, active, habit, showName, removeEvent, touch, vault, floorDone, chk, peekDay, startMoment, running, moment, tracked } from '../core.js';
+import { S, P, h, pad, iso, parseD, today, addDays, dayOf, fmtDay, clock, hm, dur, plural, active, habit, showName, removeEvent, eventsChanged, touch, vault, floorDone, chk, peekDay, startMoment, running, moment, tracked } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast } from '../ui.js';
-import { ACT, app, commit } from '../act.js';
+import { ACT, CHANGE, app, commit } from '../act.js';
 import { push } from '../nav.js';
 import { habitEvents, blueprint } from '../analysis.js';
 import { card, go, pct } from './kit.js';
@@ -74,15 +74,34 @@ let LS = null;
 function logView() {
   const e = S.events.find(x => x.id === LS), hb = e && habit(e.k); if (!e || !hb) return '<div class="empty">That log is gone.</div>';
   const hide = (hb.vault && !vault.open) || S.settings.stealth, nt = P[e.id] || e.n;
+  const td = today(), yest = addDays(td, -1), dt = new Date(e.at), ed = iso(dt), ehm = `${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
   return `<h3>${h(hb.icon || '•')} ${h(showName(hb))} · ${clock(e.at)}</h3><p class="lead">${fmtDay(dayOf(e.at))}${nt ? ` · ${hide ? '•••••• (hidden)' : h(nt)}` : ''}</p>
+    <div class="sec">When did it happen?</div>
+    <div class="chips flat" style="align-items:center;gap:8px;margin-bottom:8px">
+      <button class="chip${ed === td ? ' on' : ''}" data-act="ds-log-day" data-v="${td}">Today</button>
+      <button class="chip${ed === yest ? ' on' : ''}" data-act="ds-log-day" data-v="${yest}">Yesterday</button>
+      <input class="in sm" type="time" data-ch="ds-log-time" value="${ehm}" aria-label="Time" style="width:auto;flex:0 0 auto">
+    </div>
     <div class="sec">What set it off?</div>
     <div class="chips flat">${active('triggers').map(t => `<button class="chip big${e.tr === t.id ? ' on' : ''}" data-act="ds-tag" data-v="${h(t.id)}">${h(t.icon)} ${h(t.name)}</button>`).join('')}<button class="chip big" data-act="ds-trig-new">＋ Add a trigger</button></div>
     ${e.tg ? '<p class="hint" style="margin-top:6px">The highlighted one was guessed from context. Tap to confirm or change it.</p>' : ''}
     <div class="btns" style="margin-top:16px"><button class="btn danger" data-act="ds-del">${LS === LS_ARM ? 'Tap again to delete' : 'Delete this log'}</button><button class="btn" data-act="sheet-close">Done</button></div>`;
 }
+function moveLogAt(e, dStr, hmStr) {
+  const [H, M] = String(hmStr || '').split(':').map(Number);
+  if (!Number.isFinite(H) || !Number.isFinite(M)) return;
+  const dt = parseD(dStr); dt.setHours(H, M, 0, 0);
+  const ts = dt.getTime();
+  if (ts > Date.now()) { refreshSheet(); return toast("Can't log a future time"); }
+  e.at = ts; e.u = Date.now();
+  eventsChanged(); haptic(); commit(); refreshSheet();
+  toast(`Moved to ${fmtDay(dayOf(ts))} · ${clock(ts)}`);
+}
 let LS_ARM = null;
 export function openLog(id) { LS = id; LS_ARM = null; openSheet(logView, { onClose: () => { LS = null; } }); }
 ACT['ds-log'] = el => openLog(el.dataset.id);
+ACT['ds-log-day'] = el => { const e = S.events.find(x => x.id === LS); if (!e) return; const dt = new Date(e.at); moveLogAt(e, el.dataset.v, `${pad(dt.getHours())}:${pad(dt.getMinutes())}`); };
+CHANGE['ds-log-time'] = el => { const e = S.events.find(x => x.id === LS); if (!e || !el.value) return; moveLogAt(e, iso(new Date(e.at)), el.value); };
 ACT['ds-tag'] = el => { const e = S.events.find(x => x.id === LS); if (!e) return; e.tr = el.dataset.v; delete e.tg; e.u = Date.now(); haptic(); commit(); refreshSheet(); };
 ACT['ds-del'] = () => { if (LS_ARM !== LS) { LS_ARM = LS; refreshSheet(); return; } removeEvent(LS); haptic(2); commit(); closeSheet(); toast('Deleted'); };
 // A recent-log row that opens the sheet.
@@ -124,7 +143,6 @@ ACT['ds-start'] = el => {
   if (v === 'go:shut') return import('./flows.js').then(m => m.openShutdown());
   if (v.startsWith('go:')) push(v.slice(3));
 };
-export const _ds = { app, chk, addDays };
 
 /* ---------- a 30-day sparkline with an optional baseline ---------- */
 export function spark(vals, { base = null, color = 'var(--accent)', h: H = 64 } = {}) {

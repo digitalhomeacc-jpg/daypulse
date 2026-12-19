@@ -40,7 +40,7 @@ struct RoutineConfig: WidgetConfigurationIntent {
 
 // MARK: - A routine, as it stands
 
-struct RStep { let n: String, i: String, m: Double; let done: Bool, skip: Bool }
+struct RStep { let n: String, i: String, m: Double; let done: Bool, skip: Bool; let sa: Double?, dm: Double? }
 
 struct RoutineState {
     let k: String, n: String, i: String
@@ -51,6 +51,7 @@ struct RoutineState {
     let cur: Int          // the current step, or the first not done
     let curStart: Date    // when the current step started (running), or when it would
     let finished: Bool
+    let baseDate: Date
 
     /// Minutes count from DayPulse's day (after midnight, a 12:30a routine is still tonight's: 1470).
     private static func minuteDate(_ m: Double, _ base: Date) -> Date { base.addingTimeInterval(m * 60) }
@@ -59,41 +60,44 @@ struct RoutineState {
     static func make(_ s: J, pick: String, now: Date) -> RoutineState? {
         let stale = Store.isStale(s, now: now)
         let pl = s["pl"], rts = s["rt"].arr
+        let base = (!stale ? tlBase(s) : nil) ?? Calendar.current.startOfDay(for: now)
         if !stale && !pl.isNil, pick.isEmpty || pl["src"].str == pick {
-            let st = pl["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: $0["st"].str == "done", skip: $0["st"].str == "skip") }
+            let st = pl["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: $0["st"].str == "done", skip: $0["st"].str == "skip", sa: $0["sa"].num, dm: $0["dm"].num) }
             let a = Date(ms: pl["a"].num ?? now.timeIntervalSince1970 * 1000).addingTimeInterval(-(pl["e"].num ?? 0))
             return RoutineState(k: pl["src"].str ?? "", n: pl["n"].str ?? "", i: pl["i"].str ?? "▶", steps: st, live: true, paused: pl["p"].bool, missed: false,
-                                cur: min(pl["cur"].int, max(0, st.count - 1)), curStart: a, finished: false)
+                                cur: min(pl["cur"].int, max(0, st.count - 1)), curStart: a, finished: false, baseDate: base)
         }
-        let base = (!stale ? tlBase(s) : nil) ?? Calendar.current.startOfDay(for: now), nowM = (now.timeIntervalSince(base) / 60).rounded(.down)
+        let nowM = (now.timeIntervalSince(base) / 60).rounded(.down)
         func total(_ r: J) -> Double { r["s"].arr.reduce(0) { $0 + ($1["m"].num ?? 0) } }
         let r = pick.isEmpty
             ? (rts.first { (stale || (!$0["ok"].bool && !$0["ms"].bool)) && ($0["at"].num ?? 0) + total($0) >= nowM } ?? rts.first { stale || (!$0["ok"].bool && !$0["ms"].bool) } ?? rts.first)
             : (rts.first { $0["k"].str == pick } ?? rts.first)
         guard let r else { return nil }
-        let st = r["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: !stale && $0["ok"].bool, skip: false) }
+        let st = r["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: !stale && $0["ok"].bool, skip: false, sa: !stale ? $0["sa"].num : nil, dm: !stale ? $0["dm"].num : nil) }
         let cur = st.firstIndex { !$0.done } ?? st.count
-        // Not started: from its time if that's still ahead, else from now.
-        var start = now
-        if let at = r["at"].num {
-            let before = st.prefix(cur).reduce(0) { $0 + $1.m }
-            let planned = minuteDate(at + before, base)
-            if planned > now { start = planned }
-        }
         let missed = !stale && r["ms"].bool
         let finished = !stale && (r["ok"].bool || (!st.isEmpty && cur >= st.count))
+        // Not started: from its time if still ahead; finished/missed routines keep their planned times.
+        var start = now
+        if let at = r["at"].num {
+            let before = st.prefix(min(cur, max(0, st.count - 1))).reduce(0) { $0 + $1.m }
+            let planned = minuteDate(at + before, base)
+            if finished || missed || planned > now { start = planned }
+        }
         return RoutineState(k: r["k"].str ?? "", n: r["n"].str ?? "", i: r["i"].str ?? "🔁", steps: st, live: false, paused: false, missed: missed,
-                            cur: cur, curStart: start, finished: finished)
+                            cur: cur, curStart: start, finished: finished, baseDate: base)
     }
 
     var doneCount: Int { steps.filter { $0.done || $0.skip }.count }
-    /// When each step starts: the current one at curStart, later ones back to back, earlier ones before.
+    /// When each step starts: the current one at curStart, later ones back to back, earlier ones before;
+    /// completed steps with actual logged start times use their real logged timestamp.
     var starts: [Date] {
         var out = Array(repeating: curStart, count: steps.count)
         guard !steps.isEmpty else { return out }
         let c = min(cur, steps.count - 1)
         if c + 1 < steps.count { for j in (c + 1)..<steps.count { out[j] = out[j - 1].addingTimeInterval(steps[j - 1].m * 60) } }
         if c > 0 { for j in stride(from: c - 1, through: 0, by: -1) { out[j] = out[j + 1].addingTimeInterval(-steps[j].m * 60) } }
+        for j in steps.indices { if let sa = steps[j].sa { out[j] = baseDate.addingTimeInterval(sa * 60) } }
         return out
     }
     var curEnd: Date { steps.indices.contains(cur) ? curStart.addingTimeInterval(max(1, steps[cur].m) * 60) : curStart }
@@ -181,7 +185,7 @@ private struct StepRow: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 0) {
                 Text(clockText(start)).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
-                Text(dur(st.m)).font(.system(size: 10)).foregroundStyle(.tertiary)
+                Text(dur(st.dm ?? st.m)).font(.system(size: 10)).foregroundStyle(.tertiary)
             }
         }
     }
@@ -344,13 +348,13 @@ struct TLRow {
     let base: Date?
     init(_ x: J, base: Date? = nil) {
         self.base = base
-        k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(5, x["m"].num ?? 30)
+        k = x["k"].str ?? ""; i = x["i"].str ?? "•"; n = x["n"].str ?? ""; a = x["a"].num ?? 0; m = max(1, x["m"].num ?? 30)
         ok = x["ok"].bool; ty = x["ty"].str ?? "t"; run = x["run"].bool; steps = x["st"].int; missed = x["ms"].bool; pk = x["pk"].str ?? "other"
         ra = (x["ra"].num ?? 0) > 0 ? Date(ms: x["ra"].num ?? 0) : nil
     }
     var color: Color {
         switch ty {
-        case "r": return dmTeal
+        case "r", "m": return dmTeal
         case "pg": return Color(hex: "#818cf8")
         case "d": return WidgetUIPalette.danger
         case "f": return WidgetUIPalette.positive
@@ -394,10 +398,10 @@ private struct TLRowView: View {
                 Text(r.n).font(.system(size: 13, weight: isNow ? .bold : .semibold)).lineLimit(1)
                     .strikethrough(r.ok).foregroundStyle(r.ok ? .secondary : .primary)
                 if r.run && !r.ok, let ra = r.ra {
-                    // Running: its own clock from when you really started, against what you planned.
+                    // Running: its own clock from when you really started, against what you planned (or open-ended for moments).
                     HStack(spacing: 3) {
                         Image(systemName: "timer").font(.system(size: 9, weight: .bold))
-                        (upTimer(ra) + Text(" of \(dur(r.m))")).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
+                        (r.ty == "m" ? (upTimer(ra) + Text(" · live")) : (upTimer(ra) + Text(" of \(dur(r.m))"))).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
                     }
                     .font(.system(size: 10, weight: .bold)).foregroundStyle(r.color)
                 } else if r.missed && !r.ok {
@@ -409,7 +413,7 @@ private struct TLRowView: View {
                 }
             }
             Spacer(minLength: 2)
-            if action && !r.ok && !r.missed && r.ty != "d" {
+            if action && !r.ok && !r.missed && r.ty != "d" && r.ty != "m" {
                 if r.ty == "r" {
                     Button(intent: TapIntent(app: "dp", kind: "routine_start", note: r.k)) { Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 26).background(pillBG).foregroundStyle(pillFG) }.buttonStyle(.plain)
                 } else if r.run {
@@ -446,9 +450,10 @@ struct DayLeft {
         let n = now.timeIntervalSince1970 * 1000
         var busy: [(Double, Double)] = [], pgBusy: [(Double, Double)] = []
         let pgPlan = !x["st"].arr.isEmpty
-        for r in s["tl"].arr where !r["ok"].bool && !r["ms"].bool && !r["un"].bool {
-            let m = max(5, r["m"].num ?? 30) * 6e4
-            var a = b + (r["a"].num ?? 0) * 6e4, z = a + m
+        for r in s["tl"].arr where !r["ok"].bool && !r["ms"].bool {
+            guard let ra0 = r["a"].num, let rm0 = r["m"].num, rm0 > 0 else { continue }
+            let m = max(5, rm0) * 6e4
+            var a = b + ra0 * 6e4, z = a + m
             if r["run"].bool, let ra = r["ra"].num, ra > 0 { a = ra; z = max(n, ra + m) }
             busy.append((a, z)); if r["ty"].str == "pg" { pgBusy.append((a, z)) }
         }
@@ -646,20 +651,38 @@ struct DayTimelineView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             let L = DayLeft(e.s, now: e.date)
-            let n = family == .systemLarge ? (L == nil ? 7 : 6) : (L == nil ? 3 : 2)
-            let from = max(0, min((f ?? all.count) - (family == .systemLarge ? 1 : 0), all.count - n))
+            let n = family == .systemLarge ? 5 : (L == nil ? 3 : 2)
+            let from = f.map { max(0, $0 - (family == .systemLarge ? 1 : 0)) } ?? max(0, all.count - min(n, 4))
             let shown = Array(all[from..<min(all.count, from + n)])
-            VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 4) {
-                HStack {
+            let liveRow = all.first(where: \.run)
+            VStack(alignment: .leading, spacing: family == .systemLarge ? 5 : 4) {
+                HStack(spacing: 6) {
                     DMKicker(text: "Today's timeline", color: dmTeal)
-                    Spacer()
+                    if let live = liveRow, let ra = live.ra {
+                        HStack(spacing: 4) {
+                            Circle().fill(dmTeal).frame(width: 6, height: 6).widgetAccentable()
+                            (Text("Live: \(live.n) ") + Text(timerInterval: ra...Date.distantFuture, countsDown: false))
+                                .font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit()
+                                .foregroundStyle(dmTeal).lineLimit(1).minimumScaleFactor(0.72)
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(dmTeal.opacity(0.14)))
+                    } else if L?.inFree == true {
+                        HStack(spacing: 4) {
+                            Circle().fill(WidgetUIPalette.positive).frame(width: 5, height: 5)
+                            Text("Free now").font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetUIPalette.positive).lineLimit(1)
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(WidgetUIPalette.positive.opacity(0.12)))
+                    }
+                    Spacer(minLength: 4)
                     Text("\(all.filter(\.ok).count)/\(all.count)").font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 if let L { DayLeftHeader(L: L, now: e.date, large: family == .systemLarge) }
                 ForEach(Array(items(shown).enumerated()), id: \.offset) { _, it in
                     switch it {
                     case .row(let r):
-                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 44 : 28)
+                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 38 : 28)
                     case .free(let m):
                         HStack(spacing: 8) {
                             Spacer().frame(width: 38)
@@ -675,6 +698,7 @@ struct DayTimelineView: View {
                 }
                 Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -684,7 +708,10 @@ struct DayTimelineView: View {
         var out: [TLItem] = [], nowPut = false, prevEnd: Double? = nil
         for r in rows {
             if !nowPut, nowM < r.a, prevEnd.map({ nowM >= $0 - 1 }) ?? true { out.append(.now); nowPut = true }
-            if let p = prevEnd, r.a - p >= 30, family == .systemLarge { out.append(.free(r.a - p)) }
+            if let p = prevEnd, r.a > nowM, family == .systemLarge {
+                let start = max(nowM, p), rem = r.a - start
+                if rem >= (p < nowM ? 10 : 30) { out.append(.free(rem)) }
+            }
             out.append(.row(r))
             if r.a <= nowM && r.a + r.m > nowM { nowPut = true }
             prevEnd = max(prevEnd ?? 0, r.a + r.m)

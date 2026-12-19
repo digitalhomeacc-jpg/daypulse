@@ -1,59 +1,19 @@
 // Map: Duty timer, quick unplanned logging, and the 24-hour timeline. PG27 pre-paints sleep, duty
 // and study (badged PG27), Screen Time fills in from the App automations, groups track the rest.
 import { stopRoutine, routineOwns } from '../player.js';
-import { S, h, today, iso, addDays, fmtDay, dur, hm, active, moment, showName, running, startMoment, toggleMoment, stopMoment, removeBlock, uid, dayOf, dayStart, parseD, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf, touch } from '../core.js';
-import { seg, ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { S, h, today, iso, addDays, dur, hm, active, moment, showName, running, startMoment, toggleMoment, stopMoment, removeBlock, uid, dayOf, dayStart, screenMins, eventsOn, minOfDay, habit, kindOf, allowOf, touch, day, peekDay, stampDay } from '../core.js';
+import { ICON, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import { paint } from '../ledger.js';
 import { pgDay, pgLinked, sleepHours, pgCache } from '../pg27.js';
-import { topBar } from './today.js';
 import { openEditor } from './editor.js';
-import * as sync from '../sync.js';
-import { dayGuesses, guessedMins, guessAt, dropGuess } from '../guess.js';
-import { fillNow } from './now.js';
+import { dayGuesses, guessedMins, guessAt } from '../guess.js';
 import { SCREENS } from '../nav.js';
 import { go } from './kit.js';
-import { sec } from './kit.js';
-import { taskBy } from '../tasks.js';
+import { taskBy, recalcTaskMins } from '../tasks.js';
 
 const SRC = ['', 'PG27', '', 'Screen', 'Watch / iPhone'];
 const MCOL = ['#38bdf8', '#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#a78bfa', '#2dd4bf', '#eab308', '#fb7185', '#22c55e'];
-// The unmapped hours as guesses from your usual day: drop any that are wrong, fill the rest.
-function guessBlock(d, G) {
-  return `<p class="hint" style="margin:10px 0 6px">From your usual days, the unmapped hours were probably:</p>
-    <div class="guesses">${G.map(g => `<div class="guess" data-key="gs-${h(g.k)}"><i style="background:${g.m.color}"></i><span class="grow">${h(g.m.icon)} ${h(showName(g.m))}</span><span class="num muted small">${hm(g.a)}–${hm(g.b)}</span><button class="x" data-act="g-drop" data-d="${d}" data-k="${h(g.k)}" aria-label="Not this one">×</button></div>`).join('')}</div>
-    <button class="btn primary block" style="margin-top:12px" data-act="g-fill" data-d="${d}">Fill in ${dur(guessedMins(G))}</button>`;
-}
-function nowView() {
-  const d = today(), r = running(), L = paint(d), p = pgDay(d), G = dayGuesses(d);
-  const rc = r ? moment(r.c) : null, rt = r?.task ? taskBy(d, r.task) : null;
-  const du = moment('duty'), dutyLive = r?.c === 'duty', dutySegs = p?.planned?.segs || p?.duty?.segs || [], dutyMins = L.totals.duty || 0;
-  const pgBits = [];
-  if (p?.duty) pgBits.push(`Duty ${dur(p.duty.mins)}`);
-  if (p?.study?.total) pgBits.push(`Study ${dur(p.study.total)}`);
-  const sl = sleepHours(d); if (sl) pgBits.push(`Slept ${sl.checkin ? '~' : ''}${dur(sl.h * 60)}${sl.checkin ? ' (check-in)' : ''}`);
-  const sc = screenMins(d);
-  const blks = S.blocks.filter(b => dayOf(b.a) === d && b.c !== 'sleep' && b.c !== 'screen').slice().sort((a, b) => b.a - a.a);
-  return `<div class="card${r ? ' glow' : ''}" data-key="live">
-    ${r ? `<div class="livebar"><span style="font-size:34px">${h(rc?.icon || '⏺')}</span><div class="grow"><div class="small muted">Now · since ${hm(minOfDay(r.a))}</div><div style="font-weight:650;font-size:17px">${h(rt ? `${rt.name} · ${showName(rc)}` : showName(rc))}</div></div>
-      <span class="clock" data-since="${r.a}">0:00</span></div>
-      <div class="btns" style="margin-top:14px"><button class="btn" data-act="m-stop">${ICON.stop} Stop</button><button class="btn" data-act="m-note">Note</button></div>`
-    : `<div class="hstack"><span style="font-size:28px">⏺</span><div class="grow"><b>Nothing running</b><div class="small muted">Start Duty, log something unplanned, or start a to-do from Today.</div></div></div>`}
-  </div>
-  ${du && !du.archived ? `<div class="card${dutyLive ? ' glow' : ''}" data-key="duty-card" style="--c:${du.color || '#38bdf8'}">
-    <div class="hstack"><span style="font-size:28px">${h(du.icon || '🩺')}</span>
-      <div class="grow"><b>${h(showName(du))} timer</b><div class="small muted num">${dutyLive ? `<span data-since="${r.a}"></span> live · started ${hm(minOfDay(r.a))}` : [dutyMins ? `${dur(dutyMins)} today` : '', dutySegs.length ? `shift ${dutySegs.map(([a, b]) => `${hm(a)}–${hm(b % 1440)}`).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Hospital duty'}</div></div>
-      <button class="btn sm${dutyLive ? '' : ' primary'}" data-act="m-duty">${dutyLive ? `${ICON.stop} Stop` : '▶ Start'}</button></div></div>` : ''}
-  <div class="btns" style="margin-bottom:12px" data-key="nowbtns"><button class="btn primary grow" data-act="m-unplanned">${ICON.plus} Log something unplanned</button><button class="btn" data-act="m-edit">${ICON.edit} Groups</button></div>
-  ${pgBits.length || sc.total || G.length ? `<div class="card" data-key="auto"><h2>Mapped for you <span class="end">${pgBits.length ? '<span class="pill pg">PG27</span>' : ''}</span></h2>
-    ${pgBits.length || sc.total ? `<button class="small linkrow" ${go('day', { d })}>${[...pgBits, sc.total ? `Screen ${sc.est ? '~' : ''}${dur(sc.total)}` : ''].filter(Boolean).join(' · ')}<span class="faint">${ICON.chev}</span></button>` : ''}
-    ${G.length ? guessBlock(d, G) : `<p class="hint">Time comes from your to-dos inside routines and mini plans, Duty, and Watch sleep. ${dur(L.unmapped)} unmapped so far.</p>`}</div>` : !sync.account() && !pgLinked() ? `<div class="card" data-key="auto"><h2>Link PG27</h2><p class="hint" style="margin:0">Sign in once (Settings → Cloud & PG27) and your Watch sleep, duty shifts and study sessions paint themselves here.</p></div>` : ''}
-  ${blks.length ? `${sec('Logged today', 'm-log', `${blks.length} ${blks.length === 1 ? 'entry' : 'entries'}`)}<div class="card flush" data-key="m-logs">${blks.map(b => {
-    const m = moment(b.c), bt = b.task ? taskBy(d, b.task) : null, endMs = b.b ?? Date.now(), mins = Math.max(1, Math.round((endMs - b.a) / 6e4));
-    const title = bt ? `${showName(m)} · ${bt.name}` : showName(m);
-    return `<button class="row" data-act="m-block" data-d="${d}" data-id="${b.id}"><span class="em">${h(m?.icon || '⏱')}</span><span class="grow"><div class="t">${h(title)}</div><div class="s num">${hm(minOfDay(b.a))}–${b.b == null ? 'now' : hm(minOfDay(b.b))} · ${dur(mins)}${b.note ? ` · ${h(b.note)}` : ''}</div></span><span class="faint">${ICON.chev}</span></button>`;
-  }).join('')}</div>` : ''}`;
-}
 
 function timeline(L, d) {
   const isToday = d === clockDay(), sw = s => `<i style="left:${(s.a / 14.4).toFixed(2)}%;width:${((s.b - s.a) / 14.4).toFixed(2)}%;background:${s.cat.color}" class="${s.future ? 'f' : ''}${s.src === 1 ? ' pgs' : ''}"></i>`;
@@ -84,18 +44,8 @@ export function runsBlock(d) {
   }).join('') : '<div class="empty">Nothing yet. The day fills in as you go.</div>'}</div>
   ${!pgLinked() ? '<p class="hint" data-key="pgh">Sign in under Settings → Cloud & PG27 to pre-paint Watch sleep, duty and study from PG27.</p>' : `<p class="hint" data-key="pgh">PG27 data as of ${pgCache()?.at ? new Date(pgCache().at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) : '—'}. Striped = from PG27. Edit duty and study in PG27.</p>`}`;
 }
-function dayView() {
-  const d = S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay();
-  return `<div class="daynav" data-key="nav"><button data-act="m-day" data-v="-1" aria-label="Previous day">${ICON.chev.replace('M9 6l6 6-6 6', 'M15 6l-6 6 6 6')}</button><button class="dn-l" ${go('day', { d })}>${d === today() ? 'Today' : fmtDay(d)}<small>The whole day ›</small></button><button data-act="m-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>
-  ${tlCard(d)}${runsBlock(d)}`;
-}
 const blockAt = (d, a) => { const t = dayStart(d) + a * 6e4; return S.blocks.find(b => b.a <= t + 6e4 && (b.b ?? Date.now()) > t); };
 
-export function render() {
-  return `${topBar('Map', S.ui.map === 'day' ? 'Your 24 hours' : 'Duty, unplanned & day log')}
-  <div data-key="mseg" style="margin-bottom:14px">${seg('m-seg', S.ui.map === 'day' ? 'day' : 'now', [['now', 'Now'], ['day', '24h Timeline']])}</div>
-  ${S.ui.map === 'day' ? dayView() : nowView()}`;
-}
 SCREENS.map24 = {
   title: () => '24h Map & Gaps',
   action: () => '<button class="link" data-act="m-unplanned">Log</button>',
@@ -103,8 +53,6 @@ SCREENS.map24 = {
 };
 
 /* ---------- actions ---------- */
-ACT['m-seg'] = el => { S.ui.map = el.dataset.v; haptic(); app.render(); };
-ACT['m-day'] = el => { const cur = S.ui.mapDay || clockDay(), n = addDays(cur, +el.dataset.v); if (n > clockDay()) return; S.ui.mapDay = n; haptic(); app.render(); };
 ACT['m-duty'] = () => {
   const was = running(), r = toggleMoment('duty');
   for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
@@ -150,14 +98,17 @@ export function openBlockEdit(id, dd = null) {
   openSheet(blockSheet);
 }
 // Unplanned logging starts on today's clock date.
-ACT['m-unplanned'] = ACT['m-past'] = () => { const n = minOfDay(Date.now()); B = { d: iso(new Date()), a: Math.max(0, n - 30), b: n, c: null, mode: 'past' }; openSheet(blockSheet); };
+ACT['m-unplanned'] = () => { const n = minOfDay(Date.now()); B = { d: iso(new Date()), a: Math.max(0, n - 30), b: n, c: null, mode: 'past' }; openSheet(blockSheet); };
+export function openGapLog(d, a, b) {
+  const g = guessAt(d, a, b);
+  B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 };
+  openSheet(blockSheet);
+}
 ACT['m-gap'] = el => {
-  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay()), a = +el.dataset.a, b = +el.dataset.b, g = guessAt(d, a, b);
-  // The guess for this gap comes pre-picked, so confirming it is one tap on Save.
-  B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 }; openSheet(blockSheet);
+  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay()), a = +el.dataset.a, b = +el.dataset.b;
+  openGapLog(d, a, b);
 };
 ACT['g-fill'] = el => fillNow(el.dataset.d || today());
-ACT['g-drop'] = el => { dropGuess(el.dataset.d, el.dataset.k); haptic(); commit(); };
 ACT['m-block'] = el => openBlockEdit(el.dataset.id, el.dataset.d || S.ui.mapDay || clockDay());
 ACT['m-note'] = () => { const r = running(); if (!r) return; openBlockEdit(r.id, dayOf(r.a) || iso(new Date())); };
 ACT['b-mode'] = el => { if (!B) return; B.mode = el.dataset.v; haptic(); refreshSheet(); };
@@ -187,15 +138,30 @@ ACT['b-save'] = () => {
   if (!B?.c) return;
   const d0 = dayStart(B.d); let a = d0 + B.a * 6e4, b = d0 + B.b * 6e4; if (b <= a) b += 864e5; // crosses midnight
   const x = B.id ? S.blocks.find(y => y.id === B.id) : null;
+  const taskKey = x?.task;
   if (x) { x.c = B.c; x.note = B.note || ''; x.a = a; if (!B.live) x.b = b; x.u = Date.now(); }
   else S.blocks.push({ id: uid(), c: B.c, a, b, note: B.note || '', u: Date.now() });
+  if (taskKey && !B.live) {
+    const dd = dayOf(a), m = recalcTaskMins(dd, taskKey), r = day(dd);
+    if (m > 0) (r.tm ||= {})[taskKey] = m; else if (r.tm) delete r.tm[taskKey];
+    stampDay(dd);
+  }
   B = null; haptic(); commit(); closeSheet(); toast('Saved');
 };
 ACT['b-del'] = () => {
   const x = B?.id ? S.blocks.find(y => y.id === B.id) : null;
-  const copy = x ? { ...x } : null;
-  removeBlock(B.id); B = null; haptic(); commit(); closeSheet();
-  toast('Entry deleted', copy ? () => { delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a); commit(); } : null);
+  const copy = x ? { ...x } : null, dd = copy ? dayOf(copy.a) : null, prevTm = copy?.task ? peekDay(dd)?.tm?.[copy.task] : undefined;
+  removeBlock(B.id);
+  if (copy?.task && dd) {
+    const m = recalcTaskMins(dd, copy.task), r = day(dd);
+    if (m > 0) (r.tm ||= {})[copy.task] = m; else if (r.tm) delete r.tm[copy.task];
+    stampDay(dd);
+  }
+  B = null; haptic(); commit(); closeSheet();
+  toast('Entry deleted', copy ? () => {
+    delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a);
+    if (copy.task && dd) { const r = day(dd); if (prevTm === undefined) { if (r.tm) delete r.tm[copy.task]; } else (r.tm ||= {})[copy.task] = prevTm; stampDay(dd); }
+    commit();
+  } : null);
 };
-export const _parse = parseD;
 

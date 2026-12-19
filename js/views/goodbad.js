@@ -68,7 +68,6 @@ SCREENS.gb = {
     const hb = active('habits');
     return `${balanceCard()}${liftDrain()}${blueprintCard('gb-bp')}
       ${stats([[dur(x.good || 0), 'good time today', 'good-t'], [dur(x.sink || 0), 'time sinks today', x.sinkOver > 0 ? 'bad-t' : ''], [dur(sinkAvg), 'sinks a day, 2 wks'], [D.length ? `${over}/${D.length}` : '–', 'days over']])}
-      ${say(x.sinkN ? `Time sinks took <b>${dur(sinkAvg)}</b> a day over the last ${plural(D.length, 'finished day')}${D.length ? `, and ${plural(over, 'day')} went past an allowance` : ''}.${line}` : 'No timer is marked as a time sink. Tap one below (the gang, poker, scrolling…) and give it an allowance.')}
       ${group('🌱 Good · what builds you', [...by('good').map(tm), row({ id: 'floor', key: 'gb-floor', icon: '🧼', title: 'The Floor', sub: `${active('floor').length} basics a day` }), row({ id: 'reps', key: 'gb-reps', icon: '⭐', title: 'Personality reps', sub: `${active('reps').length} reps` })], 'gb-good')}
       ${group('⏳ Time sinks · where the time goes', by('bad').map(tm), 'gb-bad')}
       ${group('🚫 Bad habits · counted against a cap', hb.map(b => { const n = countOn(today(), b.id), cap = +b.cap || 0; return row({ id: 'watch', p: { id: b.id }, key: `gb-h-${b.id}`, icon: h(b.icon), title: h(showName(b)), sub: `Today ${b.unit === 'min' ? dur(n) : n} of ${b.unit === 'min' ? dur(cap) : cap} allowed`, value: n > cap ? '<b class="bad-t">over</b>' : '' }); }), 'gb-hb')}

@@ -157,7 +157,11 @@ export function parseAction(raw) {
 
 /* ---------- Instant Search Groups ---------- */
 const BODY_SCREENS = [
+  ['playbooks', 'Life Playbooks', 'Detailed plans for Study, Food, Gym, Sleep & Life', ICON.target],
   ['flow', 'Flow timeline', '24h blocks, routines, free gaps', ICON.map],
+  ['ideal', 'Sleep & Ideal Day', 'Everyday lights out, wake time & shutdown', ICON.moon],
+  ['map', '24h Map & Gaps', 'Total time spent today & unmapped gaps', ICON.map],
+  ['hours', 'Your Week (Total Hours)', '7-day time spent breakdown by activity', ICON.clock || ICON.chart],
   ['fuel', 'Fuel & Macros', 'Calories, protein, Indian food library', ICON.meal],
   ['gym', 'Gym & Workouts', 'Sets, progression, PRs', ICON.dumbbell],
   ['sleep', 'Sleep & Recovery', 'Watch sleep stages & trend', ICON.moon],
@@ -197,9 +201,7 @@ const QUICK_HINTS = [
   ['+500ml', 'Fill query: +500ml'],
   ['40g whey', 'Fill query: 40g whey'],
   ['25m cardio at 7pm', 'Fill query: 25m cardio at 7pm'],
-  ['replan', 'Run Replan'],
   ['gotham', 'Play Gotham Night'],
-  ['urge', 'Open 90s Urge Wave'],
 ];
 
 function buildGroups(raw) {

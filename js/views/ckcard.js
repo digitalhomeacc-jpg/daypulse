@@ -1,24 +1,38 @@
 // The hourly check-in on Today: one past hour at a time, oldest first, answered in one tap.
 import { S, h, hm, dur, showName } from '../core.js';
 import { haptic, toast } from '../ui.js';
-import { ACT, commit, later } from '../act.js';
+import { ACT, CHANGE, commit, later } from '../act.js';
 import { openHours, choices, matchAnswer, answer, answerSplit, skipHour } from '../checkin.js';
 import { aiState, parseCheckin } from '../ai.js';
 
 export function ckCard() {
   if (S.settings.checkin === false) return '';
   const L = openHours(); if (!L.length) return '';
-  const o = L[0], { ms: ms0, dk } = choices(o), ms = ms0.slice(0, 4), b = `data-h="${o.h}"`;
+  const o = L[0], { ms: ms0, dk, allMs = ms0, allDk = dk } = choices(o), ms = allMs.slice(0, 5), b = `data-h="${o.h}"`;
   const chip = (k, id, lab) => `<button class="chip" data-act="ck-pick" ${b} data-k="${k}" data-id="${h(id)}">${lab}</button>`;
-  return `<div class="card ck" data-key="ck">
+  const optMs = allMs.map(m => `<option value="m:${h(m.id)}">${h(m.icon || '⏱')} ${h(showName(m))}</option>`).join('');
+  const optDk = allDk.length ? `<optgroup label="Saved activities">${allDk.map(x => `<option value="d:${h(x.id)}">⏳ ${h(x.name)}</option>`).join('')}</optgroup>` : '';
+  return `<div class="card ck" data-key="ck" style="padding:12px 14px">
     <div class="ck-h"><b>What were you doing, ${hm(o.h)}–${hm(o.h + 60)}?</b>${L.length > 1 ? `<span class="faint small num">1 of ${L.length}</span>` : ''}</div>
-    <p class="hint" style="margin:2px 0 8px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
+    <p class="hint" style="margin:2px 0 6px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
     <div class="chips flat">${ms.map(m => chip('m', m.id, `${h(m.icon || '⏱')} ${h(showName(m))}`)).join('')}${dk.map(x => chip('d', x.id, `⏳ ${h(x.name)}`)).join('')}${chip('idle', '', '⏳ Just idle')}</div>
+    <select class="in sm ck-sel" data-ch="ck-drop" ${b} aria-label="Pick any timer or activity">
+      <option value="">Link to any timer or activity…</option>
+      <optgroup label="Timers & moments">${optMs}</optgroup>
+      ${optDk}
+      <optgroup label="Other"><option value="idle:">⏳ Just idle</option></optgroup>
+    </select>
     <div class="ck-in"><input class="in sm" data-in="ck-txt" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button>${L.length > 2 ? `<button class="link small" data-act="ck-skip-all">Skip all ${L.length}</button>` : ''}</div>
   </div>`;
 }
 const done = msg => { if (!msg) return; haptic(); commit(); toast(msg); };
 ACT['ck-pick'] = el => done(answer(+el.dataset.h, { k: el.dataset.k, id: el.dataset.id || null }));
+CHANGE['ck-drop'] = el => {
+  if (!el.value) return;
+  const i = el.value.indexOf(':'), k = i >= 0 ? el.value.slice(0, i) : el.value, id = i >= 0 ? el.value.slice(i + 1) || null : null;
+  el.value = '';
+  done(answer(+el.dataset.h, { k, id }));
+};
 ACT['ck-save'] = async el => {
   const inp = document.querySelector('[data-in="ck-txt"]'), v = inp?.value || '', a = matchAnswer(v), hr = +el.dataset.h;
   if (!a) { toast('Type what you were doing, or tap one above'); return; }

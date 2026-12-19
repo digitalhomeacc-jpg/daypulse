@@ -4,12 +4,13 @@
 // Private things (the vault, private names) never enter a plan, a preview or the AI prompt.
 import { S, h, today, addDays, peekDay, day, stampDay, nowMin, hm, dur, slot, plural, modeOf, fmtDay } from './core.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic } from './ui.js';
-import { ACT, commit } from './act.js';
-import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine } from './tasks.js';
-import { pgDay, pgFlow, pgToday, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
+import { ACT, CHANGE, commit } from './act.js';
+import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine, routineStepCounts, setDaySlotsHtml } from './tasks.js';
+import { pgDay, pgFlow, pgToday, pgLive, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { ideal, dutyOf, lightsOutFor, wakeFor } from './ideal.js';
 import { calEvents, calKind } from './cal.js';
 import { isPriv, aiState, ask } from './ai.js';
+import { wakeOfDay, bedOfDay, mergedFree } from './timeline.js';
 
 const toMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 export const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -19,8 +20,8 @@ const MEAL = /breakfast|nashta|lunch|snack|dinner|supper|\bmeal\b/i, NIGHT = /ni
 const dayLab = d => d === today() ? 'today' : d === addDays(today(), 1) ? 'tomorrow' : fmtDay(d);
 
 /* ---------- the day's frame ---------- */
-export const bedOf = d => { const lo = lightsOutFor(d) ?? (23 * 60 + 30); return lo < 6 * 60 ? lo + 1440 : lo; };
-const wakeOf = d => { const w = ideal() ? wakeFor(d) : null; return w ?? 7 * 60; };
+export const bedOf = d => bedOfDay(d);
+const wakeOf = d => wakeOfDay(d);
 // Where a plan for d starts: 5 minutes from now today, after waking (and getting going) on another day.
 const startOf = d => d === today() ? up5(nowMin() + 5) : up5(wakeOf(d) + 30);
 // The shift: PG27's (unless missed or on leave), else the written week.
@@ -40,14 +41,15 @@ export function pool(d) {
     if (!['plan', 'repeat', 'pg'].includes(t.kind) || t.wake) continue;
     if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
     if (t.kind === 'pg' && (!t.pg || t.pg.kind === 'blk' || t.pg.done)) continue;
-    if (isPriv(t.name) || isDone(d, t.key) || r?.c?.[`x:${t.key}`]) continue;
-    const raw = r?.c?.[`l:${t.key}`] || t.at, at = slot(toMin(raw));
+    if (isPriv(t.name) || isDone(d, t.key) || (r?.c?.[`x:${t.key}`] && !r?.c?.[`ib:${t.key}`]) || routineStepCounts(d, t)?.settled) continue;
+    const inInbox = !!r?.c?.[`ib:${t.key}`];
+    const raw = inInbox ? null : (r?.c?.[`l:${t.key}`] || t.at), at = slot(toMin(raw));
     const est = Math.max(5, Math.min(240, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
     const run = lt?.key === t.key && lt.d === d;
     const len = Math.max(5, est - Math.round(tookOf(d, t.key) || 0));
     const pg = t.kind === 'pg' || !!t.it.pg;
-    const fixed = MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '';
-    out.push({ t, key: t.key, name: t.name, icon: taskIcon(t), at, len, run, pg, pgk: t.kind === 'pg' ? t.pg.k : null, star: !!(t.it.star || t.it.pin), fixed, tier: t.it.star || t.it.pin ? 0 : pg ? 1 : 2 });
+    const fixed = inInbox ? '' : (MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '');
+    out.push({ t, key: t.key, name: t.name, icon: taskIcon(t), at, len, run, pg, pgk: t.kind === 'pg' ? t.pg.k : null, inInbox, star: !!(t.it.star || t.it.pin), fixed, tier: t.it.star || t.it.pin ? 0 : pg ? 1 : 2 });
   }
   return out;
 }
@@ -57,7 +59,9 @@ function anchorsOf(d, from, P) {
   const A = [], add = (a, b, x) => { if (b > from && b > a) A.push({ ...x, a: Math.max(a, from), b, a0: a }); };
   const segs = dutySegs(d);
   for (const [a, b] of segs) add(a - PRE, b + POST, { kind: 'duty', icon: '🩺', name: 'Duty', sub: `${hm(a)}–${hm(b)} + buffers` });
+  const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
   for (const b of pgFlow(d)) {
+    if (hasIndivLecs && b.kind === 'lectures') continue;
     if ((+b.got || 0) >= (+b.m || 0) * 0.8) continue;
     const a = slot(toMin(b.from)); if (a == null) continue;
     add(a, a + Math.round(+b.m), { kind: 'pg', icon: '📚', name: b.t || 'PG27 study' });
@@ -68,11 +72,20 @@ function anchorsOf(d, from, P) {
     if (x.run) add(M, M + x.len, { kind: 'run', icon: x.icon, name: x.name, sub: 'running now', key: x.key });
     else if (x.fixed && x.at != null) add(x.at, x.at + x.len, { kind: x.fixed, icon: x.icon, name: x.name, key: x.key });
   }
+  if (d === today()) {
+    for (const b of S.blocks || []) {
+      if (b.b == null && !b.task && b.c !== 'duty' && b.c !== 'sleep' && b.c !== 'screen') {
+        add(M, M + 15, { kind: 'run', icon: '⏱️', name: 'Running timer', sub: 'live now' });
+      }
+    }
+    const lv = pgLive();
+    if (lv?.from) add(M, M + Math.max(15, (+lv.goal || 30)), { kind: 'pg', icon: '📚', name: lv.label || 'PG27 live', sub: 'live now' });
+  }
   return A.sort((p, q) => p.a - q.a);
 }
 // Free stretches between `from` and `to` around the busy ones (5 minutes kept between things).
 function gapsOf(busy, from, to) {
-  const B = busy.map(x => [x.a, x.b]).sort((p, q) => p[0] - q[0]), G = []; let c = from;
+  const { busy: B } = mergedFree(busy, from, to), G = []; let c = from;
   for (const [a, b] of B) { if (a - PAD > c) G.push([c, Math.min(a - PAD, to)]); c = Math.max(c, b + PAD); }
   if (c < to) G.push([c, to]);
   return G.filter(([a, b]) => b - a >= 5);
@@ -95,11 +108,63 @@ function takeAt(G, at, len) {
 
 /* ---------- free gaps (Flow's Inbox and gap sheets) ---------- */
 export function freeGaps(d, min = 10) {
-  const from = startOf(d), to = bedOf(d), P = pool(d);
-  const busy = [...anchorsOf(d, from, P), ...P.filter(x => !x.fixed && !x.run && x.at != null && x.at + x.len > from).map(x => ({ a: x.at, b: x.at + need(x) }))];
-  return gapsOf(busy, from, to).filter(([a, b]) => b - a >= min);
+  const from = d === today() ? nowMin() : startOf(d), to = bedOf(d), P = pool(d);
+  const busy = [...anchorsOf(d, from, P), ...P.filter(x => !x.fixed && !x.run && x.at != null && x.at + x.len > from).map(x => ({ a: x.at, b: x.at + x.len }))];
+  return mergedFree(busy, from, to).windows.filter(([a, b]) => b - a >= min);
 }
-export const inboxOf = d => pool(d).filter(x => x.at == null && !x.fixed && !x.run).sort((p, q) => p.tier - q.tier);
+export function inboxOf(d) {
+  const rD = peekDay(d), gKeys = new Set((rD?.groups || []).flatMap(g => g?.keys || []));
+  const out = pool(d).filter(x => !gKeys.has(x.key) && ((x.at == null && !x.fixed && !x.run) || x.inInbox));
+  const T = today();
+  if (d > T) {
+    const seen = new Set(out.map(x => x.key));
+    for (const x of pool(T)) {
+      if (!x.inInbox || seen.has(x.key) || gKeys.has(x.key)) continue;
+      if (isDone(d, x.key) || rD?.c?.[`x:${x.key}`] || rD?.c?.[`l:${x.key}`]) continue;
+      seen.add(x.key);
+      out.push({ ...x, fromDay: T });
+    }
+  }
+  return out.sort((p, q) => p.tier - q.tier);
+}
+
+// Reusable compact Free Windows + Aligned Schedule context strip for every scheduling sheet.
+export function daySlotsHtml(d, needMins = 30, pickAct = 'tk-slot', excludeKey = null) {
+  const gaps = freeGaps(d, 10).slice(0, 6);
+  const clip = s => { s = String(s || '').trim(); return s.length > 18 ? `${s.slice(0, 17)}…` : s; };
+  const wins = gaps.map(([a, b]) => {
+    const len = b - a, fits = len >= Math.max(5, +needMins || 15);
+    return `<button type="button" class="chip slot-win${fits ? ' fit' : ''}" data-act="${h(pickAct)}" data-v="${toHM(a % 1440)}" data-at="${a}">${hm(a % 1440)}–${hm(b % 1440)} · ${dur(len)}</button>`;
+  }).join('');
+  const r = peekDay(d), al = [];
+  const gs = (r?.groups || []).filter(g => g?.keys?.length && `grp:${g.id}` !== excludeKey);
+  const gKeys = new Set(gs.flatMap(g => g.keys));
+  for (const [a, b] of dutySegs(d)) al.push({ at: a, name: '🩺 Duty' });
+  for (const g of gs) {
+    const m = toMin(g.at); if (m != null) al.push({ at: slot(m), name: `📦 ${clip(g.name)}` });
+  }
+  const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+  for (const b of pgFlow(d)) {
+    if (hasIndivLecs && b.kind === 'lectures') continue;
+    const m = toMin(b.from); if (m != null) al.push({ at: slot(m), name: `📚 ${clip(b.t || 'Study')}` });
+  }
+  for (const t of tasksOn(d)) {
+    if (t.key === excludeKey || gKeys.has(t.key) || !['plan', 'repeat', 'pg'].includes(t.kind)) continue;
+    if (r?.c?.[`x:${t.key}`] || r?.c?.[`ib:${t.key}`] || isPriv(t.name)) continue;
+    if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
+    const raw = r?.c?.[`l:${t.key}`] || t.at, m = toMin(raw);
+    if (m != null) al.push({ at: slot(m), name: `${taskIcon(t)} ${clip(t.name)}` });
+  }
+  for (const e of calEvents(d)) if (!e.all) al.push({ at: e.at, name: `📅 ${clip(e.t || 'Event')}` });
+  al.sort((p, q) => p.at - q.at);
+  const aligned = al.slice(0, 14).map(x => `<span class="slot-pill num"><b>${hm(x.at % 1440)}</b> ${h(x.name)}</span>`).join('');
+  return `<div class="slot-ctx" data-key="slot-ctx">
+    <div class="slot-h"><span>Free windows</span>${needMins ? `<small class="faint">fits ${dur(needMins)} highlighted</small>` : ''}</div>
+    ${wins ? `<div class="chips scroll slot-wins">${wins}</div>` : '<p class="slot-none">No 10m+ free windows left before lights out.</p>'}
+    ${aligned ? `<div class="slot-h" style="margin-top:6px"><span>Aligned on ${h(dayLab(d))}</span></div><div class="slot-al">${aligned}</div>` : ''}
+  </div>`;
+}
+setDaySlotsHtml(daySlotsHtml);
 
 /* ---------- 1. Replan ---------- */
 export function buildReplan(d = today()) {
@@ -141,10 +206,11 @@ export function energyBudget(d = today()) {
   const top = why.slice().sort((p, q) => q[2] - p[2])[0]?.[0];
   const label = pct >= 90 ? 'Full-Build' : top === 'duty' ? 'Post-Duty' : top === 'sleep' ? 'Short sleep' : top === 'mood' ? 'Low battery' : 'Steady';
   // Capacity: 70% of the free time left (people need breaks), scaled by the battery.
-  const from = startOf(d), bed = bedOf(d), P = pool(d), A = anchorsOf(d, from, P);
-  const free = gapsOf(A.filter(x => x.kind !== 'pg'), from, bed).reduce((s, [a, b]) => s + (b - a), 0);
+  const from = d === today() ? nowMin() : startOf(d), bed = bedOf(d), P = pool(d), A = anchorsOf(d, from, P);
+  const free = mergedFree(A.filter(x => x.kind !== 'pg'), from, bed).freeMins;
   const capMins = Math.round(free * 0.7 * pct / 100 / 5) * 5;
-  const pgLeft = pgFlow(d).reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
+  const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+  const pgLeft = pgFlow(d).filter(b => !(hasIndivLecs && b.kind === 'lectures')).reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
   const loadMins = P.filter(x => !x.fixed && !(x.at != null && x.at + x.len < from)).reduce((s, x) => s + x.len, 0) + (d >= today() ? pgLeft : 0);
   return { pct, label, capMins, loadMins, why: why.map(x => x[1]), suggestLow: pct <= 70 };
 }
@@ -238,16 +304,35 @@ function snap(ds) {
   const S0 = ds.map(x => [x, S.days[x] ? JSON.parse(JSON.stringify(S.days[x])) : null]);
   return () => { for (const [x, v] of S0) { S.days[x] = v || { t: 0, mode: S.settings.mode, c: {} }; stampDay(x); } commit(); toast('Put back as it was'); };
 }
-// Give one thing a time on day d: a to-do gets the day's time; a PG27 item is pinned as a to-do.
+// Give one thing a time on day d: clears any Inbox flag and sets its time cleanly without duplicating PG27 items.
 function place(d, x, at) {
   const r = day(d); r.c ||= {};
-  if (x.pgk) addTask(d, x.name, x.len, 'study', { at: toHM(at % 1440), pg: x.pgk });
-  else r.c[`l:${x.key}`] = toHM(at % 1440);
+  const hmStr = toHM(at % 1440);
+  delete r.c[`ib:${x.key}`];
+  if (x.fromDay && x.fromDay !== d) {
+    const r0 = day(x.fromDay); r0.c ||= {};
+    delete r0.c[`ib:${x.key}`];
+    stampDay(x.fromDay);
+    if (x.key.startsWith('t:')) {
+      const mv = moveTask(x.fromDay, x.key.slice(2), d);
+      if (mv) { mv.at = hmStr; delete mv.when; delete r.c[`l:${x.key}`]; return; }
+    } else if (x.pgk) {
+      addTask(d, x.name, x.len, 'study', { at: hmStr, pg: x.pgk });
+      return;
+    }
+  }
+  if (x.key.startsWith('t:')) {
+    const it = (r.tasks || []).find(y => `t:${y.id}` === x.key);
+    if (it) { it.at = hmStr; delete it.when; delete r.c[`l:${x.key}`]; } else r.c[`l:${x.key}`] = hmStr;
+  } else {
+    r.c[`l:${x.key}`] = hmStr;
+  }
 }
 // Off to the next day: a one-off moves (same id, history and all) and waits for the morning; a
 // repeat is skipped today; a PG27 item comes along as a study to-do.
 function later(d, x) {
   const r = day(d), nx = addDays(d, 1); r.c ||= {};
+  delete r.c[`ib:${x.key}`];
   if (x.key.startsWith('t:')) { const t = moveTask(d, x.key.slice(2), nx); if (t) { delete t.at; t.when = 'wake'; t.moves = (t.moves || 0) + 1; } }
   else if (x.pgk) { r.c[`x:${x.key}`] = 1; addTask(nx, x.name, x.len, 'study', { when: 'wake' }); }
   else r.c[`x:${x.key}`] = 1;
@@ -289,11 +374,18 @@ function slotView() {
   const s = slotFor; if (!s) return '';
   const x = inboxOf(s.d).find(y => y.key === s.key); if (!x) return '<p class="lead">Already placed.</p>';
   const G = freeGaps(s.d, 5), fit = G.filter(([a, b]) => b - a >= need(x)), small = G.filter(([a, b]) => b - a < need(x));
-  return `<div class="px-sh"><h3>${h(x.icon)} ${h(x.name)}</h3><p class="lead">${dur(x.len)}${x.pg && sprints(x.len) ? ` · ${sprints(x.len)}` : ''}${x.star ? ' · ★ important' : ''}. Pick a free gap ${dayLab(s.d)}.</p>
+  const best = fit[0] || G[0];
+  const defT = toHM((best ? best[0] : startOf(s.d)) % 1440);
+  return `<div class="px-sh"><h3>${h(x.icon)} ${h(x.name)}</h3><p class="lead">${dur(x.len)}${x.pg && sprints(x.len) ? ` · ${sprints(x.len)}` : ''}${x.star ? ' · ★ important' : ''}. Place back on Flow ${dayLab(s.d)}.</p>
+    <div class="px-btns" style="margin-bottom:10px">
+      ${best ? `<button class="btn primary" data-act="px-slotat" data-at="${best[0]}">⚡ Next free gap (${hm(best[0])})</button>` : ''}
+      <label class="btn tpick">🕐 Pick exact time<input type="time" data-ch="px-slot-time" value="${defT}" aria-label="Pick exact time"></label>
+      <button class="btn" data-act="px-slot-grp">📦 Add to group</button>
+    </div>
     <div class="lbl">Free gaps</div>
     ${fit.length ? `<div class="px-gaps">${fit.map(g => `<button class="px-g num" data-act="px-slotat" data-at="${g[0]}">${gapTxt(g)}</button>`).join('')}</div>` : `<p class="hint">No gap ${dayLab(s.d)} is ${dur(need(x))} long${small.length ? `; the biggest is ${dur(Math.max(...small.map(([a, b]) => b - a)))}` : ''}.</p>`}
     ${small.length && fit.length ? `<p class="faint small">${plural(small.length, 'smaller gap')} skipped.</p>` : ''}
-    <div class="px-btns">${s.d === today() ? `<button class="btn primary" data-act="px-now">▶ Start now</button>` : ''}<button class="btn" data-act="px-tmr">→ Move to ${dayLab(addDays(s.d, 1))}</button></div>
+    <div class="px-btns">${s.d === today() ? `<button class="btn" data-act="px-now">▶ Start now</button>` : ''}<button class="btn" data-act="px-tmr">→ Move to ${dayLab(addDays(s.d, 1))}</button></div>
   </div>`;
 }
 export function openSlot(d, key) { slotFor = { d, key }; openSheet(slotView, { cls: 'px-sheet', onClose: () => { slotFor = null; } }); }
@@ -302,6 +394,17 @@ ACT['px-slotat'] = el => {
   const s = slotFor, x = s && inboxOf(s.d).find(y => y.key === s.key); if (!x) return;
   const undo = snap([s.d]); place(s.d, x, +el.dataset.at); stampDay(s.d); closeSheet(); haptic(2); commit();
   toast(`${x.name} · ${hm(+el.dataset.at)}`, undo);
+};
+CHANGE['px-slot-time'] = el => {
+  const s = slotFor, x = s && inboxOf(s.d).find(y => y.key === s.key); if (!x || !el.value) return;
+  const at = slot(toMin(el.value)); if (at == null) return;
+  const undo = snap([s.d]); place(s.d, x, at); stampDay(s.d); closeSheet(); haptic(2); commit();
+  toast(`${x.name} · ${hm(at % 1440)}`, undo);
+};
+ACT['px-slot-grp'] = () => {
+  const s = slotFor; if (!s) return;
+  closeSheet();
+  setTimeout(() => import('./groups.js').then(m => m.openAddToGroup(s.d, s.key)), 220);
 };
 ACT['px-now'] = el => { const s = slotFor; if (!s) return; closeSheet(); ACT['tk-go']?.({ dataset: { k: s.key } }, el); };
 ACT['px-tmr'] = () => {
@@ -313,9 +416,11 @@ ACT['px-tmr'] = () => {
 function gapView() {
   const g = gapFor; if (!g) return '';
   const len = g.b - g.a, I = inboxOf(g.d), fit = I.filter(x => need(x) <= len), rest = I.filter(x => need(x) > len);
+  const canLog = g.d < today() || (g.d === today() && g.a < nowMin());
   const it = (x, ok) => `<button class="px-r${ok ? '' : ' dim'}" data-act="px-gapput" data-k="${h(x.key)}"${ok ? '' : ' disabled'}><span class="em">${h(x.icon)}</span><span class="grow"><b>${x.star ? '★ ' : ''}${h(x.name)}</b><small>${dur(x.len)}${ok ? '' : ' · too long for this gap'}</small></span><span class="px-t">${ok ? '＋' : ''}</span></button>`;
   return `<div class="px-sh"><h3>${dur(len)} free</h3><p class="lead num">${hm(g.a)}–${hm(g.b)} ${dayLab(g.d)}</p>
     ${I.length ? `<div class="lbl">Slot from Inbox</div><div class="px-list">${fit.map(x => it(x, 1)).join('')}${rest.slice(0, 4).map(x => it(x, 0)).join('')}</div>` : '<p class="hint">Your Inbox is empty: nothing waiting for a time.</p>'}
+    ${canLog ? `<button class="btn block" style="margin-bottom:8px" data-act="px-gaplog">⏱ Log what you did here</button>` : ''}
     <button class="btn primary block" data-act="px-gapnew">＋ New task at ${hm(g.a)}</button>
   </div>`;
 }
@@ -325,6 +430,10 @@ ACT['px-gapput'] = el => {
   const g = gapFor, x = g && inboxOf(g.d).find(y => y.key === el.dataset.k); if (!x) return;
   const at = up5(g.a), undo = snap([g.d]); place(g.d, x, at); stampDay(g.d); closeSheet(); haptic(2); commit();
   toast(`${x.name} · ${hm(at)}`, undo);
+};
+ACT['px-gaplog'] = () => {
+  const g = gapFor; if (!g) return; closeSheet();
+  setTimeout(() => import('./views/map.js').then(m => m.openGapLog(g.d, g.a, g.b)), 60);
 };
 ACT['px-gapnew'] = () => {
   const g = gapFor; if (!g) return; closeSheet();
@@ -342,18 +451,22 @@ export function energyStrip(d, { compact = false } = {}) {
   if (d < today()) return '';
   const E = energyBudget(d), mode = modeOf(d), over = E.loadMins > E.capMins + 10;
   const w = Math.round(Math.min(100, E.capMins ? E.loadMins / E.capMins * 100 : 0));
-  const pill = E.suggestLow && mode !== 'low' ? `<button class="pill px-pd" data-act="px-mode" data-v="low" data-d="${d}">🔋 Switch to Post-Duty Mode</button>`
-    : mode === 'low' ? `<button class="pill px-fb" data-act="px-mode" data-v="full" data-d="${d}" aria-label="Post-Duty mode is on. Switch back to Full-Build">⚡ Switch to Full-Build</button>` : '';
-  if (compact) return `<span class="px-badge${E.pct < 75 ? ' low' : ''} num" data-key="px-badge" title="${h(E.why.join(', '))}">⚡ ${energyText(E)}</span>`;
-  return `<div class="px-energy${over ? ' over' : ''}" data-key="px-en"><div class="px-et"><b class="num">⚡ ${energyText(E)}</b><span class="num">${dur(E.loadMins)} scheduled · ${dur(E.capMins)} realistic</span></div>
+  const recMode = E.suggestLow ? 'low' : 'full';
+  const showSwitch = recMode !== mode;
+  const pill = !showSwitch ? ''
+    : mode === 'low' ? `<button class="pill px-fb" data-act="px-mode" data-v="full" data-d="${d}" aria-label="Post-Duty mode is on. Switch back to Full-Build">⚡ Switch to Full-Build</button>`
+    : `<button class="pill px-pd" data-act="px-mode" data-v="low" data-d="${d}">🔋 Switch to Post-Duty Mode</button>`;
+  const headTxt = mode === 'low' ? `🔋 Low-Battery · ${E.pct}% capacity` : `⚡ ${energyText(E)}`;
+  if (compact) return `<span class="px-badge${E.pct < 75 || mode === 'low' ? ' low' : ''} num" data-key="px-badge" title="${h(E.why.join(', '))}">${headTxt}</span>`;
+  return `<div class="px-energy${over ? ' over' : ''}" data-key="px-en"><div class="px-et"><b class="num">${headTxt}</b><span class="num">${dur(E.loadMins)} scheduled · ${dur(E.capMins)} realistic</span></div>
     <i class="px-eb"><i style="width:${w}%"></i></i>${E.why.length ? `<small class="faint">${h(E.why.join(' · '))}</small>` : ''}${pill ? `<div class="px-ep">${pill}</div>` : ''}</div>`;
 }
-// Flow's Structured Pro bar: the Replan pill and the Day draft button.
+// Flow's Structured Pro bar: only shown when a replan is actually needed.
 export function proBar(d) {
-  const T = today(), need0 = d === T ? replanNeed(d) : null, canDraft = d === T || d === addDays(T, 1);
-  if (!need0 && !canDraft) return '';
-  const why = need0 ? [need0.late ? `${need0.late} late` : '', need0.over ? `${need0.over} won't fit` : ''].filter(Boolean).join(' · ') : '';
-  return `<div class="px-bar" data-key="px-bar">${need0 ? `<button class="pill px-pill" data-act="px-open" data-d="${d}">↻ Replan <small>${why}</small></button>` : ''}${canDraft ? `<button class="pill px-dr" data-act="px-draft" data-d="${d}">✨ Draft day</button>` : ''}</div>`;
+  const T = today(), need0 = d === T ? replanNeed(d) : null;
+  if (!need0) return '';
+  const why = [need0.late ? `${need0.late} late` : '', need0.over ? `${need0.over} won't fit` : ''].filter(Boolean).join(' · ');
+  return `<div class="px-bar" data-key="px-bar"><button class="pill px-pill" data-act="px-open" data-d="${d}">↻ Replan <small>${why}</small></button></div>`;
 }
 // Today: a banner when the rest of the day needs a replan; a Draft button with 2+ unplaced things.
 export function todayPro(d) {
@@ -361,5 +474,5 @@ export function todayPro(d) {
   const n = replanNeed(d), inbox = inboxOf(d).length;
   const ban = n ? `<button class="px-ban" data-key="px-ban" data-act="px-open" data-d="${d}"><span class="em">↻</span><span class="grow"><b>${n.over ? 'Overplanned' : 'Running behind'}</b><small>${[n.late ? `${plural(n.late, 'thing')} slipped by` : '', n.over ? `${n.over} won't fit before lights out` : ''].filter(Boolean).join(' · ')}</small></span><span class="pill px-pill">Replan</span></button>` : '';
   const dr = inbox >= 2 ? `<button class="pill px-dr" data-act="px-draft" data-d="${d}">✨ Draft day <small>${inbox} unplaced</small></button>` : '';
-  return ban || dr ? `<div class="px-today" data-key="px-today">${ban}<div class="px-tb">${energyStrip(d, { compact: true })}${dr}</div></div>` : '';
+  return ban || dr ? `<div class="px-today" data-key="px-today">${ban}${dr ? `<div class="px-tb">${dr}</div>` : ''}</div>` : '';
 }

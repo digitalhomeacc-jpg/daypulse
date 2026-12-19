@@ -31,6 +31,7 @@ import { autoStart, autoTicks, applyPgTicks } from './tasks.js';
 import { ckBlocks } from './checkin.js';
 import './views/plan.js';
 import './views/ideal.js';
+import './views/playbooks.js';
 import './menu.js';
 import './focus.js';
 import './templates.js';
