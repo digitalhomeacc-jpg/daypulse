@@ -5,7 +5,7 @@ import { slot, nowMin, S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress, nextOf, priOf, baseWeightOf } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress, nextOf, priOf, baseWeightOf, impactBarHtml } from './tasks.js';
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
@@ -79,6 +79,7 @@ function view() {
     : '';
   return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
+    ${impactBarHtml(d, t)}
     ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
     ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
     ${lenOn ? `<div class="tm-lenrow" data-key="tm-len"><span class="tm-ll">${t.kind === 'repeat' ? 'Length' : t.kind === 'plan' ? 'Planned' : 'Usually'}</span><div class="chips scroll tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${n % 60 ? dur(n) : `${n / 60}h`}</button>`).join('')}<label class="chip mins${custom ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${custom ? est : ''}" placeholder="Custom" aria-label="Custom length in minutes">${custom ? ' min' : ''}</label></div></div>` : ''}

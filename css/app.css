@@ -2804,6 +2804,52 @@ button.grp-it:active, button.td-grp-chip:active {
 }
 .slot-pill b { color: var(--text); font-weight: 650; }
 
+/* ---------- Live Bat & PG27 Impact Bar ---------- */
+.imp-card {
+  margin: 0 0 12px; padding: 10px 12px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(229, 184, 75, .09), rgba(16, 18, 24, .92));
+  border: 1px solid rgba(229, 184, 75, .24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.imp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.imp-top b { color: var(--text); font-weight: 650; }
+.imp-pill {
+  flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  color: #F6D365; background: rgba(229, 184, 75, .18); border: 1px solid rgba(229, 184, 75, .36);
+}
+.imp-bar {
+  position: relative; height: 6px; margin-top: 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, .07); overflow: hidden;
+}
+.imp-cur {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  background: linear-gradient(90deg, #D9A73A, #E5B84B); border-radius: 999px;
+}
+.imp-gain {
+  position: absolute; top: 0; bottom: 0;
+  background: rgba(246, 211, 101, .45); box-shadow: 0 0 10px rgba(246, 211, 101, .65);
+  border-radius: 0 999px 999px 0;
+}
+.imp-sub { margin-top: 6px; font-size: 11.5px; color: var(--accent); font-weight: 500; }
+.bb-top .row { min-height: 46px; gap: 8px; }
+.bb-top .btn.sm { min-width: 34px; padding: 0 8px; }
+
+/* ---------- Life Playbooks ---------- */
+.pb-tabs { margin: 0 0 14px; }
+.pb-stats { display: grid; gap: 10px; }
+.pb-stat-h { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+.pb-stat-h b { font-weight: 650; }
+.pb-stat-h span { color: var(--muted); font-size: 12px; }
+.pb-empty { margin: 0; padding: 14px; font-size: 13px; color: var(--muted); text-align: center; }
+.pb-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pb-badge {
+  font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08); color: var(--muted);
+}
+.pb-badge.gold { color: #F6D365; background: rgba(229, 184, 75, .14); border-color: rgba(229, 184, 75, .3); }
+.pb-badge.teal { color: var(--accent); background: rgba(76, 201, 192, .12); border-color: rgba(76, 201, 192, .28); }
+
+
 
 
 

@@ -3,7 +3,7 @@ import { lightsOutFor } from '../ideal.js';
 import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, ii, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
-import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow } from '../tasks.js';
+import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow, weightOf, impactOf, taskIcon } from '../tasks.js';
 import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -77,18 +77,35 @@ function greet(d) {
 }
 const fmtW = x => Number.isInteger(x) ? String(x) : x.toFixed(1);
 ACT['bat-break'] = () => openSheet(() => {
-  const P = dayParts(today());
+  const d = today(), P = dayParts(d);
   const wlbl = (n, b, wt) => {
     if (!b || wt == null) return n;
     if (n === 'PG27' && Math.abs(wt - b * 3) < 0.01) return `${n} ×3`;
     if (n === 'The Floor' && Math.abs(wt - b) < 0.01) return `${n} ×1`;
     return `${n} (${fmtW(wt)} wt)`;
   };
+  const top3 = tasksOn(d)
+    .filter(t => ['plan', 'repeat', 'pg', 'floor'].includes(t.kind) && !isDone(d, t.key) && !chk(d, `x:${t.key}`))
+    .map(t => ({ t, w: weightOf(t, d), imp: impactOf(d, t) }))
+    .filter(x => x.imp)
+    .sort((a, b) => b.w - a.w || (b.imp.gainBat - a.imp.gainBat))
+    .slice(0, 3);
+  const topHtml = top3.length
+    ? `<div class="lbl" style="margin-top:14px">Biggest Bat boosts left</div>
+      <div class="card flush bb-top">${top3.map(({ t, imp }) => `<div class="row"><span class="em">${h(taskIcon(t))}</span><span class="grow"><div class="t">${h(t.name)}</div></span><span class="imp-pill num">+${imp.gainBat}% Bat</span><button class="btn sm primary" data-act="bat-go" data-k="${h(t.key)}" data-kind="${t.kind}" aria-label="Start ${h(t.name)}">▶</button></div>`).join('')}</div>`
+    : '';
   return `<h3 class="bb-h">${ICON.target} Today, all of it</h3><p class="lead num">${P.dn} of ${P.all} done · ${fmtW(P.wdn)}/${fmtW(P.wall)} wt · <b>${P.pct}% complete</b></p>
     <div class="card flush bb-list">${P.parts.map(([n, a, b, wd, wt]) => `<div class="row"><span class="grow"><div class="t">${wlbl(n, b, wt)}</div></span><span class="num bb-v">${a}/${b}</span><i class="bb-bar"><i style="width:${wt ? Math.round(wd / wt * 100) : (b ? Math.round(a / b * 100) : 0)}%"></i></i></div>`).join('')}</div>
+    ${topHtml}
     <p class="hint">Bat fills by priority weight: PG27 & Study ×3 · Gym & health ×2 · Other & Floor ×1 · Low ×0.5.</p>
     <button class="btn block" data-act="bat-close">Close</button>`;
 }, { cls: 'bb-sheet' });
+ACT['bat-go'] = el => {
+  const k = el.dataset.k, kind = el.dataset.kind;
+  closeSheet();
+  if (kind === 'floor') ACT.floor?.({ dataset: { id: k.slice(2), d: today() } });
+  else ACT['tk-play']?.({ dataset: { k } });
+};
 ACT['bat-close'] = () => closeSheet();
 export const MOODS = [[1, '😩'], [2, '😔'], [3, '😐'], [4, '🙂'], [5, '🔥']];
 export const COACH = {

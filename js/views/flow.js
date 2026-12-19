@@ -7,7 +7,7 @@ import { CHECK, haptic, toast, openSheet, closeSheet, refreshSheet, ICON, ii } f
 import { SCREENS, replace, push, current } from '../nav.js';
 import { ACT, CHANGE, app, commit } from '../act.js';
 import { note, related } from './kit.js';
-import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
+import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt, impactBarHtml } from '../tasks.js';
 import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress } from '../player.js';
@@ -402,7 +402,9 @@ function pgSheetCur() {
 function pgSheetView() {
   const c = pgSheetCur(); if (!c) return '';
   const { d, it, at, len, key } = c, end = at != null ? at + len : null;
+  const tObj = taskBy(d, key) || { key, kind: 'pg', it, name: it.t, est: len };
   return `<div class="tm-h"><span class="tm-ic">${PGI[it.kind] || '📚'}</span><div class="grow"><h3>${h(it.t || 'Study')}</h3><p class="sh-sub num">${dayWord(d)} · ${at != null ? `${hm(at)}–${hm(end % 1440)}` : 'Unscheduled'} · ${dur(len)}${it.s ? ` · ${h(it.s)}` : ''} · PG27</p></div></div>
+    ${impactBarHtml(d, tObj)}
     <div class="lbl bl-lbl"><span>Schedule</span></div>
     <div class="card flush tm-list">
       <div class="row bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">${at != null ? `Starts ${hm(at)}` : 'No time set'}</div></span>

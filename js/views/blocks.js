@@ -8,7 +8,7 @@ import { playSfx } from '../sfx.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, INPUT, commit, app, later } from '../act.js';
 import { card, sec, stats, note, related, bars, days, pct } from './kit.js';
-import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, stopTask, laterTo, liveTask, taskBy, runner, addTask, dropTask, timerOf, recalcTaskMins, stepSkipKey } from '../tasks.js';
+import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, stopTask, laterTo, liveTask, taskBy, runner, addTask, dropTask, timerOf, recalcTaskMins, stepSkipKey, impactBarHtml } from '../tasks.js';
 // A timer that started by itself at the block's time isn't proof you started: it counts once you
 // confirm it (or tick the task).
 import { dayPlan } from '../pva.js';
@@ -273,7 +273,7 @@ function sheet() {
     <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Edit task / repeat settings</div></span><span class="faint">›</span></button>
   </div>${d >= T ? `<details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, Math.max(10, x.est || 30), 'bl-slot', k)}</details>` : ''}`;
 
-  return `${headerHtml}${primHtml}${stepsHtml}${statusHtml}${sessionsHtml}${schedHtml}`;
+  return `${headerHtml}${primHtml}${impactBarHtml(d, t)}${stepsHtml}${statusHtml}${sessionsHtml}${schedHtml}`;
 }
 
 const openBlock = (d, key, asking = false) => {

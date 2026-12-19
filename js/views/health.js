@@ -174,6 +174,9 @@ function moreDrawerView() {
   const nav = (id, ic, t, s = '', p = null) => `<button type="button" class="row" data-act="body-go" data-id="${id}"${p ? ` data-p="${h(JSON.stringify(p))}"` : ''}><span class="em">${ic}</span><span class="grow"><div class="t">${h(t)}</div>${s ? `<div class="s">${h(s)}</div>` : ''}</span><span class="faint">${ICON.chev}</span></button>`;
   const sh = (v, ic, t, s = '') => `<button type="button" class="row" data-act="body-sheet" data-v="${v}"><span class="em">${ic}</span><span class="grow"><div class="t">${h(t)}</div>${s ? `<div class="s">${h(s)}</div>` : ''}</span><span class="faint">${ICON.chev}</span></button>`;
   return `<div class="shead"><h3>More</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
+  <div class="card flush" style="margin-bottom:12px">
+    ${nav('playbooks', '📋', 'Life Playbooks', 'Study, Food, Gym, Duty & Life plans')}
+  </div>
   <div class="lbl">Progress & Review</div>
   <div class="card flush">
     ${nav('year', '📅', 'Your year', 'Every day\'s score & best study hour')}

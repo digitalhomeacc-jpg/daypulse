@@ -157,6 +157,7 @@ export function parseAction(raw) {
 
 /* ---------- Instant Search Groups ---------- */
 const BODY_SCREENS = [
+  ['playbooks', 'Life Playbooks', 'Detailed plans for Study, Food, Gym, Sleep & Life', ICON.target],
   ['flow', 'Flow timeline', '24h blocks, routines, free gaps', ICON.map],
   ['ideal', 'Sleep & Ideal Day', 'Everyday lights out, wake time & shutdown', ICON.moon],
   ['map', '24h Map & Gaps', 'Total time spent today & unmapped gaps', ICON.map],

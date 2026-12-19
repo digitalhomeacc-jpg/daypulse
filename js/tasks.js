@@ -141,6 +141,36 @@ export function dayParts(d = today()) {
   const pct = !wall ? 0 : dn >= all ? 100 : Math.min(99, Math.round(wdn / wall * 100));
   return { parts, dn, all, wdn, wall, pct };
 }
+// Projected Bat emblem & PG27 gain when completing an open item on today or a future day.
+export function impactOf(d, t) {
+  if (!t || d < today() || isDone(d, t.key)) return null;
+  const P = dayParts(d), w = weightOf(t, d);
+  const nextPct = P.wall ? Math.min(100, Math.round((P.wdn + w) / P.wall * 100)) : P.pct;
+  const gainBat = Math.max(0, nextPct - P.pct);
+  const isPg = t.kind === 'pg' || !!t.it?.pg || timerOf(t.it)?.id === 'study';
+  const pgPart = P.parts.find(p => p[0] === 'PG27');
+  const doneG = pgPart ? pgPart[1] : 0, allG = pgPart ? pgPart[2] : 0;
+  const est = Math.round(+(t.est || t.it?.m || t.pg?.m || 0));
+  return { w, pct: P.pct, nextPct, gainBat, isPg, doneG, allG, est };
+}
+export function impactBarHtml(d, t) {
+  const x = impactOf(d, t); if (!x) return '';
+  const sub = x.isPg
+    ? (x.allG > 0
+      ? `📚 PG27 today ${x.doneG}/${x.allG} → ${Math.min(x.allG, x.doneG + 1)}/${x.allG}${x.est ? ` · +${dur(x.est)} study` : ''}`
+      : (x.est ? `📚 +${dur(x.est)} study toward weekly goal` : ''))
+    : '';
+  return `<div class="imp-card" data-key="imp">
+    <div class="imp-top">
+      <span>If you do this · 🦇 Bat <b class="num">${x.pct}% → ${x.nextPct}%</b></span>
+      <span class="imp-pill num">+${x.gainBat}%</span>
+    </div>
+    <div class="imp-bar" role="progressbar" aria-valuenow="${x.nextPct}" aria-valuemin="0" aria-valuemax="100">
+      <i class="imp-cur" style="width:${x.pct}%"></i><i class="imp-gain" style="left:${x.pct}%;width:${x.gainBat}%"></i>
+    </div>
+    ${sub ? `<div class="imp-sub num">${sub}</div>` : ''}
+  </div>`;
+}
 export function tasksOn(d) {
   const r = peekDay(d), out = [];
   const rs = repeats().map(rp => ({ rp, due: dueOn(rp, d) })).filter(x => x.due).sort((a, b) => (a.rp.at || '99') < (b.rp.at || '99') ? -1 : 1);
