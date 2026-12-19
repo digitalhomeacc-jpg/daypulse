@@ -2906,3 +2906,50 @@ button.grp-it:active, button.td-grp-chip:active {
 .bed-ask .ba-c { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .bed-ask .ba-c::-webkit-scrollbar { display: none; }
 .bed-ask .ba-c .chip { flex: none; min-height: 34px; white-space: nowrap; }
+
+/* Life Playbooks: live cockpit + rules */
+.pb-ch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.pb-mode { font-size: 12px; font-weight: 650; color: var(--accent); }
+.pb-edit-t { margin-left: auto; border: 1px solid var(--line, rgba(255,255,255,.14)); background: none; color: var(--muted); font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+.pb-eq { margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.pb-eq b { color: var(--text, #fff); }
+.pb-badge.warn { color: #ffb4a8; background: rgba(255, 99, 71, .12); border-color: rgba(255, 99, 71, .3); }
+.pb-btns { display: flex; gap: 8px; margin: 0 0 14px; }
+.pb-btns .grow { flex: 1; }
+.pb-audit { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.pb-mus, .pb-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.pb-mu, .pb-cell { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 12px; background: rgba(255, 255, 255, .05); border: 1px solid transparent; }
+.pb-mu b, .pb-cell b { font-size: 16px; }
+.pb-mu b small { font-size: 11px; color: var(--muted); font-weight: 500; }
+.pb-mu span, .pb-cell span { font-size: 11px; color: var(--muted); }
+.pb-mu.under { border-color: rgba(229, 184, 75, .4); }
+.pb-cell b.warn { color: #ffb4a8; }
+.pb-rules { overflow: hidden; }
+.pb-r { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-bottom: 1px solid var(--line, rgba(255,255,255,.07)); min-width: 0; }
+.pb-r:last-child { border-bottom: 0; }
+.pb-ck { flex: none; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--muted); background: none; color: #06201d; font-size: 14px; font-weight: 800; line-height: 1; padding: 0; }
+.pb-ck.on { background: var(--accent); border-color: var(--accent); }
+.pb-ring { flex: none; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%; background: conic-gradient(var(--accent) var(--p), rgba(255, 255, 255, .12) 0); -webkit-mask: radial-gradient(circle 8px at center, transparent 98%, #000 100%); mask: radial-gradient(circle 8px at center, transparent 98%, #000 100%); }
+.pb-ring.on { background: var(--accent); }
+.pb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+.pb-main .t { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.pb-main .s { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.pb-when { font-size: 12px; color: var(--muted); }
+.pb-bd { font-size: 11.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .07); }
+.pb-bd.live { background: rgba(76, 201, 192, .2); color: var(--accent); }
+.pb-bd.soon { background: rgba(229, 184, 75, .16); color: #F6D365; }
+.pb-bd.done { background: rgba(76, 201, 192, .12); color: var(--accent); }
+.pb-bd.behind, .pb-bd.over { background: rgba(255, 99, 71, .14); color: #ffb4a8; }
+.pb-r.s-done .t { opacity: .55; text-decoration: line-through; }
+.pb-acts { flex: none; display: flex; flex-direction: column; gap: 5px; }
+.pb-pill { border: 1px solid var(--line, rgba(255,255,255,.16)); background: none; color: var(--muted); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.pb-pill.on { color: var(--accent); border-color: rgba(76, 201, 192, .4); }
+.pb-inact { border-top: 1px solid var(--line, rgba(255,255,255,.07)); }
+.pb-inact summary { padding: 11px 14px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.pb-starter { padding: 0 14px 14px; text-align: center; }
+.pb-sx { border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 14px; margin: 0 0 10px; padding: 0 12px 12px; }
+.pb-sx summary { padding: 12px 0; font-weight: 650; font-size: 14px; cursor: pointer; }
+.pb-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.pb-g5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pb-g3 .field { margin: 0; min-width: 0; }
+.pb-g3 .in { width: 100%; min-width: 0; }
