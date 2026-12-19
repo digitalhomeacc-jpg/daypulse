@@ -203,9 +203,16 @@ function glance(t) {
       const ok = isDone(t, x.key), live = lt?.key === x.key && lt.d === t, s0 = ok || live ? startOf(t, x.key) : null, dt = ok && !s0 ? doneAt(t, x.key) : null;
       /* A time before 4 am is the end of the day (the 00:30 night routine is tonight's, not last night's). */
       let a = slot(mm(at)), len = m;
+      const took = ok || live ? tookOf(t, x.key) : 0;
       const sm = s0 ? slot(minIn(t, s0)) : null, dm = dt ? minIn(t, dt) : null;
-      if (sm != null && Math.abs(sm - a) > 10) { a = sm; len = Math.max(m, Math.round(tookOf(t, x.key) || 0)); }
-      else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) a = Math.max(0, slot(dm) - Math.round(m));
+      if (ok && took > 0) {
+        if (sm != null && Math.abs(sm - a) > 10) a = sm;
+        len = Math.max(1, Math.round(took));
+      } else if (sm != null && Math.abs(sm - a) > 10) {
+        a = sm; len = Math.max(m, Math.round(took || 0));
+      } else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) {
+        a = Math.max(0, slot(dm) - Math.round(m));
+      }
       m = len;
       const isPg = x.kind === 'pg' || (x.kind === 'plan' && x.it.pg);
       const ms = r?.c?.[`v:${x.key}`] === 'miss' && nowMin() >= a ? 1 : 0;
@@ -230,6 +237,23 @@ function glance(t) {
     const ds = DM.length ? DM.map(([a, e, live]) => [minOfDay(a), minOfDay(a) + Math.round((e - a) / 6e4), live]) : (pgDay(t)?.duty?.segs || pgDay(t)?.planned?.segs || []).map(([a, b]) => [a, b, false]);
     const att = pgDay(t)?.att, offDuty = !DM.length && (att === 'missed' || att === 'leave');
     for (const [a, b, live] of ds) { const end = live && pb != null && pb > b ? pb : b; rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, end - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(offDuty ? { ms: 1 } : {}), ...(live ? { ra: DB.find(b => b.b == null).a } : {}) }); }
+    // Live & completed unscheduled moments today (merged within 5 min).
+    const MB = S.blocks.filter(b => dayOf(b.a) === t && !b.task && b.c !== 'duty' && b.c !== 'screen' && b.c !== 'sleep' && moment(b.c) && !moment(b.c).vault).sort((p, q) => p.a - q.a);
+    const MM = [];
+    for (const b of MB) {
+      const e = b.b ?? now, live = b.b == null;
+      let prev = null;
+      for (let i = MM.length - 1; i >= 0; i--) { if (MM[i].c === b.c && b.a - MM[i].e < 5 * 6e4) { prev = MM[i]; break; } }
+      if (prev) { prev.e = Math.max(prev.e, e); prev.live = prev.live || live; if (live) prev.ra = b.a; }
+      else MM.push({ c: b.c, a: b.a, e, live, ra: live ? b.a : 0 });
+    }
+    for (const mb of MM) {
+      const durM = Math.max(1, Math.round((mb.e - mb.a) / 6e4));
+      if (!mb.live && durM < 10) continue;
+      const mom = moment(mb.c), name = showName(mom), a = slot(minIn(t, mb.a));
+      if (rows.some(y => y.n === name && Math.max(y.a, a) < Math.min(y.a + y.m, a + durM))) continue;
+      rows.push({ k: `mom:${mb.c}:${a}`, i: mom.icon || '⏱️', n: name, a, m: durM, ok: mb.live ? 0 : 1, ty: 'm', run: mb.live ? 1 : 0, ...(mb.live ? { ra: mb.ra || mb.a } : {}) });
+    }
     // Untimed open PG27 tasks (lectures, revisions, mistakes): placed into remaining free gaps so the evening never looks empty.
     let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
     const untimedPg = [];
@@ -279,7 +303,7 @@ function glance(t) {
         rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: placedAt, m: len, ok: 0, ty: 'pg', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, pk: pgFocusKind(x.pg), un: 1 });
       }
     }
-    return rows.sort((x, y) => x.a - y.a).slice(0, 24);
+    return rows.sort((x, y) => x.a - y.a).slice(0, 30);
   });
   // The end of today for the Timeline's "left" and "free": lights out from the ideal day, else
   // half an hour after Shutdown, else 11:30 pm. In ms, with the day's midnight as the rows' base.

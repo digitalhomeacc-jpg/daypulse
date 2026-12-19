@@ -203,7 +203,17 @@ export function widgetRoutines(d = today()) {
   return tasksOn(d).filter(t => isRoutine(t) && !timerOf(t.it)?.vault).map(t => {
     const st = routineSteps(d, t), at = atOf(d, t);
     const ms = r?.c?.[`v:${t.key}`] === 'miss' && at != null && M >= at ? 1 : 0;
-    return { k: t.key, n: t.name, i: t.it.icon || '🔁', at, ok: isDone(d, t.key) ? 1 : 0, ...(ms ? { ms: 1 } : {}), s: st.map(x => ({ n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), ok: stepDone(d, x) ? 1 : 0 })) };
+    const tBlks = S.blocks.filter(b => b.task === t.key && dayOf(b.a) === d);
+    return {
+      k: t.key, n: t.name, i: t.it.icon || '🔁', at, ok: isDone(d, t.key) ? 1 : 0, ...(ms ? { ms: 1 } : {}),
+      s: st.map(x => {
+        const done = stepDone(d, x), sid = stepIdOf(x);
+        const blks = done ? tBlks.filter(b => b.step === sid).sort((a, b) => a.a - b.a) : [];
+        const sa = blks.length ? slot(minIn(d, blks[0].a)) : null;
+        const dm = blks.length ? Math.max(1, Math.round(blks.reduce((acc, b) => acc + ((b.b ?? Date.now()) - b.a), 0) / 6e4)) : null;
+        return { n: x.n, i: x.icon || '•', m: Math.round(+x.min || 0), ok: done ? 1 : 0, ...(sa != null ? { sa } : {}), ...(dm != null ? { dm } : {}) };
+      })
+    };
   });
 }
 // The one playing: each step with how it went, the current one, and when it started.
