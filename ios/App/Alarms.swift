@@ -61,6 +61,12 @@ enum Alarms {
     /// The notification id carries the minute it's set for: a moved to-do replaces its old reminder.
     static func nid(_ k: String, _ ms: Double) -> String { "dm|\(k)|@\(Int(ms / 60_000))" }
     static func wakeID(_ d: Date) -> String { "wake|\(Int(d.timeIntervalSince1970 * 1000))" }
+    /// The title DayPulse gave this wake alarm ("Wake up (1/3)", "Wake up · Final"), else "Wake up".
+    static func wakeTitle(_ d: Date) -> String {
+        let ms = d.timeIntervalSince1970 * 1000
+        let t = Store.snap("dp")["wk"].arr.first { abs(($0["ms"].num ?? -1e18) - ms) < 1000 }?["t"].str
+        return (t?.isEmpty == false ? t : nil) ?? "Wake up"
+    }
 
     static func plan() -> Plan {
         var all: [String: A] = [:]
@@ -83,8 +89,9 @@ enum Alarms {
         // timer); it comes back with the next snapshot once the timer stops.
         if !Store.snap("dp")["run"].isNil, let nx = all.filter({ $0.key.contains("|dp|ck|") && $0.value.ms > now }).min(by: { $0.value.ms < $1.value.ms }) { all.removeValue(forKey: nx.key) }
         // Anything at least 5 s ahead is still set (iOS keeps 64: room for the wake alarms and snoozes).
-        let want = Array(all.filter { $0.value.ms > now + 5_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(55))
+        // Up to 12 wake alarms each hold a notification too, so the rest share what is left of the 64.
         let wakes = upcomingWakes()
+        let want = Array(all.filter { $0.value.ms > now + 5_000 }.sorted { $0.value.ms < $1.value.ms }.prefix(max(20, 58 - wakes.count)))
         var notes: [String: String] = [:]
         // Settings → Ring as alarms: the same reminders also ring through silent mode (iOS 26).
         // Only a true collision (under a minute apart) rings once; the other still sounds as a notification.
@@ -103,7 +110,7 @@ enum Alarms {
             kept.append(r)
         }
         // Wake alarms and snoozes still ahead take the front of AlarmKit's 20 slots.
-        var rings = wakes.map { Ring.Want(id: wakeID($0), ms: $0.timeIntervalSince1970 * 1000, title: "Wake up") }
+        var rings = wakes.map { Ring.Want(id: wakeID($0), ms: $0.timeIntervalSince1970 * 1000, title: wakeTitle($0)) }
         let room = max(0, Ring.cap - Ring.activeSnoozeCount - rings.count)
         for r in kept.dropFirst(room) {
             notes[r.id] = "Past AlarmKit's 20-alarm limit for now: it sounds as a notification, and is armed once nearer ones have rung."
@@ -241,14 +248,14 @@ enum Alarms {
         return out
     }
 
-    /// The next three wake alarms, if it's on: the ideal day's, else the fixed time on the next three
-    /// days. The ideal day on with no times ahead (a skipped day): none, never the old fixed time.
+    /// The next wake alarms (up to 12: several each morning over the next days), if it's on: the ideal day's,
+    /// else the fixed time on the next three days. The ideal day on with no times ahead (a skipped day): none, never the old fixed time.
     /// One cancelled in the inspector is left out.
-    static func upcomingWakes(_ n: Int = 3) -> [Date] {
+    static func upcomingWakes(_ n: Int = 12) -> [Date] {
         guard Prefs.bool("wake.on", false) else { return [] }
         let plan = planWakes()
         let ds: [Date]
-        if !plan.isEmpty { ds = Array(plan.prefix(n)) } else if Store.snap("dp")["wkI"].bool { return [] } else { ds = fixedWakes(n) }
+        if !plan.isEmpty { ds = Array(plan.prefix(n)) } else if Store.snap("dp")["wkI"].bool { return [] } else { ds = fixedWakes(min(n, 3)) }
         let skipped = skips()
         return ds.filter { skipped[wakeID($0)] == nil }
     }
@@ -262,9 +269,9 @@ enum Alarms {
         let reqs = await c.pendingNotificationRequests()
         c.removePendingNotificationRequests(withIdentifiers: reqs.map(\.identifier).filter { $0.hasPrefix("dm|wake") })
         guard Prefs.bool("wake.on", false) else { return }
-        func content(_ body: String) -> UNMutableNotificationContent {
+        func content(_ body: String, _ title: String = "Wake up") -> UNMutableNotificationContent {
             let n = UNMutableNotificationContent()
-            n.title = "Wake up"
+            n.title = title
             n.body = body
             // Always with a sound, even when it also rings as an alarm: the alarm rings on the
             // iPhone only, and this notification is what the Apple Watch plays on your wrist.
@@ -286,13 +293,13 @@ enum Alarms {
                 try? await c.add(UNNotificationRequest(identifier: "dm|wake", content: content(body), trigger: trig))
                 return
             }
-            for (i, w) in wakes.enumerated() {
-                try? await c.add(UNNotificationRequest(identifier: "dm|wake|\(i)|\(Int(w.timeIntervalSince1970))", content: content(body), trigger: trigger(w)))
+            for w in wakes {
+                try? await c.add(UNNotificationRequest(identifier: "dm|wake|\(Int(w.timeIntervalSince1970))", content: content(body, wakeTitle(w)), trigger: trigger(w)))
             }
             return
         }
-        for (i, w) in wakes.enumerated() {
-            try? await c.add(UNNotificationRequest(identifier: "dm|wake|\(i)|\(Int(w.timeIntervalSince1970))", content: content("Your ideal day starts now. Tap I'm up: Sleep ends and the 30-minute morning starts."), trigger: trigger(w)))
+        for w in wakes {
+            try? await c.add(UNNotificationRequest(identifier: "dm|wake|\(Int(w.timeIntervalSince1970))", content: content("Your ideal day starts now. Tap I'm up: Sleep ends and the 30-minute morning starts.", wakeTitle(w)), trigger: trigger(w)))
         }
     }
 
@@ -341,12 +348,12 @@ enum Alarms {
         let wakeReqs = reqs.filter { $0.identifier.hasPrefix("dm|wake") }
         let fromPlan = !planWakes().isEmpty
         for d in p.wakes {
-            let w = Ring.Want(id: wakeID(d), ms: d.timeIntervalSince1970 * 1000, title: "Wake up")
+            let w = Ring.Want(id: wakeID(d), ms: d.timeIntervalSince1970 * 1000, title: wakeTitle(d))
             let u = w.ringUUID
             let conf = liveIDs.contains(u)
             matched.insert(u)
             let notif = wakeReqs.first { r in r.identifier == "dm|wake" || at(r).map { abs($0.timeIntervalSince(d)) < 60 } == true }?.identifier
-            items.append(ScheduledItem(id: w.id, date: d, title: "Wake up", body: fromPlan ? "Ideal day" : "Every day",
+            items.append(ScheduledItem(id: w.id, date: d, title: wakeTitle(d), body: fromPlan ? "Ideal day" : "Every day",
                                        source: "Wake", ringsAsAlarm: ringOn && ringIDs.contains(w.id), confirmedInAlarmKit: conf, quiet: false,
                                        note: notif == nil ? "No wake notification pending: tap Re-sync now." : nil, ringUUID: u, notifID: notif))
         }
