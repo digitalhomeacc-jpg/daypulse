@@ -2896,3 +2896,13 @@ button.grp-it:active, button.td-grp-chip:active {
 
 
 
+
+/* Sleeping tonight at? (Today + Flow) */
+.bed-ask { margin: 0 0 10px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--accent, #6366f1) 9%, var(--card, transparent)); border: 1px solid color-mix(in srgb, var(--accent, #6366f1) 22%, transparent); }
+.bed-ask .ba-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.bed-ask .ba-h b { font-size: 14px; }
+.bed-ask .ba-h .faint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bed-ask .ba-x { margin-left: auto; border: 0; background: none; color: var(--muted, #888); font-size: 14px; padding: 2px 6px; }
+.bed-ask .ba-c { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.bed-ask .ba-c::-webkit-scrollbar { display: none; }
+.bed-ask .ba-c .chip { flex: none; min-height: 34px; white-space: nowrap; }

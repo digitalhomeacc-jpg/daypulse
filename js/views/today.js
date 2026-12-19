@@ -1,5 +1,7 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
 import { lightsOutFor } from '../ideal.js';
+import { bedAskHtml } from '../bedask.js';
+import { nowMin as nowMinNow } from '../core.js';
 import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, ii, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
@@ -258,6 +260,7 @@ export function render() {
   return `${topBar('Today', `${fmtDay(d)} · Lv ${T.level} ${T.name}`, `<button class="iconbtn" data-act="cmdk-open" aria-label="Spotlight search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>`)}
   ${greet(d)}
   ${ritualPill(d)}
+  ${d === today() && nowMinNow() >= 720 ? bedAskHtml(d) : ''}
   <div class="td-cockpit" data-key="td-cockpit">
     <div class="td-bento-wrap" data-key="td-bento">${bento(d)}</div>
     <div class="td-main" data-key="td-main">${setupCard()}

@@ -11,7 +11,7 @@ const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt'
 const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
 import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt, dayParts } from './tasks.js';
-import { bedInfo, mergedFree } from './timeline.js';
+import { bedInfo, sleepOfDay, mergedFree } from './timeline.js';
 import { dayPlan, allTasks, startOf } from './pva.js';
 import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
@@ -193,6 +193,8 @@ function glance(t) {
   // lectures and blocks, the duty shift), with its length and whether it's done.
   // A PG27 row's play button starts a PG27 focus of the matching kind (anki, qbank, pyq, notes, other).
   const pgFocusKind = p => p?.kind === 'mis' ? 'qbank' : p?.kind === 'rev' ? 'notes' : p?.kind === 'blk' ? ({ Anki: 'anki', 'Q-bank': 'qbank', PYQs: 'pyq', Notes: 'notes' }[p.t] || 'other') : 'other';
+  // Open study that doesn't fit before you sleep is counted here, not squeezed in past your sleep time.
+  const UNP = { m: 0, n: 0 };
   safe('tl', () => {
     const r = peekDay(t), lt = liveTask(), rows = [];
     const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -269,7 +271,7 @@ function glance(t) {
       untimedPg.push(x);
     }
     if (untimedPg.length) {
-      const endM = bedInfo(t).bed;
+      const endM = sleepOfDay(t);
       const startCur = Math.ceil((slot(nowMin()) + 2) / 5) * 5;
       const busy = rows.filter(y => !y.ok && !y.ms).map(y => [y.a, y.a + y.m]);
       const gaps = mergedFree(busy, startCur, endM).windows.map(([ga, gb]) => [ga, gb]);
@@ -295,23 +297,17 @@ function glance(t) {
             overflowAt += len;
           }
         }
+        if (placedAt + len > endM) { UNP.m += len; UNP.n++; continue; }
         rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: placedAt, m: len, ok: 0, ty: 'pg', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, pk: pgFocusKind(x.pg), un: 1 });
       }
     }
     return rows.sort((x, y) => x.a - y.a).slice(0, 30);
   });
-  // The end of today for the Timeline's "left" and "free": respects day(t).bed override, else
-  // lights out / shutdown + 30 / 11:30 pm, auto-extended to include the last planned block.
+  // The end of today for the Timeline's "left" and "free" is when YOU sleep: day(t).bed (the daily
+  // "Sleeping tonight at?" ask), else the default lights out. A later block never moves it: it is sent as
+  // `lastEnd` so the widget can warn, and open study that has no place before sleep is `unplacedM/N`.
   safe('tle', () => {
-    const bi = bedInfo(t);
-    let e = bi.bed;
-    if (!bi.override && Array.isArray(out.tl)) {
-      for (const r of out.tl) {
-        if (r.ok || r.ms || r.un) continue;
-        const re = (r.a || 0) + Math.max(5, r.m || 0);
-        if (re > e && re <= 1860) e = re;
-      }
-    }
+    const bi = bedInfo(t), e = sleepOfDay(t);
     /* Study planned comes only from PG27's own day plan (its study blocks and open tasks), never ideal-day placeholders. */
     const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
     const F = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
@@ -323,8 +319,14 @@ function glance(t) {
     const pgCount = pgOpen.length;
     const att = pgDay(t)?.att;
     const baseMs = parseD(t).getTime();
-    const src = bi.override ? 'bed' : bi.autoExtended ? 'last block' : (lightsOutFor(t) != null ? 'lights out' : 'bed');
-    return { b: baseMs, e: baseMs + e * 6e4, src, pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
+    // Inboxed (Not today) PG27 items still open: they have no slot either.
+    const rr = peekDay(t);
+    let upM = UNP.m, upN = UNP.n;
+    for (const x of tasksOn(t)) {
+      if (!(x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) || !rr?.c?.[`ib:${x.key}`] || isDone(t, x.key) || rr?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
+      upM += Math.max(5, Math.round(+x.est || 30)); upN++;
+    }
+    return { b: baseMs, e: baseMs + e * 6e4, src: 'sleep', ...(bi.lastEnd != null ? { lastEnd: baseMs + bi.lastEnd * 6e4 } : {}), unplacedM: Math.round(upM), unplacedN: upN, pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
   });
   // Siri and the Shortcuts app: what the questions are answered from ("How's my day", "How did I
   // sleep", "What's next", "My next set"), and the lists the voice commands pick from.

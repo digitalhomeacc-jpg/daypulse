@@ -365,7 +365,8 @@ struct TLRow {
     func end(_ now: Date) -> Date { start(now).addingTimeInterval(m * 60) }
 }
 
-private enum TLItem { case row(TLRow), free(Double), now }
+/// free: minutes, when the next row starts, and whether the gap began before now (so it is clipped to now).
+private enum TLItem { case row(TLRow), free(Double, Double, Bool), now }
 /// The midnight DayPulse's day counts from (the Timeline's rows are minutes after it).
 private func tlBase(_ s: J) -> Date? { s["tle"]["b"].num.map { Date(ms: $0) } }
 
@@ -435,21 +436,32 @@ private struct TLRowView: View {
 /// between everything planned (to-dos, PG27 lectures, duty, and the ideal day's study blocks),
 /// with when that free time is. Worked out at each redraw, so it shrinks as the day goes.
 struct DayLeft {
+    /// `end` is when you sleep (the daily "Sleeping tonight at?" answer): it never moves for a late block.
     let end: Date, src: String
-    let left: Double, study: Double, free: Double, overplanned: Double
+    let left: Double
+    /// Minutes still to come before sleep, by kind. `free` is exactly the sum of `windows`.
+    let study: Double, other: Double, free: Double
+    /// Open study with no place before sleep: shown as its own tag, never taken out of `free`.
+    let unplaced: Double, unplacedN: Int
+    /// When the latest timed block ends (may be past `end`).
+    let lastEnd: Date?
     let windows: [(Date, Date)]
     /// Now falls in a free stretch: the free time runs down live.
     let inFree: Bool
 
     private static let dutyK: Set<String> = ["duty", "duty2"]
 
+    /// Minutes the last timed block runs past sleep (0 when it ends in time).
+    var pastSleep: Double { lastEnd.map { max(0, $0.timeIntervalSince(end) / 60) } ?? 0 }
+
     init?(_ s: J, now: Date) {
         let x = s["tle"]
         guard let e = x["e"].num, let b = x["b"].num else { return nil }
-        end = Date(ms: e); src = x["src"].str ?? "bed"
+        end = Date(ms: e); src = x["src"].str ?? "sleep"
+        unplaced = max(0, x["unplacedM"].num ?? 0); unplacedN = x["unplacedN"].int
+        lastEnd = x["lastEnd"].num.map { Date(ms: $0) }
         let n = now.timeIntervalSince1970 * 1000
         var busy: [(Double, Double)] = [], pgBusy: [(Double, Double)] = []
-        let pgPlan = !x["st"].arr.isEmpty
         for r in s["tl"].arr where !r["ok"].bool && !r["ms"].bool {
             guard let ra0 = r["a"].num, let rm0 = r["m"].num, rm0 > 0 else { continue }
             let m = max(5, rm0) * 6e4
@@ -457,19 +469,13 @@ struct DayLeft {
             if r["run"].bool, let ra = r["ra"].num, ra > 0 { a = ra; z = max(n, ra + m) }
             busy.append((a, z)); if r["ty"].str == "pg" { pgBusy.append((a, z)) }
         }
-        // PG27's own study blocks and open tasks for today: strictly from PG27 (never ideal-day placeholders).
-        var planned: Double? = nil
-        if pgPlan {
-            var left = 0.0
-            for p in x["st"].arr {
-                let m = p["m"].num ?? 0, got = p["got"].num ?? 0, rest = max(0, m - got)
-                left += rest
-                if rest > 0, let a0 = p["a"].num {
-                    let a = b + (a0 + got) * 6e4, span = (a, a + rest * 6e4)
-                    busy.append(span); pgBusy.append(span)
-                }
+        // PG27's own study blocks for today: strictly from PG27 (never ideal-day placeholders).
+        for p in x["st"].arr {
+            let m = p["m"].num ?? 0, got = p["got"].num ?? 0, rest = max(0, m - got)
+            if rest > 0, let a0 = p["a"].num {
+                let a = b + (a0 + got) * 6e4, span = (a, a + rest * 6e4)
+                busy.append(span); pgBusy.append(span)
             }
-            planned = left
         }
         let hasDutyRow = s["tl"].arr.contains { $0["ty"].str == "d" }
         if !hasDutyRow && !x["off"].bool {
@@ -479,7 +485,7 @@ struct DayLeft {
                 busy.append((a, z))
             }
         }
-        /// Clipped to now...lights out, overlaps merged (a lecture inside Block 1 counts once).
+        /// Clipped to now...sleep, overlaps merged (a lecture inside Block 1 counts once).
         func merged(_ L: [(Double, Double)]) -> [(Double, Double)] {
             var out: [(Double, Double)] = []
             for (a, z) in L.map({ (max($0.0, n), min($0.1, e)) }).filter({ $0.1 > $0.0 }).sorted(by: { $0.0 < $1.0 }) {
@@ -489,25 +495,19 @@ struct DayLeft {
         }
         let B = merged(busy), PGB = merged(pgBusy)
         left = max(0, (e - n) / 6e4)
-        let pgLeft = x["pgLeft"].num ?? 0
-        let scheduledPgFuture = PGB.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
-        study = max(planned ?? 0, pgLeft)
-        let unscheduledPg = max(0, study - scheduledPgFuture)
-        let rawFree = max(0, left - B.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4)
-        let netFree = rawFree - unscheduledPg
-        free = max(0, netFree)
-        overplanned = max(0, -netFree)
-        if overplanned > 0 {
-            windows = []
-        } else {
-            var w: [(Date, Date)] = [], from = n
-            for (a, z) in B + [(e, e)] {
-                if a - from >= 15 * 6e4 { w.append((Date(ms: from), Date(ms: a))) }
-                from = max(from, z)
-            }
-            windows = w
+        let busyM = B.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
+        let studyM = PGB.reduce(0) { $0 + ($1.1 - $1.0) } / 6e4
+        study = studyM
+        other = max(0, busyM - studyM)
+        // Free = the listed windows, clipped to now (a gap that began before now counts only what is left).
+        var w: [(Date, Date)] = [], freeM = 0.0, from = n
+        for (a, z) in B + [(e, e)] {
+            if a - from >= 15 * 6e4 { w.append((Date(ms: from), Date(ms: a))); freeM += (a - from) / 6e4 }
+            from = max(from, z)
         }
-        inFree = overplanned == 0 && (B.first.map { $0.0 > n } ?? true)
+        windows = w
+        free = freeM
+        inFree = (w.first?.0).map { $0.timeIntervalSince1970 * 1000 <= n + 1 } ?? false
     }
     /// Every moment the picture changes: a free stretch starts or ends.
     var marks: [Date] { windows.flatMap { [$0.0, $0.1] } + [end] }
@@ -518,15 +518,53 @@ private func clockOf(_ d: Date) -> String {
     return hm(Double(c.component(.hour, from: d) * 60 + c.component(.minute, from: d)))
 }
 
-/// "9:40:12 left till lights out 1:00a" running live, and the study and free time left.
+/// A late block never moves the sleep clock: it gets this amber pill instead.
+private struct PastSleepPill: View {
+    let L: DayLeft
+    var body: some View {
+        if L.pastSleep >= 1, let le = L.lastEnd {
+            Text("⚠️ Last block ends \(clockOf(le)) · +\(dur(L.pastSleep)) past sleep")
+                .font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(Color(hex: "#f59e0b"))
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(Color(hex: "#f59e0b").opacity(0.16)))
+        }
+    }
+}
+
+/// iPhone-Storage-style bar over now...sleep: study (indigo), other blocks (amber), free (green, or soft
+/// white when the widget is tinted). Whatever is left over is the small gaps too short to call free.
+private struct DayBar: View {
+    let L: DayLeft
+    @Environment(\.widgetRenderingMode) private var mode
+    private func seg(_ m: Double, _ w: CGFloat, _ tot: Double, _ c: Color, accent: Bool = false) -> some View {
+        Rectangle().fill(c).frame(width: m > 0 ? max(2, w * CGFloat(m / tot) - 1) : 0).widgetAccentable(accent)
+    }
+    var body: some View {
+        let tot = max(1, L.left), tinted = mode != .fullColor
+        GeometryReader { g in
+            HStack(spacing: 1) {
+                seg(L.study, g.size.width, tot, Color(hex: "#818cf8"), accent: true)
+                seg(L.other, g.size.width, tot, tinted ? Color.primary.opacity(0.55) : Color(hex: "#f59e0b"))
+                seg(L.free, g.size.width, tot, tinted ? Color.primary.opacity(0.22) : WidgetUIPalette.positive.opacity(0.55))
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: 6)
+        .background(Color.primary.opacity(0.08))
+        .clipShape(Capsule())
+    }
+}
+
+/// "left till sleep 12:30a" running live, the bar, and what is in it.
 private struct DayLeftHeader: View {
     let L: DayLeft, now: Date, large: Bool
     var body: some View {
         if large { full } else { compact }
     }
-    /// Medium: one line of numbers and one of free windows, so the rows still fit.
+    /// Medium: the countdown and bar, then one line (the late-block warning, else the free windows).
     private var compact: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             if L.left > 0 {
                 HStack(spacing: 4) {
                     Text(timerInterval: now...L.end, countsDown: true).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
@@ -536,22 +574,17 @@ private struct DayLeftHeader: View {
                     Image(systemName: "books.vertical.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color(hex: "#818cf8"))
                     Text(dur(L.study)).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1)
                     Text("·").font(.system(size: 11, weight: .semibold))
-                    if L.overplanned > 0 {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(WidgetUIPalette.danger)
-                        Text("Over \(dur(L.overplanned))").font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(WidgetUIPalette.danger)
+                    Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(WidgetUIPalette.positive)
+                    if L.inFree && L.free > 0 {
+                        (Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free"))
+                            .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
                     } else {
-                        Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(WidgetUIPalette.positive)
-                        if L.inFree && L.free > 0 {
-                            (Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free"))
-                                .font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
-                        } else {
-                            Text("\(dur(L.free)) free").font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-                        }
+                        Text("\(dur(L.free)) free").font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                     }
                 }
-                if L.overplanned > 0 {
-                    Text("Overplanned by \(dur(L.overplanned)) · till \(L.src) \(clockOf(L.end))")
-                        .font(.system(size: 10)).foregroundStyle(WidgetUIPalette.danger.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8)
+                DayBar(L: L)
+                if L.pastSleep >= 1 {
+                    PastSleepPill(L: L)
                 } else if let w = L.windows.first {
                     Text("Free \(clockOf(w.0))–\(clockOf(w.1))\(L.windows.count > 1 ? " · +\(L.windows.count - 1) more" : "") · till \(L.src) \(clockOf(L.end))")
                         .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -574,20 +607,13 @@ private struct DayLeftHeader: View {
                 }
             }
             if L.left > 0 {
-                HStack(spacing: 10) {
-                    Label { Text("\(dur(L.study)) study planned").monospacedDigit().lineLimit(1) } icon: { Image(systemName: "books.vertical.fill").foregroundStyle(Color(hex: "#818cf8")) }
-                    if L.overplanned > 0 {
-                        Label { Text("Overplanned by \(dur(L.overplanned))").monospacedDigit().lineLimit(1) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(WidgetUIPalette.danger)
-                    } else {
-                        Label {
-                            // In a free stretch it runs down live; inside a plan it waits.
-                            if L.inFree && L.free > 0 { (Text(timerInterval: now...now.addingTimeInterval(L.free * 60), countsDown: true) + Text(" free")).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72) }
-                            else { Text("\(dur(L.free)) free").monospacedDigit().lineLimit(1) }
-                        } icon: { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(WidgetUIPalette.positive) }
-                    }
-                }
-                .font(.system(size: 11, weight: .semibold)).labelStyle(TightLabel())
-                if L.overplanned == 0 && !L.windows.isEmpty {
+                PastSleepPill(L: L)
+                DayBar(L: L)
+                // The three numbers add up to the bar; free is exactly the windows listed below. Unplaced study is its own tag.
+                (Text("📚 \(dur(L.study)) study · 📌 \(dur(L.other)) other · 🟢 \(dur(L.free)) free")
+                    + (L.unplaced > 0 ? Text(" · +\(dur(L.unplaced)) unplaced").foregroundStyle(.tertiary) : Text("")))
+                    .font(.system(size: 10, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                if !L.windows.isEmpty {
                     let shown = L.windows.prefix(4)
                     Text("Free " + shown.map { "\(clockOf($0.0))–\(clockOf($0.1))" }.joined(separator: " · ") + (L.windows.count > shown.count ? " · +\(L.windows.count - shown.count)" : ""))
                         .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -644,14 +670,14 @@ struct DayTimelineView: View {
                     Text("Today").font(.system(size: 12, weight: .semibold)).widgetAccentable()
                     Text("\(all.filter(\.ok).count) of \(all.count) done").font(.system(size: 14, weight: .bold))
                     if let L = DayLeft(e.s, now: e.date), L.left > 0 {
-                        (Text(timerInterval: e.date...L.end, countsDown: true) + Text(L.overplanned > 0 ? " left · Over \(dur(L.overplanned))" : " left · \(dur(L.free)) free")).font(.system(size: 11)).monospacedDigit().lineLimit(1)
+                        (Text(timerInterval: e.date...L.end, countsDown: true) + Text(" left · \(dur(L.free)) free")).font(.system(size: 11)).monospacedDigit().lineLimit(1)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             let L = DayLeft(e.s, now: e.date)
-            let n = family == .systemLarge ? 5 : (L == nil ? 3 : 2)
+            let n = family == .systemLarge ? 4 : (L == nil ? 3 : 2)
             let from = f.map { max(0, $0 - (family == .systemLarge ? 1 : 0)) } ?? max(0, all.count - min(n, 4))
             let shown = Array(all[from..<min(all.count, from + n)])
             let liveRow = all.first(where: \.run)
@@ -682,11 +708,12 @@ struct DayTimelineView: View {
                 ForEach(Array(items(shown).enumerated()), id: \.offset) { _, it in
                     switch it {
                     case .row(let r):
-                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 38 : 28)
-                    case .free(let m):
+                        TLRowView(r: r, at: e.date, isNow: f.map { all[$0].k == r.k } ?? false, action: f.map { all[$0].k == r.k } ?? false, maxH: family == .systemLarge ? 34 : 28)
+                    case .free(let m, let till, let live):
                         HStack(spacing: 8) {
                             Spacer().frame(width: 38)
-                            Text("Free · \(dur(m))").font(.system(size: 10, weight: .medium)).foregroundStyle(.tertiary)
+                            Text(live ? "Free now · \(dur(m)) left till \(hm(till))" : "Free · \(dur(m))")
+                                .font(.system(size: 10, weight: live ? .semibold : .medium)).foregroundStyle(live ? Color.secondary : Color.secondary.opacity(0.6)).lineLimit(1)
                         }
                     case .now:
                         HStack(spacing: 4) {
@@ -694,6 +721,15 @@ struct DayTimelineView: View {
                             Circle().fill(WidgetUIPalette.danger).frame(width: 6, height: 6)
                             Rectangle().fill(WidgetUIPalette.danger).frame(height: 1.5)
                         }
+                    }
+                }
+                // Timed blocks that did not fit above: say so, so nothing is hidden without a word.
+                if family == .systemLarge, let L {
+                    let sleepM = L.end.timeIntervalSince(tlBase(e.s) ?? Calendar.current.startOfDay(for: e.date)) / 60
+                    let more = all[min(all.count, from + n)...].filter { !$0.ok && !$0.missed && $0.a < sleepM }
+                    if let lastEndM = more.map({ $0.a + $0.m }).max() {
+                        Text("+\(more.count) more before sleep · last ends \(hm(lastEndM))")
+                            .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 Spacer(minLength: 0)
@@ -710,7 +746,7 @@ struct DayTimelineView: View {
             if !nowPut, nowM < r.a, prevEnd.map({ nowM >= $0 - 1 }) ?? true { out.append(.now); nowPut = true }
             if let p = prevEnd, r.a > nowM, family == .systemLarge {
                 let start = max(nowM, p), rem = r.a - start
-                if rem >= (p < nowM ? 10 : 30) { out.append(.free(rem)) }
+                if rem >= (p < nowM ? 10 : 30) { out.append(.free(rem, r.a, p < nowM)) }
             }
             out.append(.row(r))
             if r.a <= nowM && r.a + r.m > nowM { nowPut = true }
