@@ -6,6 +6,7 @@ import { ACT, commit } from '../act.js';
 import { untagged, trig } from '../coach.js';
 import { swapChip } from './quit.js';
 import { guessedTags } from '../guess.js';
+import { openLog } from './dossier.js';
 
 let bar = null, hideT = null, cur = null;
 const chips = (id, on = null) => active('triggers').map(t => `<button class="chip${t.id === on ? ' on' : ''}" data-act="tg-set" data-e="${h(id)}" data-t="${h(t.id)}">${h(t.icon)} ${h(t.name)}</button>`).join('');
@@ -16,12 +17,13 @@ export function askTrigger(e, label = 'What set it off?') {
   cur = e.id;
   // Already tagged from context: say so, and let a tap change it. Nothing to do if it's right.
   const g = e.tg && trig(e.tr);
-  bar.innerHTML = `<div class="tb-h"><b>${g ? `Looks like ${h(g.icon)} ${h(g.name.toLowerCase())}. Wrong? Tap the right one.` : h(label)}</b><button class="link small" data-act="tg-close">${g ? 'Right' : 'Skip'}</button></div><div class="tb-c">${swapChip(e)}${chips(e.id, g ? e.tr : null)}</div>`;
+  bar.innerHTML = `<div class="tb-h"><b>${g ? `Looks like ${h(g.icon)} ${h(g.name.toLowerCase())}. Wrong? Tap the right one.` : h(label)}</b><span class="hstack" style="gap:10px;flex-shrink:0"><button class="link small" data-act="tg-time" data-e="${h(e.id)}">🕐 Earlier?</button><button class="link small" data-act="tg-close">${g ? 'Right' : 'Skip'}</button></span></div><div class="tb-c">${swapChip(e)}${chips(e.id, g ? e.tr : null)}</div>`;
   requestAnimationFrame(() => bar.classList.add('on'));
   clearTimeout(hideT); hideT = setTimeout(hideBar, g ? 7000 : 12000);
 }
 export function hideBar() { clearTimeout(hideT); bar?.classList.remove('on'); cur = null; }
 ACT['tg-close'] = () => hideBar();
+ACT['tg-time'] = el => { const id = el.dataset.e; hideBar(); if (id) openLog(id); };
 ACT['tg-set'] = el => {
   const e = S.events.find(x => x.id === el.dataset.e), t = trig(el.dataset.t); if (!e || !t) return;
   e.tr = t.id; delete e.tg; e.u = Date.now(); haptic();
