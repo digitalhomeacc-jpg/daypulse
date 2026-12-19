@@ -9,9 +9,9 @@ import { ACT, CHANGE, app, commit } from '../act.js';
 import { note, related } from './kit.js';
 import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt } from '../tasks.js';
 import { blocksOf } from './blocks.js';
-import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, sleepHours } from '../pg27.js';
+import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress } from '../player.js';
-import { bedMin, topBar, setVibe } from './today.js';
+import { topBar, setVibe } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
@@ -20,6 +20,8 @@ import { anchorOf, anchorMet, smallOf } from '../floorx.js';
 import { proBar, energyStrip, inboxOf, freeGaps, daySlotsHtml } from '../replan.js';
 import { groupsOf, groupedKeysOf, resolveGroup, groupRow, shiftTimeRelative } from '../groups.js';
 import { playSfx } from '../sfx.js';
+import { bedOfDay } from '../timeline.js';
+import { sensedOn } from '../sensed.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -66,7 +68,7 @@ function placed(B, lt, d) {
     const you = x.st == null && x.v?.by === 'you';
     const r = you ? (x.done && x.v.s === 'late' && x.v.late ? { a: x.at + x.v.late, l: x.len } : null) : realOf(x, live, d);
     // Not finished and not running: the time its timer really ran (8:42a–8:49a), not the planned length.
-    out.push(r && Math.abs(r.a - x.at) > 10 ? { ...x, plan: x.at, at: r.a, span: x.done || live ? Math.max(x.len, r.l) : r.l } : x);
+    out.push(r && Math.abs(r.a - x.at) > 10 ? { ...x, plan: x.at, at: r.a, span: x.done && r.l > 0 ? r.l : live ? Math.max(x.len, r.l) : r.l } : x);
   }
   for (const x of B.open) {
     const live = lt?.key === x.t.key && lt.d === d;
@@ -142,7 +144,7 @@ function renderFlowBody(d) {
     const pgb = flowBlocks.map(b => ({ pg: b, at: slot(toMin(b.from)), len: +b.m }));
     // Your calendar (duty rosters, exams, classes): fixed blocks in the day. All-day ones on top.
     const CE = calEvents(d), cev = CE.filter(e => !e.all && !(duty.length && calKind(e) === 'duty')).map(e => ({ cal: e, at: e.at, len: e.len })), allDay = CE.filter(e => e.all);
-    const bed = bedMin(), bedM = bed < 240 ? bed + 1440 : bed;
+    const bedM = bedOfDay(d);
     // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed open fill free gaps.
     const pgi = [];
     if (pgTodayRec?.items?.length) {
@@ -215,6 +217,21 @@ function renderFlowBody(d) {
       else o.push(x);
       return o;
     }, []);
+    // Live PG27 focus/watch session on today's Flow.
+    const pgL = isT ? pgLive() : null;
+    if (pgL?.from) {
+      const a = minIn(d, pgL.from), len = Math.max(5, Math.round(M - a));
+      if (len >= 1) blks.push({ blk: { id: `pglive-${pgL.from}`, c: 'study', note: `${pgL.label || 'PG27'} · live` }, at: a, len, live: true, ro: 1 });
+    }
+    // Non-overlapping Watch/iPhone sensed workouts (>= 10 min) not already covered by a block/duty/task.
+    const coveredForSensed = [...blks, ...soloTimed, ...duty].map(y => [y.at, y.at + (y.span || y.len)]);
+    for (const [sa, sb, c, src] of sensedOn(d)) {
+      const a = minIn(d, sa), b = minIn(d, sb), len = Math.round(b - a);
+      if (len < 10) continue;
+      if (coveredForSensed.some(([xa, xb]) => Math.max(a, xa) < Math.min(b, xb))) continue;
+      const mom = moment(c); if (!mom || mom.vault) continue;
+      blks.push({ blk: { id: `sensed-${c}-${sa}`, c, note: src === 'watch' ? 'Watch' : 'iPhone' }, at: a, len, live: false, ro: 1 });
+    }
     const L = [...soloTimed, ...grpItems, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
@@ -638,9 +655,14 @@ ACT['fl-nowgo'] = () => { haptic(); document.querySelector('#view .fl-cur, #view
 function blkRow(d, x) {
   const b = x.blk, m = moment(b.c), a = x.at, e = a + x.len, span = `${hm(a)}–${x.live ? 'now' : hm(e % 1440)} · ${dur(x.len)}`;
   const name = m ? showName(m) : b.c, ic = m?.icon || '⏱', col = m?.color || 'var(--accent)';
-  return `<div class="fl-i s-done${x.live ? ' fl-cur live' : ''}" data-key="fl-b-${h(b.id)}"><button class="fl-tm num" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}" aria-label="Edit time for ${h(name)}">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></button><div class="fl-p fl-pv" style="--c:${col};height:${pillH(x.len)}px"><i class="fl-fill" style="height:100%"></i><span>${h(ic)}</span>${x.live ? '<i class="fl-pulse"></i>' : ''}</div>
-    <div class="fl-b"><button class="fl-n" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}"><b>${h(b.src === 'ck' && b.note ? b.note : name)}</b><small>${b.src === 'ck' && b.note ? `${h(name)} · ${span}` : `${span}${b.note ? ` · ${h(b.note)}` : ''}`}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></button></div>
-    <button class="fl-ck" data-act="fl-blk-del" data-id="${h(b.id)}"${x.ids ? ` data-ids="${h(x.ids.join(','))}"` : ''} aria-label="Delete ${h(name)}" title="Delete">×</button></div>`;
+  const tmEl = x.ro ? `<span class="fl-tm num">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></span>`
+    : `<button class="fl-tm num" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}" aria-label="Edit time for ${h(name)}">${hm(a)}<small>${x.live ? 'now' : hm(e % 1440)}</small></button>`;
+  const bodyEl = x.ro ? `<div class="fl-n"><b>${h(b.src === 'ck' && b.note ? b.note : name)}</b><small>${span}${b.note ? ` · ${h(b.note)}` : ''}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></div>`
+    : `<button class="fl-n" data-act="fl-blk" data-id="${h(b.id)}" data-d="${d}"><b>${h(b.src === 'ck' && b.note ? b.note : name)}</b><small>${b.src === 'ck' && b.note ? `${h(name)} · ${span}` : `${span}${b.note ? ` · ${h(b.note)}` : ''}`}${x.live ? ' · <span class="v-ok">running</span>' : ''}</small></button>`;
+  const delEl = x.ro ? '<span></span>'
+    : `<button class="fl-ck" data-act="fl-blk-del" data-id="${h(b.id)}"${x.ids ? ` data-ids="${h(x.ids.join(','))}"` : ''} aria-label="Delete ${h(name)}" title="Delete">×</button>`;
+  return `<div class="fl-i s-done${x.live ? ' fl-cur live' : ''}" data-key="fl-b-${h(b.id)}">${tmEl}<div class="fl-p fl-pv" style="--c:${col};height:${pillH(x.len)}px"><i class="fl-fill" style="height:100%"></i><span>${h(ic)}</span>${x.live ? '<i class="fl-pulse"></i>' : ''}</div>
+    <div class="fl-b">${bodyEl}</div>${delEl}</div>`;
 }
 ACT['fl-blk'] = el => openBlockEdit(el.dataset.id, el.dataset.d);
 ACT['fl-blk-del'] = el => {

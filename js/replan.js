@@ -6,10 +6,11 @@ import { S, h, today, addDays, peekDay, day, stampDay, nowMin, hm, dur, slot, pl
 import { openSheet, closeSheet, refreshSheet, toast, haptic } from './ui.js';
 import { ACT, CHANGE, commit } from './act.js';
 import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine, routineStepCounts, setDaySlotsHtml } from './tasks.js';
-import { pgDay, pgFlow, pgToday, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
+import { pgDay, pgFlow, pgToday, pgLive, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { ideal, dutyOf, lightsOutFor, wakeFor } from './ideal.js';
 import { calEvents, calKind } from './cal.js';
 import { isPriv, aiState, ask } from './ai.js';
+import { wakeOfDay, bedOfDay } from './timeline.js';
 
 const toMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 export const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -19,8 +20,8 @@ const MEAL = /breakfast|nashta|lunch|snack|dinner|supper|\bmeal\b/i, NIGHT = /ni
 const dayLab = d => d === today() ? 'today' : d === addDays(today(), 1) ? 'tomorrow' : fmtDay(d);
 
 /* ---------- the day's frame ---------- */
-export const bedOf = d => { const lo = lightsOutFor(d) ?? (23 * 60 + 30); return lo < 6 * 60 ? lo + 1440 : lo; };
-const wakeOf = d => { const w = ideal() ? wakeFor(d) : null; return w ?? 7 * 60; };
+export const bedOf = d => bedOfDay(d);
+const wakeOf = d => wakeOfDay(d);
 // Where a plan for d starts: 5 minutes from now today, after waking (and getting going) on another day.
 const startOf = d => d === today() ? up5(nowMin() + 5) : up5(wakeOf(d) + 30);
 // The shift: PG27's (unless missed or on leave), else the written week.
@@ -70,6 +71,15 @@ function anchorsOf(d, from, P) {
   for (const x of P) {
     if (x.run) add(M, M + x.len, { kind: 'run', icon: x.icon, name: x.name, sub: 'running now', key: x.key });
     else if (x.fixed && x.at != null) add(x.at, x.at + x.len, { kind: x.fixed, icon: x.icon, name: x.name, key: x.key });
+  }
+  if (d === today()) {
+    for (const b of S.blocks || []) {
+      if (b.b == null && !b.task && b.c !== 'duty' && b.c !== 'sleep' && b.c !== 'screen') {
+        add(M, M + 15, { kind: 'run', icon: '⏱️', name: 'Running timer', sub: 'live now' });
+      }
+    }
+    const lv = pgLive();
+    if (lv?.from) add(M, M + Math.max(15, (+lv.goal || 30)), { kind: 'pg', icon: '📚', name: lv.label || 'PG27 live', sub: 'live now' });
   }
   return A.sort((p, q) => p.a - q.a);
 }

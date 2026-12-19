@@ -3,6 +3,7 @@
 import { S, today, dayStart, addDays, dayOf, moment, active, screenSessions, iso } from './core.js';
 import { sleepSegs, pgDay, pgLive, nightSpan } from './pg27.js';
 import { sensedOn } from './sensed.js';
+import { calEvents } from './cal.js';
 
 // Your Sleep moment (Shutdown → the wake brief) is time in bed. On a night the Watch recorded, the
 // Watch says when you were asleep; the rest of the moment is this, so the map never pads sleep.
@@ -23,8 +24,9 @@ export function paint(d, now = Date.now()) {
 function raw(d, now, ahead = false) {
   // A night shift keeps yesterday as today past midnight: its map is then full (capped at 24 h).
   const t = today(), upTo = ahead && d > t ? Math.max(0, Math.min(1440, Math.floor((now - dayStart(d)) / 6e4))) : d === t ? Math.min(1440, Math.floor((now - dayStart(d)) / 6e4)) : d > t ? 0 : 1440;
-  const cats = [...active('moments'), INBED], idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
-  const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time, 4 Watch / iPhone
+  const CAL = { id: 'cal', name: 'Calendar', alias: 'Calendar', icon: '📅', color: '#6366f1' };
+  const cats = [...active('moments'), INBED, CAL], idx = Object.fromEntries(cats.map((c, i) => [c.id, i]));
+  const slot = new Int16Array(1440).fill(-1), src = new Uint8Array(1440); // src: 1 PG27, 2 DayPulse, 3 Screen Time, 4 Watch / iPhone, 5 Calendar
   const put = (segs, cat, s, limit = 1440) => {
     const i = idx[cat]; if (i == null) return;
     for (const [a, b] of segs) for (let m = Math.max(0, Math.round(a)); m < Math.min(limit, Math.round(b)); m++) if (slot[m] < 0) { slot[m] = i; src[m] = s; }
@@ -45,6 +47,11 @@ function raw(d, now, ahead = false) {
   }
   // What the Watch and the iPhone sensed (workouts, walks, rides) fills what no timer covered.
   for (const [a, b, c] of sensedOn(d)) put([[(Math.max(a, d0) - d0) / 6e4, (Math.min(b, d1) - d0) / 6e4]], c, 4, upTo);
+  // Calendar events fill remaining slots at lower priority than real timers, duty, study, and sleep.
+  for (const e of calEvents(d)) {
+    if (e.all || e.at == null || e.len == null) continue;
+    put([[e.at, e.at + e.len]], 'cal', 5, upTo);
+  }
   // Screen Time sessions (from the App automations) fill what's still unmapped: the phone in bed
   // shows as Screen, the rest of the time in bed as In bed, awake.
   put(screenSessions(d).map(x => [(x.a - d0) / 6e4, (x.b - d0) / 6e4]), 'screen', 3, upTo);
