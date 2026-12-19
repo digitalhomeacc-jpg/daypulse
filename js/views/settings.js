@@ -45,6 +45,7 @@ function mainView() {
     ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, groups, foods')}
     ${navRow('s-goals', ICON.target, '#ff453a', 'Goals & Baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
     ${navRow('s-ideal', ICON.moon, '#5e5ce6', 'Sleep & Ideal Day', idealSub)}
+    <label class="toggle g-tg"><input type="checkbox" data-ch="s-set" data-k="autoStart" ${S.settings.autoStart === true ? 'checked' : ''}><span class="grow"><b>Start timers by themselves</b><div class="small muted">Off by default. When on, a task's timer starts at its time and asks if you're on it.</div></span></label>
     ${navRow('s-data', ICON.box, '#30d158', 'Data & Backup', 'Export, import, health files')}
   </div>
   <div class="grouped">

@@ -350,10 +350,14 @@ function renderFlowBody(d) {
           if (!nowPut) { flushScr(M); nowPut = true; out.push(nowRow(rem > 0 ? `${dur(rem)} free till ${hm(x.at)}` : '')); }
           if (!away && rem >= 10) out.push(gapRow(d, M, rem));
         } else {
+          // Now is inside something that ended just above (a Focus set): it comes before the gap that starts later, never after it.
+          if (isT && !nowPut && end > M) { flushScr(M); nowPut = true; out.push(nowRow('')); }
           out.push(away ? `<div class="fl-scr fl-away" data-key="fl-aw-${end}"><span class="fl-tm num">${hm(end)}</span><i style="height:22px"></i><span class="fl-st">🚶 Away from duty · ${dur(free)} <small>${hm(end)}–${hm(x.at)}</small></span></div>` : gapRow(d, end, free));
         }
       }
       if (x.duty && x.real) dEnd = x.at + x.len;
+      // Inside a Focus set that is going on: Now sits right above it and says which.
+      if (x.grp && isT && !nowPut && M >= x.at && M < x.at + (x.span || x.len)) { flushScr(M); nowPut = true; out.push(nowRow(`in ${h(x.grp.g?.name || 'your set')}`)); }
       if (!nowPut && M < x.at) { flushScr(M); nowPut = true; out.push(nowRow(x.t ? `next: ${h(x.t.name)} in ${dur(x.at - M)}` : '')); }
       flushScr(x.at);
       // A missed shift (or leave) keeps its place but doesn't fill the day: the hours are free again.

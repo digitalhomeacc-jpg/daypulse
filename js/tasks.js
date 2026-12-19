@@ -1169,7 +1169,7 @@ const laterOf = (d, key) => { const v = peekDay(d)?.c?.[`l:${key}`]; return /^\d
 export function dueNow(now = Date.now()) {
   const d = today(), M = minIn(d, now), lt = liveTask(), w = wakeAt(d), out = [];
   for (const t of tasksOn(d)) {
-    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`v:${t.key}`] === 'miss') continue;
+    if (t.kind === 'floor' || t.kind === 'rep' || isDone(d, t.key) || lt?.key === t.key || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || (t.kind === 'pg' && isPgMuted(t.pg?.k || t.it?.k || t.it?.pg)) || peekDay(d)?.c?.[`v:${t.key}`] === 'miss') continue;
     const at = laterOf(d, t.key) || t.at;
     if (at) {
       const a = slot(hhmm(at)), win = Math.max(+t.est || 30, 30) + 30;
@@ -1182,10 +1182,10 @@ export function dueNow(now = Date.now()) {
   }
   return out;
 }
-// At its time (or when you're up, for first-thing tasks) a task's timer starts by itself, once,
-// and asks whether you're on it. Never while another timer or a PG27 session is running.
+// Opt-in only (Settings → Timers start by themselves): at its time (or when you're up, for first-thing tasks)
+// a task's timer starts by itself, once, and asks whether you're on it. Never while another timer or a PG27 session is running.
 export function autoStart(now = Date.now()) {
-  if (S.settings.autoStart === false || running() || liveTask() || pgLive() || peekDay(today())?.play) return null; // never into a routine that's playing (or paused)
+  if (S.settings.autoStart !== true || running() || liveTask() || pgLive() || peekDay(today())?.play) return null; // never into a routine that's playing (or paused)
   const d = today();
   for (const { t, how, a } of dueNow(now)) {
     if (how === 'missed' || t.it.noauto) continue;
@@ -1281,7 +1281,7 @@ export function orderDue(now = Date.now()) {
   for (const t of tasksOn(d)) {
     if (t.kind !== 'plan' && t.kind !== 'repeat') continue;
     const o = orderOf(t.it), at = laterOf(d, t.key) || t.at; if (!o || !at) continue;
-    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || orderedAt(d, t.key)) continue;
+    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || inSet(d).has(t.key) || orderedAt(d, t.key)) continue;
     const a = hhmm(at), from = a - o;
     if (M >= from - 5 && M < a + 30) out.push({ t, a, o, from, late: Math.max(0, M - from) });
   }
@@ -1302,10 +1302,12 @@ const pad2 = n => String(n).padStart(2, '0');
 const sentFar = () => { try { return new Set(JSON.parse(localStorage.getItem('daypulse.alsent')) || []); } catch { return new Set(); } };
 export function alarmsAhead(now = Date.now()) {
   const out = [], far = sentFar();
+  // Things inside a Focus set that has a start time ring once, at the set's start, not one by one.
+  const inSet = d => new Set((peekDay(d)?.groups || []).filter(g => g && Array.isArray(g.keys) && /^\d{1,2}:\d{2}$/.test(g.at || '')).flatMap(g => g.keys));
   for (const d of [today(), addDays(today(), 1)]) for (const t of tasksOn(d)) {
     if (t.kind === 'floor' || t.kind === 'rep' || t.kind === 'pg') continue;
     const at = laterOf(d, t.key) || t.at, b = alarmOf(t.it); if (!at || b < 0) continue;
-    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`]) continue;
+    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || inSet(d).has(t.key)) continue;
     const ms = dayStart(d) + (slot(hhmm(at)) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|${t.key}|${at}|${b}`, x = new Date(ms);
     out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
