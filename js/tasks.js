@@ -858,6 +858,7 @@ function nowOf(k, t, { pg, sd, gymAt }) {
   if (k === 'study') return `${dur(paint(t).totals.study || 0)} of ${dur(Math.round(sd))}`;
   const fl = floorOn(t); return `${fl.filter(f => floorDone(t, f)).length} of ${fl.length} on the Floor`;
 }
+export const isPgMuted = k => !!(k && S.settings?.pgMuted?.[k]);
 // Today's to-dos for the widget: what's planned, repeats and PG27, timed ones by time (no Floor, no reps).
 export function widgetTasks(d = today()) {
   // What you planned and PG27's list: not the goals that tick themselves (steps, water, study
@@ -868,7 +869,7 @@ export function widgetTasks(d = today()) {
   // the top; ones whose time is well past (missed) come after what's still ahead.
   const M = d === today() ? nowMin() : -1, ord = x => x.at == null ? 9999 : slot(x.at);
   const missed = x => !x.ok && x.at != null && M >= 240 && ord(x) + Math.max(30, x.e || 0) + 30 < M;
-  return tl.filter(t => !chk(d, `x:${t.key}`)).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
+  return tl.filter(t => !chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`) && !(t.kind === 'pg' && (isPgMuted(t.it?.pg) || t.pg?.muted))).map(t => ({ k: t.key, i: taskIcon(t), n: t.name, at: at(t), w: t.wake ? 1 : 0, e: t.est || null, ok: isDone(d, t.key) ? 1 : 0 }))
     .map(x => missed(x) ? { ...x, ms: 1 } : x)
     .sort((a, b) => a.ok - b.ok || (a.ms || 0) - (b.ms || 0) || ord(a) - ord(b) || b.w - a.w).slice(0, 14);
 }
