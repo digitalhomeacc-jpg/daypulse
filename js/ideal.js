@@ -52,21 +52,60 @@ export function lightsOutFor(d, I = ideal()) {
 }
 // Hours in bed that leaves (lights out to the next wake).
 export const sleepWindow = (d, I = ideal()) => { const o = lightsOutFor(d, I), w = wakeFor(addDays(d, 1), I); return o != null && w != null ? (w + 1440 - o) / 60 : null; };
-// The next wake alarms, for the phone: { ms, d, m }.
-// A day's alarm is skipped when you said so (S.settings.wakeSkip[d]) or after a night shift (wakeHooks.skip).
+// The next wake alarms, for the phone: { ms, d, m, label }.
+// A day's alarms are skipped when you said so (S.settings.wakeSkip[d]) or after a night shift (wakeHooks.skip).
+// Several can ring each morning: I.multiWake = minute offsets from the main wake time ([-15, -5, 0] or [0, 5, 10]),
+// S.settings.wakeExtra[d] = extra 'HH:MM' times for one day, S.settings.wakeOverride[d] = 'HH:MM' for that day's main wake.
+// Nothing is ever delayed on its own: the old "never rings under 6 hours after you fell asleep" shift is opt-in
+// (I.guard6h) and never applies on a duty morning.
 export const wakeHooks = { skip: null, sleepAt: null };
 export const wakeSkipped = d => !!S.settings.wakeSkip?.[d] || !!wakeHooks.skip?.(d);
-export function wakeTimes(n = 3, now = Date.now()) {
+export const dutyMorning = d => morningDutyStart(d) != null;
+export const MULTI_WAKE = [
+  ['Just 1', [0]],
+  ['2 alarms (-10m, on time)', [-10, 0]],
+  ['3 alarms (-15m, -5m, on time)', [-15, -5, 0]],
+  ['3 alarms (on time, +5m, +10m)', [0, 5, 10]],
+];
+export const wakeOffsets = (I = ideal()) => {
+  const L = Array.isArray(I?.multiWake) ? [...new Set(I.multiWake.map(Math.round).filter(x => Number.isFinite(x) && x >= -120 && x <= 120))].sort((a, b) => a - b) : [];
+  return L.length ? L : [0];
+};
+const WAKE_GAP = 2 * 6e4, WAKE_CAP = 12;
+export function wakeTimes(days = 4, now = Date.now()) {
   const I = ideal(); if (!I) return [];
-  const out = [];
-  for (let i = 0; i <= n + 2 && out.length < n; i++) {
-    const d = addDays(today(), i); let m = wakeFor(d, I); if (m == null || wakeSkipped(d)) continue;
-    let ms = dayStart(d) + m * 6e4;
-    // Asleep late (in bed after a night on call): never rings under 6 hours in; it waits till then.
-    const sa = wakeHooks.sleepAt?.(); if (sa && sa < ms && ms - sa < 6 * 36e5 && ms - sa > 0) { ms = sa + 6 * 36e5; m = Math.round((ms - dayStart(d)) / 6e4); }
-    if (ms > now) out.push({ ms, d, m });
+  const offs = wakeOffsets(I), out = [];
+  let used = 0;
+  for (let i = 0; i <= days + 2 && used < days && out.length < WAKE_CAP; i++) {
+    const d = addDays(today(), i); if (wakeSkipped(d)) continue;
+    const ov = mm(S.settings.wakeOverride?.[d]), base = wakeFor(d, I);
+    let main = ov ?? base; if (main == null) continue;
+    let shift = 0;
+    // Opt-in only: after a very late night the alarm waits until 6 hours of sleep. Never on a duty morning.
+    if (I.guard6h && ov == null && !dutyMorning(d)) {
+      const sa = wakeHooks.sleepAt?.(), ms0 = dayStart(d) + main * 6e4;
+      if (sa && sa < ms0 && ms0 - sa < 6 * 36e5 && ms0 - sa > 0) shift = Math.round((sa + 6 * 36e5 - ms0) / 6e4);
+    }
+    main += shift;
+    const cand = offs.map(o => ({ m: main + o, extra: false }));
+    for (const x of S.settings.wakeExtra?.[d] || []) { const m = mm(x); if (m != null) cand.push({ m, extra: true }); }
+    cand.sort((a, b) => a.m - b.m);
+    const day = [];
+    for (const c of cand) {
+      const ms = dayStart(d) + c.m * 6e4;
+      if (day.length && ms - day[day.length - 1].ms < WAKE_GAP) continue; // two alarms under 2 min apart would merge
+      day.push({ ms, d, m: c.m, extra: c.extra });
+    }
+    // Numbered over the regular alarms only; the last of them is the Final one; extra times are Backups.
+    const reg = day.filter(x => !x.extra).length; let k = 0;
+    for (const x of day) { x.label = x.extra ? 'Wake up · Backup' : reg === 1 ? 'Wake up' : ++k === reg ? 'Wake up · Final' : `Wake up (${k}/${reg})`; delete x.extra; }
+    const ahead = day.filter(x => x.ms > now);
+    if (!ahead.length) continue;
+    used++; out.push(...ahead);
   }
-  return out;
+  // Alarms from different days can't collide (hours apart), but keep the 2-minute rule across the whole list.
+  out.sort((a, b) => a.ms - b.ms);
+  return out.filter((x, k) => k === 0 || x.ms - out[k - 1].ms >= WAKE_GAP).slice(0, WAKE_CAP);
 }
 // A nap that breaks the rule: longer than napMax minutes, or ending after napBy.
 export function napCheck(a, b, I = ideal()) {

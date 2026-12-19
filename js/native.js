@@ -132,7 +132,7 @@ function glance(t) {
     return aiwSnap(widgetLines({ move: widgetMoves(1)[0] || null, run, score: out.score ?? null }));
   });
   // The wake alarm's next times (the ideal day), for the phone to ring; empty = its own fixed time.
-  safe('wk', () => wakeTimes(3).map(x => ({ ms: x.ms, l: hm(x.m) })));
+  safe('wk', () => wakeTimes(4).map(x => ({ ms: x.ms, l: hm(x.m), t: x.label || 'Wake up' })));
   safe('wkI', () => ideal() ? 1 : 0);
   // The Battery widget: today's 1–5 and the last 7 days, oldest first (0 = not said).
   safe('m7', () => Array.from({ length: 7 }, (_, i) => +peekDay(addDays(t, i - 6))?.mood || 0));
