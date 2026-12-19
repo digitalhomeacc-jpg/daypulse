@@ -1,7 +1,7 @@
 // PG 2027, read only. The same day ledger PG27 draws (neetpg-2027/js/views/duty.js): Apple Watch
 // sleep segments, hospital duty shifts, and study (first watches + focus sessions), worked out
 // per day and cached here, so DayPulse never asks you to log those hours twice.
-import { S, WRAP, iso, addDays, today, dayOf, dayStart, minOfDay, hooks, dayHooks } from './core.js';
+import { S, WRAP, iso, addDays, today, dayOf, dayStart, minOfDay, hooks, dayHooks, touch } from './core.js';
 import { PG27_PATH } from './config.js';
 import { num, sleepDays } from './hparse.js';
 
@@ -161,7 +161,29 @@ hooks.good.push(d => {
 // PG27 keeps a list per calendar day (byDay: today and yesterday), so after midnight the day you're
 // still living in keeps its own items while PG27 already plans tomorrow. byDay[d] over the shared
 // parts (tests, the week's questions, flow); an older PG27 sends only today's.
-export const pgToday = d => { const T = C?.today, b = T?.byDay?.[d]; return b ? { ...T, ...b } : T?.d === d ? T : null; };
+// "Hide until done in PG27": S.settings.pgMuted[pk] = { n: name, at }. A muted item is left out of every
+// list here (Today, Flow, Bat, widgets, alarms); the mute clears itself once PG27 reports it done.
+export const isPgMuted = k => !!(k && S.settings?.pgMuted?.[k]);
+export const mutedPg = () => Object.entries(S.settings?.pgMuted || {}).map(([k, v]) => ({ k, n: v?.n || k, at: v?.at || 0 }));
+export function mutePg(pk, it) {
+  if (!pk) return;
+  S.settings.pgMuted = { ...(S.settings.pgMuted || {}), [pk]: { n: String(it?.t || it?.name || pk).slice(0, 80), at: Date.now() } };
+  touch('settings');
+}
+export function unmutePg(pk) {
+  if (!S.settings?.pgMuted?.[pk]) return;
+  const m = { ...S.settings.pgMuted }; delete m[pk]; S.settings.pgMuted = m; touch('settings');
+}
+function unmuted(g) {
+  const M = S.settings?.pgMuted; if (!g || !M || !Object.keys(M).length || !g.items) return g;
+  const items = g.items.filter(x => {
+    if (!x?.k || !M[x.k]) return true;
+    if (x.done) { unmutePg(x.k); return true; } // PG27 says it's done: the mute has done its job
+    return false;
+  });
+  return items.length === g.items.length ? g : { ...g, items };
+}
+export const pgToday = d => { const T = C?.today, b = T?.byDay?.[d]; return unmuted(b ? { ...T, ...b } : T?.d === d ? T : null); };
 // The day PG27's list is already for, when that's after d (you planned tomorrow before sleeping).
 export const pgAhead = d => { const x = C?.today?.d; return x && x > d && !pgToday(d) ? x : null; };
 // PG27's study blocks for d (yesterday, today or tomorrow), as its Flow has them: kind, what's in it, minutes done.

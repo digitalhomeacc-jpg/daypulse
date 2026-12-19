@@ -7,7 +7,7 @@
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
 import { slot, minIn, S, h, eventsOn, removeEvent, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
-import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache } from './pg27.js';
+import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache, isPgMuted, mutePg, unmutePg, mutedPg } from './pg27.js';
 import { paint } from './ledger.js';
 import { playSfx } from './sfx.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
@@ -121,7 +121,7 @@ export function dayParts(d = today()) {
   }
   const T = allTasks.filter(t => (t.kind === 'plan' || t.kind === 'repeat') && !r?.c?.[`x:${t.key}`] && !routineStepCounts(d, t)?.allSkipped);
   const F = floorOn(d).filter(f => floorDone(d, f) || !skippedFloor.has(f.id));
-  const G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`]);
+  const G = (pgToday(d)?.items || []).filter(x => x?.k && !r?.c?.[`x:pg:${x.k}`] && !r?.c?.[`ib:pg:${x.k}`] && !isPgMuted(x.k));
   let doneT = 0, wdnT = 0, wallT = 0;
   for (const t of T) {
     const w = weightOf(t, d);
@@ -189,13 +189,16 @@ export function floorTwin(name) {
   const A = words(name); if (!A.length || !A.some(w => w.length >= 4)) return null;
   return active('floor').find(f => { const B = words(f.name); return B.length && (A.every(w => B.includes(w)) || B.every(w => A.includes(w))); }) || null;
 }
+// "Not done" set here on something PG27 says is done: the local un:pg:<pk> flag wins until it's ticked again.
+const pgUn = (d, pk) => !!peekDay(d)?.c?.[`un:pg:${pk}`];
+const pgOfKey = (d, key) => key.startsWith('pg:') ? key.slice(3) : (key.startsWith('r:') || key.startsWith('t:')) ? taskBy(d, key)?.it?.pg || null : null;
 export const isDone = (d, key) => {
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); return f ? floorDone(d, f) : false; }
   if (chk(d, key)) return true;
-  if (key.startsWith('pg:')) return pgDone(d, key.slice(3));
+  if (key.startsWith('pg:')) return !pgUn(d, key.slice(3)) && pgDone(d, key.slice(3));
   if (key.startsWith('r:') || key.startsWith('t:')) {
     const t = taskBy(d, key); if (!t) return false;
-    if (t.it.pg && pgDone(d, t.it.pg)) return true;
+    if (t.it.pg && !pgUn(d, t.it.pg) && pgDone(d, t.it.pg)) return true;
     // A routine is done when each Floor item in it is, unless another routine has one of them too:
     // brushing in the morning doesn't do the night routine's brushing. Those need their own tick.
     // Each step counts on its own: its own tick in this routine (rs:), or its Floor item when no
@@ -229,6 +232,7 @@ export const liveTask = () => { const r = running(); if (r?.task) return { key: 
 
 function tick(d, key, on = true, at = Date.now()) {
   const r = day(d);
+  if (on) { const pk = pgOfKey(d, key); if (pk) delete r.c[`un:pg:${pk}`]; }
   if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
   // A routine (brush + shower + skincare) done = each of its steps & Floor items done (marked rtw: so untick restores cleanly).
@@ -273,6 +277,7 @@ export function setDone(d, key, on = true, at = Date.now()) { if (on) tick(d, ke
 export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; return v > 0 ? v : null; }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
+  { const pk = pgOfKey(d, key); if (pk) r.c[`un:pg:${pk}`] = 1; }
   if (r.c) {
     delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`va:${key}`]; delete r.c[`vt:${key}`]; delete r.c[`vo:${key}`]; delete r.c[`dt:${key}`];
     for (const k of Object.keys(r.c)) if (k.startsWith(`rs:${key}:`) || k.startsWith(`rx:${key}:`)) delete r.c[k];
@@ -469,8 +474,6 @@ export function afterTick(d, key, was) {
 ACT['tk-tick'] = el => {
   const d = el.dataset.d && el.dataset.d <= today() ? el.dataset.d : today(), key = el.dataset.k;
   if (beforeTick(d, key)) return;
-  if (key.startsWith('pg:') && !chk(d, key) && pgDone(d, key.slice(3))) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
-  if (!key.startsWith('pg:') && taskBy(d, key)?.it?.pg && !chk(d, key) && pgDone(d, taskBy(d, key).it.pg)) { toast('Done in PG27. Undo it there if it isn\'t.'); return; }
   const was = isDone(d, key); if (was) untick(d, key); else tick(d, key, true); haptic(); commit(); afterTick(d, key, was);
   if (!was && d === today() && key.startsWith('t:')) { const L = tasksOn(d).filter(t => t.kind === 'plan'); if (L.length >= 2 && L.every(t => isDone(d, t.key))) setTimeout(() => { haptic(2); confetti(); toast(`Everything you planned today: done. ${L.length} of ${L.length}.`); }, 450); }
 };
@@ -858,7 +861,7 @@ function nowOf(k, t, { pg, sd, gymAt }) {
   if (k === 'study') return `${dur(paint(t).totals.study || 0)} of ${dur(Math.round(sd))}`;
   const fl = floorOn(t); return `${fl.filter(f => floorDone(t, f)).length} of ${fl.length} on the Floor`;
 }
-export const isPgMuted = k => !!(k && S.settings?.pgMuted?.[k]);
+export { isPgMuted, mutePg, unmutePg, mutedPg };
 // Today's to-dos for the widget: what's planned, repeats and PG27, timed ones by time (no Floor, no reps).
 export function widgetTasks(d = today()) {
   // What you planned and PG27's list: not the goals that tick themselves (steps, water, study
@@ -1306,6 +1309,29 @@ export function alarmsAhead(now = Date.now()) {
     const ms = dayStart(d) + (slot(hhmm(at)) - b) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|${t.key}|${at}|${b}`, x = new Date(ms);
     out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')}${b ? ` in ${b} min` : ' now'}`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
+  }
+  // Focus sets with a start time ring at that time (you tap Play set; nothing starts by itself), and so do
+  // timed PG27 items that aren't inside a set. Same rules as a to-do: open, not skipped, not inboxed, not hidden.
+  for (const d of [today(), addDays(today(), 1)]) {
+    const r = peekDay(d), gs = (r?.groups || []).filter(g => g && Array.isArray(g.keys) && g.keys.length), covered = new Set();
+    const nameOf = key => { const t = taskBy(d, key); if (t) return t.name; const it = (pgToday(d)?.items || []).find(x => `pg:${x.k}` === key); return it?.t || ''; };
+    for (const g of gs) {
+      for (const k of g.keys) covered.add(k);
+      if (!g.at || !/^\d{1,2}:\d{2}$/.test(g.at)) continue;
+      const open = g.keys.filter(k => !isDone(d, k) && !r?.c?.[`x:${k}`] && !r?.c?.[`ib:${k}`] && !(k.startsWith('pg:') && isPgMuted(k.slice(3))));
+      if (!open.length) continue;
+      const ms = dayStart(d) + slot(hhmm(g.at)) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+      const id = `${d}|dp|grp:${g.id}|${g.at}|0`, x = new Date(ms), nm = String(g.name || 'Focus set').replace(/\|/g, '/'), first = String(nameOf(open[0]) || '').replace(/\|/g, '/');
+      out.push({ id, d, key: `grp:${g.id}`, name: g.name || 'Focus set', ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${nm}${first ? ` · ${first}` : ''}`, sent: !!r?.al?.[id] || far.has(id) });
+    }
+    for (const t of tasksOn(d)) {
+      if (t.kind !== 'pg' || covered.has(t.key)) continue;
+      const pk = t.pg?.k || t.it?.k || t.it?.pg, at = laterOf(d, t.key) || t.at; if (!at || !/^\d{1,2}:\d{2}$/.test(at)) continue;
+      if (isDone(d, t.key) || r?.c?.[`x:${t.key}`] || r?.c?.[`ib:${t.key}`] || isPgMuted(pk)) continue;
+      const ms = dayStart(d) + slot(hhmm(at)) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
+      const id = `${d}|dp|${t.key}|${at}|0`, x = new Date(ms);
+      out.push({ id, d, key: t.key, name: t.name, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `${String(t.name).replace(/\|/g, '/')} now`, sent: !!r?.al?.[id] || far.has(id) });
+    }
   }
   // Food you order: one more alarm, when it's time to order.
   for (const d of [today(), addDays(today(), 1)]) for (const t of tasksOn(d)) {

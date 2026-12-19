@@ -102,7 +102,7 @@ export function nativeSnap() {
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
       alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,
         // Each reminder's button: start the to-do, or mark the food ordered.
-        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
+        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : a.id.includes('|dp|grp:') ? { l: 'Play set', k: 'grp_play', n: a.key.slice(4), fg: 1 } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
       live: liveList(t, r, rm, w),
       ...glance(t),
       health: healthList(t),
@@ -579,6 +579,10 @@ function custom(x, at) {
   if (k === 'routine_skip') { if (!playing()) return null; atTime(at, () => ACT['pl-skip']()); return 'Step skipped'; }
   if (k === 'run_start') { if (playing()) return null; atTime(at, () => startRun(note || null)); return playing() ? 'Started what\'s next' : null; }
   if (k === 'routine_next') { if (!playing()) return null; changeSrc('Lock Screen: next step', 'shortcut'); atTime(at, () => ACT['pl-next']()); return 'Next step'; }
+  if (k === 'grp_play') { // the user tapped "Play set" on the notification: that tap is what starts it
+    if (playing() || !note) return null;
+    atTime(at, () => ACT['grp-play']?.({ dataset: { id: note, d } })); return 'Set started';
+  }
   if (k === 'ordered') {
     const t = taskBy(d, note); if (!t) return null;
     const r = day(d); if (!r.c[`o:${note}`]) { r.c[`o:${note}`] = at; stampDay(d); }

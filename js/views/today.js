@@ -3,7 +3,7 @@ import { lightsOutFor } from '../ideal.js';
 import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, ii, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
-import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow, weightOf, impactOf, taskIcon } from '../tasks.js';
+import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow, weightOf, impactOf, taskIcon, isPgMuted } from '../tasks.js';
 import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
@@ -85,7 +85,7 @@ ACT['bat-break'] = () => openSheet(() => {
     return `${n} (${fmtW(wt)} wt)`;
   };
   const top3 = tasksOn(d)
-    .filter(t => ['plan', 'repeat', 'pg', 'floor'].includes(t.kind) && !isDone(d, t.key) && !chk(d, `x:${t.key}`))
+    .filter(t => ['plan', 'repeat', 'pg', 'floor'].includes(t.kind) && !isDone(d, t.key) && !chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`) && !(t.kind === 'pg' && isPgMuted(t.it?.pg)))
     .map(t => ({ t, w: weightOf(t, d), imp: impactOf(d, t) }))
     .filter(x => x.imp)
     .sort((a, b) => b.w - a.w || (b.imp.gainBat - a.imp.gainBat))

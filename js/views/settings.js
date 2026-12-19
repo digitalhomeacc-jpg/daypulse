@@ -8,7 +8,7 @@ import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import { push } from '../nav.js';
 import { ideal, lightsOutFor, wakeFor } from '../ideal.js';
 import * as sync from '../sync.js';
-import { pgCache } from '../pg27.js';
+import { pgCache, mutedPg } from '../pg27.js';
 import { openEditor, LISTS } from './editor.js';
 import { openPin } from './flows.js';
 import { APP_VERSION } from '../version.js';
@@ -96,6 +96,7 @@ function cloudView() {
       <label class="field"><span>Password</span><input class="in" type="password" autocomplete="current-password" data-in="s-f" data-f="pw"></label>
       <button class="btn primary block" data-act="s-signin" ${busy ? 'disabled' : ''}>${busy ? 'Signing in…' : 'Sign in'}</button>
       <button class="link small" style="margin-top:10px" data-act="s-forgot">Forgot password</button></div>` : ''}
+  ${mutedPg().length ? `<div class="card"><h2>Hidden PG27 items</h2><p class="hint">Hidden here until you finish them in PG27.</p>${mutedPg().map(x => `<div class="hstack" style="margin:6px 0"><span class="grow">${h(x.n)}</span><button class="btn sm" data-act="pg-unmute" data-k="${h(x.k)}">Restore</button></div>`).join('')}</div>` : ''}
   <div class="card"><h2>What DayPulse reads from PG27 (never writes)</h2><ol class="steps"><li><b>Sleep</b>: Apple Watch segments (S.health[day].slp) and nightly totals</li><li><b>Duty</b>: your shifts, including night shifts that run past midnight</li><li><b>Study</b>: WoR / CoreBTR first watches and focus sessions, at their real times</li><li><b>HRV & resting HR</b> from your Health Shortcut</li></ol></div>`;
 }
 INPUT['s-f'] = el => { form[el.dataset.f] = el.value; };

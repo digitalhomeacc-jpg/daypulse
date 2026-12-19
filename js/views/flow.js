@@ -15,6 +15,7 @@ import { topBar, setVibe } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
+import { hidePg } from '../menu.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
 import { proBar, energyStrip, inboxOf, freeGaps, daySlotsHtml } from '../replan.js';
@@ -508,11 +509,18 @@ function pgSheetCur() {
   const len = Math.max(10, Math.round(+it.m || 30));
   return { ...PGK, it, at, len, hasExplicit: !!(raw && /^\d{1,2}:\d{2}/.test(raw)) };
 }
+// Same primary actions as any other block: Start/Stop (today) and Done / Mark not done (any day).
+function pgActsHtml(d, key) {
+  const done = isDone(d, key), lv = liveTask(), on = !!lv && lv.key === key;
+  const play = d === today() && (!done || on) ? `<button class="btn ${on ? '' : 'primary'}" data-act="tk-play" data-k="${h(key)}">${on ? '⏹ Stop' : '▶ Start'}</button>` : '';
+  return `<div class="tk-2" style="margin:4px 0 10px">${play}<button class="btn${done || !play ? '' : ''}" data-act="tk-tick" data-k="${h(key)}"${d !== today() ? ` data-d="${d}"` : ''}>${done ? '↩ Mark not done' : '✓ Done'}</button></div>`;
+}
 function pgSheetView() {
   const c = pgSheetCur(); if (!c) return '';
   const { d, it, at, len, key } = c, end = at != null ? at + len : null;
   const tObj = taskBy(d, key) || { key, kind: 'pg', it, name: it.t, est: len };
   return `<div class="tm-h"><span class="tm-ic">${PGI[it.kind] || '📚'}</span><div class="grow"><h3>${h(it.t || 'Study')}</h3><p class="sh-sub num">${dayWord(d)} · ${at != null ? `${hm(at)}–${hm(end % 1440)}` : 'Unscheduled'} · ${dur(len)}${it.s ? ` · ${h(it.s)}` : ''} · PG27</p></div></div>
+    ${pgActsHtml(d, key)}
     ${impactBarHtml(d, tObj)}
     <div class="lbl bl-lbl"><span>Schedule</span></div>
     <div class="card flush tm-list">
@@ -525,6 +533,7 @@ function pgSheetView() {
       </div>
       <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>
       <button class="row" data-act="fl-pg-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>
+      ${!isDone(d, key) ? `<button class="row" data-act="tm-pgmute-k" data-k="${h(it.k)}"><span class="em">🙈</span><span class="grow"><div class="t">Hide until done in PG27</div></span><span class="faint">›</span></button>` : ''}
       <a class="row" href="${pgUrl(it.k)}"><span class="em">↗</span><span class="grow"><div class="t">Open in PG27</div></span><span class="faint">›</span></a>
     </div>
     ${daySlotsHtml(d, len, 'fl-pg-slot', key)}`;
@@ -582,6 +591,7 @@ ACT['fl-pg-nextgap'] = () => {
   haptic(2); commit(); refreshSheet();
   toast(`${c.it.t || 'Study'} → ${hm(atMin % 1440)}`, undo);
 };
+ACT['tm-pgmute-k'] = el => { const c = pgSheetCur(); closeSheet(); hidePg(el.dataset.k, { t: c?.it?.t }); };
 ACT['fl-pg-inbox'] = () => {
   const c = pgSheetCur(); if (!c) return;
   const { d, key, it } = c, r = day(d); r.c ||= {};
