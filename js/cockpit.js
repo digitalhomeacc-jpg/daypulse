@@ -79,7 +79,7 @@ export function openCockpit() {
   document.documentElement.classList.add('ck-on');
   requestAnimationFrame(() => el?.classList.add('on'));
   haptic(); paint(true);
-  clearInterval(iv); iv = setInterval(() => { if (!document.hidden) paint(); }, 250);
+  clearInterval(iv); iv = setInterval(() => { if (!document.hidden) paint(); }, 1000); // the clock shows whole seconds
   return true;
 }
 export function closeCockpit() {

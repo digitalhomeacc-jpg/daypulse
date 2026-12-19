@@ -254,7 +254,7 @@ async function drainInbox(tk, uid) {
   try { rows = await call(`/rest/v1/daypulse_inbox?user_id=eq.${uid}&consumed=eq.false&select=id,kind,payload,created_at&order=created_at.asc&limit=500`, { token: tk }); }
   catch (e) { if (/daypulse_inbox/i.test(e.message)) { status.needSql = 'inbox'; return; } throw e; }
   status.inboxAt = new Date();
-  if (!rows?.length) return;
+  if (!rows?.length) return 0;
   const msgs = [];
   for (const r of rows) {
     const at = Date.parse(r.created_at), p = r.payload || {};
@@ -270,6 +270,7 @@ async function drainInbox(tk, uid) {
   status.inboxN = rows.length; purge = true;
   document.dispatchEvent(new CustomEvent('dp:inbox', { detail: { n: rows.length, msgs, kinds: rows.map(r => r.kind) } }));
   document.dispatchEvent(new Event('dp:render'));
+  return rows.length;
 }
 
 // The widget counts what the cloud copy holds plus inbox rows it doesn't hold yet. Once this
@@ -343,7 +344,7 @@ async function pollInbox() {
   let ses; try { ses = await session(); } catch { return; }
   busy = true;
   // ...and at PG27, so a study session started there shows up here within seconds.
-  try { await drainInbox(ses.tk, ses.uid); status.inboxAt = new Date(); await purgeInbox(ses.tk, ses.uid); await pullPg27(ses.tk, ses.uid, true); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
+  try { const n = (await drainInbox(ses.tk, ses.uid)) || 0; status.inboxAt = new Date(); if (n >= 1) await purgeInbox(ses.tk, ses.uid); await pullPg27(ses.tk, ses.uid, true); } catch { /* the next full sync retries */ } finally { busy = false; if (again) { again = false; setTimeout(syncNow, 200); } }
 }
 export function startSync() {
   const poke = () => { if (Date.now() - lastFocus > 4000) { lastFocus = Date.now(); syncNow(); } };
@@ -352,7 +353,7 @@ export function startSync() {
     // Put away right after a change: send it now, so widgets and Shortcuts see it straight away.
     else if (timer) { clearTimeout(timer); timer = null; syncNow(); }
   });
-  setInterval(pollInbox, 15000);
+  setInterval(pollInbox, 60000); // coming back to the app (focus, visibility) syncs at once, so a slower poll costs nothing you'd notice
   window.addEventListener('focus', poke);
   window.addEventListener('online', syncNow);
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 5 * 60 * 1000);

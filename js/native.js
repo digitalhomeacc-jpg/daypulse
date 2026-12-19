@@ -601,8 +601,12 @@ function custom(x, at) {
 
 let tm = null;
 let draining = false;
-const push = (immediate = true) => { clearTimeout(tm); tm = setTimeout(() => { if (draining) return; try { post('snap', { app: 'dp', snap: nativeSnap(), ...(immediate ? { now: 1 } : {}) }); } catch (e) { console.warn(e); } }, 80); };
-const flushNow = () => { clearTimeout(tm); if (draining) return; try { post('snap', { app: 'dp', snap: nativeSnap(), now: 1 }); } catch (e) { console.warn(e); } };
+// What was last sent (without its timestamp), so the once-a-minute refresh can skip an unchanged snapshot.
+let lastSig = '';
+const sigOf = s => { const { at, ...r } = s; return JSON.stringify(r); };
+const send = immediate => { const snap = nativeSnap(); lastSig = sigOf(snap); post('snap', { app: 'dp', snap, ...(immediate ? { now: 1 } : {}) }); };
+const push = (immediate = true) => { clearTimeout(tm); tm = setTimeout(() => { if (draining) return; try { send(immediate); } catch (e) { console.warn(e); } }, 80); };
+const flushNow = () => { clearTimeout(tm); if (draining) return; try { send(true); } catch (e) { console.warn(e); } };
 
 // The app calls this with the widget taps it holds (oldest first); each is applied once, at its time.
 const SEEN = 'daypulse.native.seen';
@@ -679,6 +683,12 @@ if (inApp) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); else flushNow(); });
   window.addEventListener('pagehide', flushNow);
   // The next to-do and the reminders move with the clock, not only with taps.
-  setInterval(() => { if (!document.hidden) push(false); }, 60e3);
+  // (A timer running always refreshes; an idle, unchanged snapshot isn't sent again.)
+  setInterval(() => {
+    if (document.hidden) return;
+    if (running() || liveTask()) return push(false);
+    let s; try { s = sigOf(nativeSnap()); } catch { return; }
+    if (s !== lastSig) push(false);
+  }, 60e3);
   setTimeout(wake, 1200);
 }

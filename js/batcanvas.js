@@ -12,12 +12,16 @@ const BAT = [[2, 11], [12, 6], [22, 5], [29, 10], [31, 3], [33, 8], [35, 8], [37
 // The canvas is a little bigger than the emblem (96×64 around 68×42), so the glow and ring have room.
 export const VW = 96, VH = 64; const OX = 14, OY = 11;
 const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const live = new Set(); let raf = 0, last = 0;
+const live = new Set(); let raf = 0, tmo = 0, last = 0;
+// Only emblems that are really on screen are drawn; with none in view the loop sleeps until one scrolls in.
+const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { let any = false; for (const e of es) { const st = e.target.__bat; if (st) { st.vis = e.isIntersecting; any ||= e.isIntersecting; } } if (any) start(); }) : null;
+const animating = st => Math.abs(st.T - st.L) > 0.004 || st.rip > 0 || st.beam > 0 || st.ring0 > 0 || st.embers.length > 0;
 
 function batPath(c) { c.beginPath(); BAT.forEach(([x, y], i) => (i ? c.lineTo : c.moveTo).call(c, x + OX, y + OY)); c.closePath(); }
 function size(cv) {
-  const dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1))), w = +cv.dataset.w || VW, h = +cv.dataset.h || VH;
-  if (cv.width !== w * dpr) cv.width = w * dpr; if (cv.height !== h * dpr) cv.height = h * dpr;
+  // 2x is the most a 96x64 emblem can show: on a 3x screen that is about 55% fewer pixels to fill.
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = +cv.dataset.w || VW, h = +cv.dataset.h || VH, cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
   return { dpr, w, h };
 }
 /** Put the live emblem on a canvas (or into an element, as a new canvas). opts: { ring } (0..1 or null). */
@@ -25,7 +29,7 @@ export function mountBatCanvas(el, pct = 0, opts = {}) {
   let cv = el;
   if (!(el instanceof HTMLCanvasElement)) { cv = el.querySelector('canvas.bat-cv'); if (!cv) { cv = document.createElement('canvas'); cv.className = 'bat-cv'; el.append(cv); } }
   let st = cv.__bat;
-  if (!st) { st = cv.__bat = { cv, L: Math.max(0, Math.min(1, pct / 100)), T: 0, t: Math.random() * 10, rip: 0, beam: 0, ring0: 0, embers: [], ring: null }; live.add(st); }
+  if (!st) { st = cv.__bat = { cv, L: Math.max(0, Math.min(1, pct / 100)), T: 0, t: Math.random() * 10, rip: 0, beam: 0, ring0: 0, embers: [], ring: null }; live.add(st); st.vis = io ? false : true; io?.observe(cv); }
   st.T = Math.max(0, Math.min(1, pct / 100));
   if (opts.ring !== undefined) st.ring = opts.ring;
   if (reduced()) { st.L = st.T; draw(st, 0); } else start();
@@ -40,17 +44,25 @@ export function pulseBat(is100) {
   }
   if (!reduced()) start();
 }
-function start() { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+function start() {
+  if (document.hidden || reduced()) return;
+  if (tmo) { clearTimeout(tmo); tmo = 0; }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+}
+// Full rate while something moves (a fill, a ripple, embers, the ring); the idle waves run at about 20 fps.
 function frame(now) {
   raf = 0;
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const vis = [];
   for (const st of [...live]) {
-    if (!st.cv.isConnected) { live.delete(st); delete st.cv.__bat; continue; }
-    step(st, dt); draw(st, dt);
+    if (!st.cv.isConnected) { io?.unobserve(st.cv); live.delete(st); delete st.cv.__bat; continue; }
+    if (st.vis !== false) vis.push(st);
   }
-  if (live.size && !document.hidden && !reduced()) raf = requestAnimationFrame(frame);
+  if (!vis.length || document.hidden || reduced()) return; // nothing in view: asleep until one is (or the app returns)
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  for (const st of vis) { step(st, dt); draw(st, dt); }
+  if (vis.some(animating)) raf = requestAnimationFrame(frame);
+  else tmo = setTimeout(() => { tmo = 0; raf = requestAnimationFrame(frame); }, 48);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; } else if (live.size && !reduced()) start(); });
 function step(st, dt) {
   st.t += dt; st.L += (st.T - st.L) * Math.min(1, dt * 3.2);
   st.rip = Math.max(0, st.rip - dt * 0.9); st.beam = Math.max(0, st.beam - dt * 0.6);
