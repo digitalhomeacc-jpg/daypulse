@@ -10,12 +10,13 @@ import { sleepHours, hrvRhr, dutyMins, pgLinked } from '../pg27.js';
 import { readiness } from './health.js';
 import { reclaimed, calib, windows, winLabel, windowTrigger, suggestExp, startExp, expStatus, endExp, spent, triggerCounts, studyLink, studyLine, mondayOf, focusFor, measureFocus, reviewDue } from '../coach.js';
 import { openReview } from './review.js';
-import { ACT, commit } from '../act.js';
+import { ACT, commit, app } from '../act.js';
 import { haptic, toast, bar } from '../ui.js';
 import { openEditor } from './editor.js';
 import { openBlockEdit } from './map.js';
 import { topBar } from './today.js';
-import { score, openQs, fx, drivers, strength, showVal, SD } from '../analysis.js';
+import { score, scoreTone, openQs, fx, drivers, strength, showVal, SD } from '../analysis.js';
+import { dayParts } from '../tasks.js';
 import { streak as jStreak } from '../journal.js';
 import { cleanCard } from '../clean.js';
 import { peopleDue } from './life.js';
@@ -118,11 +119,89 @@ function insightsDriversCard(t) {
       return `<button type="button" class="dr-row" ${go('factor', { m: 'score', f: x.F.id })}>
         <span class="em">${h(x.F.i)}</span>
         <span class="grow"><b>${h(x.F.yes)}</b><small>${Math.round(x.a)} vs ${Math.round(x.b)} Day Score</small></span>
-        <span class="num ${up ? 'good-t' : 'bad-t'}">${up ? '▲' : '▼'}</span>
+        <span class="num in-pts ${up ? 'good-t' : 'bad-t'}">${(sw => sw === 0 ? '±0' : `${sw > 0 ? '+' : '−'}${Math.abs(sw)}`)(Math.round(x.a - x.b))} pts</span>
       </button>`;
     }).join('')}</div>` : ''}
   </div>`;
 }
+
+/* ---------- the Day Score, in points ---------- */
+// score(d) parts are { k, i, n, w, v, txt }. Each is worth its share of 100 points: weight over total weight.
+export function scoreBreakdown(d) {
+  const st = score(d); if (!st?.parts?.length) return null;
+  const W = st.parts.reduce((a, p) => a + p.w, 0) || 1;
+  const rows = st.parts.map(p => {
+    const maxPts = Math.round((p.w / W) * 100), gotPts = Math.round(((p.w * p.v) / W) * 100);
+    return { ...p, maxPts, gotPts, lostPts: Math.max(0, maxPts - gotPts) };
+  }).sort((a, b) => b.lostPts - a.lostPts || b.maxPts - a.maxPts);
+  const drag = rows.find(r => r.lostPts > 0) || null;
+  const win = rows.filter(r => r.v >= 0.9).sort((a, b) => b.w - a.w)[0] || null;
+  return { v: st.v, live: st.live, rows, drag, win, W };
+}
+const tone = v => v >= 0.75 ? 'good' : v >= 0.5 ? 'warn' : 'bad';
+const LIVE_NOTE = 'Today is still open: Study, Gym, Fuel and the Floor ramp up from 8 am to 9 pm, so the score reflects your pace fairly.';
+const bdRow = r => `<div class="in-bd-r" data-key="in-bd-${h(r.k)}"><span class="em">${h(r.i)}</span><div class="grow"><div class="in-bd-h"><b>${h(r.n)}</b><span class="num in-bd-pts">${r.gotPts}<small>/${r.maxPts} pts</small></span>${r.lostPts ? `<em class="in-bd-lost num">−${r.lostPts}</em>` : ''}</div>
+  <div class="in-bd-bar ${tone(r.v)}"><i style="width:${Math.round(r.v * 100)}%"></i></div><small class="in-bd-t">${h(r.txt || '')}</small></div></div>`;
+const dragPill = b => b?.drag ? `<span class="in-bd-pill bad">${h(b.drag.n)} −${b.drag.lostPts} pts</span>` : '';
+const winPill = b => b?.win ? `<span class="in-bd-pill good">${h(b.win.n)} +${b.win.gotPts} pts</span>` : '';
+const dutyTag = d => fx(d).att === 'in' ? '<span class="in-tag duty">Duty</span>' : '<span class="in-tag">Off</span>';
+const insDay = () => { const d = S.ui.insDay; return d && d <= today() && d >= S.settings.start ? d : today(); };
+
+function breakdownCard(d) {
+  const b = scoreBreakdown(d);
+  if (!b) return `<div class="card in-bd" data-key="in-bd"><div class="kick"><span>SCORE BREAKDOWN</span><span class="end muted">${h(fmtDay(d))}</span></div><p class="hint" style="margin:0">Nothing tracked on ${d === today() ? 'today' : h(fmtDay(d))} yet, so there is nothing to score.</p></div>`;
+  return `<div class="card in-bd" data-key="in-bd"><div class="kick"><span>SCORE BREAKDOWN</span><span class="end num">${b.v} / 100</span></div>
+    ${b.drag || b.win ? `<div class="in-bd-pills">${dragPill(b)}${winPill(b)}</div>` : ''}
+    ${b.live ? `<p class="hint small" style="margin:6px 0 4px">${LIVE_NOTE}</p>` : ''}
+    <div class="in-bd-list">${b.rows.map(bdRow).join('')}</div>
+    <div class="in-bd-foot"><button type="button" class="link small" ${go('day', { d })}>Open Map ›</button><button type="button" class="link small" ${go('sa-day', { d })}>Self-analysis ›</button></div></div>`;
+}
+function inspector(d) {
+  const t = today(), strip = range(7), first = S.settings.start;
+  const prev = addDays(d, -1), next = addDays(d, 1);
+  return `<div class="card in-insp" data-key="in-insp">
+    <div class="in-nav"><button type="button" class="btn sm" data-act="in-day" data-d="${prev}"${prev < first ? ' disabled' : ''}>‹ Prev</button>
+      <div class="in-nav-l"><b>${d === t ? 'Today' : h(fmtDay(d))}</b>${dutyTag(d)}</div>
+      <button type="button" class="btn sm" data-act="in-day" data-d="${next}"${next > t ? ' disabled' : ''}>Next ›</button></div>
+    <div class="in-strip">${strip.map(x => { const s = score(x)?.v; return `<button type="button" class="in-sd${x === d ? ' on' : ''}${x === t ? ' tod' : ''}" data-act="in-day" data-d="${x}" aria-label="${h(fmtDay(x))}${s != null ? `, score ${s}` : ''}"><span>${DOW[parseD(x).getDay()][0]}</span><b class="num ${scoreTone(s)}">${s ?? '–'}</b></button>`; }).join('')}</div></div>`;
+}
+
+/* ---------- Days: every tracked day as a ledger ---------- */
+const FILTERS = [['all', 'All'], ['strong', 'Strong ≥75'], ['low', 'Low <60'], ['duty', 'Duty days']];
+function ledger() {
+  const t = today(), first = S.settings.start;
+  const all = range(60).filter(d => d >= first).map(d => ({ d, b: scoreBreakdown(d) })).filter(x => x.b).reverse();
+  if (!all.length) return `<div class="card" data-key="in-empty"><p class="hint" style="margin:0">Track a few days and each one will be scored here, point by point.</p></div>`;
+  const vs = all.map(x => x.b.v), n = all.length, best = all.reduce((a, x) => x.b.v > a.b.v ? x : a), low = all.reduce((a, x) => x.b.v < a.b.v ? x : a);
+  const lost = {}; for (const x of all) for (const r of x.b.rows) { const o = lost[r.k] ||= { n: r.n, i: r.i, pts: 0 }; o.pts += r.lostPts; }
+  const top = Object.values(lost).sort((a, b) => b.pts - a.pts)[0];
+  const F = S.ui.insFilter || 'all';
+  const keep = x => F === 'strong' ? x.b.v >= 75 : F === 'low' ? x.b.v < 60 : F === 'duty' ? fx(x.d).att === 'in' : true;
+  const shown = all.filter(keep), open = S.ui.insOpen;
+  return `<div class="card in-sum" data-key="in-sum"><div class="in-sum-g">
+      <div><b class="num ${scoreTone(Math.round(avg(vs)))}">${Math.round(avg(vs))}</b><span>Avg score</span></div>
+      <div><b class="num good-t">${best.b.v}</b><span>Best · ${h(fmtDay(best.d))}</span></div>
+      <div><b class="num bad-t">${low.b.v}</b><span>Lowest · ${h(fmtDay(low.d))}</span></div></div>
+    ${top && top.pts > 0 ? `<div class="in-bd-pills"><span class="in-bd-pill bad">#1 recurring drag · ${h(top.i)} ${h(top.n)} (−${f1(top.pts / n)} pts/day avg)</span></div>` : ''}
+    <p class="hint small" style="margin:6px 0 0">${n} tracked ${n === 1 ? 'day' : 'days'}, last 60.</p></div>
+  <div class="chips flat in-filters" data-key="in-filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip${F === k ? ' on' : ''}" data-act="in-filter" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="in-days" data-key="in-days">${shown.length ? shown.map(({ d, b }) => {
+    const x = fx(d), isOpen = open === d, bat = Math.round(dayParts(d).pct || 0);
+    return `<div class="in-day${isOpen ? ' open' : ''}" data-key="in-day-${d}"><button type="button" class="in-day-h" data-act="in-day-tog" data-d="${d}" aria-expanded="${isOpen}">
+        <span class="in-day-d"><b>${d === t ? 'Today' : h(fmtDay(d))}</b>${dutyTag(d)}</span>
+        <b class="num in-day-s ${b.v >= 85 ? 'gold-t' : scoreTone(b.v)}">${b.v}</b>
+        <span class="in-day-q num">Bat ${bat}% · ${dur(x.study || 0)} study${x.sleep != null ? ` · ${f1(x.sleep)}h sleep` : ''}${x.meals ? ` · ${x.protein}g P` : ''}</span>
+        ${b.drag ? `<span class="in-bd-pill bad">${h(b.drag.n)} −${b.drag.lostPts}</span>` : '<span class="in-bd-pill good">No drag</span>'}</button>
+      ${isOpen ? `<div class="in-day-x">${b.live ? `<p class="hint small" style="margin:0 0 4px">${LIVE_NOTE}</p>` : ''}<div class="in-bd-list">${b.rows.map(bdRow).join('')}</div>
+        <div class="in-bd-foot"><button type="button" class="btn sm" data-act="in-inspect" data-d="${d}">Inspect on Overview</button><button type="button" class="link small" ${go('day', { d })}>Open Map ›</button></div></div>` : ''}</div>`;
+  }).join('') : `<p class="hint" style="padding:8px 2px">No days match this filter.</p>`}</div>`;
+}
+ACT['in-tab'] = el => { S.ui.insTab = el.dataset.v; haptic(); app.render(); };
+ACT['in-day'] = el => { const d = el.dataset.d; if (!d || d > today() || d < S.settings.start) return; S.ui.insDay = d; haptic(); app.render(); };
+ACT['in-filter'] = el => { S.ui.insFilter = el.dataset.v; haptic(); app.render(); };
+ACT['in-day-tog'] = el => { S.ui.insOpen = S.ui.insOpen === el.dataset.d ? null : el.dataset.d; haptic(); app.render(); };
+ACT['in-inspect'] = el => { S.ui.insDay = el.dataset.d; S.ui.insTab = 'overview'; haptic(); app.render(); window.scrollTo?.(0, 0); };
+ACT['in-hm-pick'] = el => { const d = el.dataset.d; if (!d || d > today()) return; S.ui.hmDay = d; S.ui.insDay = d; S.ui.insTab = 'overview'; haptic(); app.render(); window.scrollTo?.(0, 0); };
 
 function insightsBody() {
   const t = today(), D30 = range(30), D14 = days(14, t), c = calib(), sp = spent(30), tdays = D30.filter(tracked), full = tdays.filter(d => dayPct(d) >= 0.999).length;
@@ -150,34 +229,41 @@ function insightsBody() {
     b: { label: 'Energy', values: D14.map(d => (tracked(d) || d === t) ? energyBudget(d).pct : null), color: '#E5B84B', fmt: v => `${Math.round(v)}%`, axisFmt: v => `${Math.round(v)}%`, min: 0, max: 100 },
   };
 
-  return `<div class="ins-tel-grid" data-key="ins-tel-grid">
-    <div class="ins-tel-cell ins-ring" data-key="ins-ring">${renderScoreRing(t, 'in-sr')}</div>
-    <div class="ins-tel-cell ins-bat" data-key="ins-bat">${renderBatWeekStrip(t, 'in-bw')}</div>
+  const tab = ['overview', 'days', 'trends'].includes(S.ui.insTab) ? S.ui.insTab : 'overview', d = insDay();
+  const tabs = `<div class="in-tabs" data-key="in-tabs" role="tablist">${[['overview', 'Overview'], ['days', 'Days'], ['trends', 'Trends']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="in-tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'days') return `${tabs}${ledger()}`;
+  if (tab === 'trends') return `${tabs}
+  <div class="ins-tel-grid in-trends" data-key="ins-tel-grid">
     <div class="ins-tel-cell ins-ch1" data-key="ins-ch1"><div class="card tel-card" data-key="in-c1"><div class="kick"><span>STUDY × SLEEP · 14 DAYS</span></div>${renderScrubChart('ins-study-sleep', studySleepCfg)}</div></div>
     <div class="ins-tel-cell ins-ch2" data-key="ins-ch2"><div class="card tel-card" data-key="in-c2"><div class="kick"><span>SCORE × ENERGY · 14 DAYS</span></div>${renderScrubChart('ins-score-energy', scoreEnergyCfg)}</div></div>
-    <div class="ins-tel-cell ins-hm" data-key="ins-hm">${renderHeatmap90(null, S.ui.hmDay || t, 'in-hm')}</div>
+    <div class="ins-tel-cell ins-bat" data-key="ins-bat">${renderBatWeekStrip(t, 'in-bw')}</div>
+    <div class="ins-tel-cell ins-hm" data-key="ins-hm">${renderHeatmap90(null, S.ui.hmDay || t, 'in-hm').replace(/data-act="hm-pick"/g, 'data-act="in-hm-pick"')}</div>
   </div>
-  ${insightsDriversCard(t)}
-  ${cleanCard()}
-  <button class="card tap cal-s" data-key="i-pdf" data-act="wk-pdf"><span class="em">📄</span><span class="grow small"><b>Weekly report</b> <span class="faint">the last 7 days as a PDF to keep or send</span></span></button>
-  ${rd.length ? `<div class="card brief" data-key="i-brief"><div class="br-h"><b>What your data says</b><span class="faint small">${rd.length} ${rd.length === 1 ? 'thing' : 'things'}, clearest first</span></div>${rd.map((x, i) => `<div class="br-r" data-key="ib-${i}"><span class="em">${x.i}</span><p class="small">${x.t}</p>${x.go ? `<button class="iconbtn sm br-go" ${go(x.go, x.p)} aria-label="More">›</button>` : ''}</div>`).join('')}</div>` : ''}
-  ${group('', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
-    row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
-    row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
-    row({ id: 'flow', key: 'ins-blocks', icon: '🌊', title: 'Flow', sub: 'Today as it moves: on time, late or missed', value: '' }),
-    row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
-    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which groups build you and which are time sinks')(fx(today())), value: '' }),
-    row({ id: 'rules', key: 'ins-rules', icon: '📌', title: 'Rules for tomorrow', sub: (L => L.length ? `Today: ${h(L[0].text)}${L.length > 1 ? ` +${L.length - 1}` : ''}` : 'Decide at night, see it first thing, kept or broken counted')(rulesOn()), value: '' }),
-    row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' }),
-    row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
-    row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'self')}
-  ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
   ${tiles('i-tiles', [
     tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: 'full days, 30d', viz: heatStrip(range(14)) }),
     tile({ id: 'hours', icon: '⏱️', title: 'Your week', value: topCat ? dur(tot[topCat.id]) : '–', sub: topCat ? `${h(showName(topCat))}, 7 days` : 'Nothing mapped', c: topCat?.color || 'var(--accent)', viz: weekStack(tot) }),
     tile({ id: 'ctx', p: { m: 'study' }, icon: '📚', title: 'Habits vs study', value: sl.length || '–', sub: sl.length ? `${sl.length === 1 ? 'habit' : 'habits'} measured` : 'Collecting days', c: 'var(--blue)' }),
     tile({ id: 'gb', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
-  ${group('Your patterns', insights().map(p => row(p.need != null ? { icon: p.em, title: p.title, sub: p.short, chev: false } : { id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}`;
+  ${group('Your patterns', insights().map(p => row(p.need != null ? { icon: p.em, title: p.title, sub: p.short, chev: false } : { id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}
+  <button class="card tap cal-s" data-key="i-pdf" data-act="wk-pdf"><span class="em">📄</span><span class="grow small"><b>Weekly report</b> <span class="faint">the last 7 days as a PDF to keep or send</span></span></button>
+  ${group('Analysis & Review', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
+    row({ id: 'plan', key: 'ins-plan', icon: '⏱', title: 'Plan vs actual', sub: 'How long things really take, and how late they start', value: '' }),
+    row({ id: 'year', key: 'ins-year', icon: '📅', title: 'Your year', sub: 'Every day\'s score, trends, your best study hour', value: '' }),
+    row({ id: 'journal', key: 'ins-journal', icon: '📖', title: 'Journal', sub: (n => `${n ? `${n} ${n === 1 ? 'night' : 'nights'} in a row` : 'A page a night'} · what your pages keep coming back to`)(jStreak()), value: '' }),
+    row({ id: 'ach', key: 'ins-ach', icon: '🏆', title: 'Achievements', sub: 'What you\'ve earned, and what\'s close', value: '' })], 'in-g1')}
+  ${group('Systems & Habits', [row({ id: 'flow', key: 'ins-blocks', icon: '🌊', title: 'Flow', sub: 'Today as it moves: on time, late or missed', value: '' }),
+    row({ id: 'gb', key: 'ins-gb', icon: '⚖️', title: 'Good and bad habits', sub: (x => x.sinkN ? `Time sinks today ${dur(x.sink)}${x.sinkOver > 0 ? `, ${dur(x.sinkOver)} past the allowance` : ''} · choose what counts` : 'Choose which groups build you and which are time sinks')(fx(today())), value: '' }),
+    row({ id: 'rules', key: 'ins-rules', icon: '📌', title: 'Rules for tomorrow', sub: (L => L.length ? `Today: ${h(L[0].text)}${L.length > 1 ? ` +${L.length - 1}` : ''}` : 'Decide at night, see it first thing, kept or broken counted')(rulesOn()), value: '' }),
+    row({ id: 'home', key: 'ins-home', icon: '🧺', title: 'Room, laundry & nights', sub: 'Chores as a rhythm, and a wind-down before shutdown', value: '' }),
+    row({ id: 'people', key: 'ins-people', icon: '🤝', title: 'People', sub: (n => n ? `${plural(n, 'person', 'people')} due a call` : 'Who you keep in touch with, and how often')(peopleDue()), value: '' })], 'in-g2')}`;
+  return `${tabs}
+  ${due ? group('', [row({ act: 'i-review', data: `data-v="${due}"`, icon: '🗓️', title: 'Week review', sub: 'Five minutes: this week vs last, one change', chev: true })], 'rev') : ''}
+  ${inspector(d)}
+  <div class="ins-tel-cell ins-ring" data-key="ins-ring">${renderScoreRing(d, 'in-sr')}</div>
+  ${breakdownCard(d)}
+  ${rd.length ? `<div class="card brief" data-key="i-brief"><div class="br-h"><b>What your data says</b><span class="faint small">${rd.length} ${rd.length === 1 ? 'thing' : 'things'}, clearest first</span></div>${rd.map((x, i) => `<div class="br-r" data-key="ib-${i}"><span class="em">${x.i}</span><p class="small">${x.t}</p>${x.go ? `<button class="iconbtn sm br-go" ${go(x.go, x.p)} aria-label="More">›</button>` : ''}</div>`).join('')}</div>` : ''}
+  ${insightsDriversCard(t)}
+  ${cleanCard()}`;
 }
 export function render() { return `${topBar('Insights', 'From your own data only')}${insightsBody()}`; }
 // The last 14 days as squares, for a tile.
