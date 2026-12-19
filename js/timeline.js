@@ -137,6 +137,12 @@ export function bedInfo(d = today()) {
   return { bed: def, base: def, lastEnd, override: false, autoExtended: false };
 }
 
+/** When you said you're sleeping (day(d).bed), else the default lights out. Never auto-extended to the last block. */
+export function sleepOfDay(d = today()) {
+  const ov = peekDay(d)?.bed;
+  return ov != null && Number.isFinite(+ov) ? normBed(+ov) : defaultBedOfDay(d);
+}
+
 /** Lights-out minute for day d (after 240 boundary so post-midnight bedtimes sit >= 1440). */
 export function bedOfDay(d = today()) {
   return bedInfo(d).bed;

@@ -22,6 +22,7 @@ import { proBar, energyStrip, inboxOf, freeGaps, daySlotsHtml } from '../replan.
 import { groupsOf, groupedKeysOf, resolveGroup, groupRow, shiftTimeRelative, syncGroupTimes } from '../groups.js';
 import { playSfx } from '../sfx.js';
 import { bedOfDay, bedInfo, mergedFree } from '../timeline.js';
+import { bedAskHtml } from '../bedask.js';
 import { sensedOn } from '../sensed.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -391,6 +392,7 @@ function renderFlowBody(d) {
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${ovBanner}
+      ${isT ? bedAskHtml(d) : ''}
       ${d >= T ? proBar(d) + energyStrip(d).replace('<b class="num">⚡ ', `<b class="num">${ICON.bolt} `) : ''}
       ${inboxPill(d, tray)}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.map(rail).join('') || ''}</div>
@@ -811,7 +813,7 @@ function bedSheetView() {
 function saveBed(d, mins) {
   const m = mins < 240 ? mins + 1440 : mins;
   const r = day(d), prev = r.bed;
-  r.bed = m; stampDay(d); haptic(2); commit(); closeSheet();
+  r.bed = m; r.bedAskDone = 1; stampDay(d); haptic(2); commit(); closeSheet();
   toast(`Lights out ${dayWord(d)} · ${hm(m % 1440)}`, () => {
     const R = day(d); if (prev == null) delete R.bed; else R.bed = prev;
     stampDay(d); commit();
@@ -826,7 +828,7 @@ CHANGE['fl-bed-time'] = el => { if (!BEDD || !el.value) return; saveBed(BEDD.d, 
 ACT['fl-bed-reset'] = () => {
   if (!BEDD) return;
   const d = BEDD.d, r = day(d), prev = r.bed;
-  delete r.bed; stampDay(d); haptic(); commit(); closeSheet();
+  delete r.bed; r.bedAskDone = 1; stampDay(d); haptic(); commit(); closeSheet();
   toast(`Lights out reset to default`, () => { day(d).bed = prev; stampDay(d); commit(); });
 };
 
