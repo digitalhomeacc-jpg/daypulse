@@ -1281,7 +1281,7 @@ export function orderDue(now = Date.now()) {
   for (const t of tasksOn(d)) {
     if (t.kind !== 'plan' && t.kind !== 'repeat') continue;
     const o = orderOf(t.it), at = laterOf(d, t.key) || t.at; if (!o || !at) continue;
-    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || inSet(d).has(t.key) || orderedAt(d, t.key)) continue;
+    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || orderedAt(d, t.key)) continue;
     const a = hhmm(at), from = a - o;
     if (M >= from - 5 && M < a + 30) out.push({ t, a, o, from, late: Math.max(0, M - from) });
   }
@@ -1339,7 +1339,7 @@ export function alarmsAhead(now = Date.now()) {
   for (const d of [today(), addDays(today(), 1)]) for (const t of tasksOn(d)) {
     if (t.kind !== 'plan' && t.kind !== 'repeat') continue;
     const o = orderOf(t.it), at = laterOf(d, t.key) || t.at; if (!o || !at) continue;
-    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || orderedAt(d, t.key)) continue;
+    if (isDone(d, t.key) || peekDay(d)?.c?.[`x:${t.key}`] || peekDay(d)?.c?.[`ib:${t.key}`] || inSet(d).has(t.key) || orderedAt(d, t.key)) continue;
     const ms = dayStart(d) + (slot(hhmm(at)) - o) * 6e4; if (ms <= now + 6e4 || ms > now + 36 * 36e5) continue;
     const id = `${d}|dp|o:${t.key}|${at}|${o}`, x = new Date(ms), nm = String(t.name).replace(/\|/g, '/');
     out.push({ id, d, key: t.key, name: `🛵 Order ${t.name}`, ms, at: x.toISOString(), local: `${iso(x)} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`, label: `Order ${nm} now (${hm(hhmm(at))})`, sent: !!peekDay(d)?.al?.[id] || far.has(id) });
