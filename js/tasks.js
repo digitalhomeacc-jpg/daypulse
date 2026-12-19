@@ -17,7 +17,8 @@ import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
 import { isAdded, addBtn } from './install.js';
 import { kcalGoal, setsOn, gymOn, nextPlan, planOf, planList, startPlan } from './body.js';
 import { confetti } from './motion.js';
-import { daySlotsHtml } from './replan.js';
+let _daySlotsHtml = () => '';
+export function setDaySlotsHtml(fn) { _daySlotsHtml = fn; }
 
 /* ---------- which timer a task belongs to ---------- */
 const RULES = [
@@ -472,7 +473,7 @@ function addView() {
     <div class="lbl">When</div>
     <div class="chips flat" style="margin:8px 0 8px"><button class="chip${!draft.when && !draft.at ? ' on' : ''}" data-act="tk-when" data-v="">Any time</button><button class="chip${draft.when === 'wake' ? ' on' : ''}" data-act="tk-when" data-v="wake">☀️ First thing after waking</button><button class="chip${draft.at ? ' on' : ''}" data-act="tk-when" data-v="at">🕐 At a time</button></div>
     ${draft.at !== '' || draft.when === 'at' ? `<input class="in" type="time" data-ch="tk-at" value="${h(draft.at || '')}" style="margin-bottom:8px">
-      ${draft.d >= t0 ? daySlotsHtml(draft.d, +draft.est || 30, 'tk-slot', draft.id ? `t:${draft.id}` : null) : ''}
+      ${draft.d >= t0 ? _daySlotsHtml(draft.d, +draft.est || 30, 'tk-slot', draft.id ? `t:${draft.id}` : null) : ''}
       <div class="chips flat" style="margin:0 0 10px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${+draft.alarm === v ? ' on' : ''}" data-act="tk-alarm" data-v="${v}">${l}</button>`).join('')}</div>
       ${MEALISH.test(draft.name || '') || +draft.order ? orderBox(draft.order, 'tk-order') : ''}` : ''}
     ${draft.when === 'wake' ? `<p class="hint">It's the first thing on your screen when you're up (your Sleep timer ends, the Watch sees you wake, or you open the app), and its timer starts by itself. Slept in? It offers a short version instead of letting it slide.</p>` : ''}
@@ -1157,7 +1158,7 @@ function laterView() {
   const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
     <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}<label class="chip tpick">🕐 Exact time<input type="time" data-ch="tk-later-at" value="${pickVal}" aria-label="Exact time"></label></div>
-    ${daySlotsHtml(d, Math.max(10, +t.est || 30), 'tk-later', t.key)}
+    ${_daySlotsHtml(d, Math.max(10, +t.est || 30), 'tk-later', t.key)}
     <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="inbox">📥 Inbox</button><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
 }
 ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };

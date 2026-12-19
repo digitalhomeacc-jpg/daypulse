@@ -5,7 +5,7 @@
 import { S, h, today, addDays, peekDay, day, stampDay, nowMin, hm, dur, slot, plural, modeOf, fmtDay } from './core.js';
 import { openSheet, closeSheet, refreshSheet, toast, haptic } from './ui.js';
 import { ACT, CHANGE, commit } from './act.js';
-import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine, routineStepCounts } from './tasks.js';
+import { tasksOn, isDone, timerOf, usualOf, guessMin, taskIcon, autoOf, addTask, moveTask, liveTask, tookOf, repeats, dueOn, isRoutine, routineStepCounts, setDaySlotsHtml } from './tasks.js';
 import { pgDay, pgFlow, pgToday, dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { ideal, dutyOf, lightsOutFor, wakeFor } from './ideal.js';
 import { calEvents, calKind } from './cal.js';
@@ -154,6 +154,7 @@ export function daySlotsHtml(d, needMins = 30, pickAct = 'tk-slot', excludeKey =
     ${aligned ? `<div class="slot-h" style="margin-top:6px"><span>Aligned on ${h(dayLab(d))}</span></div><div class="slot-al">${aligned}</div>` : ''}
   </div>`;
 }
+setDaySlotsHtml(daySlotsHtml);
 
 /* ---------- 1. Replan ---------- */
 export function buildReplan(d = today()) {
