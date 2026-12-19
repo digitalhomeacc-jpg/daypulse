@@ -18,9 +18,9 @@ import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
 import { proBar, energyStrip, inboxOf, freeGaps, daySlotsHtml } from '../replan.js';
-import { groupsOf, groupedKeysOf, resolveGroup, groupRow, shiftTimeRelative } from '../groups.js';
+import { groupsOf, groupedKeysOf, resolveGroup, groupRow, shiftTimeRelative, syncGroupTimes } from '../groups.js';
 import { playSfx } from '../sfx.js';
-import { bedOfDay } from '../timeline.js';
+import { bedOfDay, bedInfo, mergedFree } from '../timeline.js';
 import { sensedOn } from '../sensed.js';
 
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -35,15 +35,51 @@ const pillH = len => { const z = Z(); return Math.round(Math.max(40, Math.min(z.
 const fillOf = (got, plan) => plan > 0 && got > 0 ? `<i class="fl-fill" style="height:${Math.round(Math.min(1, got / plan) * 100)}%"></i>` : '';
 const overOf = (got, plan) => plan > 0 && got > plan + 2 ? `<i class="fl-over" style="height:${Math.round(Math.max(6, Math.min(240, (got - plan) * Z().f)))}px"></i>` : '';
 const vsCls = (got, plan) => !plan || !got ? '' : got <= plan * 1.1 ? 'v-ok' : got <= plan * 1.25 ? 'v-late' : 'v-miss';
-// A pinch that began on the list counts even if the fingers drift off it.
-let pinch = 1, pinching = false;
-document.addEventListener('gesturestart', e => { if (e.target?.closest?.('.fl-list')) { e.preventDefault(); pinch = 1; pinching = true; } }, { passive: false });
-document.addEventListener('gesturechange', e => { if (pinching) { e.preventDefault(); pinch = e.scale; } }, { passive: false });
+// Disable global pinch-zoom everywhere; ONLY allow pinch-to-step Flow zoom inside .fl-list.
+let pinch = 1, pinching = false, touchDist0 = 0, touchScale = 1, touchPinchEl = null;
+const stepZoom = scale => {
+  const d = scale > 1.22 ? 1 : scale < 0.82 ? -1 : 0; if (!d) return;
+  const z = Math.max(0, Math.min(3, zoomI() + d));
+  if (z !== zoomI()) { S.ui.flZoom = z; haptic(); commit(); }
+};
+document.addEventListener('gesturestart', e => {
+  e.preventDefault();
+  if (e.target?.closest?.('.fl-list')) { pinch = 1; pinching = true; }
+}, { passive: false });
+document.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if (pinching) pinch = e.scale;
+}, { passive: false });
 document.addEventListener('gestureend', () => {
   if (!pinching) return; pinching = false;
-  const d = pinch > 1.25 ? 1 : pinch < 0.8 ? -1 : 0; pinch = 1; if (!d) return;
-  const z = Math.max(0, Math.min(3, zoomI() + d)); if (z !== zoomI()) { S.ui.flZoom = z; commit(); }
+  const s = pinch; pinch = 1; stepZoom(s);
 });
+// 2-finger touch fallback for WKWebView with user-scalable=no, scoped strictly to .fl-list.
+const dist2 = ts => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+document.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    const fl = e.target?.closest?.('.fl-list');
+    if (fl) {
+      touchDist0 = dist2(e.touches);
+      touchScale = 1;
+      touchPinchEl = fl;
+      fl.classList.add('is-pinch');
+    }
+  }
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (touchPinchEl && e.touches.length === 2 && touchDist0 > 10) {
+    e.preventDefault();
+    touchScale = dist2(e.touches) / touchDist0;
+  }
+}, { passive: false });
+document.addEventListener('touchend', e => {
+  if (!touchPinchEl || e.touches.length >= 2) return;
+  touchPinchEl.classList.remove('is-pinch');
+  touchPinchEl = null;
+  const s = touchScale; touchDist0 = 0; touchScale = 1;
+  if (!pinching) stepZoom(s);
+}, { passive: true });
 ACT['fl-zoom'] = el => { S.ui.flZoom = Math.max(0, Math.min(3, zoomI() + +el.dataset.v)); haptic(); commit(); };
 const colorOf = t => timerOf(t.it)?.color || 'var(--accent)';
 // "2h late", "1h 20m late", "25m late".
@@ -144,7 +180,8 @@ function renderFlowBody(d) {
     const pgb = flowBlocks.map(b => ({ pg: b, at: slot(toMin(b.from)), len: +b.m }));
     // Your calendar (duty rosters, exams, classes): fixed blocks in the day. All-day ones on top.
     const CE = calEvents(d), cev = CE.filter(e => !e.all && !(duty.length && calKind(e) === 'duty')).map(e => ({ cal: e, at: e.at, len: e.len })), allDay = CE.filter(e => e.all);
-    const bedM = bedOfDay(d);
+    const bedI = bedInfo(d);
+    let bedM = bedI.bed;
     // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed open fill free gaps.
     const pgi = [];
     if (pgTodayRec?.items?.length) {
@@ -174,13 +211,8 @@ function renderFlowBody(d) {
       if (pgUntimed.length) {
         const startCur = isT ? Math.ceil((M + 2) / 5) * 5 : 9 * 60;
         const busy = [...soloTimed, ...grpItems, ...duty.filter(x => x.st.s !== 'miss' && x.st.s !== 'leave'), ...pgb, ...cev, ...pgTimed]
-          .filter(y => !y.done).map(y => [y.at, y.at + (y.span || y.len)]).sort((p, q) => p[0] - q[0]);
-        const gaps = []; let cur = startCur;
-        for (const [ba, bb] of busy) {
-          if (ba > cur && cur < bedM) gaps.push([cur, Math.min(ba, bedM)]);
-          cur = Math.max(cur, bb);
-        }
-        if (cur < bedM) gaps.push([cur, bedM]);
+          .filter(y => !y.done).map(y => [y.at, y.at + (y.span || y.len)]);
+        const gaps = mergedFree(busy, startCur, bedM).windows.map(([ga, gb]) => [ga, gb]);
         let overflowAt = Math.max(bedM, ...busy.map(([, bb]) => bb));
         for (const { it, len } of pgUntimed) {
           let placedAt = null;
@@ -233,6 +265,64 @@ function renderFlowBody(d) {
       blks.push({ blk: { id: `sensed-${c}-${sa}`, c, note: src === 'watch' ? 'Watch' : 'iPhone' }, at: a, len, live: false, ro: 1 });
     }
     const L = [...soloTimed, ...grpItems, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
+    // Auto-extend bedM to the latest open/timed block on Flow unless user locked a custom day(d).bed.
+    let flowLastEnd = bedI.lastEnd;
+    for (const x of L) {
+      if (x.blk || x.done || x.pgItem?.done || x.pgItem && x.auto) continue;
+      if (x.duty && (x.st.s === 'miss' || x.st.s === 'leave')) continue;
+      if (x.grp && x.grp.items.length && x.grp.doneCount === x.grp.items.length) continue;
+      const xe = x.at + (x.span || x.len || 0);
+      if (xe <= 1860 && (flowLastEnd == null || xe > flowLastEnd)) flowLastEnd = xe;
+    }
+    const bedAutoExt = !bedI.override && flowLastEnd != null && flowLastEnd > bedI.base;
+    if (bedAutoExt) bedM = Math.max(bedM, flowLastEnd);
+
+    // Overlap detection across open/active timed items on day d.
+    const ovMeta = x => {
+      if (x.blk) return null;
+      if (x.duty) {
+        if (x.st.s === 'miss' || x.st.s === 'leave') return null;
+        return { id: `duty:${x.at}`, name: 'Duty', a: x.at, b: x.at + (x.span || x.len), movable: false };
+      }
+      if (x.cal) return { id: `cal:${x.cal.id}`, name: x.cal.t || 'Event', a: x.at, b: x.at + x.len, movable: false };
+      if (x.pg) {
+        if ((+x.pg.got || 0) >= (+x.pg.m || 0) * 0.8) return null;
+        return { id: `pgb:${x.pg.id}`, name: x.pg.t || 'Study', a: x.at, b: x.at + x.len, movable: false };
+      }
+      if (x.pgItem) {
+        if (x.pgItem.done) return null;
+        return { id: `pg:${x.pgItem.k}`, kind: 'pg', key: `pg:${x.pgItem.k}`, name: x.pgItem.t || 'Study', a: x.at, b: x.at + x.len, len: x.len, movable: true };
+      }
+      if (x.grp) {
+        if (x.grp.items.length && x.grp.doneCount === x.grp.items.length) return null;
+        return { id: `grp:${x.grp.g.id}`, kind: 'grp', key: x.grp.g.id, name: x.grp.g.name, a: x.at, b: x.at + x.len, len: x.len, movable: true };
+      }
+      if (x.t) {
+        const prog = routineProgress(d, x.t);
+        if (x.done || prog?.settled || x.v?.s === 'miss') return null;
+        return { id: x.t.key, kind: 'task', key: x.t.key, name: x.t.name, a: x.at, b: x.at + (x.span || x.len), len: x.span || x.len, movable: true };
+      }
+      return null;
+    };
+    const openTimed = L.map(ovMeta).filter(Boolean);
+    const ovMap = new Map(), ovPairs = [];
+    for (let i = 0; i < openTimed.length; i++) {
+      for (let j = i + 1; j < openTimed.length; j++) {
+        const p = openTimed[i], q = openTimed[j];
+        if (p.a < q.b && q.a < p.b) {
+          if (!ovMap.has(p.id)) ovMap.set(p.id, q.name);
+          if (!ovMap.has(q.id)) ovMap.set(q.id, p.name);
+          const target = p.movable ? (q.movable ? (p.a >= q.a ? p : q) : p) : (q.movable ? q : null);
+          ovPairs.push({ p, q, target });
+        }
+      }
+    }
+    const ovBanner = ovPairs.length ? `<div class="fl-ov-banner" data-key="fl-ov">${ovPairs.slice(0, 2).map(({ p, q, target }) => {
+      const fmtSpan = u => u.b - u.a >= 30 ? `${hm(u.a)}–${hm(u.b % 1440)}` : hm(u.a);
+      const fixBtn = target ? `<button type="button" class="btn sm" data-act="fl-ov-fix" data-d="${d}" data-kind="${target.kind}" data-k="${h(target.key)}" data-len="${target.len}" data-name="${h(target.name)}">Move ${h(target.name.length > 14 ? target.name.slice(0, 13) + '…' : target.name)} to free gap</button>` : '';
+      return `<div class="fl-ov-row"><span>⚠️ Overlap: <b>${h(p.name)}</b> <small class="num">(${fmtSpan(p)})</small> & <b>${h(q.name)}</b> <small class="num">(${fmtSpan(q)})</small></span>${fixBtn}</div>`;
+    }).join('')}</div>` : '';
+
     // What's on now: the running one, else the first not done whose time covers now.
     // Nothing timed on now: the first open first-thing one, in the morning.
     const cur = isT ? (L.find(x => x.t && (lt?.key === x.t.key || routineOwns(x.t.key))) || wake.find(x => lt?.key === x.t.key) || L.find(x => x.t && !x.done && !routineProgress(d, x.t)?.settled && x.v?.s !== 'miss' && x.at <= M && M < x.at + (x.span || x.len)) || (new Date().getHours() < 14 ? wake.find(x => !x.done && !routineProgress(d, x.t)?.settled) : null)) : null;
@@ -251,10 +341,15 @@ function renderFlowBody(d) {
       // Away between two stretches of duty (lunch, another block): said so, not "free".
       const away = x.duty && x.real && dEnd != null && dEnd === end;
       if (end != null && x.at - end >= (away ? 5 : 10)) {
-        const free = x.at - end, inside = !nowPut && M >= end && M < x.at;
+        const free = x.at - end, spansNow = isT && M >= end && M < x.at;
         flushScr(end);
-        if (inside) { flushScr(M); nowPut = true; out.push(nowRow(`${dur(x.at - M)} free till ${hm(x.at)}`)); }
-        else out.push(away ? `<div class="fl-scr fl-away" data-key="fl-aw-${end}"><span class="fl-tm num">${hm(end)}</span><i style="height:22px"></i><span class="fl-st">🚶 Away from duty · ${dur(free)} <small>${hm(end)}–${hm(x.at)}</small></span></div>` : gapRow(d, end, free));
+        if (spansNow) {
+          const rem = x.at - M;
+          if (!nowPut) { flushScr(M); nowPut = true; out.push(nowRow(rem > 0 ? `${dur(rem)} free till ${hm(x.at)}` : '')); }
+          if (!away && rem >= 10) out.push(gapRow(d, M, rem));
+        } else {
+          out.push(away ? `<div class="fl-scr fl-away" data-key="fl-aw-${end}"><span class="fl-tm num">${hm(end)}</span><i style="height:22px"></i><span class="fl-st">🚶 Away from duty · ${dur(free)} <small>${hm(end)}–${hm(x.at)}</small></span></div>` : gapRow(d, end, free));
+        }
       }
       if (x.duty && x.real) dEnd = x.at + x.len;
       if (!nowPut && M < x.at) { flushScr(M); nowPut = true; out.push(nowRow(x.t ? `next: ${h(x.t.name)} in ${dur(x.at - M)}` : '')); }
@@ -266,7 +361,15 @@ function renderFlowBody(d) {
       if (dCur || (x.blk && x.live && isT && !nowPut)) nowPut = true;
       // So does an event from your calendar going on now (a class, a meeting).
       if (x.cal && isT && !nowPut && M >= x.at && M < x.at + x.len) nowPut = true;
-      out.push(x.grp ? groupRow(d, x.grp, M) : x.duty ? dutyRow(d, x, M, dCur) : x.blk ? blkRow(d, x) : x.pg ? pgRow(d, x, M) : x.pgItem ? pgItemRow(d, x, M) : x.cal ? calRow(d, x, M) : item(d, x, M, cur, lt, P));
+      out.push(
+        x.grp ? groupRow(d, x.grp, M, ovMap.get(`grp:${x.grp.g.id}`) || '')
+        : x.duty ? dutyRow(d, x, M, dCur)
+        : x.blk ? blkRow(d, x)
+        : x.pg ? pgRow(d, x, M)
+        : x.pgItem ? pgItemRow(d, x, M, ovMap.get(`pg:${x.pgItem.k}`) || '')
+        : x.cal ? calRow(d, x, M)
+        : item(d, x, M, cur, lt, P, ovMap.get(x.t.key) || '')
+      );
       if (!off) end = Math.max(end ?? 0, x.at + (x.span || x.len));
     }
     if (!nowPut) { flushScr(M); out.push(nowRow(L.length ? 'the plan is behind you' : '')); }
@@ -275,7 +378,10 @@ function renderFlowBody(d) {
     // M is already in this day's frame (past 1440 only while a night carries it).
     const Mx = M, fromB = isT && end != null ? Math.max(end, Mx) : null;
     if (fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
-    if (L.length || wake.length) out.push(`<div class="fl-end" data-key="fl-end"><span class="fl-tm num">${hm(bedM)}</span><i>${ii('moon')}</i><span class="faint small">Bed</span></div>`);
+    if (d >= T || L.length || wake.length) {
+      const bedTag = bedAutoExt ? ' · auto (last block)' : bedI.override ? ' · custom' : '';
+      out.push(`<button type="button" class="fl-end fl-bed-btn" data-key="fl-end" data-act="fl-bed" data-d="${d}" data-last="${flowLastEnd ?? ''}"><span class="fl-tm num">${hm(bedM % 1440)}</span><i>${ii('moon')}</i><span class="fl-bed-lbl">🌙 Lights out · <b class="num">${hm(bedM % 1440)}</b><small class="faint">${bedTag}</small></span></button>`);
+    }
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
@@ -283,6 +389,7 @@ function renderFlowBody(d) {
     return `${dayStrip(d, L, isT ? M : null)}<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
       <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
+      ${ovBanner}
       ${d >= T ? proBar(d) + energyStrip(d).replace('<b class="num">⚡ ', `<b class="num">${ICON.bolt} `) : ''}
       ${inboxPill(d, tray)}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.map(rail).join('') || ''}</div>
@@ -379,14 +486,16 @@ function pgRow(d, x, M) {
   return `<div class="fl-i fl-pg s-${s === 'done' ? 'done' : s === 'miss' ? 'miss' : s === 'part' ? 'late' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pg-${h(b.id)}"><div class="fl-tm num">${hm(a)}<small>${hm(e % 1440)}</small></div><div class="fl-p fl-pv" style="--c:${PGC[b.kind] || '#3b82f6'};height:${pillH(x.len)}px">${fillOf(got, b.m)}<span>${PGI[b.kind] || '📚'}</span></div>
     <div class="fl-b"><a class="fl-n" href="${pgUrl(`blk:${b.id}`)}"><b>${h(b.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(b.m)}${lab ? ` · ${lab}` : ''}${b.what ? ` · ${h(b.what)}` : ''} · <span class="faint">PG27</span></small></a></div><span></span></div>`;
 }
-function pgItemRow(d, x, M) {
+function pgItemRow(d, x, M, ovName = '') {
   const it = x.pgItem, a = x.at, e = a + x.len, isT = d === today(), k = `pg:${it.k}`;
   const s = it.done ? 'done' : isT && M >= a && M < e ? 'now' : '';
-  return `<div class="fl-i fl-pg ${s === 'done' ? 's-done' : ''}${s === 'now' ? ' fl-cur' : ''}" data-key="fl-pgi-${h(it.k)}">
+  const dragAttrs = !it.done ? ` data-drag-k="${h(k)}" data-drag-kind="pg" data-drag-d="${d}" data-drag-at="${a}" data-drag-len="${x.len}" data-drag-name="${h(it.t || 'Study')}"` : '';
+  const ovTag = ovName ? ` · <span class="fl-ov-tag">⚠️ Overlaps ${h(ovName)}</span>` : '';
+  return `<div class="fl-i fl-pg ${s === 'done' ? 's-done' : ''}${s === 'now' ? ' fl-cur' : ''}${ovName ? ' is-ov' : ''}" data-key="fl-pgi-${h(it.k)}"${dragAttrs}>
     <button class="fl-tm num" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}" aria-label="Edit time for ${h(it.t || 'Study')}">${hm(a)}<small>${hm(e % 1440)}</small></button>
     <div class="fl-p fl-pv" style="--c:${PGC[it.kind] || '#3b82f6'};height:${pillH(x.len)}px">${it.done ? '<i class="fl-fill" style="height:100%"></i>' : ''}<span>${PGI[it.kind] || '📚'}</span></div>
-    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : x.auto ? ' · unscheduled' : ''} · <span class="faint">PG27</span></small></button></div>
-    <a class="fl-ext" href="${pgUrl(it.k)}" aria-label="Open ${h(it.t || 'Study')} in PG27">↗</a>
+    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : x.auto ? ' · unscheduled' : ''}${ovTag} · <span class="faint">PG27</span></small></button></div>
+    <div class="fl-ra">${!it.done ? '<span class="fl-drag" role="button" aria-label="Drag to reschedule">⋮⋮</span>' : ''}<a class="fl-ext" href="${pgUrl(it.k)}" aria-label="Open ${h(it.t || 'Study')} in PG27">↗</a></div>
   </div>`;
 }
 let PGK = null; // { d, pk, key, fallbackAt }
@@ -550,7 +659,7 @@ function dutyRow(d, x, M, cur) {
   return `<div class="fl-i fl-duty ${cls}${cur || st.s === 'late' ? ' fl-cur' : ''}" data-key="fl-duty-${x.at}"><div class="fl-tm num">${hm(a)}<small>${x.live ? 'now' : hm(b % 1440)}</small></div><div class="fl-p" style="--c:${st.s === 'miss' || st.s === 'late' ? 'var(--bad)' : '#38bdf8'};height:${pillH(Math.min(x.len, zoomI() >= 2 ? 45 : 120))}px"><span>🩺</span>${st.s === 'on' && (!x.real || x.live) ? '<i class="fl-pulse"></i>' : ''}</div><div class="fl-b"><div class="fl-n"><b>Duty</b><small>${sub}</small></div>${box}</div></div>`;
 }
 ACT['fl-duty-in'] = () => { startMoment('duty'); commit(); haptic(2); toast('Duty timer on. Say yes in PG27 so it counts.'); };
-function item(d, x, M, cur, lt, P) {
+function item(d, x, M, cur, lt, P, ovName = '') {
   const { t } = x, k = t.key, done = isDone(d, k), at = x.at, len = x.len || Math.max(10, x.est || 30), isCur = cur && cur.t?.key === k, live = lt?.key === k && lt.d === d;
   const v = x.v?.s, took = Math.round(tookOf(d, k) || 0);
   // A routine part-done (1 of 2 steps), or open in the player, is in progress, not undone.
@@ -571,12 +680,15 @@ function item(d, x, M, cur, lt, P) {
   const steps = settledPart ? '' : isRoutine(t) ? ` · ${prog && prog.done > 0 ? `${prog.done}/${prog.total} steps` : `${stepsOf(t.it, d).length} steps`}` : '';
   const frac = prog ? prog.done / prog.total : 0;
   const fill = done && !took ? '<i class="fl-fill" style="height:100%"></i>' : took ? fillOf(took, len) : partial ? fillOf(frac * len, len) : '';
-  return `<div class="fl-i ${st}${isCur ? ' fl-cur' : ''}${live ? ' live' : ''}" data-key="fl-${h(k)}">
+  const movable = at != null && !done && !live && !settledPart && !allSk && v !== 'miss';
+  const dragAttrs = movable ? ` data-drag-k="${h(k)}" data-drag-kind="task" data-drag-d="${d}" data-drag-at="${at}" data-drag-len="${runL}" data-drag-name="${h(t.name)}"` : '';
+  const ovTag = ovName ? ` · <span class="fl-ov-tag">⚠️ Overlaps ${h(ovName)}</span>` : '';
+  return `<div class="fl-i ${st}${isCur ? ' fl-cur' : ''}${live ? ' live' : ''}${ovName ? ' is-ov' : ''}" data-key="fl-${h(k)}"${dragAttrs}>
     <button class="fl-tm num" data-act="bl-open" data-k="${h(k)}" data-d="${d}" aria-label="Edit time for ${h(t.name)}">${at != null ? `${hm(at)}<small>${hm(endM % 1440)}</small>` : '☀️'}</button>
     <div class="fl-p fl-pv" style="--c:${colorOf(t)};height:${pillH(len)}px">${fill}<span>${h(taskIcon(t))}</span>${playingHere ? '<i class="fl-pulse"></i>' : ''}${overOf(took, len)}</div>
-    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${partPill}${steps}${ordTxt(d, t, at, done)}</small></button>
+    <div class="fl-b"><button class="fl-n" data-act="bl-open" data-k="${h(k)}" data-d="${d}"><b>${t.it.star ? '★ ' : ''}${h(t.name)}</b><small>${when}${vl ? ` · <span class="v-${v}">${vl}</span>` : ''}${tk}${partPill}${steps}${ovTag}${ordTxt(d, t, at, done)}</small></button>
       ${ordBox(d, t, at, done, M)}${isCur && d === today() && !done && !settledPart && !allSk && v !== 'miss' ? curBox(d, x, M, lt, P, len) : ''}</div>
-    <button class="fl-ck${done ? ' on' : partial ? ` part${settledPart ? ' settled' : ''}` : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''}${partial ? ` style="--p:${(frac * 100).toFixed(0)}%"` : ''} aria-label="${done ? 'Not done' : settledPart ? `${prog.done} of ${prog.total} done, remaining skipped` : partial ? `${prog.done} of ${prog.total} steps done` : 'Done'}: ${h(t.name)}">${CHECK}</button>
+    <div class="fl-ra">${movable ? '<span class="fl-drag" role="button" aria-label="Drag to reschedule">⋮⋮</span>' : ''}<button class="fl-ck${done ? ' on' : partial ? ` part${settledPart ? ' settled' : ''}` : ''}" data-act="tk-tick" data-k="${h(k)}"${d !== today() ? ` data-d="${d}"` : ''}${partial ? ` style="--p:${(frac * 100).toFixed(0)}%"` : ''} aria-label="${done ? 'Not done' : settledPart ? `${prog.done} of ${prog.total} done, remaining skipped` : partial ? `${prog.done} of ${prog.total} steps done` : 'Done'}: ${h(t.name)}">${CHECK}</button></div>
   </div>`;
 }
 // Food you order: when to order it, and an Ordered button once it's time.
@@ -666,3 +778,199 @@ ACT['fl-blk-del'] = el => {
   const copies = L.map(b => ({ ...b })); for (const b of L) removeBlock(b.id); haptic(); commit();
   toast(copies.length > 1 ? `${copies.length} entries deleted` : 'Entry deleted', () => { for (const c of copies) { delete S.gone[c.id]; S.blocks.push(c); } S.blocks.sort((p, q) => p.a - q.a); commit(); });
 };
+
+/* ---------- Everyday Lights-Out / Bedtime Picker ---------- */
+let BEDD = null; // { d, last }
+const BED_CHIPS = [[1380, '11:00p'], [1410, '11:30p'], [1440, '12:00a'], [1470, '12:30a'], [1500, '1:00a']];
+function bedSheetView() {
+  if (!BEDD) return '';
+  const { d, last } = BEDD, bi = bedInfo(d);
+  const curBed = bi.override ? bi.bed : (last && last > bi.base ? Math.max(bi.bed, last) : bi.bed);
+  const lastM = last || bi.lastEnd;
+  return `<div class="shead"><h3>🌙 Lights out · ${dayWord(d)}</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
+    <p class="lead num">Currently <b>${hm(curBed % 1440)}</b>${bi.override ? ' (custom for this day)' : bi.autoExtended || (lastM && lastM > bi.base) ? ' (auto-extended to last block)' : ' (default)'}.</p>
+    <div class="chips flat" style="margin-bottom:12px">
+      ${BED_CHIPS.map(([m, lbl]) => `<button type="button" class="chip${curBed === m ? ' on' : ''}" data-act="fl-bed-pick" data-m="${m}">${lbl}</button>`).join('')}
+      ${lastM != null ? `<button type="button" class="chip${curBed === lastM ? ' on' : ''}" data-act="fl-bed-pick" data-m="${lastM}">Match last block (${hm(lastM % 1440)})</button>` : ''}
+    </div>
+    <div class="card flush" style="margin-bottom:12px">
+      <label class="row tpick"><span class="em">🕐</span><span class="grow"><div class="t">Custom bedtime</div></span><span class="num muted">${hm(curBed % 1440)}</span><input type="time" data-ch="fl-bed-time" value="${toHM(curBed % 1440)}" aria-label="Custom bedtime"></label>
+    </div>
+    ${bi.override ? `<button type="button" class="btn block" data-act="fl-bed-reset">Reset to default (${hm(bi.base % 1440)})</button>` : ''}`;
+}
+function saveBed(d, mins) {
+  const m = mins < 240 ? mins + 1440 : mins;
+  const r = day(d), prev = r.bed;
+  r.bed = m; stampDay(d); haptic(2); commit(); closeSheet();
+  toast(`Lights out ${dayWord(d)} · ${hm(m % 1440)}`, () => {
+    const R = day(d); if (prev == null) delete R.bed; else R.bed = prev;
+    stampDay(d); commit();
+  });
+}
+ACT['fl-bed'] = el => {
+  BEDD = { d: el.dataset.d || today(), last: el.dataset.last ? +el.dataset.last : null };
+  haptic(); openSheet(bedSheetView, { onClose: () => { BEDD = null; } });
+};
+ACT['fl-bed-pick'] = el => { if (!BEDD) return; saveBed(BEDD.d, +el.dataset.m); };
+CHANGE['fl-bed-time'] = el => { if (!BEDD || !el.value) return; saveBed(BEDD.d, toMin(el.value)); };
+ACT['fl-bed-reset'] = () => {
+  if (!BEDD) return;
+  const d = BEDD.d, r = day(d), prev = r.bed;
+  delete r.bed; stampDay(d); haptic(); commit(); closeSheet();
+  toast(`Lights out reset to default`, () => { day(d).bed = prev; stampDay(d); commit(); });
+};
+
+/* ---------- Shared Move Helper (Overlap Fix + Drag-to-Reschedule) ---------- */
+function applyBlockMove(d, kind, key, newAtMin, name) {
+  const hmStr = toHM(((newAtMin % 1440) + 1440) % 1440);
+  const r = day(d); r.c ||= {};
+  if (kind === 'grp') {
+    const gid = key.startsWith('grp:') ? key.slice(4) : key;
+    const g = (r.groups || []).find(x => x.id === gid);
+    if (!g) return null;
+    const snap = JSON.parse(JSON.stringify(r));
+    g.at = hmStr;
+    syncGroupTimes(d, g);
+    return () => { S.days[d] = snap; stampDay(d); commit(); };
+  }
+  if (kind === 'pg') {
+    const was = { l: r.c[`l:${key}`], ib: r.c[`ib:${key}`] };
+    r.c[`l:${key}`] = hmStr; delete r.c[`ib:${key}`];
+    stampDay(d);
+    return () => {
+      const R = day(d);
+      if (was.l === undefined) delete R.c[`l:${key}`]; else R.c[`l:${key}`] = was.l;
+      if (was.ib === undefined) delete R.c[`ib:${key}`]; else R.c[`ib:${key}`] = was.ib;
+      stampDay(d); commit();
+    };
+  }
+  // task / repeat
+  const wasL = r.c[`l:${key}`], wasIb = r.c[`ib:${key}`];
+  const tk = key.startsWith('t:') ? (r.tasks || []).find(x => `t:${x.id}` === key) : null;
+  const wasAt = tk?.at, wasWhen = tk?.when;
+  r.c[`l:${key}`] = hmStr; delete r.c[`ib:${key}`];
+  if (tk) { tk.at = hmStr; delete tk.when; }
+  stampDay(d);
+  return () => {
+    const R = day(d);
+    if (wasL === undefined) delete R.c[`l:${key}`]; else R.c[`l:${key}`] = wasL;
+    if (wasIb === undefined) delete R.c[`ib:${key}`]; else R.c[`ib:${key}`] = wasIb;
+    if (tk) {
+      const t2 = (R.tasks || []).find(x => `t:${x.id}` === key);
+      if (t2) { if (wasAt === undefined) delete t2.at; else t2.at = wasAt; if (wasWhen !== undefined) t2.when = wasWhen; }
+    }
+    stampDay(d); commit();
+  };
+}
+
+ACT['fl-ov-fix'] = el => {
+  const d = el.dataset.d || today(), kind = el.dataset.kind, key = el.dataset.k, len = Math.max(10, +el.dataset.len || 30), name = el.dataset.name || 'Block';
+  const gaps = freeGaps(d, len), alt = gaps.length ? gaps : freeGaps(d, 10);
+  if (!alt.length) { toast('No free gap left before lights out'); return; }
+  const at = alt[0][0];
+  const undo = applyBlockMove(d, kind, key, at, name);
+  if (!undo) return;
+  playSfx('tick'); haptic(2); commit();
+  toast(`${name} → ${hm(at % 1440)}`, undo);
+};
+
+/* ---------- Touch-Safe Vertical Drag-to-Reschedule on Flow ---------- */
+let DR = null, drTimer = null, drPill = null;
+const ensurePill = () => {
+  if (!drPill) {
+    drPill = document.createElement('div');
+    drPill.className = 'fl-drag-pill num';
+    document.body.appendChild(drPill);
+  }
+  return drPill;
+};
+function dragOverlaps(listEl, selfK, a, b) {
+  for (const el of listEl.querySelectorAll('[data-drag-k]')) {
+    if (el.dataset.dragK === selfK) continue;
+    const ea = +el.dataset.dragAt, elen = +el.dataset.dragLen || 30;
+    if (Number.isFinite(ea) && a < ea + elen && ea < b) return true;
+  }
+  return false;
+}
+function startDrag(row, x0, y0) {
+  const listEl = row.closest('.fl-list'); if (!listEl) return;
+  DR = {
+    row, listEl, x0, y0,
+    k: row.dataset.dragK, kind: row.dataset.dragKind, d: row.dataset.dragD || today(),
+    at0: +row.dataset.dragAt, len: Math.max(10, +row.dataset.dragLen || 30),
+    name: row.dataset.dragName || 'Block', curAt: +row.dataset.dragAt,
+  };
+  row.classList.add('is-dragging');
+  haptic(1);
+  const p = ensurePill();
+  p.textContent = `→ ${hm(DR.curAt % 1440)}`;
+  p.className = 'fl-drag-pill num on';
+  p.style.top = `${Math.max(54, y0 - 44)}px`;
+}
+function moveDrag(y) {
+  if (!DR) return;
+  const dy = y - DR.y0;
+  const step = zoomI() >= 2 ? 5 : 15;
+  const pxPerMin = Math.max(0.85, Z().f * 1.1);
+  const rawDelta = Math.round((dy / pxPerMin) / step) * step;
+  const nextAt = Math.max(240, Math.min(1740, DR.at0 + rawDelta));
+  if (nextAt !== DR.curAt) {
+    DR.curAt = nextAt;
+    haptic();
+  }
+  DR.row.style.transform = `translate3d(0,${Math.max(-180, Math.min(180, dy))}px,0)`;
+  const ov = dragOverlaps(DR.listEl, DR.k, DR.curAt, DR.curAt + DR.len);
+  const p = ensurePill();
+  p.textContent = `${ov ? '⚠️ ' : '→ '}${hm(DR.curAt % 1440)}–${hm((DR.curAt + DR.len) % 1440)}`;
+  p.classList.toggle('is-ov', ov);
+  p.style.top = `${Math.max(54, y - 44)}px`;
+}
+function endDrag(cancel = false) {
+  clearTimeout(drTimer); drTimer = null;
+  if (!DR) return;
+  const cur = DR; DR = null;
+  cur.row.classList.remove('is-dragging');
+  cur.row.style.transform = '';
+  if (drPill) drPill.className = 'fl-drag-pill num';
+  if (cancel || cur.curAt === cur.at0) return;
+  const undo = applyBlockMove(cur.d, cur.kind, cur.k, cur.curAt, cur.name);
+  if (!undo) return;
+  playSfx('tick'); haptic(2); commit();
+  toast(`${cur.name} → ${hm(cur.curAt % 1440)}`, undo);
+}
+let armX = 0, armY = 0;
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) { endDrag(true); return; }
+  const t = e.touches[0], handle = e.target?.closest?.('.fl-drag'), row = e.target?.closest?.('[data-drag-k]');
+  if (!row) return;
+  armX = t.clientX; armY = t.clientY;
+  if (handle) {
+    e.preventDefault();
+    startDrag(row, armX, armY);
+  } else {
+    clearTimeout(drTimer);
+    drTimer = setTimeout(() => startDrag(row, armX, armY), 250);
+  }
+}, { passive: false });
+document.addEventListener('touchmove', e => {
+  if (e.touches.length !== 1) { endDrag(true); return; }
+  const t = e.touches[0];
+  if (DR) {
+    e.preventDefault();
+    moveDrag(t.clientY);
+  } else if (drTimer && (Math.abs(t.clientY - armY) > 8 || Math.abs(t.clientX - armX) > 8)) {
+    clearTimeout(drTimer); drTimer = null;
+  }
+}, { passive: false });
+document.addEventListener('touchend', () => endDrag(false), { passive: true });
+document.addEventListener('touchcancel', () => endDrag(true), { passive: true });
+// Mouse support for desktop / iPad trackpad drag on the handle.
+document.addEventListener('mousedown', e => {
+  const handle = e.target?.closest?.('.fl-drag'), row = handle?.closest?.('[data-drag-k]');
+  if (!row) return;
+  e.preventDefault();
+  startDrag(row, e.clientX, e.clientY);
+});
+document.addEventListener('mousemove', e => { if (DR) { e.preventDefault(); moveDrag(e.clientY); } });
+document.addEventListener('mouseup', () => { if (DR) endDrag(false); });
+

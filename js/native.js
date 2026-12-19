@@ -11,6 +11,7 @@ const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt'
 const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
 import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt, dayParts } from './tasks.js';
+import { bedInfo, mergedFree } from './timeline.js';
 import { dayPlan, allTasks, startOf } from './pva.js';
 import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
@@ -268,16 +269,10 @@ function glance(t) {
       untimedPg.push(x);
     }
     if (untimedPg.length) {
-      const nTon = tonight(), oLO = lightsOutFor(nTon), smLO = shutdownMin();
-      let endM = oLO != null ? oLO : smLO != null ? smLO + 30 : 1410; if (endM < 240) endM += 1440;
+      const endM = bedInfo(t).bed;
       const startCur = Math.ceil((slot(nowMin()) + 2) / 5) * 5;
-      const busy = rows.filter(y => !y.ok && !y.ms).map(y => [y.a, y.a + y.m]).sort((p, q) => p[0] - q[0]);
-      const gaps = []; let cur = startCur;
-      for (const [ba, bb] of busy) {
-        if (ba > cur && cur < endM) gaps.push([cur, Math.min(ba, endM)]);
-        cur = Math.max(cur, bb);
-      }
-      if (cur < endM) gaps.push([cur, endM]);
+      const busy = rows.filter(y => !y.ok && !y.ms).map(y => [y.a, y.a + y.m]);
+      const gaps = mergedFree(busy, startCur, endM).windows.map(([ga, gb]) => [ga, gb]);
       let overflowAt = Math.max(endM, ...busy.map(([, bb]) => bb));
       for (const x of untimedPg) {
         const len = Math.max(5, Math.round((+x.est || 30) - Math.min(+x.est || 30, Math.max(+x.pg?.got || 0, tookOf(t, x.key)))));
@@ -305,12 +300,18 @@ function glance(t) {
     }
     return rows.sort((x, y) => x.a - y.a).slice(0, 30);
   });
-  // The end of today for the Timeline's "left" and "free": lights out from the ideal day, else
-  // half an hour after Shutdown, else 11:30 pm. In ms, with the day's midnight as the rows' base.
+  // The end of today for the Timeline's "left" and "free": respects day(t).bed override, else
+  // lights out / shutdown + 30 / 11:30 pm, auto-extended to include the last planned block.
   safe('tle', () => {
-    // Measured from tonight's date: after midnight today() has moved on but tonight hasn't.
-    const n = tonight(), o = lightsOutFor(n), sm = shutdownMin();
-    let e = o != null ? o : sm != null ? sm + 30 : 1410; if (e < 240) e += 1440;
+    const bi = bedInfo(t);
+    let e = bi.bed;
+    if (!bi.override && Array.isArray(out.tl)) {
+      for (const r of out.tl) {
+        if (r.ok || r.ms || r.un) continue;
+        const re = (r.a || 0) + Math.max(5, r.m || 0);
+        if (re > e && re <= 1860) e = re;
+      }
+    }
     /* Study planned comes only from PG27's own day plan (its study blocks and open tasks), never ideal-day placeholders. */
     const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
     const F = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
@@ -321,7 +322,9 @@ function glance(t) {
     const pgLeft = Math.max(pgTasksLeft, pgFlowLeft);
     const pgCount = pgOpen.length;
     const att = pgDay(t)?.att;
-    return { b: parseD(t).getTime(), e: parseD(n).getTime() + e * 6e4, src: o != null ? 'lights out' : 'bed', pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
+    const baseMs = parseD(t).getTime();
+    const src = bi.override ? 'bed' : bi.autoExtended ? 'last block' : (lightsOutFor(t) != null ? 'lights out' : 'bed');
+    return { b: baseMs, e: baseMs + e * 6e4, src, pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
   });
   // Siri and the Shortcuts app: what the questions are answered from ("How's my day", "How did I
   // sleep", "What's next", "My next set"), and the lists the voice commands pick from.

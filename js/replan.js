@@ -10,7 +10,7 @@ import { pgDay, pgFlow, pgToday, pgLive, dutyPlanned, dutyAttend, pgLinked, slee
 import { ideal, dutyOf, lightsOutFor, wakeFor } from './ideal.js';
 import { calEvents, calKind } from './cal.js';
 import { isPriv, aiState, ask } from './ai.js';
-import { wakeOfDay, bedOfDay } from './timeline.js';
+import { wakeOfDay, bedOfDay, mergedFree } from './timeline.js';
 
 const toMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 export const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -85,7 +85,7 @@ function anchorsOf(d, from, P) {
 }
 // Free stretches between `from` and `to` around the busy ones (5 minutes kept between things).
 function gapsOf(busy, from, to) {
-  const B = busy.map(x => [x.a, x.b]).sort((p, q) => p[0] - q[0]), G = []; let c = from;
+  const { busy: B } = mergedFree(busy, from, to), G = []; let c = from;
   for (const [a, b] of B) { if (a - PAD > c) G.push([c, Math.min(a - PAD, to)]); c = Math.max(c, b + PAD); }
   if (c < to) G.push([c, to]);
   return G.filter(([a, b]) => b - a >= 5);
@@ -108,9 +108,9 @@ function takeAt(G, at, len) {
 
 /* ---------- free gaps (Flow's Inbox and gap sheets) ---------- */
 export function freeGaps(d, min = 10) {
-  const from = startOf(d), to = bedOf(d), P = pool(d);
-  const busy = [...anchorsOf(d, from, P), ...P.filter(x => !x.fixed && !x.run && x.at != null && x.at + x.len > from).map(x => ({ a: x.at, b: x.at + need(x) }))];
-  return gapsOf(busy, from, to).filter(([a, b]) => b - a >= min);
+  const from = d === today() ? nowMin() : startOf(d), to = bedOf(d), P = pool(d);
+  const busy = [...anchorsOf(d, from, P), ...P.filter(x => !x.fixed && !x.run && x.at != null && x.at + x.len > from).map(x => ({ a: x.at, b: x.at + x.len }))];
+  return mergedFree(busy, from, to).windows.filter(([a, b]) => b - a >= min);
 }
 export function inboxOf(d) {
   const rD = peekDay(d), gKeys = new Set((rD?.groups || []).flatMap(g => g?.keys || []));
@@ -206,10 +206,11 @@ export function energyBudget(d = today()) {
   const top = why.slice().sort((p, q) => q[2] - p[2])[0]?.[0];
   const label = pct >= 90 ? 'Full-Build' : top === 'duty' ? 'Post-Duty' : top === 'sleep' ? 'Short sleep' : top === 'mood' ? 'Low battery' : 'Steady';
   // Capacity: 70% of the free time left (people need breaks), scaled by the battery.
-  const from = startOf(d), bed = bedOf(d), P = pool(d), A = anchorsOf(d, from, P);
-  const free = gapsOf(A.filter(x => x.kind !== 'pg'), from, bed).reduce((s, [a, b]) => s + (b - a), 0);
+  const from = d === today() ? nowMin() : startOf(d), bed = bedOf(d), P = pool(d), A = anchorsOf(d, from, P);
+  const free = mergedFree(A.filter(x => x.kind !== 'pg'), from, bed).freeMins;
   const capMins = Math.round(free * 0.7 * pct / 100 / 5) * 5;
-  const pgLeft = pgFlow(d).reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
+  const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+  const pgLeft = pgFlow(d).filter(b => !(hasIndivLecs && b.kind === 'lectures')).reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
   const loadMins = P.filter(x => !x.fixed && !(x.at != null && x.at + x.len < from)).reduce((s, x) => s + x.len, 0) + (d >= today() ? pgLeft : 0);
   return { pct, label, capMins, loadMins, why: why.map(x => x[1]), suggestLow: pct <= 70 };
 }

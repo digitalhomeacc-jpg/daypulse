@@ -2849,6 +2849,49 @@ button.grp-it:active, button.td-grp-chip:active {
 .pb-badge.gold { color: #F6D365; background: rgba(229, 184, 75, .14); border-color: rgba(229, 184, 75, .3); }
 .pb-badge.teal { color: var(--accent); background: rgba(76, 201, 192, .12); border-color: rgba(76, 201, 192, .28); }
 
+/* ---------- Flow Bedtime, Overlap Alerts & Drag-to-Reschedule ---------- */
+.fl-list.is-pinch { touch-action: none; }
+.fl-bed-btn {
+  width: 100%; background: none; border: 0; padding: 6px 0; text-align: left; color: inherit; cursor: pointer;
+}
+.fl-bed-lbl {
+  display: inline-flex; align-items: center; gap: 4px; justify-self: start;
+  padding: 5px 12px; border-radius: 999px; font-size: 12.5px; color: var(--muted);
+  background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08);
+}
+.fl-bed-lbl b { color: var(--text); font-weight: 650; }
+.fl-ov-banner {
+  margin: 0 0 10px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .34);
+  display: grid; gap: 8px;
+}
+.fl-ov-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: #fde68a; }
+.fl-ov-row b { color: #fff; font-weight: 650; }
+.fl-ov-tag { color: #fbbf24; font-weight: 600; }
+.fl-i.is-ov > .fl-b {
+  border-color: rgba(245, 158, 11, .45);
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+.fl-ra { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.fl-drag {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 22px; border-radius: 6px; font-size: 13px; letter-spacing: -1px;
+  color: var(--faint); touch-action: none; cursor: grab; user-select: none;
+}
+.fl-drag:active { color: var(--accent); background: rgba(255, 255, 255, .06); cursor: grabbing; }
+.fl-i.is-dragging { position: relative; z-index: 40; opacity: .94; }
+.fl-i.is-dragging > .fl-b { box-shadow: 0 10px 28px rgba(0, 0, 0, .55), 0 0 0 1.5px var(--accent); }
+.fl-drag-pill {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 160;
+  padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  color: #fff; background: rgba(17, 20, 28, .94); border: 1px solid var(--accent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5); pointer-events: none;
+  opacity: 0; transition: opacity .12s;
+}
+.fl-drag-pill.on { opacity: 1; }
+.fl-drag-pill.is-ov { border-color: var(--bad, #ff453a); background: rgba(80, 16, 16, .95); color: #fecaca; }
+
+
 
 
 

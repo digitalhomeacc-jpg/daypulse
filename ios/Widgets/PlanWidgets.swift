@@ -450,9 +450,10 @@ struct DayLeft {
         let n = now.timeIntervalSince1970 * 1000
         var busy: [(Double, Double)] = [], pgBusy: [(Double, Double)] = []
         let pgPlan = !x["st"].arr.isEmpty
-        for r in s["tl"].arr where !r["ok"].bool && !r["ms"].bool && !r["un"].bool {
-            let m = max(5, r["m"].num ?? 30) * 6e4
-            var a = b + (r["a"].num ?? 0) * 6e4, z = a + m
+        for r in s["tl"].arr where !r["ok"].bool && !r["ms"].bool {
+            guard let ra0 = r["a"].num, let rm0 = r["m"].num, rm0 > 0 else { continue }
+            let m = max(5, rm0) * 6e4
+            var a = b + ra0 * 6e4, z = a + m
             if r["run"].bool, let ra = r["ra"].num, ra > 0 { a = ra; z = max(n, ra + m) }
             busy.append((a, z)); if r["ty"].str == "pg" { pgBusy.append((a, z)) }
         }
@@ -707,7 +708,10 @@ struct DayTimelineView: View {
         var out: [TLItem] = [], nowPut = false, prevEnd: Double? = nil
         for r in rows {
             if !nowPut, nowM < r.a, prevEnd.map({ nowM >= $0 - 1 }) ?? true { out.append(.now); nowPut = true }
-            if let p = prevEnd, r.a - p >= 30, r.a > nowM, family == .systemLarge { out.append(.free(r.a - p)) }
+            if let p = prevEnd, r.a > nowM, family == .systemLarge {
+                let start = max(nowM, p), rem = r.a - start
+                if rem >= (p < nowM ? 10 : 30) { out.append(.free(rem)) }
+            }
             out.append(.row(r))
             if r.a <= nowM && r.a + r.m > nowM { nowPut = true }
             prevEnd = max(prevEnd ?? 0, r.a + r.m)

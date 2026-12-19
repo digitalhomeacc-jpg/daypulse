@@ -132,7 +132,7 @@ function groupCandidates(d, excludeSet = new Set()) {
 }
 
 /* ---------- Flow Group Card renderer ---------- */
-export function groupRow(d, res, M) {
+export function groupRow(d, res, M, ovName = '') {
   const { g, at, end, totalLen, restMin, items, doneCount } = res;
   const allDone = items.length > 0 && doneCount === items.length;
   const isT = d === today(), isNow = isT && !allDone && M >= at && M < end;
@@ -147,14 +147,16 @@ export function groupRow(d, res, M) {
       <span class="grp-ln num">${dur(it.len)}${it.done ? ' ✓' : ''}</span>
     </button>`;
   }).join('');
-  return `<div class="fl-i fl-grp${allDone ? ' s-done' : ''}${isNow ? ' fl-cur' : ''}" data-key="fl-grp-${h(g.id)}" style="--c:#4cc9c0">
+  const dragAttrs = !allDone ? ` data-drag-k="grp:${h(g.id)}" data-drag-kind="grp" data-drag-d="${d}" data-drag-at="${at}" data-drag-len="${totalLen}" data-drag-name="${h(g.name)}"` : '';
+  const ovTag = ovName ? ` · <span class="fl-ov-tag">⚠️ Overlaps ${h(ovName)}</span>` : '';
+  return `<div class="fl-i fl-grp${allDone ? ' s-done' : ''}${isNow ? ' fl-cur' : ''}${ovName ? ' is-ov' : ''}" data-key="fl-grp-${h(g.id)}"${dragAttrs} style="--c:#4cc9c0">
     <button class="fl-tm num" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}" aria-label="Edit group ${h(g.name)}">${hm(at)}<small>${hm(end % 1440)}</small></button>
     <div class="fl-p fl-pv" style="--c:#4cc9c0;height:44px"><span>📦</span></div>
     <div class="fl-b grp-card">
       <div class="grp-hd">
         <button class="grp-title grow" data-act="grp-open" data-id="${h(g.id)}" data-d="${d}">
           <b>${h(g.name)}</b>
-          <small class="num">${hm(at)}–${hm(end % 1440)} · ${dur(totalLen)}${restMin ? ` (incl. ${restMin}m rests)` : ''} · ${doneCount}/${items.length}</small>
+          <small class="num">${hm(at)}–${hm(end % 1440)} · ${dur(totalLen)}${restMin ? ` (incl. ${restMin}m rests)` : ''} · ${doneCount}/${items.length}${ovTag}</small>
         </button>
         <div class="grp-acts">
           ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play set</button>` : ''}
@@ -162,6 +164,7 @@ export function groupRow(d, res, M) {
       </div>
       <div class="grp-list">${body}</div>
     </div>
+    ${!allDone ? '<span class="fl-drag" role="button" aria-label="Drag to reschedule">⋮⋮</span>' : '<span></span>'}
   </div>`;
 }
 
