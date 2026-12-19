@@ -158,6 +158,9 @@ export function parseAction(raw) {
 /* ---------- Instant Search Groups ---------- */
 const BODY_SCREENS = [
   ['flow', 'Flow timeline', '24h blocks, routines, free gaps', ICON.map],
+  ['ideal', 'Sleep & Ideal Day', 'Everyday lights out, wake time & shutdown', ICON.moon],
+  ['map', '24h Map & Gaps', 'Total time spent today & unmapped gaps', ICON.map],
+  ['hours', 'Your Week (Total Hours)', '7-day time spent breakdown by activity', ICON.clock || ICON.chart],
   ['fuel', 'Fuel & Macros', 'Calories, protein, Indian food library', ICON.meal],
   ['gym', 'Gym & Workouts', 'Sets, progression, PRs', ICON.dumbbell],
   ['sleep', 'Sleep & Recovery', 'Watch sleep stages & trend', ICON.moon],

@@ -17,7 +17,7 @@ import { openFocus } from '../focus.js';
 import { openBlockEdit } from './map.js';
 import { routineOwns, routineProgress, startRoutine, startRoutineStep, startRun, playing, pauseRoutine, advanceRoutine, toggleRoutineStep, toggleRoutineStepSkip } from '../player.js';
 import { openCockpit } from '../cockpit.js';
-import { freeGaps } from '../replan.js';
+import { freeGaps, daySlotsHtml } from '../replan.js';
 
 const PX = 1.15; // pixels a minute: an hour is 69 px
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -271,7 +271,7 @@ function sheet() {
     ${t.kind === 'plan' && !done ? '<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Move to tomorrow</div></span><span class="faint">›</span></button>' : ''}
     ${t.kind === 'repeat' && d === T && !done && !prog?.settled ? '<button class="row" data-act="bl-skip-today"><span class="em">⏭</span><span class="grow"><div class="t">Skip today</div></span><span class="faint">›</span></button>' : ''}
     <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Edit task / repeat settings</div></span><span class="faint">›</span></button>
-  </div>`;
+  </div>${d >= T ? daySlotsHtml(d, Math.max(10, x.est || 30), 'bl-slot', k) : ''}`;
 
   return `${headerHtml}${primHtml}${stepsHtml}${statusHtml}${sessionsHtml}${schedHtml}`;
 }
@@ -493,6 +493,12 @@ ACT['bl-nudge'] = el => {
   const undo = movePlannedTime(c, to);
   playSfx('tick'); haptic(); commit(); refreshSheet();
   toast(`${c.x.t.name} · ${hm(hhmm(to))}`, undo);
+};
+ACT['bl-slot'] = el => {
+  const c = cur(); if (!c || !el.dataset.v) return;
+  const undo = movePlannedTime(c, el.dataset.v);
+  playSfx('tick'); haptic(2); commit(); refreshSheet();
+  toast(`${c.x.t.name} · ${hm(hhmm(el.dataset.v))}`, undo);
 };
 ACT['bl-shift'] = el => {
   const c = cur(); if (!c || c.x.at == null) return;

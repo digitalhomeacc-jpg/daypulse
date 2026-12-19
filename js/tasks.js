@@ -17,6 +17,7 @@ import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
 import { isAdded, addBtn } from './install.js';
 import { kcalGoal, setsOn, gymOn, nextPlan, planOf, planList, startPlan } from './body.js';
 import { confetti } from './motion.js';
+import { daySlotsHtml } from './replan.js';
 
 /* ---------- which timer a task belongs to ---------- */
 const RULES = [
@@ -471,6 +472,7 @@ function addView() {
     <div class="lbl">When</div>
     <div class="chips flat" style="margin:8px 0 8px"><button class="chip${!draft.when && !draft.at ? ' on' : ''}" data-act="tk-when" data-v="">Any time</button><button class="chip${draft.when === 'wake' ? ' on' : ''}" data-act="tk-when" data-v="wake">☀️ First thing after waking</button><button class="chip${draft.at ? ' on' : ''}" data-act="tk-when" data-v="at">🕐 At a time</button></div>
     ${draft.at !== '' || draft.when === 'at' ? `<input class="in" type="time" data-ch="tk-at" value="${h(draft.at || '')}" style="margin-bottom:8px">
+      ${draft.d >= t0 ? daySlotsHtml(draft.d, +draft.est || 30, 'tk-slot', draft.id ? `t:${draft.id}` : null) : ''}
       <div class="chips flat" style="margin:0 0 10px">${[[10, '⏰ 10 min before'], [0, '⏰ At the time'], [30, '⏰ 30 min before'], [-1, 'No alarm']].map(([v, l]) => `<button class="chip${+draft.alarm === v ? ' on' : ''}" data-act="tk-alarm" data-v="${v}">${l}</button>`).join('')}</div>
       ${MEALISH.test(draft.name || '') || +draft.order ? orderBox(draft.order, 'tk-order') : ''}` : ''}
     ${draft.when === 'wake' ? `<p class="hint">It's the first thing on your screen when you're up (your Sleep timer ends, the Watch sees you wake, or you open the app), and its timer starts by itself. Slept in? It offers a short version instead of letting it slide.</p>` : ''}
@@ -497,6 +499,7 @@ const keepName = () => { if (!draft) return; const q = k => document.querySelect
 ACT['tk-day'] = el => { if (!draft) return; keepName(); draft.d = el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-when'] = el => { if (!draft) return; keepName(); const v = el.dataset.v; draft.when = v; if (v !== 'at') draft.at = ''; else if (!draft.at) draft.at = ''; haptic(); refreshSheet(); if (v === 'at') setTimeout(() => document.querySelector('[data-ch="tk-at"]')?.focus(), 200); };
 CHANGE['tk-at'] = el => { if (!draft) return; draft.at = el.value || ''; draft.when = draft.at ? '' : 'at'; };
+ACT['tk-slot'] = el => { if (!draft || !el.dataset.v) return; keepName(); draft.at = el.dataset.v; draft.when = 'at'; haptic(); refreshSheet(); };
 ACT['tk-alarm'] = el => { if (!draft) return; keepName(); draft.alarm = +el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-order'] = el => { if (!draft) return; keepName(); draft.order = +el.dataset.v || 0; haptic(); refreshSheet(); };
 CHANGE['tk-order-n'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.order = v >= 5 ? Math.min(180, v) : 0; haptic(); refreshSheet(); };
@@ -1154,15 +1157,21 @@ function laterView() {
   const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
   return `<h3>${h(t.name)}: when, then?</h3><p class="lead">Pick a time and it comes back then, with its timer. No guilt, just a new slot.</p>
     <div class="chips flat">${opts.map(([x, l]) => `<button class="chip" data-act="tk-later" data-v="${x}">${l}</button>`).join('')}<label class="chip tpick">🕐 Exact time<input type="time" data-ch="tk-later-at" value="${pickVal}" aria-label="Exact time"></label></div>
-    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
+    ${daySlotsHtml(d, Math.max(10, +t.est || 30), 'tk-later', t.key)}
+    <div class="chips flat" style="margin-top:10px"><button class="chip" data-act="tk-later" data-v="inbox">📥 Inbox</button><button class="chip" data-act="tk-later" data-v="tmr">☀️ Tomorrow, first thing</button><button class="chip" data-act="tk-later" data-v="skip">Skip today</button></div>`;
 }
 ACT['tk-later'] = el => { if (laterTo(laterFor, el.dataset.v)) closeSheet(); };
 CHANGE['tk-later-at'] = el => { if (el.value && laterTo(laterFor, el.value)) closeSheet(); };
-// Later today at a time, tomorrow first thing, or skip today.
+// Later today at a time, inbox, tomorrow first thing, or skip today.
 export function laterTo(key, v) {
   const d = today(), t = key && taskBy(d, key); if (!t) return false;
   const r = day(d);
-  if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
+  if (v === 'inbox') {
+    r.c[`ib:${key}`] = 1; delete r.c[`l:${key}`]; delete r.c[`x:${key}`];
+    if (t.kind === 'plan') { const it = (r.tasks || []).find(x => x.id === t.it.id); if (it) { delete it.at; delete it.when; } }
+    if (Array.isArray(r.groups)) r.groups = r.groups.map(g => ({ ...g, keys: (g.keys || []).filter(k => k !== key) })).filter(g => g.keys.length);
+    toastAfter(`Moved to Inbox · ${t.name}`);
+  } else if (v === 'skip') { r.c[`x:${key}`] = 1; toastAfter(`Skipped today · ${t.name}`); }
   else if (v === 'tmr') {
     r.c[`x:${key}`] = 1;
     if (t.kind === 'plan') { const n = addTask(addDays(d, 1), t.name, t.est, t.it.m, { ...t.it, when: 'wake', at: null }); n.from = t.it.from || d; n.moves = (t.it.moves || 0) + 1; t.it.moved = addDays(d, 1); }

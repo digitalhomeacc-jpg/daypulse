@@ -8,6 +8,7 @@ import { tasksOn, taskBy, isDone, taskIcon, autoOf, timerOf, usualOf, guessMin }
 import { pgToday, pgDay, pgFlow } from './pg27.js';
 import { startGroup } from './player.js';
 import { playSfx } from './sfx.js';
+import { daySlotsHtml } from './replan.js';
 
 const toMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 const toHM = m => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((m % 1440) + 1440) % 1440 % 60).padStart(2, '0')}`;
@@ -211,6 +212,7 @@ function createView() {
       <div class="grp-cfg-r" style="margin-top:8px"><span>Rest between items</span></div>
       <div class="chips scroll" style="margin-top:6px">${REST_OPTS.map(m => `<button class="chip${C.restMin === m ? ' on' : ''}" data-act="grp-crest" data-v="${m}">${m ? `🌬 ${m}m` : 'No rest'}</button>`).join('')}</div>
     </div>
+    ${daySlotsHtml(d, total || 30, 'grp-slot')}
     <div class="lbl bl-lbl"><span>Pick items (${C.keys.size} selected)</span></div>
     ${cands.length ? `<div class="card flush bl-steps">${cands.map(x => {
       const on = C.keys.has(x.key);
@@ -247,6 +249,7 @@ function editView() {
         </div>
       </div>
     </div>
+    ${daySlotsHtml(d, res.totalLen, 'grp-slot', `grp:${g.id}`)}
     <div class="lbl bl-lbl"><span>Breathing rest between items</span></div>
     <div class="chips scroll" style="margin-bottom:12px">${REST_OPTS.map(m => `<button class="chip${res.restMin === m ? ' on' : ''}" data-act="grp-erest" data-v="${m}">${m ? `🌬 ${m}m` : 'No rest'}</button>`).join('')}</div>
     <div class="lbl bl-lbl"><span>Items (${res.items.length})</span><button class="link small" data-act="grp-eadd-tog">${E.adding ? 'Done' : '+ Add item'}</button></div>
@@ -334,6 +337,11 @@ function editGroup(fn, msg) {
   if (msg) toast(typeof msg === 'function' ? msg(g) : msg);
 }
 CHANGE['grp-eat'] = el => { if (el.value) editGroup(g => { g.at = el.value; }, g => `📦 ${g.name} · ${hm(toMin(g.at))}`); };
+ACT['grp-slot'] = el => {
+  if (!el.dataset.v) return;
+  if (C) { C.at = el.dataset.v; playSfx('tick'); haptic(); refreshSheet(); return; }
+  if (E) editGroup(g => { g.at = el.dataset.v; }, g => `📦 ${g.name} · ${hm(toMin(g.at))}`);
+};
 ACT['grp-nudge'] = el => {
   if (!E) return;
   const { d, id } = E, g = (peekDay(d)?.groups || []).find(x => x.id === id); if (!g) return;

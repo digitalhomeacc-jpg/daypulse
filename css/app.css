@@ -2773,5 +2773,37 @@ button.grp-it:active, button.td-grp-chip:active {
   transform: scale(.975); background: rgba(76, 201, 192, .12); border-color: rgba(76, 201, 192, .32);
 }
 
+/* ---------- 9.67 Free Windows + Aligned Schedule Strip (.slot-ctx) ---------- */
+.slot-ctx {
+  margin: 10px 0 12px; padding: 10px 12px; border-radius: 15px;
+  background: linear-gradient(180deg, rgba(20, 24, 32, .82), rgba(12, 14, 20, .92));
+  border: 1px solid rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.slot-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--muted);
+}
+.slot-h small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11px; }
+.slot-wins { padding: 0; gap: 6px; }
+.slot-win { font-size: 12px; min-height: 32px; padding: 0 10px; white-space: nowrap; }
+.slot-win.fit {
+  background: rgba(76, 201, 192, .14); border-color: rgba(76, 201, 192, .36); color: var(--accent);
+}
+.slot-none { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.slot-al {
+  display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px;
+}
+.slot-al::-webkit-scrollbar { display: none; }
+.slot-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 8px; border-radius: 8px; font-size: 11.5px; color: var(--muted);
+  background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .06);
+  white-space: nowrap;
+}
+.slot-pill b { color: var(--text); font-weight: 650; }
+
+
 
 

@@ -1,10 +1,12 @@
 // Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
-import { S, h, DEFAULT_NORTH_STAR, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, pricesOf , screenModel } from '../core.js';
+import { S, h, DEFAULT_NORTH_STAR, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, addDays, hm, pricesOf , screenModel } from '../core.js';
 import { accentRow } from './extra.js';
 import { textRow, backupLine, backupNow } from './polish.js';
 import { testRuns, ghosts } from '../clean.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON, seg } from '../ui.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
+import { push } from '../nav.js';
+import { ideal, lightsOutFor, wakeFor } from '../ideal.js';
 import * as sync from '../sync.js';
 import { pgCache } from '../pg27.js';
 import { openEditor, LISTS } from './editor.js';
@@ -25,6 +27,8 @@ const navRow = (act, ic, c, t, s = '') => `<button class="g-row g-nav" data-act=
 export function openSettings() { openSheet(mainView); }
 function mainView() {
   const a = sync.account(), st = sync.status, p = setupProgress();
+  const lo = ideal() ? lightsOutFor(today()) : null, wk = ideal() ? wakeFor(addDays(today(), 1)) : null;
+  const idealSub = lo != null && wk != null ? `Lights out ${hm(lo % 1440)} · Wake ${hm(wk % 1440)}` : 'Set everyday lights out & wake time';
   return `<div class="shead"><h3>Settings</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
   ${a ? `<button class="grouped g-acct" data-act="s-cloud"><span class="g-av">${h((a.email || '?')[0].toUpperCase())}</span><span class="grow"><div class="g-t">${h(a.email)}</div><div class="g-s">PG27 account · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}</div></span><span class="g-chev">${ICON.chev}</span></button>` : ''}
   <div class="grouped">
@@ -40,6 +44,7 @@ function mainView() {
   <div class="grouped">
     ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, groups, foods')}
     ${navRow('s-goals', ICON.target, '#ff453a', 'Goals & Baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
+    ${navRow('s-ideal', ICON.moon, '#5e5ce6', 'Sleep & Ideal Day', idealSub)}
     ${navRow('s-data', ICON.box, '#30d158', 'Data & Backup', 'Export, import, health files')}
   </div>
   <div class="grouped">
@@ -68,6 +73,7 @@ ACT['s-dm'] = () => { try { dmApp()?.postMessage({ t: 'settings', d: {} }); } ca
 ACT['s-privacy'] = () => openSheet(privacyView);
 ACT['s-custom'] = () => openSheet(customView);
 ACT['s-goals'] = () => openSheet(goalsView);
+ACT['s-ideal'] = () => { closeSheet(); push('ideal'); };
 ACT['s-data'] = () => openSheet(dataView);
 
 /* ---------- Cloud & PG27 ---------- */

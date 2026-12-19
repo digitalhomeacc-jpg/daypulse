@@ -73,15 +73,15 @@ struct RoutineState {
         guard let r else { return nil }
         let st = r["s"].arr.map { RStep(n: $0["n"].str ?? "", i: $0["i"].str ?? "•", m: $0["m"].num ?? 0, done: !stale && $0["ok"].bool, skip: false) }
         let cur = st.firstIndex { !$0.done } ?? st.count
-        // Not started: from its time if that's still ahead, else from now.
-        var start = now
-        if let at = r["at"].num {
-            let before = st.prefix(cur).reduce(0) { $0 + $1.m }
-            let planned = minuteDate(at + before, base)
-            if planned > now { start = planned }
-        }
         let missed = !stale && r["ms"].bool
         let finished = !stale && (r["ok"].bool || (!st.isEmpty && cur >= st.count))
+        // Not started: from its time if still ahead; finished/missed routines keep their planned times.
+        var start = now
+        if let at = r["at"].num {
+            let before = st.prefix(min(cur, max(0, st.count - 1))).reduce(0) { $0 + $1.m }
+            let planned = minuteDate(at + before, base)
+            if finished || missed || planned > now { start = planned }
+        }
         return RoutineState(k: r["k"].str ?? "", n: r["n"].str ?? "", i: r["i"].str ?? "🔁", steps: st, live: false, paused: false, missed: missed,
                             cur: cur, curStart: start, finished: finished)
     }

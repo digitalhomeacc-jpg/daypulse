@@ -17,7 +17,7 @@ import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
-import { proBar, energyStrip, inboxOf, freeGaps } from '../replan.js';
+import { proBar, energyStrip, inboxOf, freeGaps, daySlotsHtml } from '../replan.js';
 import { groupsOf, groupedKeysOf, resolveGroup, groupRow, shiftTimeRelative } from '../groups.js';
 import { playSfx } from '../sfx.js';
 
@@ -91,7 +91,10 @@ const isRoutine = t => t.kind === 'repeat' && (t.it.steps?.length || t.it.items?
 let jump = true;
 function sleepRow(d) {
   const sl = sleepHours(d);
-  return sl ? `<div class="fl-end fl-sleep" data-key="fl-sleep"><span class="fl-tm num">😴</span><i></i><span class="small muted">Slept ${sl.checkin ? '~' : ''}${dur(Math.round(sl.h * 60))}${sl.checkin ? ' · check-in' : ' · Watch'}</span></div>` : '';
+  if (!sl) return '';
+  const toM = v => v > 1e6 ? minOfDay(v) : v;
+  const tm = sl.bed != null && sl.wake != null ? `${hm(toM(sl.bed))}<small>${hm(toM(sl.wake))}</small>` : '😴';
+  return `<div class="fl-end fl-sleep" data-key="fl-sleep"><span class="fl-tm num">${tm}</span><i></i><span class="small muted">😴 Slept ${sl.checkin ? '~' : ''}${dur(Math.round(sl.h * 60))}${sl.checkin ? ' · check-in' : ' · Watch'}</span></div>`;
 }
 function timerStrip() {
   const r = running(), list = active('moments').filter(m => !m.vault && m.id !== 'screen' && !m.noTimer);
@@ -230,7 +233,7 @@ function renderFlowBody(d) {
     for (const x of L) {
       // Away between two stretches of duty (lunch, another block): said so, not "free".
       const away = x.duty && x.real && dEnd != null && dEnd === end;
-      if (end != null && x.at - end >= (away ? 5 : 20)) {
+      if (end != null && x.at - end >= (away ? 5 : 10)) {
         const free = x.at - end, inside = !nowPut && M >= end && M < x.at;
         flushScr(end);
         if (inside) { flushScr(M); nowPut = true; out.push(nowRow(`${dur(x.at - M)} free till ${hm(x.at)}`)); }
@@ -401,7 +404,8 @@ function pgSheetView() {
       <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>
       <button class="row" data-act="fl-pg-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>
       <a class="row" href="${pgUrl(it.k)}"><span class="em">↗</span><span class="grow"><div class="t">Open in PG27</div></span><span class="faint">›</span></a>
-    </div>`;
+    </div>
+    ${daySlotsHtml(d, len, 'fl-pg-slot', key)}`;
 }
 function movePgTime(c, toHMVal) {
   const { d, key } = c, r = day(d); r.c ||= {};
@@ -426,6 +430,12 @@ CHANGE['fl-pg-at'] = el => {
   const undo = movePgTime(c, el.value);
   playSfx('tick'); haptic(); commit(); refreshSheet();
   toast(`${c.it.t || 'Study'} · ${hm(toMin(el.value))}`, undo);
+};
+ACT['fl-pg-slot'] = el => {
+  const c = pgSheetCur(); if (!c || !el.dataset.v) return;
+  const undo = movePgTime(c, el.dataset.v);
+  playSfx('tick'); haptic(2); commit(); refreshSheet();
+  toast(`${c.it.t || 'Study'} · ${hm(toMin(el.dataset.v))}`, undo);
 };
 ACT['fl-pg-nudge'] = el => {
   const c = pgSheetCur(); if (!c || c.at == null) return;
@@ -536,13 +546,13 @@ function item(d, x, M, cur, lt, P) {
   const early = x.plan != null && x.plan - at > 10 ? x.plan - at : 0;
   const vl = settledPart ? '' : allSk ? '⏭ skipped' : v === 'late' && x.v.late ? `${lateW(x.v.late)} late` : early && (done || playingHere || partial || took) ? `${lateW(early)} early` : x.v?.partial && v === 'ok' ? '◐ started on time' : x.real ? '' : VLAB[v] || '';
   const tk = took ? ` · <span class="${done ? vsCls(took, len) : ''}">${playingHere && !done ? `${dur(took)} so far` : `took ${dur(took)}`}${done ? (Math.abs(took - len) < 3 ? ' (on plan)' : took > len ? ` (+${dur(took - len)})` : ` (−${dur(len - took)})`) : ''}</span>` : '';
-  // Moved to when it really happened: that time, and the plan it was meant for.
-  const runL = x.plan != null || x.real ? (x.span || len) : len, endM = at != null ? at + runL : null;
+  // Moved to when it really happened: that time, and the plan it was meant for. Done items show actual from–till when timed.
+  const runL = done && took > 0 ? took : (x.plan != null || x.real ? (x.span || len) : len), endM = at != null ? at + runL : null;
   const how = x.st != null ? '' : done && x.dt != null ? ` · ticked ${hm(x.dt)}` : '';
   // Show real start time clearly whenever it differs from slot OR when settled as partial.
   const stDiff = x.st != null && Math.round(x.st) !== Math.round(at ?? -1);
   const stTxt = x.st != null && x.plan == null && !x.real && (settledPart || stDiff) ? ` · started ${hm(x.st)}` : '';
-  const when = at == null ? `${dur(len)}` : x.plan != null ? `${settledPart && x.st != null && !stDiff ? 'started ' : ''}${hm(at)}–${hm(endM % 1440)} · planned ${hm(x.plan)}${x.st != null && stDiff ? ` · started ${hm(x.st)}` : ''}${how}` : x.real ? `${hm(at)}–${hm(endM % 1440)}${how}` : `${hm(at)}–${hm((at + len) % 1440)} · ${dur(len)}${stTxt}`;
+  const when = at == null ? `${dur(len)}` : x.plan != null ? `${settledPart && x.st != null && !stDiff ? 'started ' : ''}${hm(at)}–${hm(endM % 1440)} · planned ${hm(x.plan)}${x.st != null && stDiff ? ` · started ${hm(x.st)}` : ''}${how}` : x.real ? `${hm(at)}–${hm(endM % 1440)}${how}` : `${hm(at)}–${hm(endM % 1440)} · ${done && took > 0 ? `planned ${dur(len)}` : dur(len)}${stTxt}`;
   const st = done ? 's-done' : settledPart ? 's-part s-settled' : allSk ? 's-miss s-sk' : partial || x.v?.partial ? `s-part${v && v !== 'part' ? ` s-${v}` : ''}` : v ? `s-${v}` : '';
   const partPill = settledPart ? ` · <span class="part-pill">◐ ${prog.done}/${prog.total} done</span>` : '';
   const steps = settledPart ? '' : isRoutine(t) ? ` · ${prog && prog.done > 0 ? `${prog.done}/${prog.total} steps` : `${stepsOf(t.it, d).length} steps`}` : '';

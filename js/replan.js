@@ -118,6 +118,43 @@ export function inboxOf(d) {
   return out.sort((p, q) => p.tier - q.tier);
 }
 
+// Reusable compact Free Windows + Aligned Schedule context strip for every scheduling sheet.
+export function daySlotsHtml(d, needMins = 30, pickAct = 'tk-slot', excludeKey = null) {
+  const gaps = freeGaps(d, 10).slice(0, 6);
+  const clip = s => { s = String(s || '').trim(); return s.length > 18 ? `${s.slice(0, 17)}…` : s; };
+  const wins = gaps.map(([a, b]) => {
+    const len = b - a, fits = len >= Math.max(5, +needMins || 15);
+    return `<button type="button" class="chip slot-win${fits ? ' fit' : ''}" data-act="${h(pickAct)}" data-v="${toHM(a % 1440)}" data-at="${a}">${hm(a % 1440)}–${hm(b % 1440)} · ${dur(len)}</button>`;
+  }).join('');
+  const r = peekDay(d), al = [];
+  const gs = (r?.groups || []).filter(g => g?.keys?.length && `grp:${g.id}` !== excludeKey);
+  const gKeys = new Set(gs.flatMap(g => g.keys));
+  for (const [a, b] of dutySegs(d)) al.push({ at: a, name: '🩺 Duty' });
+  for (const g of gs) {
+    const m = toMin(g.at); if (m != null) al.push({ at: slot(m), name: `📦 ${clip(g.name)}` });
+  }
+  const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
+  for (const b of pgFlow(d)) {
+    if (hasIndivLecs && b.kind === 'lectures') continue;
+    const m = toMin(b.from); if (m != null) al.push({ at: slot(m), name: `📚 ${clip(b.t || 'Study')}` });
+  }
+  for (const t of tasksOn(d)) {
+    if (t.key === excludeKey || gKeys.has(t.key) || !['plan', 'repeat', 'pg'].includes(t.kind)) continue;
+    if (r?.c?.[`x:${t.key}`] || r?.c?.[`ib:${t.key}`] || isPriv(t.name)) continue;
+    if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
+    const raw = r?.c?.[`l:${t.key}`] || t.at, m = toMin(raw);
+    if (m != null) al.push({ at: slot(m), name: `${taskIcon(t)} ${clip(t.name)}` });
+  }
+  for (const e of calEvents(d)) if (!e.all) al.push({ at: e.at, name: `📅 ${clip(e.t || 'Event')}` });
+  al.sort((p, q) => p.at - q.at);
+  const aligned = al.slice(0, 14).map(x => `<span class="slot-pill num"><b>${hm(x.at % 1440)}</b> ${h(x.name)}</span>`).join('');
+  return `<div class="slot-ctx" data-key="slot-ctx">
+    <div class="slot-h"><span>Free windows</span>${needMins ? `<small class="faint">fits ${dur(needMins)} highlighted</small>` : ''}</div>
+    ${wins ? `<div class="chips scroll slot-wins">${wins}</div>` : '<p class="slot-none">No 10m+ free windows left before lights out.</p>'}
+    ${aligned ? `<div class="slot-h" style="margin-top:6px"><span>Aligned on ${h(dayLab(d))}</span></div><div class="slot-al">${aligned}</div>` : ''}
+  </div>`;
+}
+
 /* ---------- 1. Replan ---------- */
 export function buildReplan(d = today()) {
   const M = startOf(d), bed = bedOf(d), P = pool(d), A = anchorsOf(d, M, P), G = gapsOf(A, M, bed);
