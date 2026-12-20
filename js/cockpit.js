@@ -98,7 +98,12 @@ ACT['ck-nz'] = () => {
   if (nx) { audio.play(nx, +S.settings.noiseVol || 0.5); ckNoise = true; } else { audio.stop(); ckNoise = false; }
   haptic(); setTimeout(() => paint(true), 50);
 };
-ACT['ck-notnow'] = () => { haptic(); if (sheetOpen()) closeSheet(); document.documentElement.classList.add('ck-sheet'); notNowFlow(() => { if (ckNoise) { audio.stop(); ckNoise = false; } paused = null; closeCockpit(); }); };
+ACT['ck-notnow'] = () => {
+  const L = live(); haptic();
+  if (sheetOpen()) closeSheet();
+  document.documentElement.classList.add('ck-sheet');
+  notNowFlow(() => { if (ckNoise) { audio.stop(); ckNoise = false; } paused = null; closeCockpit(); }, { key: L?.k || null, name: L?.n || null });
+};
 ACT['ck-pause'] = () => {
   const L = live(); if (!L) return;
   if (L.kind === 'play') { ACT['pl-pause']?.(); }

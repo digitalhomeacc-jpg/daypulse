@@ -6,11 +6,11 @@
 // • Starting marks the schedule: a step with a time is on time (within 10 min) or late by how much.
 // • Closing the player keeps it running: a bar above the tabs shows the step, time left and Next.
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
-import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, minIn, hm, uid, touch, floorDone, nowMin, dayOf, running } from './core.js';
+import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, minIn, hm, uid, touch, floorDone, nowMin, dayOf, running, removeBlock } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
 import { startOf } from './pva.js';
-import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, floorOwner, runner, stepIdOf, stepDoneKey, stepSkipKey, isRoutineStepDone, isRoutineStepSkipped, routineStepCounts } from './tasks.js';
+import { tasksOn, taskBy, isDone, setDone, startTask, stopTask, cancelTask, liveTask, taskIcon, autoOf, repeats, stepsOf, guessMin, floorTwin, usualOf, timerOf, sharedStep, floorOwner, runner, stepIdOf, stepDoneKey, stepSkipKey, isRoutineStepDone, isRoutineStepSkipped, routineStepCounts, notNowFlow } from './tasks.js';
 import { confetti } from './motion.js';
 import { playSfx } from './sfx.js';
 import { ding } from './audio.js';
@@ -284,8 +284,19 @@ runner.run = startRun;
 runner.stop = () => stopRoutine();
 // A start by mistake: the player lets go of it without a trace (no plays entry, nothing ticked).
 runner.drop = () => { const d = playDay(), P = playing(); if (!P) return null; const copy = { ...P, steps: P.steps.slice() }; delete day(d).play; stampDay(d); closeIt(); return copy; };
-runner.info = () => { const P = playing(); return P ? { name: P.name, src: P.src, i: P.i, n: P.steps.length, more: nextOpen(playDay(), P, P.i) >= 0 } : null; };
-runner.skipStep = () => next('skip');
+runner.info = () => { const P = playing(); return P ? { name: P.name, src: P.src, i: P.i, n: P.steps.length, more: nextOpen(playDay(), P, P.i) >= 0, step: P.steps[P.i]?.n || '', stepKey: keyOf(P.steps[P.i]) } : null; };
+runner.open = () => open();
+runner.skipStep = () => {
+  const d = playDay(), P = playing(); if (!P) return;
+  const x = P.steps[P.i], k = keyOf(x), lt = liveTask(), r = running();
+  if (lt && (lt.key === k || (x.k && lt.key === x.k))) cancelTask(lt.key);
+  else if (r && (r.task === k || r.auto)) removeBlock(r.id);
+  P.log = { ...(P.log || {}), [P.i]: { s: 0, st: 'skip' } };
+  const j = nextOpen(d, P, P.i);
+  if (j < 0) { delete day(d).play; stampDay(d); closeIt(); haptic(); commit(); return; }
+  P.i = j; P.a = Date.now(); P.e = 0; delete P.p; delete P.rang;
+  runStep(d, P); stampDay(d); haptic(); commit();
+};
 runner.cancel = key => { const d = playDay(), P = playing(); if (!P || !P.steps.some(x => keyOf(x) === key)) return; delete day(d).play; stampDay(d); closeIt(); };
 
 /* ---------- moving through it ---------- */
@@ -376,7 +387,7 @@ function view() {
     <p class="pl-nx muted" data-pl-l>${nx >= 0 ? `Next: ${h(P.steps[nx].icon)} ${h(P.steps[nx].n)} · ` : 'Last step · '}about ${dur(Math.max(1, Math.round(left / 60)))} left, done by ${hm(H)}</p>
     <div class="pl-b"><button class="btn" data-act="pl-back"${P.i ? '' : ' disabled'} aria-label="Back a step">‹</button><button class="btn" data-act="pl-skip">Skip</button><button class="btn primary" data-act="pl-next">${nx >= 0 ? '✓ Next' : '✓ Finish'}</button></div>
     <div class="card flush pl-list" data-key="pl-list">${rows}</div>
-    <div class="pl-f"><button class="link small" data-act="pl-pause">${P.p ? '▶︎ Resume' : '⏸ Pause'}</button><button class="link small" data-act="tk-notnow">Not now</button><button class="link small faint" data-act="pl-end">End here</button></div>
+    <div class="pl-f"><button class="link small" data-act="pl-pause">${P.p ? '▶︎ Resume' : '⏸ Pause'}</button><button class="link small" data-act="pl-notnow">Not now</button><button class="link small faint" data-act="pl-end">End here</button></div>
   </div>`;
 }
 function finView() {
@@ -422,6 +433,7 @@ ACT['pl-next'] = () => next('done');
 ACT['pl-skip'] = () => next('skip');
 ACT['pl-back'] = () => back();
 ACT['pl-pause'] = () => pause();
+ACT['pl-notnow'] = () => notNowFlow(null, { fromPlayer: true });
 ACT['pl-end'] = () => { const P = playing(); if (P) end(playDay(), P, false); };
 // Stop from the Lock Screen or a widget while a routine plays: the routine ends (its timer with it).
 export function stopRoutine() { const P = playing(); if (!P) return false; end(playDay(), P, false); return true; }

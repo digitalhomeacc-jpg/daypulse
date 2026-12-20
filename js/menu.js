@@ -42,7 +42,9 @@ let M = null; // { d, key }
 export function openMenu(d, key) { if (!taskOf(d, key)) return; M = { d, key }; openSheet(view, { cls: 'tm', onClose: () => { M = null; } }); }
 function view() {
   if (!M) return ''; const { d, key } = M, t = taskOf(d, key); if (!t) return '';
-  const T = today(), done = isDone(d, key), lt = liveTask(), on = lt?.key === key && lt.d === d, took = tookOf(d, key);
+  const T = today(), done = isDone(d, key), lt = liveTask(), P = d === T ? playing() : null;
+  const rtOn = !!P && (P.src === key || routineOwns(key));
+  const on = (lt?.key === key && lt.d === d) || rtOn, took = tookOf(d, key);
   const past = d < T, fut = d > T, it = t.it, skipped = chk(d, `x:${key}`), auto = autoOf(it), pg = t.kind === 'pg', m = timerOf(it);
   const at = peekDay(d)?.c?.[`l:${key}`] || t.at;
   const miss = peekDay(d)?.c?.[`v:${key}`] === 'miss' && (!at || d !== T || nowMin() >= slot(mins(at)));
@@ -78,8 +80,9 @@ function view() {
   const priRow = ['plan', 'repeat', 'pg'].includes(t.kind)
     ? `<div class="tm-lenrow" data-key="tm-pri"><span class="tm-ll">Priority</span><div class="chips scroll tm-len">${[['high', 'High · ×3'], ['normal', `Normal · ×${bw}`], ['low', 'Low · ×0.5']].map(([v, lbl]) => `<button class="chip${pri === v ? ' on' : ''}" data-act="tm-pri" data-v="${v}">${lbl}</button>`).join('')}</div></div>`
     : '';
-  return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
+  return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ` · <span class="tk-live">${rtOn && P.p ? 'paused' : 'running'}</span>` : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
+    ${on ? `<button type="button" class="btn block tm-notnow" data-key="tm-notnow" data-act="tm-notnow">✕ Stop timer · don't count</button>` : ''}
     ${impactBarHtml(d, t)}
     ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
     ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
@@ -126,6 +129,12 @@ const fake = (o) => ({ dataset: o });
 
 ACT['tm-open'] = el => { haptic(); openMenu(el.dataset.d || today(), el.dataset.k); };
 ACT['tm-play'] = () => then(({ key }) => ACT['tk-play']?.(fake({ k: key })), 'Started');
+ACT['tm-notnow'] = () => {
+  const c = cur(); if (!c?.t) return;
+  closeSheet();
+  notNowLive(c.key);
+  toast('Stopped · nothing counted');
+};
 ACT['tm-tick'] = () => then(({ d, key, t }) => {
   if (t.kind === 'floor') ACT.floor?.(fake({ id: t.it.id, d }));
   else if (t.kind === 'rep') ACT.rep?.(fake({ id: t.it.id, d }));

@@ -367,10 +367,11 @@ export function cancelTask(key) {
 function notNowCore(key = '*') {
   const d = today(), lt = liveTask(), r = running();
   const P = runner.drop ? runner.drop() : null; // deletes day.play, closes the player sheet
-  if (!P && !lt && !(r && (r.task || r.auto))) return null;
+  const hasExplicit = key && key !== '*';
+  if (!P && !lt && !(r && (r.task || r.auto)) && !hasExplicit) return null;
   const stepK = x => x?.g || x?.k || null;
-  const keys = new Set([P && !/^(run|grp:)/.test(P.src || '') ? P.src : null, lt?.key, key !== '*' ? key : null, P ? stepK(P.steps?.[P.i]) : null].filter(Boolean));
-  const owner = key !== '*' ? key : (P && !/^(run|grp:)/.test(P.src || '') ? P.src : lt?.key || stepK(P?.steps?.[P?.i]) || null);
+  const keys = new Set([P && !/^(run|grp:)/.test(P.src || '') ? P.src : null, lt?.key, hasExplicit ? key : null, P ? stepK(P.steps?.[P.i]) : null].filter(Boolean));
+  const owner = hasExplicit ? key : (P && !/^(run|grp:)/.test(P.src || '') ? P.src : lt?.key || stepK(P?.steps?.[P?.i]) || null);
   if (lt) cancelTask('*');
   else { const r2 = running(); if (r2 && (r2.task || r2.auto)) removeBlock(r2.id); const x = runOf(); if (x) delete day(x.d).run; }
   const c = day(d).c, now = Date.now();
@@ -383,26 +384,88 @@ function notNowCore(key = '*') {
   return { key: owner, name: t?.name || P?.name || 'To-do', routine: !!P, d };
 }
 export function notNowLive(key = '*') { const x = notNowCore(key); if (x) { haptic(); commit(); } return x; }
-// The button: a routine with more steps asks "skip this step or stop it?"; anything else stops at once and asks when.
-export function notNowFlow(after) {
-  const pi = runner.info?.();
-  if (pi?.more) { notNowAfter = after; openSheet(nnView); return; }
-  nnStop(after);
+
+// One clean, self-explanatory "Not now" sheet for Cockpit and the Routine Player.
+let NN = null; // { after, key, name, fromPlayer }
+function nnTarget() {
+  const d = today(), pi = runner.info?.(), lt = liveTask(), r = running();
+  const owner = (pi && !/^(run|grp:)/.test(pi.src || '') ? pi.src : null) || lt?.key || pi?.stepKey || NN?.key || null;
+  const t = owner && taskBy(d, owner);
+  const name = t?.name || pi?.name || NN?.name || (r?.c && moment(r.c)?.name) || 'Timer';
+  const movable = !!(t && !['floor', 'rep'].includes(t.kind));
+  return { d, pi, owner, t, name, movable, more: !!pi?.more };
 }
-let notNowAfter = null;
-function nnStop(after) {
-  const x = notNowLive('*'); if (!x) { after?.(); return; }
-  after?.(); toast('Stopped · nothing logged');
-  if (x.key && taskBy(today(), x.key)) setTimeout(() => openLater(x.key), 300);
+export function notNowFlow(after, opts = {}) {
+  NN = { after: after || null, key: opts.key || null, name: opts.name || null, fromPlayer: !!opts.fromPlayer };
+  openSheet(nnView, { cls: 'tm nn-sh', onClose: () => { NN = null; } });
 }
 function nnView() {
-  const pi = runner.info?.(); if (!pi) { setTimeout(closeSheet, 0); return ''; }
-  return `<h3>${h(pi.name)}: not now</h3><p class="lead">Step ${pi.i + 1} of ${pi.n}. Nothing gets logged for what you stop.</p>
-    <div class="chips flat"><button class="chip" data-act="nn-skip">Skip just this step</button><button class="chip" data-act="nn-stop">Stop routine</button><button class="chip" data-act="nn-keep">Keep going</button></div>`;
+  if (!NN) return '';
+  const { d, pi, t, name, movable, more } = nnTarget();
+  const M = nowMin(), hh = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const curAt = t ? (peekDay(d)?.c?.[`l:${t.key}`] || t.at) : null;
+  const baseM = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? Math.max(M, slot(hhmm(curAt))) : M;
+  const quickTimes = [[30, '+30m'], [60, '+1h']].map(([n, l]) => [baseM + n, l]).filter(([m]) => m < 1620).map(([m, l]) => [hh(m), `${l} · ${hm(m % 1440)}`]);
+  const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
+  return `<h3>${h(name)} · Not now</h3>
+    <p class="lead">Stopping here discards the timer—zero minutes logged, nothing ticked.</p>
+    <div class="nn-stack">
+      <button type="button" class="btn primary block" data-act="nn-stop">✕ Stop timer · don't count</button>
+      ${more ? `<button type="button" class="btn block" data-act="nn-skip">⏭ Skip just this step${pi?.step ? ` (${h(pi.step)})` : ''}</button>` : ''}
+      ${movable ? `<div class="nn-later">
+        <div class="lbl" style="margin:2px 0 6px">Move to later…</div>
+        <div class="chips flat">
+          ${quickTimes.map(([x, l]) => `<button type="button" class="chip" data-act="nn-later" data-v="${x}">${l}</button>`).join('')}
+          <label class="chip tpick">🕐 Pick time<input type="time" data-ch="nn-at" value="${pickVal}" aria-label="Pick time"></label>
+          <button type="button" class="chip" data-act="nn-more">More…</button>
+        </div>
+      </div>
+      <button type="button" class="btn block" data-act="nn-inbox">📥 Not today → Inbox</button>` : ''}
+      <button type="button" class="btn block" data-act="nn-keep">Keep running</button>
+    </div>`;
 }
-ACT['nn-skip'] = () => { const a = notNowAfter; notNowAfter = null; closeSheet(); runner.skipStep?.(); a?.(); };
-ACT['nn-stop'] = () => { const a = notNowAfter; notNowAfter = null; closeSheet(); setTimeout(() => nnStop(a), 260); };
-ACT['nn-keep'] = () => { notNowAfter = null; closeSheet(); };
+function nnStopCore() {
+  const ctx = NN, tgt = nnTarget();
+  NN = null;
+  const x = notNowLive(tgt.owner || '*');
+  ctx?.after?.();
+  closeSheet();
+  return { x, tgt };
+}
+ACT['nn-stop'] = () => {
+  nnStopCore();
+  toast('Stopped · nothing counted');
+};
+ACT['nn-skip'] = () => {
+  const ctx = NN; NN = null;
+  closeSheet();
+  runner.skipStep?.();
+  toast('Skipped step · nothing counted');
+  if (ctx?.fromPlayer) setTimeout(() => runner.open?.(), 180);
+};
+ACT['nn-later'] = el => {
+  const v = el.dataset.v;
+  const { tgt } = nnStopCore();
+  if (tgt.owner && v) laterTo(tgt.owner, v);
+};
+CHANGE['nn-at'] = el => {
+  const v = el.value; if (!v) return;
+  const { tgt } = nnStopCore();
+  if (tgt.owner) laterTo(tgt.owner, v);
+};
+ACT['nn-more'] = () => {
+  const { tgt } = nnStopCore();
+  if (tgt.owner && taskBy(today(), tgt.owner)) setTimeout(() => openLater(tgt.owner), 240);
+};
+ACT['nn-inbox'] = () => {
+  const { tgt } = nnStopCore();
+  if (tgt.owner) laterTo(tgt.owner, 'inbox');
+};
+ACT['nn-keep'] = () => {
+  const fromPlayer = !!NN?.fromPlayer;
+  NN = null; closeSheet();
+  if (fromPlayer) setTimeout(() => runner.open?.(), 180);
+};
 ACT['tk-notnow'] = () => notNowFlow();
 // Done by mistake: open again, within a few minutes of the tick (the minutes it ran stay logged).
 export function undoDone(key, at = Date.now()) {
