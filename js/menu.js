@@ -11,6 +11,9 @@ import { openFocus } from './focus.js';
 import { playing } from './player.js';
 import { norm } from './pva.js';
 import { groupedKeysOf, groupsOf, toggleInGroup } from './groups.js';
+import { openStepSheet } from './tasks.js';
+import { hooks } from './core.js';
+hooks.stepGroups = { list: groupsOf, toggle: toggleInGroup };
 
 const svg = (b, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"'}>${b}</svg>`;
 const IC = {
@@ -65,6 +68,7 @@ function view() {
   const rows = [], live = !past && !fut && measured && !pg && !done && !miss;
   if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', '', '›']);
   if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', '', '›']);
+  if (t.kind === 'floor') rows.push(['tm-step', '🧩', 'Step / to-do settings', '', '›']);
   if (t.kind === 'floor') rows.push(['tm-edit', '✏️', 'Customize the Floor', '', '›']);
   if (t.kind === 'rep') rows.push(['tm-edit', '✏️', 'Edit personality reps', '', '›']);
   if (['plan', 'repeat'].includes(t.kind)) rows.push(['tm-star', '⭐', 'Important', `<span class="tgl${it.star ? ' on' : ''}" aria-hidden="true"></span>`, '', '', it.star ? 'true' : 'false']);
@@ -305,3 +309,5 @@ const swEnd = (e, cancelled = false) => {
   else { const x = day(d); x.c[`x:${key}`] = 1; stampDay(d); haptic(); commit(); toast(`Skipped ${fmtDay(d)}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); }); }
 };
 addEventListener('pointerup', swEnd); addEventListener('pointercancel', e => { if (SW?.on) swEnd(e, true); else SW = null; });
+
+ACT['tm-step'] = () => { const c = cur(); if (c?.t?.kind === 'floor') openStepSheet(c.t.it.id, null, 'Menu'); };

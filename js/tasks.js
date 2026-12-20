@@ -10,7 +10,7 @@ import { slot, minIn, S, h, eventsOn, removeEvent, active, moment, day, peekDay,
 import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache, isPgMuted, mutePg, unmutePg, mutedPg } from './pg27.js';
 import { paint } from './ledger.js';
 import { playSfx } from './sfx.js';
-import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
+import { openSheet, closeSheet, refreshSheet, sheetBack, toast, haptic, CHECK } from './ui.js';
 import { ACT, INPUT, CHANGE, commit, app } from './act.js';
 import { push } from './nav.js';
 import { ALARMS, ALARM_MAX, alarmsCode } from './shortcuts.js';
@@ -845,6 +845,15 @@ export function backfillRoutineSteps() {
     if (!s.n && nm) { s.n = nm; n++; }
     if (!s.icon && ic) { s.icon = ic; n++; }
   }
+  // Plain steps (a name, no item behind it) join the one shared library: match an item by name or make an off-Floor one.
+  const lib = (S.lists.floor ||= []);
+  for (const rp of S.lists.repeats || []) for (const s of rp.steps || []) {
+    if (s.f || s.ref || s.tid || !String(s.n || '').trim()) continue;
+    const nm = String(s.n).trim().toLowerCase();
+    let it = lib.find(x => !x.archived && String(x.name).toLowerCase() === nm) || lib.find(x => String(x.name).toLowerCase() === nm);
+    if (!it) { it = { id: uid(), name: String(s.n).trim(), icon: s.icon && s.icon !== '•' ? s.icon : '•', est: +s.min || guessMin(s.n), onFloor: false }; lib.push(it); }
+    s.f = it.id; if (!s.icon) s.icon = it.icon; n++;
+  }
   if (n) touch('lists');
   return n;
 }
@@ -1097,8 +1106,7 @@ function repeatView() {
     <div class="lbl">Its group</div>
     <div class="chips flat" style="margin:8px 0 12px">${chip(!R.m, 'rp-m', '', `✨ From its name${auto ? ` · ${h(auto.icon || '')} ${h(showName(auto))}` : ' · none yet'}`)}${timerable().map(x => chip(R.m === x.id, 'rp-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}${chip(R.m === 'none', 'rp-m', 'none', 'No group')}</div>
     ${timerOf(R)?.id === 'gym' ? gymBox(R.gp, 'rp-gp') : ''}
-    <div class="lbl">${R.items?.length || R.steps?.length ? 'Floor items in it' : 'Make it a routine: pick its Floor items'}</div>
-    <div class="chips flat" style="margin:8px 0 12px">${fl.map(f => chip(R.items?.includes(f.id), 'rp-item', f.id, `${h(f.icon || '')} ${h(f.name)}`)).join('')}</div>
+    ${pickerBox(R)}
     ${a ? `<p class="hint">✓ Ticks itself from ${({ study: 'PG27 + your study timers', steps: 'your steps (iPhone, Watch or PG27)', protein: 'the protein in your meals', water: 'your water', sleep: 'your night', gym: 'the Gym timer, your sets, or a Watch workout (or tap ✓ Done)', duty: 'your duty answer in PG27' })[a.k]}.</p>` : ''}
     ${manage}
     <div class="tk-2" style="margin-top:14px">${live ? '<button class="btn primary" data-act="rp-done">Done</button>' : '<button class="btn primary" data-act="rp-save">Save</button>'}</div>`;
@@ -1122,13 +1130,13 @@ export function gymBox(gp, act) {
 function stepsBox(R) {
   const L = stepTimes(R), sum = L.reduce((a, x) => a + x.min, 0), first = L[0]?.at;
   return `<div class="lbl">Steps, each with its length · ${dur(sum)}${first != null ? ` · ${hm(first)}–${hm(first + sum)}` : ''}</div>
-    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.ref || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div>${x.at != null ? `<div class="s num">${hm(x.at)}</div>` : ''}</span>
+    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.ref || x.n)}"><button type="button" class="rp-sed" data-act="rp-sedit" data-i="${i}" aria-label="Edit ${h(x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div>${x.at != null ? `<div class="s num">${hm(x.at)}</div>` : ''}</span><span class="faint rp-chev">›</span></button>
       <span class="rp-mn"><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="-1" aria-label="A minute less">−</button><b class="num">${x.min}m</b><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="1" aria-label="A minute more">+</button></span>
       <span class="rp-mv"><button class="iconbtn sm" data-act="rp-sup" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button class="iconbtn sm" data-act="rp-srm" data-i="${i}" aria-label="Remove ${h(x.n)}">✕</button></span></div>`).join('')}
       <div class="row rp-sadd"><span class="em faint">＋</span><input class="in" data-in="rp-sn" maxlength="40" placeholder="Add a step: Make bed, Drink water…" autocomplete="off" enterkeyhint="done"><button class="btn sm" data-act="rp-sadd">Add</button></div></div>
     <p class="hint">${R.id && isLive() ? '▶ Start it from Today: one step at a time, Next ticks each one.' : 'The player runs these one at a time: Next ticks each step (and its Floor item).'} Its length is the sum: ${dur(sum)}.</p>`;
 }
-export const stepsChanged = R => { R.est = routineMin(R); R.autoEst = 1; R.items = R.steps.filter(x => x.f).map(x => x.f); };
+export const stepsChanged = R => { R.est = routineMin(R); R.autoEst = 1; R.items = R.steps.filter(x => x.f && (S.lists.floor || []).find(y => y.id === x.f)?.onFloor !== false).map(x => x.f); };
 // + / −: the step, the total and the row update at once; saving waits for a pause in the tapping (and runs on Done / close).
 let minT = 0;
 const flushMin = () => { if (!minT) return; clearTimeout(minT); minT = 0; if (rdraft && isLive()) persist(true); };
@@ -1140,7 +1148,8 @@ ACT['rp-srm'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdr
 ACT['rp-sadd'] = () => {
   if (!rdraft) return; keepRName(); const inp = document.querySelector('[data-in="rp-sn"]'), n = (inp?.value || '').trim(); if (!n) { inp?.focus(); return; }
   const f = active('floor').find(x => x.name.toLowerCase() === n.toLowerCase()) || floorTwin(n);
-  ownSteps(rdraft).push(f && !rdraft.steps.some(x => x.f === f.id) ? { f: f.id, n: f.name, icon: f.icon, min: floorMin(f, today()) } : { n: n.slice(0, 40), min: guessMin(n) }); stepsChanged(rdraft); haptic(); rr();
+  const own = ownSteps(rdraft), it = f || libAdd(n);
+  if (!own.some(x => (x.f || x.ref) === it.id)) own.push({ f: it.id, n: it.name, icon: it.icon, min: floorMin(it, today()) }); stepsChanged(rdraft); haptic(); rr();
   setTimeout(() => document.querySelector('[data-in="rp-sn"]')?.focus(), 60);
 };
 addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="rp-sn"]') && rdraft) { e.preventDefault(); ACT['rp-sadd'](); } });
@@ -1559,3 +1568,78 @@ export function toggleRoutineMember(rp, t) {
   else L.push(t.kind === 'floor' ? { f: t.it.id, n: t.name, icon: t.it.icon, min: floorMin(t.it, today()) } : { tid: t.key, n: t.name, icon: taskIcon(t), min: Math.max(1, Math.round(+t.est || guessMin(t.name))) });
   stepsChanged(rp); touch('lists'); return i >= 0 ? 'out' : 'in';
 }
+
+
+/* ---------- the shared step / to-do library: pick, add, and edit one item everywhere it is used ---------- */
+const libAdd = n => { const it = { id: uid(), name: String(n).trim().slice(0, 40), icon: '•', est: guessMin(n), onFloor: false }; (S.lists.floor ||= []).push(it); touch('lists'); return it; };
+const libOf = id => (S.lists.floor || []).find(x => x.id === id) || null;
+const inDraft = id => (rdraft?.steps || stepsOf(rdraft || {})).some(x => (x.f || x.ref) === id);
+function pickerBox(R) {
+  const L = active('floor').filter(f => f.id !== 'up' && f.auto !== 'fuel'), n = L.filter(f => inDraft(f.id)).length;
+  const row = f => `<button type="button" class="row rp-pk${inDraft(f.id) ? ' on' : ''}" data-act="rp-pick" data-id="${h(f.id)}" role="switch" aria-checked="${inDraft(f.id)}"><span class="em">${h(f.icon || '•')}</span><span class="grow t">${h(f.name)}</span><span class="faint small">${f.onFloor === false ? 'Library' : 'Floor'}</span><span class="rp-ck">${inDraft(f.id) ? '✓' : '＋'}</span></button>`;
+  return `<details class="rp-pick card flush" data-key="rp-pick"${R.pickOpen ? ' open' : ''}><summary class="link">Pick from your to-dos / steps${n ? ` · ${n} in it` : ''}</summary>${L.length ? L.map(row).join('') : '<p class="hint">Nothing yet: type a step above and it lands here for every routine.</p>'}</details>`;
+}
+ACT['rp-pick'] = el => {
+  if (!rdraft) return; keepRName(); rdraft.pickOpen = true; const f = libOf(el.dataset.id); if (!f) return;
+  const L = ownSteps(rdraft), i = L.findIndex(x => (x.f || x.ref) === f.id);
+  if (i >= 0) { if (L.length < 2) { toast('A routine needs at least one step'); return; } L.splice(i, 1); }
+  else L.push({ f: f.id, n: f.name, icon: f.icon, min: floorMin(f, today()) });
+  stepsChanged(rdraft); haptic(); rr();
+};
+let SD = null; // the step sheet: { id: library item, i: step index in the open routine (or null) }
+export function openStepSheet(id, i = null, back) { if (!libOf(id)) return; SD = { id, i, pick: false, sure: false }; openSheet(stepView, { cls: 'tm', back: rdraft ? (rdraft.name || 'Routine') : back, onClose: () => { SD = null; } }); }
+ACT['rp-sedit'] = el => {
+  if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i, s = L[i]; if (!s) return;
+  let id = s.f || s.ref; if (!id || !libOf(id)) { const f = libOf(id) || libAdd(s.n || 'Step'); if (s.icon && s.icon !== '•') f.icon = s.icon; id = f.id; s.f = id; delete s.ref; touch('lists'); }
+  openStepSheet(id, i);
+};
+const stepRoutines = () => (S.lists.repeats || []).filter(rp => !rp.archived && isRoutine(rp));
+const rpSteps = rp => rdraft && rp.id === rdraft.id ? ownSteps(rdraft) : ownSteps(rp);
+function stepView() {
+  const f = SD && libOf(SD.id); if (!f) return '';
+  const own = SD.i != null && rdraft ? ownSteps(rdraft)[SD.i] : null, est = +f.est || guessMin(f.name), onF = f.onFloor !== false;
+  const chip = (on, a, v, l, c = '') => `<button type="button" class="chip${c}${on ? ' on' : ''}" data-act="${a}" data-v="${h(String(v))}" aria-pressed="${!!on}">${l}</button>`;
+  const gs = hooks.stepGroups?.list?.(today()) || [], key = `f:${f.id}`, m = timerOf(f);
+  return `<div class="tm-h" data-key="st-h"><span class="tm-ic">${h(f.icon || '•')}</span><div class="grow"><h3>${h(f.name)}</h3><p>Step / To-do settings · changes apply in every routine that uses it</p></div></div>
+    <div class="lbl">Icon</div><div class="chips flat" data-key="st-ic" style="margin:8px 0 12px">${ICONS.slice(0, 18).map(i => chip(f.icon === i, 'st-icon', i, i, ' ic')).join('')}<label class="chip ic any"><input data-in="st-ic" maxlength="8" placeholder="✏️" aria-label="Your own emoji"></label></div>
+    <div class="lbl">Name</div><input class="in" data-in="st-name" data-key="st-name" maxlength="40" value="${h(f.name)}" style="margin:8px 0 12px">
+    <div class="lbl">Default length</div><div class="chips flat" data-key="st-est" style="margin:8px 0 12px">${[2, 5, 10, 15, 20, 30, 45].map(n => chip(est === n, 'st-est', n, `${n}m`)).join('')}<label class="chip mins${[2, 5, 10, 15, 20, 30, 45].includes(est) ? '' : ' on'}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="st-estn" value="${[2, 5, 10, 15, 20, 30, 45].includes(est) ? '' : est}" placeholder="Other"> min</label></div>
+    ${own ? `<div class="lbl">Length in this routine</div><div class="chips flat" data-key="st-len" style="margin:8px 0 12px">${[2, 5, 10, 15, 20, 30, 45].map(n => chip(+own.min === n, 'st-len', n, `${n}m`)).join('')}<label class="chip mins${[2, 5, 10, 15, 20, 30, 45].includes(+own.min) ? '' : ' on'}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="st-lenn" value="${[2, 5, 10, 15, 20, 30, 45].includes(+own.min) ? '' : +own.min}" placeholder="Other"> min</label></div>` : ''}
+    <div class="lbl">Its group</div><div class="chips flat" data-key="st-m" style="margin:8px 0 12px">${chip(!f.m, 'st-m', '', 'Routine')}${timerable().map(x => chip(f.m === x.id, 'st-m', x.id, `${h(x.icon || '')} ${h(showName(x))}`)).join('')}</div>
+    <div class="lbl">Notes · Low-Battery version</div><textarea class="in" data-key="st-note" data-ch="st-note" rows="2" maxlength="200" placeholder="The smallest version that still counts on a hard day" style="margin:8px 0 12px">${h(f.minVer || '')}</textarea>
+    <div class="lbl">Where it belongs</div><div class="card flush tm-where" data-key="st-where">
+      <button class="row tm-r" data-act="st-floor" role="switch" aria-checked="${onF}"><span class="em">🧼</span><span class="grow t">On The Floor</span><span class="tgl${onF ? ' on' : ''}" aria-hidden="true"></span></button>
+      <div class="tm-lenrow" data-key="st-wr"><span class="tm-ll">Routines</span><div class="chips scroll tm-len">${stepRoutines().map(rp => chip(rpSteps(rp).some(x => (x.f || x.ref) === f.id), 'st-rtog', rp.id, h(rp.name || 'Routine'))).join('') || '<span class="faint small">No routines yet</span>'}</div></div>
+      ${hooks.stepGroups ? `<div class="tm-lenrow" data-key="st-wg"><span class="tm-ll">Focus sets</span><div class="chips scroll tm-len">${gs.map(g => chip(g.keys.includes(key), 'st-gtog', g.id, h(g.name))).join('') || '<span class="faint small">None today</span>'}</div></div>` : ''}</div>
+    ${own ? `<button class="btn block" data-act="st-unlink" style="margin-top:12px">Remove from this routine</button>` : ''}
+    <button class="btn block tm-del" data-act="st-del" style="margin-top:12px">🗑 ${SD.sure ? 'Tap again: archive it everywhere' : 'Archive / delete permanently'}</button>`;
+}
+const stSave = () => { touch('lists'); if (rdraft && isLive()) persist(true); };
+const stSync = f => { for (const rp of S.lists.repeats || []) for (const s of rp.steps || []) if ((s.f || s.ref) === f.id) { s.n = f.name; s.icon = f.icon; } if (rdraft) for (const s of rdraft.steps || []) if ((s.f || s.ref) === f.id) { s.n = f.name; s.icon = f.icon; } };
+let stT = 0;
+INPUT['st-name'] = el => { const f = SD && libOf(SD.id); if (!f || !el.value.trim()) return; f.name = el.value.trim().slice(0, 40); stSync(f); clearTimeout(stT); stT = setTimeout(stSave, 400); };
+INPUT['st-ic'] = el => { const f = SD && libOf(SD.id); if (!f || !el.value.trim()) return; f.icon = [...el.value.trim()].slice(0, 2).join(''); stSync(f); stSave(); };
+ACT['st-icon'] = el => { const f = SD && libOf(SD.id); if (!f) return; f.icon = el.dataset.v; stSync(f); stSave(); haptic(); refreshSheet(); };
+ACT['st-est'] = el => { const f = SD && libOf(SD.id); if (!f) return; f.est = +el.dataset.v; stSave(); haptic(); refreshSheet(); };
+CHANGE['st-estn'] = el => { const f = SD && libOf(SD.id); if (!f || !(+el.value > 0)) return; f.est = Math.min(600, Math.round(+el.value)); stSave(); refreshSheet(); };
+const setLen = n => { const s = SD?.i != null && rdraft ? ownSteps(rdraft)[SD.i] : null; if (!s) return; s.min = n; stepsChanged(rdraft); if (isLive()) persist(true); refreshSheet(); };
+ACT['st-len'] = el => { setLen(+el.dataset.v); haptic(); };
+CHANGE['st-lenn'] = el => { if (+el.value > 0) setLen(Math.min(600, Math.round(+el.value))); };
+ACT['st-m'] = el => { const f = SD && libOf(SD.id); if (!f) return; if (el.dataset.v) f.m = el.dataset.v; else delete f.m; stSave(); haptic(); refreshSheet(); };
+CHANGE['st-note'] = el => { const f = SD && libOf(SD.id); if (!f) return; const v = el.value.trim(); if (v) f.minVer = v; else delete f.minVer; stSave(); };
+ACT['st-floor'] = () => { const f = SD && libOf(SD.id); if (!f) return; if (f.onFloor === false) delete f.onFloor; else f.onFloor = false; f.archived && delete f.archived; if (rdraft) stepsChanged(rdraft); stSave(); haptic(); refreshSheet(); toast(f.onFloor === false ? 'Off the Floor · still in its routines' : 'On the Floor'); };
+ACT['st-rtog'] = el => {
+  const f = SD && libOf(SD.id), rp = (S.lists.repeats || []).find(x => x.id === el.dataset.v); if (!f || !rp) return;
+  const L = rpSteps(rp), i = L.findIndex(x => (x.f || x.ref) === f.id);
+  if (i >= 0) { if (L.length < 2) { toast('A routine needs at least one step'); return; } L.splice(i, 1); } else L.push({ f: f.id, n: f.name, icon: f.icon, min: floorMin(f, today()) });
+  if (rdraft && rp.id === rdraft.id) { stepsChanged(rdraft); SD.i = rdraft.steps.findIndex(x => (x.f || x.ref) === f.id); if (SD.i < 0) SD.i = null; } else stepsChanged(rp);
+  stSave(); haptic(); refreshSheet();
+};
+ACT['st-gtog'] = el => { const f = SD && libOf(SD.id); if (!f) return; hooks.stepGroups?.toggle(today(), el.dataset.v, `f:${f.id}`); stSave(); haptic(); refreshSheet(); };
+ACT['st-unlink'] = () => { if (!rdraft || SD?.i == null) return; const L = ownSteps(rdraft); if (L.length < 2) { toast('A routine needs at least one step'); return; } L.splice(SD.i, 1); stepsChanged(rdraft); if (isLive()) persist(true); haptic(); sheetBack(); toast('Removed from this routine · kept in your library'); };
+ACT['st-del'] = () => {
+  const f = SD && libOf(SD.id); if (!f) return;
+  if (!SD.sure) { SD.sure = true; refreshSheet(); setTimeout(() => { if (SD) { SD.sure = false; refreshSheet(); } }, 4000); return; }
+  f.archived = 1; if (rdraft) { rdraft.steps = (rdraft.steps || []).filter(x => (x.f || x.ref) !== f.id); if (rdraft.steps.length) stepsChanged(rdraft); }
+  stSave(); haptic(); toast('Archived · gone from the picker'); if (rdraft) sheetBack(); else closeSheet();
+};
