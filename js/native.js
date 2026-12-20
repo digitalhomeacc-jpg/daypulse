@@ -544,9 +544,10 @@ function custom(x, at) {
     if (up && !floorDone(d, up)) setDone(d, `f:${up.id}`, true, at);
     let rp = morningRoutine(), made = false; if (!rp) { rp = makeMorning(); made = true; }
     if (document.visibilityState === 'visible') rise();
-    if (!playing()) startRoutine(`r:${rp.id}`, true);
+    // Only with "Start timers by themselves"; otherwise the routine waits for a Start tap.
+    if (S.settings.autoStart === true && !playing()) startRoutine(`r:${rp.id}`, true);
     const W = wakeFor(d), late = W != null ? Math.round(minOfDay(at) - W) : null;
-    return `Up at ${hm(minOfDay(at))}${late == null ? '' : late > 5 ? ` · ${dur(late)} after the alarm` : ' · on time'}. ${playing() ? `${rp.name} started` : 'Morning'}${made ? ' (made for you: water, 10 min outside, brush, shower)' : ''}.`;
+    return `Up at ${hm(minOfDay(at))}${late == null ? '' : late > 5 ? ` · ${dur(late)} after the alarm` : ' · on time'}${S.settings.autoStart === true ? '. ' : ' · '}${playing() ? `${rp.name} started` : S.settings.autoStart === true ? 'Morning' : `${rp.name} ready when you are`}${made ? ' (made for you: water, 10 min outside, brush, shower)' : ''}.`;
   });
   // Gym widget: start the next plan in the rotation (and the Gym timer: you're there).
   if (k === 'gym_plan') return atTime(at, () => {
