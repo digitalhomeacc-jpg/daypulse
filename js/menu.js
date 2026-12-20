@@ -8,6 +8,7 @@ import { push } from './nav.js';
 import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, mutePg, unmutePg, mutedPg, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, isOnFloor, setOnFloor, routinesOf, inRoutine, toggleRoutineMember, gymBox, gymProgress, nextOf, priOf, baseWeightOf, impactBarHtml } from './tasks.js';
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
+import { playing } from './player.js';
 import { norm } from './pva.js';
 import { groupedKeysOf, groupsOf, toggleInGroup } from './groups.js';
 
