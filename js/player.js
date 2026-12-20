@@ -26,7 +26,7 @@ const minOf = (d, t) => +t.est || usualOf(t.key, d) || guessMin(t.name);
 const isRoutine = t => t?.kind === 'repeat' && (t.it.steps?.length || t.it.items?.length);
 // A routine's steps, each tied to it (g); done ones stay in the list, already ticked.
 function routineSteps(d, t) {
-  return stepsOf(t.it, d).map(s => ({ n: s.n, icon: s.icon, min: s.min, f: s.f, g: t.key, gn: t.name }));
+  return stepsOf(t.it, d).map(s => ({ n: s.n, icon: s.icon, min: s.min, f: s.f, ...(s.ref ? { ref: s.ref } : {}), ...(s.tid ? { tid: s.tid } : {}), g: t.key, gn: t.name }));
 }
 // Today's open things that can be played: planned tasks and repeats you do (not ones that tick
 // themselves from PG27, the Watch or your meals), not skipped.
@@ -75,8 +75,8 @@ const floorOk = (d, id) => !!active('floor').find(f => f.id === id && floorDone(
 // done. A Floor item two routines share (Brush in the morning and at night) needs its own tick in
 // each, so last night's brush never fills this morning's routine; one only this routine holds also
 // counts when it was ticked straight on the Floor.
-export const stepKey = x => `rs:${x.g}:${x.f || x.n}`;
-export const stepSkip = x => `rx:${x.g}:${x.f || x.n}`;
+export const stepKey = x => `rs:${x.g}:${x.f || x.ref || x.n}`;
+export const stepSkip = x => `rx:${x.g}:${x.f || x.ref || x.n}`;
 const stepDone = (d, x) => {
   if (x.g) { if (peekDay(d)?.c?.[stepKey(x)] || isDone(d, x.g)) return true; return x.f ? floorOk(d, x.f) && floorOwner(d, x.f) === x.g : !!x.ok; }
   return x.f ? floorOk(d, x.f) : x.k ? isDone(d, x.k) : !!x.ok;
@@ -180,12 +180,12 @@ function runStep(d, P) {
   const lt = liveTask();
   if (lt?.key === k && lt.d === d) {
     const rb = running();
-    if (rb?.task === k && x.g) rb.step = x.f || x.n;
+    if (rb?.task === k && x.g) rb.step = x.f || x.ref || x.n;
     return;
   }
   startTask(k);
   const rb = running();
-  if (rb?.task === k && x.g) rb.step = x.f || x.n;
+  if (rb?.task === k && x.g) rb.step = x.f || x.ref || x.n;
   markStart(d, k);
 }
 function begin(d, P, startIndex = null) {
@@ -235,14 +235,14 @@ export function startRoutineStep(key, stepId, quiet = false) {
   if (peekDay(d)?.c?.[rxK]) delete day(d).c[rxK];
   const cur = playing();
   if (cur?.src === key) {
-    const idx = cur.steps.findIndex(x => (x.f || x.n) === stepId);
+    const idx = cur.steps.findIndex(x => (x.f || x.ref || x.n) === stepId);
     if (idx >= 0 && idx !== cur.i) goTo(d, cur, idx);
     else if (cur.p) { cur.a = Date.now(); delete cur.p; runStep(d, cur); }
     else { const rb = running(); if (rb?.task === key) rb.step = stepId; }
     stampDay(d); haptic(2); commit(); if (!quiet) open();
     return true;
   }
-  const steps = routineSteps(d, t), idx = steps.findIndex(x => (x.f || x.n) === stepId);
+  const steps = routineSteps(d, t), idx = steps.findIndex(x => (x.f || x.ref || x.n) === stepId);
   const P = { id: uid(), name: t.name, icon: t.it.icon || '🔁', src: key, steps };
   if (!begin(d, P, idx >= 0 ? idx : null)) return false;
   const rb = running(); if (rb?.task === key && stepId) rb.step = stepId;
@@ -308,6 +308,7 @@ function finishStep(d, P, st) {
     if (x.g) { r.c[stepKey(x)] = Date.now(); delete r.c[stepSkip(x)]; } // this routine's own tick
     if (x.f) { if (!floorOk(d, x.f)) setDone(d, `f:${x.f}`, true); (r.tm ||= {})[`f:${x.f}`] = Math.max(1, Math.round(s / 60)); }
     if (x.k) { const lt = liveTask(); if (lt?.key === x.k) stopTask(true); else if (!isDone(d, x.k)) setDone(d, x.k, true); }
+    if (x.tid && !isDone(d, x.tid)) setDone(d, x.tid, true);
   } else if (x.k) { const lt = liveTask(); if (lt?.key === x.k) stopTask(false); }
 }
 function goTo(d, P, i) {

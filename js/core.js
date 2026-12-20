@@ -560,14 +560,15 @@ export function floorStats(f, d = today()) {
   }
   return { cur: streakOf(f, d), best, strength: str, pct30: t30 ? n30 / t30 : null, n30, t30, missed: missedYesterday(f, d) };
 }
-export const floorOn = (d = today()) => active('floor').filter(f => !f.grad || d < f.grad);
-export const builtOn = (d = today()) => active('floor').filter(f => f.grad && d >= f.grad);
+// onFloor === false: still a to-do (and still a routine step), just not on the daily Floor or its score.
+export const floorOn = (d = today()) => active('floor').filter(f => f.onFloor !== false && (!f.grad || d < f.grad));
+export const builtOn = (d = today()) => active('floor').filter(f => f.onFloor !== false && f.grad && d >= f.grad);
 export function floorPct(d) { const f = floorOn(d); return f.length ? f.filter(x => floorDone(d, x)).length / f.length : 0; }
 export function repsPct(d) { const r = active('reps'); return r.length ? r.filter(x => chk(d, `reps:${x.id}`)).length / r.length : 0; }
 export const dayPct = d => modeOf(d) === 'full' ? 0.6 * floorPct(d) + 0.4 * repsPct(d) : floorPct(d);
 export function dayXp(d) {
   let x = 0;
-  for (const f of active('floor')) if (floorDone(d, f)) x += +f.xp || 0;
+  for (const f of active('floor')) if (f.onFloor !== false && floorDone(d, f)) x += +f.xp || 0;
   if (modeOf(d) === 'full') for (const r of active('reps')) if (chk(d, `reps:${r.id}`)) x += +r.xp || 0;
   x += sumOn(d, 'urge_resisted') * 10;
   if (d < today() && peekDay(d)) for (const hb of active('habits')) if (sumOn(d, hb.id) <= (+hb.cap || 0)) x += +hb.xp || 0;
