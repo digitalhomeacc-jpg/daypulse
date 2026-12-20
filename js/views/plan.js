@@ -217,7 +217,7 @@ export function routineRow(d, t, live = liveTask()) {
   const items = stepsOf(t.it, d), prog = routineProgress(d, t);
   const P = playing(), mine = P?.src === t.key, miss = passedOf(d, t, live) === 'miss';
   const go_ = d === today() && !isDone(d, t.key) && !prog?.settled && (!miss || mine) ? `<button class="chip rt-go${mine ? ' on' : ''}" data-act="${mine ? 'pl-open' : 'pl-start'}" data-k="${h(t.key)}">${mine ? `▶︎ Playing · step ${P.i + 1}` : `▶︎ Start · ${items.length} steps`}</button>` : '';
-  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(s => { const dn = routineStepDone(d, t, s), sk = !dn && routineStepSkipped(d, t, s); return `<button class="chip${dn ? ' on' : sk ? ' sk' : ''}" data-act="rt-step" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} ${s.f ? `data-f="${h(s.f)}"` : `data-n="${h(s.n)}"`}>${sk ? '⏭ ' : ''}${h(s.icon || '•')} ${h(s.n)}</button>`; }).join('')}</div>`;
+  return `${taskRow(d, t, live)}<div class="rt-items" data-key="rti-${t.key}">${go_}${items.map(s => { const dn = routineStepDone(d, t, s), sk = !dn && routineStepSkipped(d, t, s); return `<button class="chip${dn ? ' on' : sk ? ' sk' : ''}" data-act="rt-step" data-k="${h(t.key)}"${d !== today() ? ` data-d="${d}"` : ''} ${s.f || s.ref ? `data-f="${h(s.f || s.ref)}"` : `data-n="${h(s.n)}"`}>${sk ? '⏭ ' : ''}${h(s.icon || '•')} ${h(s.n)}</button>`; }).join('')}</div>`;
 }
 // The task-only live card (tasks whose timer isn't a Map timer).
 export function liveTaskCard() {

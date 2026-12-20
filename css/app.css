@@ -3005,3 +3005,7 @@ button.grp-it:active, button.td-grp-chip:active {
 .ck-tr { display: flex; gap: 8px; align-items: center; }
 .ck-det.ck-nn { color: var(--muted); }
 html.ck-on.ck-sheet .sheet-root { z-index: 98; }
+.nn-stack { display: flex; flex-direction: column; gap: 10px; }
+.nn-later { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
+.tm-notnow { margin: 0 0 12px; background: rgba(255, 69, 58, .14); border: 1px solid rgba(255, 69, 58, .36); color: #ff8a80; font-weight: 650; }
+

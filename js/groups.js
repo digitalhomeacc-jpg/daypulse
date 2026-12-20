@@ -393,6 +393,14 @@ ACT['grp-inbox'] = () => {
   stampDay(d); closeSheet(); haptic(); commit();
   toast(`Moved ${g.name} to Inbox`, () => { S.days[d] = snap; stampDay(d); commit(); });
 };
+// Put a to-do in / take it out of a focus set from its menu. The to-do itself is never touched.
+export function toggleInGroup(d, gid, key) {
+  const r = day(d), g = (r.groups || []).find(x => x.id === gid); if (!g) return null;
+  const had = g.keys.includes(key);
+  if (had) g.keys = g.keys.filter(k => k !== key); else g.keys.push(key);
+  if (!g.keys.length) r.groups = r.groups.filter(x => x.id !== gid); else syncGroupTimes(d, g);
+  stampDay(d); return !had;
+}
 ACT['grp-put'] = el => {
   if (!A) return;
   const { d, key } = A, r = day(d), g = (r.groups || []).find(x => x.id === el.dataset.id); if (!g) return;

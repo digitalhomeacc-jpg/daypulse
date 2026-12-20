@@ -51,15 +51,16 @@ export const nameMins = n => { const m = /(\d+)\s*\+?\s*-?\s*min/i.exec(n || '')
 
 /* ---------- tasks on a day ---------- */
 // Pure routine-step state helpers (shared with player.js, blocks.js, replan.js without cycles).
-export const stepIdOf = s => s.f || s.n;
+export const stepIdOf = s => s.f || s.ref || s.n;
 export const stepDoneKey = (taskKey, s) => `rs:${taskKey}:${stepIdOf(s)}`;
 export const stepSkipKey = (taskKey, s) => `rx:${taskKey}:${stepIdOf(s)}`;
 export function isRoutineStepDone(d, taskKey, s) {
   const c = peekDay(d)?.c || {};
   if (c[stepDoneKey(taskKey, s)] || c[taskKey]) return true;
+  if (s.tid && isDone(d, s.tid)) return true;
   if (!s.f) return false;
   const f = active('floor').find(x => x.id === s.f);
-  return !!(f && floorDone(d, f) && floorOwner(d, s.f) === taskKey);
+  return !!(f && f.onFloor !== false && floorDone(d, f) && floorOwner(d, s.f) === taskKey);
 }
 export const isRoutineStepSkipped = (d, taskKey, s) => !isRoutineStepDone(d, taskKey, s) && !!peekDay(d)?.c?.[stepSkipKey(taskKey, s)];
 export function routineStepCounts(d, t) {
@@ -367,10 +368,11 @@ export function cancelTask(key) {
 function notNowCore(key = '*') {
   const d = today(), lt = liveTask(), r = running();
   const P = runner.drop ? runner.drop() : null; // deletes day.play, closes the player sheet
-  if (!P && !lt && !(r && (r.task || r.auto))) return null;
+  const hasExplicit = key && key !== '*';
+  if (!P && !lt && !(r && (r.task || r.auto)) && !hasExplicit) return null;
   const stepK = x => x?.g || x?.k || null;
-  const keys = new Set([P && !/^(run|grp:)/.test(P.src || '') ? P.src : null, lt?.key, key !== '*' ? key : null, P ? stepK(P.steps?.[P.i]) : null].filter(Boolean));
-  const owner = key !== '*' ? key : (P && !/^(run|grp:)/.test(P.src || '') ? P.src : lt?.key || stepK(P?.steps?.[P?.i]) || null);
+  const keys = new Set([P && !/^(run|grp:)/.test(P.src || '') ? P.src : null, lt?.key, hasExplicit ? key : null, P ? stepK(P.steps?.[P.i]) : null].filter(Boolean));
+  const owner = hasExplicit ? key : (P && !/^(run|grp:)/.test(P.src || '') ? P.src : lt?.key || stepK(P?.steps?.[P?.i]) || null);
   if (lt) cancelTask('*');
   else { const r2 = running(); if (r2 && (r2.task || r2.auto)) removeBlock(r2.id); const x = runOf(); if (x) delete day(x.d).run; }
   const c = day(d).c, now = Date.now();
@@ -383,26 +385,88 @@ function notNowCore(key = '*') {
   return { key: owner, name: t?.name || P?.name || 'To-do', routine: !!P, d };
 }
 export function notNowLive(key = '*') { const x = notNowCore(key); if (x) { haptic(); commit(); } return x; }
-// The button: a routine with more steps asks "skip this step or stop it?"; anything else stops at once and asks when.
-export function notNowFlow(after) {
-  const pi = runner.info?.();
-  if (pi?.more) { notNowAfter = after; openSheet(nnView); return; }
-  nnStop(after);
+
+// One clean, self-explanatory "Not now" sheet for Cockpit and the Routine Player.
+let NN = null; // { after, key, name, fromPlayer }
+function nnTarget() {
+  const d = today(), pi = runner.info?.(), lt = liveTask(), r = running();
+  const owner = (pi && !/^(run|grp:)/.test(pi.src || '') ? pi.src : null) || lt?.key || pi?.stepKey || NN?.key || null;
+  const t = owner && taskBy(d, owner);
+  const name = t?.name || pi?.name || NN?.name || (r?.c && moment(r.c)?.name) || 'Timer';
+  const movable = !!(t && !['floor', 'rep'].includes(t.kind));
+  return { d, pi, owner, t, name, movable, more: !!pi?.more };
 }
-let notNowAfter = null;
-function nnStop(after) {
-  const x = notNowLive('*'); if (!x) { after?.(); return; }
-  after?.(); toast('Stopped · nothing logged');
-  if (x.key && taskBy(today(), x.key)) setTimeout(() => openLater(x.key), 300);
+export function notNowFlow(after, opts = {}) {
+  NN = { after: after || null, key: opts.key || null, name: opts.name || null, fromPlayer: !!opts.fromPlayer };
+  openSheet(nnView, { cls: 'tm nn-sh', onClose: () => { NN = null; } });
 }
 function nnView() {
-  const pi = runner.info?.(); if (!pi) { setTimeout(closeSheet, 0); return ''; }
-  return `<h3>${h(pi.name)}: not now</h3><p class="lead">Step ${pi.i + 1} of ${pi.n}. Nothing gets logged for what you stop.</p>
-    <div class="chips flat"><button class="chip" data-act="nn-skip">Skip just this step</button><button class="chip" data-act="nn-stop">Stop routine</button><button class="chip" data-act="nn-keep">Keep going</button></div>`;
+  if (!NN) return '';
+  const { d, pi, t, name, movable, more } = nnTarget();
+  const M = nowMin(), hh = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const curAt = t ? (peekDay(d)?.c?.[`l:${t.key}`] || t.at) : null;
+  const baseM = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? Math.max(M, slot(hhmm(curAt))) : M;
+  const quickTimes = [[30, '+30m'], [60, '+1h']].map(([n, l]) => [baseM + n, l]).filter(([m]) => m < 1620).map(([m, l]) => [hh(m), `${l} · ${hm(m % 1440)}`]);
+  const pickVal = curAt && /^\d{1,2}:\d{2}/.test(curAt) ? hh(hhmm(curAt)) : hh(baseM);
+  return `<h3>${h(name)} · Not now</h3>
+    <p class="lead">Stopping here discards the timer—zero minutes logged, nothing ticked.</p>
+    <div class="nn-stack">
+      <button type="button" class="btn primary block" data-act="nn-stop">✕ Stop timer · don't count</button>
+      ${more ? `<button type="button" class="btn block" data-act="nn-skip">⏭ Skip just this step${pi?.step ? ` (${h(pi.step)})` : ''}</button>` : ''}
+      ${movable ? `<div class="nn-later">
+        <div class="lbl" style="margin:2px 0 6px">Move to later…</div>
+        <div class="chips flat">
+          ${quickTimes.map(([x, l]) => `<button type="button" class="chip" data-act="nn-later" data-v="${x}">${l}</button>`).join('')}
+          <label class="chip tpick">🕐 Pick time<input type="time" data-ch="nn-at" value="${pickVal}" aria-label="Pick time"></label>
+          <button type="button" class="chip" data-act="nn-more">More…</button>
+        </div>
+      </div>
+      <button type="button" class="btn block" data-act="nn-inbox">📥 Not today → Inbox</button>` : ''}
+      <button type="button" class="btn block" data-act="nn-keep">Keep running</button>
+    </div>`;
 }
-ACT['nn-skip'] = () => { const a = notNowAfter; notNowAfter = null; closeSheet(); runner.skipStep?.(); a?.(); };
-ACT['nn-stop'] = () => { const a = notNowAfter; notNowAfter = null; closeSheet(); setTimeout(() => nnStop(a), 260); };
-ACT['nn-keep'] = () => { notNowAfter = null; closeSheet(); };
+function nnStopCore() {
+  const ctx = NN, tgt = nnTarget();
+  NN = null;
+  const x = notNowLive(tgt.owner || '*');
+  ctx?.after?.();
+  closeSheet();
+  return { x, tgt };
+}
+ACT['nn-stop'] = () => {
+  nnStopCore();
+  toast('Stopped · nothing counted');
+};
+ACT['nn-skip'] = () => {
+  const ctx = NN; NN = null;
+  closeSheet();
+  runner.skipStep?.();
+  toast('Skipped step · nothing counted');
+  if (ctx?.fromPlayer) setTimeout(() => runner.open?.(), 180);
+};
+ACT['nn-later'] = el => {
+  const v = el.dataset.v;
+  const { tgt } = nnStopCore();
+  if (tgt.owner && v) laterTo(tgt.owner, v);
+};
+CHANGE['nn-at'] = el => {
+  const v = el.value; if (!v) return;
+  const { tgt } = nnStopCore();
+  if (tgt.owner) laterTo(tgt.owner, v);
+};
+ACT['nn-more'] = () => {
+  const { tgt } = nnStopCore();
+  if (tgt.owner && taskBy(today(), tgt.owner)) setTimeout(() => openLater(tgt.owner), 240);
+};
+ACT['nn-inbox'] = () => {
+  const { tgt } = nnStopCore();
+  if (tgt.owner) laterTo(tgt.owner, 'inbox');
+};
+ACT['nn-keep'] = () => {
+  const fromPlayer = !!NN?.fromPlayer;
+  NN = null; closeSheet();
+  if (fromPlayer) setTimeout(() => runner.open?.(), 180);
+};
 ACT['tk-notnow'] = () => notNowFlow();
 // Done by mistake: open again, within a few minutes of the tick (the minutes it ran stay logged).
 export function undoDone(key, at = Date.now()) {
@@ -755,16 +819,37 @@ export function nextOf(rp, from = today()) {
 const GUESS = [[/brush|teeth/i, 3], [/shower|bath/i, 10], [/skin/i, 4], [/out of bed|feet on|wake|get up|up for/i, 2], [/jhaadu|sweep|pocha|mop|room|clean/i, 10], [/hair|oil/i, 5], [/bed/i, 3], [/table|desk/i, 5], [/shave|groom/i, 5], [/dress|clothes|ready|iron/i, 10], [/breakfast|eat|meal/i, 15], [/water|glass/i, 1], [/stretch|pray|meditat|breath/i, 5]];
 export const guessMin = n => { const m = nameMins(n); if (m) return m; for (const [re, v] of GUESS) if (re.test(n || '')) return v; return 5; };
 export const floorMin = (f, d = today()) => usualOf(`f:${f.id}`, d) || +f.est || guessMin(f.name);
+// A step never vanishes: its Floor item may be archived, off the Floor or deleted, and it stays a step
+// (name and icon come from the item, else the snapshot on the step, else a default). f is kept only
+// while the item is really on the Floor; otherwise ref keeps its identity and ticking counts here only.
+const STEP_DEF = { brush: ['Brush', '🪥'], shower: ['Freshen up', '🚿'] };
 export function stepsOf(rp, d = today()) {
   const L = rp?.steps?.length ? rp.steps : (rp?.items || []).map(id => ({ f: id }));
   return L.map(s => {
-    const f = s.f ? active('floor').find(x => x.id === s.f) : null; if (s.f && !f) return null;
-    const n = f ? f.name : String(s.n || 'Step');
-    return { n, f: f ? f.id : null, icon: f ? f.icon || '•' : s.icon || '•', min: +s.min || (f ? floorMin(f, d) : guessMin(n)) };
-  }).filter(Boolean);
+    const id = s.f || s.ref || null, fl = id ? (S.lists.floor || []).find(x => x.id === id) : null, def = id ? STEP_DEF[id] : null;
+    const live = !!fl && !fl.archived && fl.onFloor !== false && (!fl.grad || d < fl.grad);
+    const n = String(fl?.name || s.n || def?.[0] || 'Step');
+    const o = { n, f: live ? fl.id : null, icon: fl?.icon || s.icon || def?.[1] || '•', min: +s.min || (fl ? floorMin(fl, d) : guessMin(n)) };
+    if (id && !live) o.ref = id;
+    if (s.tid) o.tid = s.tid;
+    return o;
+  });
+}
+// One-time, safe to repeat: every step gets its name and icon written on it.
+export function backfillRoutineSteps() {
+  let n = 0;
+  for (const rp of S.lists.repeats || []) for (const s of rp.steps || []) {
+    const id = s.f || s.ref; if (!id) continue;
+    const fl = (S.lists.floor || []).find(x => x.id === id), def = STEP_DEF[id];
+    const nm = fl?.name || def?.[0], ic = fl?.icon || def?.[1];
+    if (!s.n && nm) { s.n = nm; n++; }
+    if (!s.icon && ic) { s.icon = ic; n++; }
+  }
+  if (n) touch('lists');
+  return n;
 }
 // Make the steps editable: the list written out, minutes included.
-const ownSteps = R => { if (!R.steps?.length) R.steps = stepsOf(R).map(s => s.f ? { f: s.f, min: s.min } : { n: s.n, min: s.min }); return R.steps; };
+export const ownSteps = R => { if (!R.steps?.length) R.steps = stepsOf(R).map(s => ({ ...(s.f || s.ref ? { f: s.f || s.ref } : {}), ...(s.tid ? { tid: s.tid } : {}), n: s.n, icon: s.icon, min: s.min })); return R.steps; };
 // A routine (a repeat with steps) is as long as its steps: its length is never set by hand.
 // Another routine has this Floor item as a step too (brushing in the morning and at night).
 export const sharedStep = (d, key, id) => repeats().some(rp => `r:${rp.id}` !== key && isRoutine(rp) && stepsOf(rp, d).some(s => s.f === id));
@@ -1037,20 +1122,20 @@ export function gymBox(gp, act) {
 function stepsBox(R) {
   const L = stepTimes(R), sum = L.reduce((a, x) => a + x.min, 0), first = L[0]?.at;
   return `<div class="lbl">Steps, each with its length · ${dur(sum)}${first != null ? ` · ${hm(first)}–${hm(first + sum)}` : ''}</div>
-    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div>${x.at != null ? `<div class="s num">${hm(x.at)}</div>` : ''}</span>
+    <div class="card flush rp-steps" data-key="rp-steps">${L.map((x, i) => `<div class="row rp-st" data-key="rps-${i}-${h(x.f || x.ref || x.n)}"><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.n)}</div>${x.at != null ? `<div class="s num">${hm(x.at)}</div>` : ''}</span>
       <span class="rp-mn"><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="-1" aria-label="A minute less">−</button><b class="num">${x.min}m</b><button class="iconbtn sm" data-act="rp-smin" data-i="${i}" data-v="1" aria-label="A minute more">+</button></span>
       <span class="rp-mv"><button class="iconbtn sm" data-act="rp-sup" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button class="iconbtn sm" data-act="rp-srm" data-i="${i}" aria-label="Remove ${h(x.n)}">✕</button></span></div>`).join('')}
       <div class="row rp-sadd"><span class="em faint">＋</span><input class="in" data-in="rp-sn" maxlength="40" placeholder="Add a step: Make bed, Drink water…" autocomplete="off" enterkeyhint="done"><button class="btn sm" data-act="rp-sadd">Add</button></div></div>
     <p class="hint">${R.id && isLive() ? '▶ Start it from Today: one step at a time, Next ticks each one.' : 'The player runs these one at a time: Next ticks each step (and its Floor item).'} Its length is the sum: ${dur(sum)}.</p>`;
 }
-const stepsChanged = R => { R.est = routineMin(R); R.autoEst = 1; R.items = R.steps.filter(x => x.f).map(x => x.f); };
+export const stepsChanged = R => { R.est = routineMin(R); R.autoEst = 1; R.items = R.steps.filter(x => x.f).map(x => x.f); };
 ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); if (!bumpStep(rdraft, +el.dataset.i, +el.dataset.v)) return; haptic(); rr(); };
 ACT['rp-sup'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i; if (i < 1) return; [L[i - 1], L[i]] = [L[i], L[i - 1]]; stepsChanged(rdraft); haptic(); rr(); };
 ACT['rp-srm'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft); L.splice(+el.dataset.i, 1); stepsChanged(rdraft); haptic(); rr(); };
 ACT['rp-sadd'] = () => {
   if (!rdraft) return; keepRName(); const inp = document.querySelector('[data-in="rp-sn"]'), n = (inp?.value || '').trim(); if (!n) { inp?.focus(); return; }
   const f = active('floor').find(x => x.name.toLowerCase() === n.toLowerCase()) || floorTwin(n);
-  ownSteps(rdraft).push(f && !rdraft.steps.some(x => x.f === f.id) ? { f: f.id } : { n: n.slice(0, 40), min: guessMin(n) }); stepsChanged(rdraft); haptic(); rr();
+  ownSteps(rdraft).push(f && !rdraft.steps.some(x => x.f === f.id) ? { f: f.id, n: f.name, icon: f.icon, min: floorMin(f, today()) } : { n: n.slice(0, 40), min: guessMin(n) }); stepsChanged(rdraft); haptic(); rr();
   setTimeout(() => document.querySelector('[data-in="rp-sn"]')?.focus(), 60);
 };
 addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('[data-in="rp-sn"]') && rdraft) { e.preventDefault(); ACT['rp-sadd'](); } });
@@ -1446,4 +1531,26 @@ export function briefOut(d = today()) {
   const nx = timed[0] || open[0], lt = liveTask(), lk = lt && taskBy(lt.d, lt.key);
   return { d, at: Date.now(), floor: [nd, fl.length], done: todo.length - open.length, n: todo.length,
     next: nx ? { t: nx.name, at: laterOf(d, nx.key) || nx.at || null, wake: !!nx.wake } : null, live: lk ? { t: lk.name, a: lt.a } : null };
+}
+
+
+/* ---------- where a to-do belongs: the Floor, routines, focus sets (never deleted by leaving one) ---------- */
+// The Floor item standing for this to-do (the item itself, or the one made from / matching a to-do).
+export const floorItemOf = t => t.kind === 'floor' ? (S.lists.floor || []).find(x => x.id === t.it.id) || null
+  : (S.lists.floor || []).find(x => x.src === t.key) || (t.kind === 'plan' || t.kind === 'repeat' ? floorTwin(t.name) : null);
+export const isOnFloor = t => { const f = floorItemOf(t); return !!f && !f.archived && f.onFloor !== false; };
+export function setOnFloor(t, on) {
+  let f = floorItemOf(t);
+  if (!f) { if (!on) return false; f = { id: `f${uid()}`, name: t.name, icon: taskIcon(t), xp: 10, src: t.key }; (S.lists.floor ||= []).push(f); }
+  if (on) { delete f.onFloor; f.archived = false; delete f.archived; } else f.onFloor = false;
+  touch('lists'); return true;
+}
+const stepIs = (s, t) => (t.kind === 'floor' ? (s.f || s.ref) === t.it.id : s.tid === t.key || (() => { const f = floorItemOf(t); return !!f && (s.f || s.ref) === f.id; })());
+export const routinesOf = () => repeats().filter(rp => isRoutine(rp) && (rp.steps?.length || rp.items?.length));
+export const inRoutine = (rp, t) => stepsOf(rp).some(s => stepIs(s, t));
+export function toggleRoutineMember(rp, t) {
+  const L = ownSteps(rp), i = L.findIndex(s => stepIs(s, t));
+  if (i >= 0) { if (L.length < 2) return 'last'; L.splice(i, 1); }
+  else L.push(t.kind === 'floor' ? { f: t.it.id, n: t.name, icon: t.it.icon, min: floorMin(t.it, today()) } : { tid: t.key, n: t.name, icon: taskIcon(t), min: Math.max(1, Math.round(+t.est || guessMin(t.name))) });
+  stepsChanged(rp); touch('lists'); return i >= 0 ? 'out' : 'in';
 }

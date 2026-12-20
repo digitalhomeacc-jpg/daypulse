@@ -5,11 +5,11 @@ import { slot, nowMin, S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, mutePg, unmutePg, mutedPg, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, gymBox, gymProgress, nextOf, priOf, baseWeightOf, impactBarHtml } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, mutePg, unmutePg, mutedPg, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, isOnFloor, setOnFloor, routinesOf, inRoutine, toggleRoutineMember, gymBox, gymProgress, nextOf, priOf, baseWeightOf, impactBarHtml } from './tasks.js';
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
 import { norm } from './pva.js';
-import { groupedKeysOf } from './groups.js';
+import { groupedKeysOf, groupsOf, toggleInGroup } from './groups.js';
 
 const svg = (b, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"'}>${b}</svg>`;
 const IC = {
@@ -42,7 +42,9 @@ let M = null; // { d, key }
 export function openMenu(d, key) { if (!taskOf(d, key)) return; M = { d, key }; openSheet(view, { cls: 'tm', onClose: () => { M = null; } }); }
 function view() {
   if (!M) return ''; const { d, key } = M, t = taskOf(d, key); if (!t) return '';
-  const T = today(), done = isDone(d, key), lt = liveTask(), on = lt?.key === key && lt.d === d, took = tookOf(d, key);
+  const T = today(), done = isDone(d, key), lt = liveTask(), P = d === T ? playing() : null;
+  const rtOn = !!P && (P.src === key || routineOwns(key));
+  const on = (lt?.key === key && lt.d === d) || rtOn, took = tookOf(d, key);
   const past = d < T, fut = d > T, it = t.it, skipped = chk(d, `x:${key}`), auto = autoOf(it), pg = t.kind === 'pg', m = timerOf(it);
   const at = peekDay(d)?.c?.[`l:${key}`] || t.at;
   const miss = peekDay(d)?.c?.[`v:${key}`] === 'miss' && (!at || d !== T || nowMin() >= slot(mins(at)));
@@ -78,13 +80,15 @@ function view() {
   const priRow = ['plan', 'repeat', 'pg'].includes(t.kind)
     ? `<div class="tm-lenrow" data-key="tm-pri"><span class="tm-ll">Priority</span><div class="chips scroll tm-len">${[['high', 'High · ×3'], ['normal', `Normal · ×${bw}`], ['low', 'Low · ×0.5']].map(([v, lbl]) => `<button class="chip${pri === v ? ' on' : ''}" data-act="tm-pri" data-v="${v}">${lbl}</button>`).join('')}</div></div>`
     : '';
-  return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ' · <span class="tk-live">running</span>' : ''}</p></div></div>
+  return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ` · <span class="tk-live">${rtOn && P.p ? 'paused' : 'running'}</span>` : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
+    ${on ? `<button type="button" class="btn block tm-notnow" data-key="tm-notnow" data-act="tm-notnow">✕ Stop timer · don't count</button>` : ''}
     ${impactBarHtml(d, t)}
     ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
     ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
     ${lenOn ? `<div class="tm-lenrow" data-key="tm-len"><span class="tm-ll">${t.kind === 'repeat' ? 'Length' : t.kind === 'plan' ? 'Planned' : 'Usually'}</span><div class="chips scroll tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${n % 60 ? dur(n) : `${n / 60}h`}</button>`).join('')}<label class="chip mins${custom ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${custom ? est : ''}" placeholder="Custom" aria-label="Custom length in minutes">${custom ? ' min' : ''}</label></div></div>` : ''}
     ${priRow}
+    ${where(d, t)}
     ${t.kind === 'plan' ? subBlock(d, it) : ''}
     ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
     ${pg ? `<a class="btn block" href="${h(pgLink(t.pg?.k || it.pg))}" style="margin:0 0 12px">↗ Open in PG27</a>` : ''}
@@ -92,6 +96,18 @@ function view() {
     <div class="card flush tm-list" data-key="tm-list">${rows.map(([a, i, ti, v, chev, , pr]) => `<button class="row tm-r" data-act="${a}"${pr ? ` role="switch" aria-checked="${pr}"` : ''}><span class="em">${h(i)}</span><span class="grow t">${h(ti)}</span>${v ? `<span class="rv">${v}</span>` : ''}${chev ? `<span class="faint">${chev}</span>` : ''}</button>`).join('')}</div>
     ${del ? `<button class="btn block tm-del" data-key="tm-del" data-act="${del[0]}">🗑 ${h(del[1])}</button>` : ''}`;
 }
+// "Where it belongs": the Floor, any number of routines, and today's focus sets. Leaving one never deletes the to-do.
+function where(d, t) {
+  if (!['floor', 'plan', 'repeat'].includes(t.kind) || (t.kind === 'repeat' && isRoutine(t.it))) return '';
+  const on = isOnFloor(t), rts = routinesOf(), gs = groupsOf(d), chip = (a, id, lbl, v) => `<button class="chip${v ? ' on' : ''}" data-act="${a}" data-id="${h(id)}" aria-pressed="${v}">${v ? '✓ ' : ''}${h(lbl)}</button>`;
+  return `<div class="lbl">Where it belongs</div><div class="card flush tm-where" data-key="tm-where">
+    <button class="row tm-r" data-act="tm-onfloor" role="switch" aria-checked="${on}"><span class="em">🧼</span><span class="grow t">On The Floor</span><span class="tgl${on ? ' on' : ''}" aria-hidden="true"></span></button>
+    <div class="tm-lenrow" data-key="tm-wr"><span class="tm-ll">Routines</span><div class="chips scroll tm-len">${rts.length ? rts.map(rp => chip('tm-rtog', rp.id, rp.name, inRoutine(rp, t))).join('') : '<span class="faint small">No routines yet</span>'}</div></div>
+    <div class="tm-lenrow" data-key="tm-wg"><span class="tm-ll">Focus sets</span><div class="chips scroll tm-len">${gs.map(g => chip('tm-gtog', g.id, g.name, g.keys.includes(t.key))).join('')}<button class="chip" data-act="grp-add-for" data-d="${d}" data-k="${h(t.key)}">＋ New</button></div></div></div>`;
+}
+ACT['tm-onfloor'] = () => { const c = cur(); if (!c?.t) return; const on = isOnFloor(c.t); if (!setOnFloor(c.t, !on)) return; haptic(); commit(); refreshSheet(); toast(on ? 'Off the Floor · still in its routines' : 'On the Floor'); };
+ACT['tm-rtog'] = el => { const c = cur(); const rp = c?.t && (S.lists.repeats || []).find(x => x.id === el.dataset.id); if (!rp) return; const r = toggleRoutineMember(rp, c.t); if (r === 'last') { toast('A routine needs at least one step'); return; } haptic(); commit(); refreshSheet(); toast(r === 'in' ? `Added to ${rp.name}` : `Removed from ${rp.name} · kept as a to-do`); };
+ACT['tm-gtog'] = el => { const c = cur(); if (!c?.t) return; const r = toggleInGroup(c.d, el.dataset.id, c.key); if (r == null) return; haptic(); commit(); refreshSheet(); toast(r ? 'Added to the focus set' : 'Out of the focus set · kept as a to-do'); };
 // A routine's steps right in its menu: each one's time and length (− / +); the routine's length is
 // their sum. Add, reorder or remove them in Edit repeat.
 function routineSteps(d, rp) {
@@ -126,6 +142,12 @@ const fake = (o) => ({ dataset: o });
 
 ACT['tm-open'] = el => { haptic(); openMenu(el.dataset.d || today(), el.dataset.k); };
 ACT['tm-play'] = () => then(({ key }) => ACT['tk-play']?.(fake({ k: key })), 'Started');
+ACT['tm-notnow'] = () => {
+  const c = cur(); if (!c?.t) return;
+  closeSheet();
+  notNowLive(c.key);
+  toast('Stopped · nothing counted');
+};
 ACT['tm-tick'] = () => then(({ d, key, t }) => {
   if (t.kind === 'floor') ACT.floor?.(fake({ id: t.it.id, d }));
   else if (t.kind === 'rep') ACT.rep?.(fake({ id: t.it.id, d }));

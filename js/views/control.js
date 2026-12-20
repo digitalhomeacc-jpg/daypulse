@@ -4,7 +4,7 @@ import { S, screenOn, P, h, pad, iso, plural, parseD, today, addDays, fmtDay, du
 import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { playSfx } from '../sfx.js';
-import { days, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
+import { days, spanLabel, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { topBar } from './today.js';
@@ -121,7 +121,7 @@ export function render() {
       screenOn() && tile({ id: 'screen', icon: ICON.phone, title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
       tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.from != null ? winLabel(R) : R.total ? peakHr(R.hours) : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.from != null ? 'all habits' : R.total ? `peak · ${R.total} logs` : 'No slips in 30 days', viz: hours24(R.hours) }),
       tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
-      tile({ id: 'money', icon: '₹', title: 'Money · 30d', value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}`;
+      tile({ id: 'money', icon: '₹', title: `Money · ${spanLabel(30)}`, value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}`;
   return `${topBar('Control', S.settings.stealth ? 'Stealth on · private names hidden' : 'Stealth off')}
   <div class="pair" data-key="pair"><button class="sosbtn" data-act="c-shield"><span class="em">${ICON.shield}</span><span class="grow"><b>Beat an urge</b><small>${urges ? `${urges} beaten today` : '90 seconds'}</small></span></button>
     <button class="sosbtn sos2" data-act="c-sos"><span class="em">${ICON.sos}</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>
@@ -294,7 +294,7 @@ SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="lin
       <div class="grow"><div class="scr-k ${over1 ? 'bad-t' : 'good-t'}">${over1 ? `${dur(-left)} over` : `${dur(left)} left`}</div><div class="small muted num" style="margin-top:4px">${ii('phone')} ${dur(sc.iphone)} · iPad ${dur(sc.ipad)}</div>
       <div class="small muted" style="margin-top:4px">${a7 == null ? 'No week yet' : `${dur(a7)} a day, last 7`} · ${over}/13 over</div></div></div>`, 's-now')}
     ${studyImpact(cap)}
-    ${sec('14 days', 's14', `limit ${dur(cap)}`)}${card(bars(v, { goal: cap, over: true, dayList: L, color: 'var(--violet)', fmt: dur }), 's-b')}
+    ${sec(spanLabel(14) === '14d' ? '14 days' : spanLabel(14), 's14', `limit ${dur(cap)}`)}${card(bars(v, { goal: cap, over: true, dayList: L, color: 'var(--violet)', fmt: dur }), 's-b')}
     ${opensBlock(d)}
     ${group(d === today() ? 'Today\'s sessions' : `Sessions · ${fmtDay(d)}`, ss.length ? (unnamed(ss) ? stretches(ss).slice(0, 30).map(x => row({ key: `st-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${x.dev === 2 ? 'iPad' : 'Phone'} · ${plural(x.n, 'open')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur(x.m), chev: false })) : ss.slice(0, 30).map(x => row({ key: `ss-${x.a}`, icon: x.dev === 2 ? '💻' : '📱', title: `${h(x.app || 'App')}`, sub: `${clock(x.a)}–${clock(x.b)}${x.est ? ' · estimated' : ''}`, value: dur((x.b - x.a) / 6e4), chev: false }))) : [`<div class="empty">No sessions ${d === today() ? 'today' : 'that day'}.</div>`], 'sess')}
     <div class="btns" data-key="s-typed"><button class="btn sm" data-act="c-screen-total" data-v="1">Type iPhone total</button><button class="btn sm" data-act="c-screen-total" data-v="2">Type iPad total</button></div>

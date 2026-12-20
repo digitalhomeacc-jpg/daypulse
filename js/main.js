@@ -27,7 +27,7 @@ import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
 import './views/insights.js';
 import './views/day.js';
-import { autoStart, autoTicks, applyPgTicks } from './tasks.js';
+import { autoStart, autoTicks, applyPgTicks, backfillRoutineSteps } from './tasks.js';
 import { ckBlocks } from './checkin.js';
 import './views/plan.js';
 import './views/ideal.js';
@@ -296,6 +296,7 @@ document.addEventListener('dp:inbox', e => { const { n, msgs } = e.detail; if (n
 sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true; try { return serverExtras(topMoves(4)); } finally { S.settings.stealth = st; } });
 // A built habit missed 3 times in a week goes back on the Floor, with a word about it.
 function builtBack() { const back = reviewBuilt(); if (back.length) setTimeout(() => toast(`${back.map(f => f.name).join(', ')}: missed 3 times this week, so ${back.length === 1 ? "it's" : "they're"} back on the Floor.`, null, 6000), 900); return back.length; }
+try { backfillRoutineSteps(); } catch { /* ignore */ }
 { const seen = markSeen() | screenSeen(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 autoGo();

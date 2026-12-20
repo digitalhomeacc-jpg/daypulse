@@ -1,11 +1,11 @@
 // Building blocks for tab pages and screens: a tile that opens a screen, grouped list rows,
 // day-by-day bar charts, a line chart, stat grids. Short words; numbers and pictures carry it.
-import { h, today, addDays, parseD, DOW, fmtDay, hm } from '../core.js';
+import { daysBack, spanLabel, h, today, addDays, parseD, DOW, fmtDay, hm } from '../core.js';
 import { ICON } from '../ui.js';
 import { push } from '../nav.js';
 import { ACT } from '../act.js';
 
-export const days = (n, end = today()) => [...Array(n)].map((_, i) => addDays(end, -(n - 1) + i));
+export const days = (n, end = today()) => daysBack(n, end);
 export const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
 export const f1 = x => x == null ? '–' : (Math.round(x * 10) / 10).toString();
 export const pct = x => x == null ? '–' : `${Math.round(x * 100)}%`;
@@ -149,3 +149,4 @@ addEventListener('pointermove', e => {
 const up = () => { if (T?.on) { lastScrub = Date.now(); hide(); } T = null; };
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 addEventListener('scroll', () => { if (tipEl && !tipEl.hidden && !T?.on) hide(true); }, { passive: true });
+export { spanLabel };

@@ -38,13 +38,14 @@ function view() {
   const nameF = fields.find(f => f[0] === 'name'), emojiF = fields.find(f => f[2] === 'emoji'), more = fields.filter(f => f !== nameF && f !== emojiF);
   return `<div class="shead"><h3>${title}</h3><button class="navbtn" data-act="ed-done">Done</button></div>
     <p class="lead">Changes save as you type and sync to your other devices.</p>
-    <div>${list.map((it, i) => `<div data-key="ed-${it.id}"><div class="ed${it.archived ? ' arch' : ''}">
+    <div>${list.map((it, i) => `<div data-key="ed-${it.id}"><div class="ed${it.archived || (K === 'floor' && it.onFloor === false) ? ' arch' : ''}">
         ${emojiF ? `<input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="ed" data-i="${i}" data-p="icon" value="${h(it.icon || '')}" aria-label="Icon">` : ''}
         <input class="in sm grow${hidden(it) ? ' mask' : ''}" data-in="ed" data-i="${i}" data-p="name" value="${h(hidden(it) ? it.alias || '' : it.name || '')}" ${hidden(it) ? 'data-alias="1"' : ''} aria-label="Name">
         <div class="mv"><button data-act="ed-mv" data-i="${i}" data-v="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>${ICON.up}</button><button data-act="ed-mv" data-i="${i}" data-v="1" aria-label="Move down"${i === S.lists[K].length - 1 ? ' disabled' : ''}>${ICON.down}</button></div>
         ${more.length || true ? `<button class="minus" data-act="ed-more" data-i="${i}" aria-label="More">${openRow === it.id ? ICON.up : ICON.edit}</button>` : ''}</div>
       ${openRow === it.id ? `<div style="padding:4px 0 12px">${more.filter(f => !(hidden(it) && f[0] === 'name')).map(f => field(it, i, f)).join('')}
-        <div class="btns"><button class="btn sm" data-act="ed-arch" data-i="${i}">${it.archived ? 'Restore' : 'Archive'}</button><button class="btn sm danger" data-act="ed-del" data-i="${i}">${armed === it.id ? 'Tap again to delete' : 'Delete'}</button></div></div>` : ''}</div>`).join('')}</div>
+        ${K === 'floor' ? floorNote(it) : ''}
+        <div class="btns">${K === 'floor' ? `<button class="btn sm" data-act="ed-onfloor" data-i="${i}">${it.onFloor === false ? 'Back on the Floor' : 'Remove from Floor'}</button>` : ''}<button class="btn sm" data-act="ed-arch" data-i="${i}">${it.archived ? 'Restore' : 'Archive'}</button><button class="btn sm danger" data-act="ed-del" data-i="${i}">${armed === it.id ? 'Tap again to delete' : K === 'floor' ? 'Delete permanently' : 'Delete'}</button></div></div>` : ''}</div>`).join('')}</div>
     <button class="btn block" style="margin-top:14px" data-act="ed-add">${ICON.plus} Add</button>
     ${K === 'habits' ? '<p class="hint">The vault habit shows only its stealth alias. Its real name shows when Stealth is off and the vault is unlocked.</p>' : ''}`;
 }
@@ -56,6 +57,7 @@ INPUT.ed = el => {
   const type = (LISTS[K][1].find(f => f[0] === p) || [])[2];
   if (type === 'list') { it[p] = el.value.split(/[,\s]+/).map(Number).filter(x => x > 0).slice(0, 4); if (it[p].length && !it[p].includes(+it.cost)) it.cost = it[p][0]; }
   else it[p] = num ? (el.value === '' ? 0 : +el.value) : el.value.slice(0, 160);
+  if (K === 'floor' && (p === 'name' || p === 'icon')) snapSteps(it);
   saveSoon();
 };
 CHANGE['ed-bool'] = el => { const it = S.lists[K][+el.dataset.i]; it[el.dataset.p] = el.checked; haptic(); syncActions(it, el.dataset.p); save(); };
@@ -64,10 +66,17 @@ ACT['ed-anchor'] = el => { const it = S.lists[K][+el.dataset.i]; if (el.dataset.
 ACT['ed-color'] = el => { S.lists[K][+el.dataset.i].color = el.dataset.v; haptic(); save(); refreshSheet(); };
 ACT['ed-mv'] = el => { const L = S.lists[K], i = +el.dataset.i, j = i + +el.dataset.v; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; haptic(); save(); refreshSheet(); };
 ACT['ed-more'] = el => { const it = S.lists[K][+el.dataset.i]; openRow = openRow === it.id ? null : it.id; armed = null; refreshSheet(); };
-ACT['ed-arch'] = el => { const it = S.lists[K][+el.dataset.i]; it.archived = !it.archived; haptic(); save(); refreshSheet(); };
+// Routines that use a Floor item as a step: it stays in them when it leaves the Floor.
+const routinesUsing = id => (S.lists.repeats || []).filter(rp => !rp.archived && ((rp.steps || []).some(x => (x.f || x.ref) === id) || (rp.items || []).includes(id))).map(rp => rp.name);
+const floorNote = it => { const L = routinesUsing(it.id); return it.onFloor === false ? `<p class="hint">Off the Floor and its score.${L.length ? ` Still a step in ${L.map(h).join(' & ')}.` : ''}</p>` : L.length ? `<p class="hint">Removing it from the Floor keeps it in ${L.map(h).join(' & ')}.</p>` : ''; };
+// Write each step's name and icon on it, so the step outlives the item.
+const snapSteps = it => { for (const rp of S.lists.repeats || []) for (const x of rp.steps || []) if ((x.f || x.ref) === it.id) { x.n = it.name; x.icon = it.icon; } };
+ACT['ed-onfloor'] = el => { const it = S.lists.floor[+el.dataset.i]; if (!it) return; snapSteps(it); if (it.onFloor === false) delete it.onFloor; else it.onFloor = false; haptic(); touch('lists'); save(); refreshSheet(); };
+ACT['ed-arch'] = el => { const it = S.lists[K][+el.dataset.i]; if (K === 'floor') snapSteps(it); it.archived = !it.archived; haptic(); save(); refreshSheet(); };
 ACT['ed-del'] = el => {
   const L = S.lists[K], it = L[+el.dataset.i];
   if (armed !== it.id) { armed = it.id; refreshSheet(); return; }
+  if (K === 'floor') snapSteps(it);
   L.splice(+el.dataset.i, 1); armed = null; haptic(2); save(); refreshSheet();
   toast('Deleted', () => { L.splice(Math.min(L.length, +el.dataset.i), 0, it); save(); refreshSheet(); });
 };
