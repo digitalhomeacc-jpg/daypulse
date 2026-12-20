@@ -100,17 +100,17 @@ function build() {
   document.body.append(root);
   panel = root.querySelector('.sheet'); body = root.querySelector('.sheet-body');
   // Drag: from the handle anywhere, or from the content when it's scrolled to the top.
-  let y0 = 0, t0 = 0, dy = 0, dragging = false, armed = false;
+  let x0 = 0, y0 = 0, t0 = 0, dy = 0, dragging = false, armed = false;
   panel.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
-    const onGrab = e.target.closest('.grab'), inField = e.target.closest('input,textarea,select,[data-nodrag]');
-    armed = !inField && (onGrab || body.scrollTop <= 0);
-    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; dragging = false;
+    const onGrab = e.target.closest('.grab'), inField = e.target.closest('input,textarea,select,button,a,label,[data-act],[data-nodrag],.chip,.iconbtn');
+    armed = !!onGrab || (!inField && body.scrollTop <= 0);
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; dragging = false;
   }, { passive: true });
   panel.addEventListener('touchmove', e => {
     if (!armed) return;
-    const d = e.touches[0].clientY - y0;
-    if (!dragging) { if (d > 6 && (body.scrollTop <= 0 || e.target.closest('.grab'))) { dragging = true; panel.classList.add('drag'); } else if (d < -4) { armed = false; return; } else return; }
+    const d = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0, grab = !!e.target.closest('.grab');
+    if (!dragging) { if ((grab ? d > 6 : d > 14 && d > Math.abs(dx) * 1.4) && (body.scrollTop <= 0 || grab)) { dragging = true; panel.classList.add('drag'); } else if (d < -4) { armed = false; return; } else return; }
     dy = Math.max(0, d); e.preventDefault();
     panel.style.transform = `translate3d(0,${dy < 0 ? dy / 4 : dy}px,0)`;
     root.style.setProperty('--scrim', String(Math.max(0, 1 - dy / 500)));

@@ -127,7 +127,8 @@ function gymSteps(d) {
 }
 ACT['tm-gymgo'] = () => { closeSheet(); push('gym'); };
 ACT['tm-gp'] = el => { const c = cur(); const hd = c?.t && holder(c.d, c.t); if (!hd) return; if (el.dataset.v === 'next') delete hd.gp; else hd.gp = el.dataset.v; if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); haptic(); commit(); refreshSheet(); };
-ACT['tm-smin'] = el => { const c = cur(); const rp = c?.t && holder(c.d, c.t); if (!rp || !bumpStep(rp, +el.dataset.i, +el.dataset.v)) return; touch('lists'); haptic(); commit(); refreshSheet(); };
+let smT = 0;
+ACT['tm-smin'] = el => { const c = cur(); const rp = c?.t && holder(c.d, c.t); if (!rp || !bumpStep(rp, +el.dataset.i, +el.dataset.v)) return; touch('lists'); haptic(); clearTimeout(smT); smT = setTimeout(commit, 250); refreshSheet(); };
 // A one-off task's checklist: tick the steps, add one, hold the × to remove. Ticking the last one
 // asks whether the task is done.
 function subBlock(d, it) {
