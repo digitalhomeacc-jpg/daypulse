@@ -1041,7 +1041,7 @@ const EST = [5, 10, 15, 25, 30, 45, 60, 75, 90, 120, 180], EVERY = [2, 3, 7, 14,
 export function openRepeat(id, pre = {}) {
   const rp = id ? (S.lists.repeats || []).find(x => x.id === id) : null;
   rdraft = rp ? JSON.parse(JSON.stringify(rp)) : JSON.parse(JSON.stringify({ name: '', days: [], est: null, at: '', items: [], ...pre }));
-  openSheet(repeatView, { onClose: () => { if (rdraft && isLive()) persist(true); rdraft = null; } });
+  openSheet(repeatView, { onClose: () => { clearTimeout(minT); minT = 0; if (rdraft && isLive()) persist(true); rdraft = null; } });
 }
 // An existing repeat saves as you change it; a new one waits for Save.
 const isLive = () => !!rdraft?.id && (S.lists.repeats || []).some(x => x.id === rdraft.id);
@@ -1129,7 +1129,12 @@ function stepsBox(R) {
     <p class="hint">${R.id && isLive() ? '▶ Start it from Today: one step at a time, Next ticks each one.' : 'The player runs these one at a time: Next ticks each step (and its Floor item).'} Its length is the sum: ${dur(sum)}.</p>`;
 }
 export const stepsChanged = R => { R.est = routineMin(R); R.autoEst = 1; R.items = R.steps.filter(x => x.f).map(x => x.f); };
-ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); if (!bumpStep(rdraft, +el.dataset.i, +el.dataset.v)) return; haptic(); rr(); };
+// + / −: the step, the total and the row update at once; saving waits for a pause in the tapping (and runs on Done / close).
+let minT = 0;
+const flushMin = () => { if (!minT) return; clearTimeout(minT); minT = 0; if (rdraft && isLive()) persist(true); };
+ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); if (!bumpStep(rdraft, +el.dataset.i, +el.dataset.v)) return; haptic(); clearTimeout(minT); minT = isLive() ? setTimeout(() => { minT = 0; if (rdraft && isLive()) persist(true); }, 250) : 0; refreshSheet(); };
+// Tapping + / − with the keyboard up must not blur the input first (the layout would jump before the click lands).
+document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-act="rp-smin"],[data-act="tm-smin"]') && document.activeElement?.matches?.('input,textarea')) e.preventDefault(); });
 ACT['rp-sup'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i; if (i < 1) return; [L[i - 1], L[i]] = [L[i], L[i - 1]]; stepsChanged(rdraft); haptic(); rr(); };
 ACT['rp-srm'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft); L.splice(+el.dataset.i, 1); stepsChanged(rdraft); haptic(); rr(); };
 ACT['rp-sadd'] = () => {
@@ -1184,7 +1189,7 @@ ACT['rp-save'] = () => {
   const L = S.lists.repeats = S.lists.repeats || [], i = L.findIndex(y => y.id === x.id); if (i >= 0) L[i] = x; else L.push(x);
   rdraft = null; touch('lists'); haptic(2); commit(); closeSheet(); toast(`${x.icon} ${x.name} · ${scheduleText(x)}`);
 };
-ACT['rp-done'] = () => { if (!rdraft) return; keepRName(); const nx = document.querySelector('[data-ch="rp-next"]')?.value; if (nx && rdraft.n) rdraft.next = nx; if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
+ACT['rp-done'] = () => { flushMin(); if (!rdraft) return; keepRName(); const nx = document.querySelector('[data-ch="rp-next"]')?.value; if (nx && rdraft.n) rdraft.next = nx; if (!String(rdraft.name).trim()) { toast('Name it first'); return; } persist(); haptic(); closeSheet(); };
 ACT['rp-del'] = () => { if (!rdraft) return; const id = rdraft.id, L = S.lists.repeats || [], i = L.findIndex(y => y.id === id); if (i < 0) return; const [gone] = L.splice(i, 1); rdraft = null; touch('lists'); haptic(); commit(); closeSheet(); toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); }); };
 ACT['rp-dup'] = () => {
   if (!rdraft || !isLive()) return; keepRName(); persist(true);
