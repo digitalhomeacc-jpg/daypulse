@@ -1,7 +1,7 @@
 // Self-analysis: the day scored against the doctor you're building, today against your usual, best
 // days against worst, what makes a good day, duty attendance, the questions each day raises (and
 // the reasons that keep coming back), and twelve weeks side by side. Your own data only.
-import { S, P, h, today, addDays, fmtDay, dur, plural, active, showName, day, stampDay, peekDay, savePriv, parseD, DOW } from '../core.js';
+import { daysBack, spanLabel, S, P, h, today, addDays, fmtDay, dur, plural, active, showName, day, stampDay, peekDay, savePriv, parseD, DOW } from '../core.js';
 import { bar, haptic, toast, closeSheet } from '../ui.js';
 import { ACT, INPUT, commit } from '../act.js';
 import { SCREENS, goTo } from '../nav.js';
@@ -105,7 +105,7 @@ SCREENS['sa-day'] = {
 SCREENS['sa-score'] = {
   title: () => 'Your score',
   render() {
-    const t = today(), L = [...Array(60)].map((_, i) => addDays(t, -59 + i)), v = L.map(d => score(d)?.v ?? null), past = pastDays(30), parts = {};
+    const t = today(), L = daysBack(60, t), v = L.map(d => score(d)?.v ?? null), past = pastDays(30), parts = {};
     for (const d of past) for (const x of score(d)?.parts || []) (parts[x.k] = parts[x.k] || []).push(x.v);
     const pr = PARTS.filter(([k]) => parts[k]?.length).map(([k, i, n]) => ({ k, i, n, v: avg(parts[k]), days: parts[k].length })).sort((a, b) => a.v - b.v);
     const wd = [0, 1, 2, 3, 4, 5, 6].map(i => { const x = past.filter(d => parseD(d).getDay() === i).map(d => score(d)?.v).filter(y => y != null); return x.length ? Math.round(avg(x)) : null; });

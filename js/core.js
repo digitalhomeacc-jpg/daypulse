@@ -773,3 +773,17 @@ export function toggleMoment(c, at = Date.now()) {
 export function removeBlock(id) { const i = S.blocks.findIndex(b => b.id === id); if (i >= 0) { S.blocks.splice(i, 1); S.gone[id] = Date.now(); } }
 // The state as loaded: the first change is measured against it.
 try { last = take().parts; } catch { /* ignore */ }
+
+// Start-date clamp: the last n days ending at `end`, never before Settings → Start. One shared helper for every view.
+export const daysBack = (n, end = today()) => {
+  const st = S.settings?.start, out = [];
+  for (let i = n - 1; i >= 0; i--) { const d = addDays(end, -i); if (!st || d >= st) out.push(d); }
+  return out.length ? out : [end];
+};
+export const beforeStart = d => !!S.settings?.start && d < S.settings.start;
+/** "30d" when the window is full, else the real span: "since 16 Dec". */
+export const spanLabel = (n, end = today()) => {
+  const st = S.settings?.start;
+  if (!st || addDays(end, -(n - 1)) >= st) return `${n}d`;
+  return `since ${fmtDay(st).split(' ').slice(1).join(' ')}`;
+};

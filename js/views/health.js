@@ -4,7 +4,7 @@ import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, w
 import { ring, bar, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { playSfx } from '../sfx.js';
-import { days, avg, f1, go, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
+import { days, spanLabel, avg, f1, go, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
@@ -202,7 +202,7 @@ SCREENS.ready = { title: () => 'Readiness', render() {
   if (!R) return `${card(`<div class="mid">Waiting for last night's sleep</div>`, 'rd-w')}${note('It comes from PG27 or the Watch Health Shortcut. DayPulse never guesses it.')}${related([['sleep', null, '🌙', 'Sleep']])}`;
   return `${card(`<div class="heroline">${ring(R.score / 100, R.score, 'Readiness', 112, tone(R.score))}<div class="grow"><div class="mid">${R.label[0]}</div><p class="hint" style="margin-top:4px">${R.label[1]}</p></div></div>`, 'rd-h', 'hero')}
     ${sec('What it\'s made of')}${card(`<div class="comp">${R.parts.map(p => `<span class="muted">${p[0]}</span>${bar(p[2] / 100, p[2] < 45 ? 'bad' : p[2] < 62 ? 'warn' : '')}<span class="small num">${h(p[3])}</span>`).join('')}</div>`, 'rd-p')}
-    ${sec('14 days')}${card(line(L.map(x => readiness(x)?.score ?? null), { color: 'var(--accent)', pad: 4, dayList: L, tip: v => `${v} readiness` }) + xrange(L), 'rd-l')}
+    ${sec(spanLabel(14) === '14d' ? '14 days' : spanLabel(14))}${card(line(L.map(x => readiness(x)?.score ?? null), { color: 'var(--accent)', pad: 4, dayList: L, tip: v => `${v} readiness` }) + xrange(L), 'rd-l')}
     ${R.wait.length ? note(`Not counted yet: ${h(R.wait.join('; '))}.`) : ''}
     ${related([['sleep', null, '🌙', 'Sleep', sleepHours(d) ? dur(sleepHours(d).h * 60) : ''], ['metric', { k: 'hrv' }, '〰️', 'HRV'], ['metric', { k: 'rhr' }, '❤️', 'Resting HR'], ['pattern', { k: 'duty' }, '🩺', 'Duty load vs HRV']])}`;
 } };
@@ -268,7 +268,7 @@ SCREENS.sleep = { title: () => 'Sleep', render() {
   const short = L30.filter(d => { const x = hval(d, 'sleep'); return x != null && x < goal - 1; }).length, nights = L30.filter(d => hval(d, 'sleep') != null).length;
   const last = latest('sleep', 2), N = L.slice().reverse().map(night).filter(n => n.h != null || n.bed.length || n.d >= (S.settings.start || n.d)), tm = timing(N);
   return `${fixCard()}${stats([[last ? dur(last.v * 60) : '–', last?.d === t ? 'last night' : 'last known'], [a7 == null ? '–' : dur(a7 * 60), '7-day average'], [a30 == null ? '–' : dur(a30 * 60), '30-day average'], [`${short}/${nights}`, `nights under ${f1(goal - 1)} h`, short > nights / 3 ? 'warn-t' : '']])}
-    ${sec('14 nights', 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', tip: x => dur(x * 60), fmt: x => `${f1(x)}h` }), 'sl-b')}
+    ${sec(spanLabel(14) === '14d' ? '14 nights' : spanLabel(14), 'sl14', `goal ${f1(goal)} h`)}${card(bars(v, { goal, dayList: L, color: 'var(--violet)', tip: x => dur(x * 60), fmt: x => `${f1(x)}h` }), 'sl-b')}
     ${sec('When you slept', 'slw', 'bed → wake')}${card(schedule(L), 'sl-s')}
     ${tm ? stats([[tm.bed, 'asleep, average'], [tm.wake, 'awake, average'], [`±${dur(tm.sd)}`, 'bedtime moves', tm.sd > 60 ? 'warn-t' : '']]) : ''}
     ${group('Night by night', [...N.map(nightRow), row({ id: 'nights', title: 'All nights', key: 'all-n' })], 'nights')}
@@ -288,7 +288,7 @@ SCREENS.metric = { title: p => (WM[p.k] || ['Metric'])[0], render(p) {
   const last = latest(k, 14), a7 = avg(days(7).map(d => hval(d, k))), a30 = avg(L30), lo = Math.min(...L30.filter(x => x != null)), hi = Math.max(...L30.filter(x => x != null));
   const trend = ['hrv', 'rhr', 'vo2', 'spo2'].includes(k);
   return `${stats([[last ? fmtV(k, last.v) : '–', last?.d === today() ? 'today' : last ? fmtDay(last.d) : 'no data'], [fmtV(k, a7), '7-day average'], [fmtV(k, a30), '30-day average'], [Number.isFinite(lo) ? `${kfmt(k, lo)}–${kfmt(k, hi)}` : '–', '30-day range']])}
-    ${sec('14 days', `m14${k}`, u)}${card((trend ? line(v, { color: c, pad: 2, dayList: L, tip: x => `${fmtV(k, x)}${u ? ` ${u}` : ''}` }) + xrange(L) : bars(v, { dayList: L, color: c, tip: x => `${fmtV(k, x)}${u ? ` ${u}` : ''}` })), `m-${k}`)}
+    ${sec(spanLabel(14) === '14d' ? '14 days' : spanLabel(14), `m14${k}`, u)}${card((trend ? line(v, { color: c, pad: 2, dayList: L, tip: x => `${fmtV(k, x)}${u ? ` ${u}` : ''}` }) + xrange(L) : bars(v, { dayList: L, color: c, tip: x => `${fmtV(k, x)}${u ? ` ${u}` : ''}` })), `m-${k}`)}
     ${k === 'hrv' ? note('Higher than your own average means you have recovered. Compare it with yourself, never with others.') : k === 'rhr' ? note('Lower than your own average is better. A jump of 5+ bpm often means poor sleep, illness or a heavy duty.') : ''}
     ${related([['ready', null, '🔋', 'Readiness'], k === 'steps' || k === 'exercise' || k === 'move' ? ['pattern', { k: 'gym' }, '🏋️', 'Lifting vs slips'] : ['sleep', null, '🌙', 'Sleep'], ['metrics', null, '⌚', 'Everything from the Watch']])}`;
 } };
@@ -303,7 +303,7 @@ SCREENS.water = { title: () => 'Water', render() {
       <div style="margin:12px 0">${bar(wl / wg, 'sky')}</div>
       <div class="btns"><button class="btn" data-act="h-water" data-v="250">+250</button><button class="btn" data-act="h-water" data-v="500">+500</button><button class="btn" data-act="h-water" data-v="1000">+1 L</button><button class="btn" data-act="h-water-undo" aria-label="Water −1 glass (undo last)">${ICON.minus}</button></div>`, 'w-now')}
     ${stats([[f1(avg(v.slice(0, -1))), 'L a day, 2 weeks'], [`${hit}/13`, 'days at goal']])}
-    ${sec('14 days', 'w14', `goal ${(wg / 1000).toFixed(1)} L`)}${card(bars(v, { goal: wg / 1000, dayList: L, color: 'var(--sky)', fmt: x => `${f1(x)}L` }), 'w-b')}
+    ${sec(spanLabel(14) === '14d' ? '14 days' : spanLabel(14), 'w14', `goal ${(wg / 1000).toFixed(1)} L`)}${card(bars(v, { goal: wg / 1000, dayList: L, color: 'var(--sky)', fmt: x => `${f1(x)}L` }), 'w-b')}
     ${related([['fuel', null, '🍳', 'Protein & meals'], ['floor', null, '🧱', 'The Floor', 'Water + 1 real meal is a Floor item']])}`;
 } };
 

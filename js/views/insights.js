@@ -1,7 +1,7 @@
 // Insights: 30-day consistency, where the hours go, and correlations from your own data.
 // Each one says how many days it's based on, and stays quiet until there's enough.
 import { briefAll } from '../brief.js';
-import { S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak, dayOf, minOfDay, hm, removeBlock, moment } from '../core.js';
+import { daysBack, spanLabel, S, screenOn, h, today, addDays, fmtDay, dur, rupee, DOW, parseD, active, habit, showName, countOn, sumOn, dayPct, floorPct, peekDay, screenMins, tracked, plural, capStreak, dayOf, minOfDay, hm, removeBlock, moment } from '../core.js';
 import { ICON } from '../ui.js';
 import { SCREENS } from '../nav.js';
 import { days, pct, go, tile, tiles, row, group, related, note, stats, bars, card, sec, versus, xrange } from './kit.js';
@@ -26,7 +26,7 @@ import { renderScoreRing, renderBatWeekStrip, renderScrubChart, renderHeatmap90 
 const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-const range = n => [...Array(n)].map((_, i) => addDays(today(), -(n - 1) + i));
+const range = n => daysBack(n);
 // Slips that count (not minutes of drift): cigarettes, J's, Rest · Z…
 const slips = d => active('habits').filter(hb => hb.unit !== 'min').reduce((a, hb) => a + countOn(d, hb.id), 0);
 function compare(days, split, val, min = 3) {
@@ -240,10 +240,10 @@ function insightsBody() {
     <div class="ins-tel-cell ins-hm" data-key="ins-hm">${renderHeatmap90(null, S.ui.hmDay || t, 'in-hm').replace(/data-act="hm-pick"/g, 'data-act="in-hm-pick"')}</div>
   </div>
   ${tiles('i-tiles', [
-    tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: 'full days, 30d', viz: heatStrip(range(14)) }),
+    tile({ id: 'consistency', icon: '🗓️', title: 'Consistency', value: `${full}/${tdays.length}`, sub: `full days, ${spanLabel(30)}`, viz: heatStrip(range(14)) }),
     tile({ id: 'hours', icon: '⏱️', title: 'Your week', value: topCat ? dur(tot[topCat.id]) : '–', sub: topCat ? `${h(showName(topCat))}, 7 days` : 'Nothing mapped', c: topCat?.color || 'var(--accent)', viz: weekStack(tot) }),
     tile({ id: 'ctx', p: { m: 'study' }, icon: '📚', title: 'Habits vs study', value: sl.length || '–', sub: sl.length ? `${sl.length === 1 ? 'habit' : 'habits'} measured` : 'Collecting days', c: 'var(--blue)' }),
-    tile({ id: 'gb', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: 'finished days, 30d', c: 'var(--accent-2)' })])}
+    tile({ id: 'gb', icon: '🎯', title: 'Under cap', value: capsAll ? pct(capsOk / capsAll) : '–', sub: `finished days, ${spanLabel(30)}`, c: 'var(--accent-2)' })])}
   ${group('Your patterns', insights().map(p => row(p.need != null ? { icon: p.em, title: p.title, sub: p.short, chev: false } : { id: 'pattern', p: { k: p.k }, icon: p.em, title: p.title, sub: p.short })), 'pat')}
   <button class="card tap cal-s" data-key="i-pdf" data-act="wk-pdf"><span class="em">📄</span><span class="grow small"><b>Weekly report</b> <span class="faint">the last 7 days as a PDF to keep or send</span></span></button>
   ${group('Analysis & Review', [row({ id: 'self', icon: '🪞', title: 'Self-analysis', sub: `${st ? `Today ${st.v}${st.live ? ' so far' : ''}` : 'Your day, scored'}${nq ? ` · ${plural(nq, 'question')} waiting` : ' · best vs worst days, duty, your reasons'}`, value: nq ? `<span class="pill-n">${nq}</span>` : '' }),
@@ -288,7 +288,7 @@ SCREENS.consistency = { title: () => 'Consistency', render() {
   let run = 0, best = 0; for (const d of D) { if (tracked(d) && dayPct(d) >= 0.999) best = Math.max(best, ++run); else if (d !== t) run = 0; }
   const wk = [0, 0, 0, 0, 0, 0, 0].map((_, i) => avg(tdays.filter(d => parseD(d).getDay() === i).map(dayPct)));
   return `${stats([[`${full}/${tdays.length}`, 'full days'], [pct(a), 'average day'], [best, 'best run']])}
-    ${sec('30 days')}${card(`<div class="heat">${D.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i class="${d === t ? 't ' : ''}${tr ? '' : d < S.settings.start ? 'pre' : 'gap'}" style="background:${tr && p ? `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}" title="${fmtDay(d)} ${tr ? `${Math.round(p * 100)}%` : 'no data'}" ${go('day', { d })}></i>`; }).join('')}</div>${xrange(D)}`, 'heat')}
+    ${sec(spanLabel(30) === '30d' ? '30 days' : spanLabel(30))}${card(`<div class="heat">${D.map(d => { const tr = tracked(d), p = tr ? dayPct(d) : 0; return `<i class="${d === t ? 't ' : ''}${tr ? '' : d < S.settings.start ? 'pre' : 'gap'}" style="background:${tr && p ? `rgba(76,201,192,${(0.18 + 0.82 * p).toFixed(2)})` : ''}" title="${fmtDay(d)} ${tr ? `${Math.round(p * 100)}%` : 'no data'}" ${go('day', { d })}></i>`; }).join('')}</div>${xrange(D)}`, 'heat')}
     ${sec('By weekday')}${card(bars(wk.map(v => v == null ? null : Math.round(v * 100)), { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100, label: i => WDAYS[i], tip: v => `${v}% average` }) + `<div class="ch-x" style="--n:7">${DOW.map(dw => `<span>${dw[0]}</span>`).join('')}</div>`, 'cwk')}
     ${note('A Low-Battery day is full when the Floor is done; a Full-Build day also counts the reps. Days the app was never opened are left out, not counted as zero.')}
     ${related([['calendar', { m: t.slice(0, 7) }, '🗓️', 'All your days', 'A calendar of every day'], ['floor', null, '🧱', 'The Floor'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
