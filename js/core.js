@@ -759,7 +759,8 @@ export function startMoment(c, at = Date.now()) {
   // A late tap (a widget tap taken in after another timer started): never end the running one
   // before it began, and never start the new one inside it.
   if (r && at < r.a + 60000) at = Math.min(Math.max(at, r.a + 60000), Math.max(Date.now(), r.a + 60000));
-  if (r) { r.b = at; r.u = Date.now(); ended(r); }
+  // A to-do's block cut off by another timer is paused, never finished (no tick, the minutes stay).
+  if (r) { if (r.task) r.pause = 1; r.b = at; r.u = Date.now(); ended(r); }
   const b = { id: uid(), c, a: at, b: null, u: Date.now() };
   // What it cut off, so a slip of the finger on another tile can hand the time back (toggleMoment).
   if (r && !r.task && r.c !== c) b.prev = r.c;

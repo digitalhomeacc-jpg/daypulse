@@ -1,4 +1,5 @@
 // Unified Persistent Live Pill (across all 4 tabs) + Right-Thumb Quick '+' FAB & Sheet.
+import { onTick } from './tick.js';
 import { S, h, today, dur, hm, minOfDay, active, moment, showName, running, startMoment, vault, countOn, water, meals, protein, kcal, pricesOf, qty, lastLog } from './core.js';
 import { openSheet, closeSheet, refreshSheet, sheetOpen, haptic, toast, ICON } from './ui.js';
 import { ACT, app, commit } from './act.js';
@@ -151,7 +152,7 @@ export function paintChrome() {
 barHook.paint = paintChrome;
 document.addEventListener('dp:live', paintChrome);
 document.addEventListener('dp:sheet', paintChrome);
-setInterval(() => { if (document.visibilityState === 'visible' && liveState()) paintChrome(); }, 1000);
+onTick(() => { if (liveState()) paintChrome(); });
 
 /* ---------- Quick '+' Bottom Sheet ---------- */
 function quickView() {

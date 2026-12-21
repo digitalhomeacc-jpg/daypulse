@@ -40,6 +40,7 @@ import './hubs.js';
 import './views/plan.js';
 import './menu.js';
 import './focus.js';
+import './cockpit.js';
 import './templates.js';
 import './views/blocks.js';
 import './views/body.js';

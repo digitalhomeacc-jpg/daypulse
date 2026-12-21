@@ -2010,7 +2010,7 @@ svg.ic.c18, .sec-l > svg.ic, .hero-hi svg.ic, .bb-h svg.ic, .px-et svg.ic, .px-b
 .bat.bat-full svg { filter: none; }
 
 /* ---------- 9.60 Focus Cockpit ---------- */
-.cockpit { position: fixed; inset: 0; z-index: 95; background: #000; color: var(--text); display: flex; flex-direction: column;
+.cockpit { position: fixed; inset: 0; z-index: 80; background: #000; color: var(--text); display: flex; flex-direction: column;
   padding: calc(var(--sat) + 10px) 18px calc(var(--sab) + 16px); opacity: 0; transform: scale(1.03); transition: opacity .3s var(--spring), transform .4s var(--spring); }
 .cockpit.on { opacity: 1; transform: none; }
 html.ck-on .toast { z-index: 100; bottom: calc(var(--sab) + 110px); }
@@ -3007,7 +3007,8 @@ button.grp-it:active, button.td-grp-chip:active {
 .in-trends { margin-bottom: 4px; }
 .ck-tr { display: flex; gap: 8px; align-items: center; }
 .ck-det.ck-nn { color: var(--muted); }
-html.ck-on.ck-sheet .sheet-root { z-index: 98; }
+/* Anything opened from the Cockpit (to-do menu, Not now, Urge Shield, how long it took) sits above it. */
+html.ck-on .sheet-root { z-index: 95; }
 .nn-stack { display: flex; flex-direction: column; gap: 10px; }
 .nn-later { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
 .tm-notnow { margin: 0 0 12px; background: rgba(255, 69, 58, .14); border: 1px solid rgba(255, 69, 58, .36); color: #ff8a80; font-weight: 650; }
@@ -3116,3 +3117,21 @@ button:disabled, [disabled] { pointer-events: none; }
 .set-sec .set-chev svg { width: 14px; height: 14px; }
 .set-sec[open] .set-chev { transform: rotate(90deg); }
 .set-sec > .grouped { margin: 0; border-radius: 0; border-top: 1px solid var(--line); }
+
+/* Cockpit: routine steps and a to-do's checklist */
+.ck-pl, .ck-list { width: 100%; max-width: 420px; margin: 6px auto 0; }
+.ck-plb { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 8px 0 4px; }
+.ck-s { min-height: 40px; padding: 0 14px; border-radius: 12px; background: #11151c; border: 1px solid rgba(255, 255, 255, .1); font-size: 14px; font-weight: 600; color: var(--text); }
+.ck-s.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.ck-s[disabled] { opacity: .35; }
+.ck-list { max-height: 34vh; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 14px; background: #0b0e13; border: 1px solid rgba(255, 255, 255, .06); text-align: left; }
+.ck-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, .06); color: var(--text); font-size: 14.5px; }
+.ck-row:first-child { border-top: 0; }
+.ck-row .chk { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .25); display: grid; place-items: center; flex: none; }
+.ck-row .chk svg { width: 13px; height: 13px; opacity: 0; }
+.ck-row.done .chk { background: var(--accent); border-color: transparent; }
+.ck-row.done .chk svg { opacity: 1; }
+.ck-row.done .grow { color: var(--muted); text-decoration: line-through; }
+.ck-row.sk .grow { color: var(--faint); }
+.ck-row.cur { background: rgba(76, 201, 192, .1); }
+.ck-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

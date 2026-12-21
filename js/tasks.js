@@ -312,9 +312,12 @@ export const runner = { run: null, stop: null, drop: null, info: null, skipStep:
 const play = (key, o = {}) => runner.run ? runner.run(key, o) : startTask(key, o.since);
 export function startTask(key, at = Date.now()) {
   const d = today(), t = taskBy(d, key); if (!t) return null;
-  endRun(true);
+  // Another to-do's own timer stops as a pause (its minutes kept), never as done; a routine playing
+  // something else pauses too, so the screen shows the to-do that's really running.
+  endRun(false);
+  if (runner.info?.() && !runner.owns?.(key)) runner.pausePlay?.();
   const m = timerOf(t.it), r = running();
-  if (r?.task && r.task !== key) { stopMoment(); r.u = Date.now(); }
+  if (r?.task && r.task !== key) { r.pause = 1; stopMoment(); r.u = Date.now(); } // switching away isn't finishing it
   // Back-dated ("on it since 8:00"): never before a timer that was running.
   if (r && !r.task) at = Math.max(at, r.a + 6e4);
   if (m) { if (running()?.c === m.id) { const x = stopMoment(at); x.u = Date.now(); } const b = startMoment(m.id, at); b.task = key; b.u = Date.now(); }
@@ -1408,7 +1411,7 @@ export function laterTo(key, v) {
 // Said at once, so the tap's Undo stays on this toast (main.js adds it). Said late, it replaced the Undo toast.
 const toastAfter = m => toast(m);
 ACT['tk-yes'] = () => { confirmAuto(true); haptic(2); commit(); };
-ACT['tk-no'] = () => { const k = confirmAuto(false); haptic(); commit(); if (k) openLater(k); };
+ACT['tk-no'] = () => { const k = confirmAuto(false); if (k) S.ui.snooze = { ...(S.ui.snooze || {}), [`nn:${k}`]: Date.now() + 30 * 6e4 }; haptic(); commit(); if (k) openLater(k); };
 ACT['tk-since'] = el => { if (startedAt(+el.dataset.v)) { haptic(2); commit(); toast(`Counting from ${hm(minOfDay(+el.dataset.v))}`); } };
 // Start it now (the short version on a slept-in or low-battery morning).
 ACT['tk-go'] = el => {
