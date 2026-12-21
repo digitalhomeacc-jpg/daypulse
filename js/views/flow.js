@@ -11,7 +11,7 @@ import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, took
 import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress } from '../player.js';
-import { topBar, setVibe } from './today.js';
+import { topBar, setVibe, dayCount } from './today.js';
 import { dayMore, dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
@@ -159,7 +159,9 @@ SCREENS.flow = {
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) { return renderFlowBody(p.d || today()); },
 };
-function renderFlowBody(d) {
+// Everything on day d's clock, in order, exactly as Flow draws it: the one list the widget's
+// Today's Timeline is built from too (js/native.js), so the two can never show different plans.
+export function flowList(d) {
   const T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
     const r = peekDay(d);
     const B = { ...B0, ...placed(B0, lt, d) };
@@ -184,14 +186,12 @@ function renderFlowBody(d) {
     const CE = calEvents(d), cev = CE.filter(e => !e.all && !(duty.length && calKind(e) === 'duty')).map(e => ({ cal: e, at: e.at, len: e.len })), allDay = CE.filter(e => e.all);
     const bedI = bedInfo(d);
     let bedM = bedI.bed;
-    // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed open fill free gaps.
+    // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed ones stay off the timeline.
     const pgi = [];
     if (pgTodayRec?.items?.length) {
       const pinnedPg = new Set([...B0.timed, ...B0.open].map(x => x.t.it?.pg).filter(Boolean));
       const pgItemsList = pgTodayRec.items.filter(it => it?.k && it.kind !== 'blk' && !pinnedPg.has(it.k) && !r?.c?.[`x:pg:${it.k}`]);
       const pgTimed = [];
-      let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
-      const pgUntimed = [];
       for (const it of pgItemsList) {
         const k = `pg:${it.k}`, movedAt = r?.c?.[`l:${k}`], inInbox = !!r?.c?.[`ib:${k}`];
         if (inInbox || gKeys.has(k)) continue;
@@ -201,44 +201,11 @@ function renderFlowBody(d) {
         } else if (it.at && /^\d{1,2}:\d{2}/.test(it.at)) {
           const at = slot(toMin(it.at));
           if (!pgb.some(y => Math.abs(y.at - at) <= 5 && Math.abs(y.len - est) <= 10)) pgTimed.push({ pgItem: it, at, len: est });
-        } else if (!it.done) {
-          if ((it.kind || 'new') === 'new' && flowLecLeft >= Math.min(15, est * 0.5)) {
-            flowLecLeft = Math.max(0, flowLecLeft - est);
-            continue;
-          }
-          pgUntimed.push({ it, len: Math.max(10, est - Math.min(est, Math.round(+it.got || 0))) });
         }
+        // No time given: it stays unscheduled. It waits in "To fit in today" (the Inbox) and is never
+        // put on the timeline, nor counted in any time left, free time or last-block end.
       }
       pgi.push(...pgTimed);
-      if (pgUntimed.length) {
-        const startCur = isT ? Math.ceil((M + 2) / 5) * 5 : 9 * 60;
-        const busy = [...soloTimed, ...grpItems, ...duty.filter(x => x.st.s !== 'miss' && x.st.s !== 'leave'), ...pgb, ...cev, ...pgTimed]
-          .filter(y => !y.done).map(y => [y.at, y.at + (y.span || y.len)]);
-        const gaps = mergedFree(busy, startCur, bedM).windows.map(([ga, gb]) => [ga, gb]);
-        let overflowAt = Math.max(bedM, ...busy.map(([, bb]) => bb));
-        for (const { it, len } of pgUntimed) {
-          let placedAt = null;
-          for (let gi = 0; gi < gaps.length; gi++) {
-            const [ga, gb] = gaps[gi];
-            if (gb - ga >= len) {
-              placedAt = ga;
-              if (ga + len < gb) gaps[gi] = [ga + len, gb]; else gaps.splice(gi, 1);
-              break;
-            }
-          }
-          if (placedAt == null) {
-            if (gaps.length && gaps[gaps.length - 1][1] === bedM) {
-              const [ga] = gaps.pop();
-              placedAt = ga;
-              overflowAt = Math.max(overflowAt, ga + len);
-            } else {
-              placedAt = overflowAt;
-              overflowAt += len;
-            }
-          }
-          pgi.push({ pgItem: it, at: placedAt, len, auto: 1 });
-        }
-      }
     }
     const timedTasks = new Set(B.timed.map(x => x.t.key));
     const blks = S.blocks.filter(b => dayOf(b.a) === d && b.c !== 'duty' && b.c !== 'sleep' && b.c !== 'screen' && !moment(b.c)?.vault && !(b.task && timedTasks.has(b.task))).map(b => {
@@ -270,7 +237,7 @@ function renderFlowBody(d) {
     // Auto-extend bedM to the latest open/timed block on Flow unless user locked a custom day(d).bed.
     let flowLastEnd = bedI.lastEnd;
     for (const x of L) {
-      if (x.blk || x.done || x.pgItem?.done || x.pgItem && x.auto) continue;
+      if (x.blk || x.done || x.pgItem?.done) continue;
       if (x.duty && (x.st.s === 'miss' || x.st.s === 'leave')) continue;
       if (x.grp && x.grp.items.length && x.grp.doneCount === x.grp.items.length) continue;
       const xe = x.at + (x.span || x.len || 0);
@@ -279,6 +246,10 @@ function renderFlowBody(d) {
     const bedAutoExt = !bedI.override && flowLastEnd != null && flowLastEnd > bedI.base;
     if (bedAutoExt) bedM = Math.max(bedM, flowLastEnd);
 
+    return { T, isT, M, B0, lt, P, r, B, wake, tray, gKeys, grpItems, soloTimed, duty, pgb, cev, allDay, bedI, bedM, L, flowLastEnd, bedAutoExt };
+}
+function renderFlowBody(d) {
+    const { T, isT, M, lt, P, B, wake, tray, duty, allDay, bedI, bedM, L, flowLastEnd, bedAutoExt } = flowList(d);
     // Overlap detection across open/active timed items on day d.
     const ovMeta = x => {
       if (x.blk) return null;
@@ -391,9 +362,10 @@ function renderFlowBody(d) {
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
-    const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, done = B.timed.filter(x => x.done).length + wake.filter(x => x.done).length;
+    // Done: the same count as Today's (and the widget's) header, one rule everywhere.
+    const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, DC = dayCount(d);
     return `${dayStrip(d, L, isT ? M : null)}<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
-      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
+      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${DC.dn}/${DC.n} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${ovBanner}
       ${isT ? bedAskHtml(d) : ''}
@@ -444,7 +416,7 @@ function inboxPill(d, tray) {
     : `<p class="px-empty">Park untimed tasks here or tap Not today on any block.</p>`;
   return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox">
     <div class="px-ih">
-      <button class="px-ib grow" data-act="fl-inbox" data-d="${d}" aria-expanded="${!!open}"><span class="px-it">📥 Inbox</span><span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
+      <button class="px-ib grow" data-act="fl-inbox" data-d="${d}" aria-expanded="${!!open}"><span class="px-it">📥 To fit in today</span>${n && !past ? `<span class="px-um faint num">${dur(I.reduce((t, x) => t + (x.len || 0), 0))} unscheduled</span>` : ''}<span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
       ${!past ? `<button class="px-iadd" data-act="grp-create" data-d="${d}">＋ Group</button>` : ''}
     </div>
     ${open ? body : ''}
@@ -501,7 +473,7 @@ function pgItemRow(d, x, M, ovName = '') {
   return `<div class="fl-i fl-pg ${s === 'done' ? 's-done' : ''}${s === 'now' ? ' fl-cur' : ''}${ovName ? ' is-ov' : ''}" data-key="fl-pgi-${h(it.k)}"${dragAttrs}>
     <button class="fl-tm num" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}" aria-label="Edit time for ${h(it.t || 'Study')}">${hm(a)}<small>${hm(e % 1440)}</small></button>
     <div class="fl-p fl-pv" style="--c:${PGC[it.kind] || '#3b82f6'};height:${pillH(x.len)}px">${it.done ? '<i class="fl-fill" style="height:100%"></i>' : ''}<span>${PGI[it.kind] || '📚'}</span></div>
-    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : x.auto ? ' · unscheduled' : ''}${ovTag} · <span class="faint">PG27</span></small></button></div>
+    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : ''}${ovTag} · <span class="faint">PG27</span></small></button></div>
     <div class="fl-ra">${!it.done ? '<span class="fl-drag" role="button" aria-label="Drag to reschedule">⋮⋮</span>' : ''}<a class="fl-ext" href="${pgUrl(it.k)}" aria-label="Open ${h(it.t || 'Study')} in PG27">↗</a></div>
   </div>`;
 }

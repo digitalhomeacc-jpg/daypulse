@@ -160,6 +160,23 @@ function floorRow(d, f) {
 }
 ACT['day-done-tog'] = () => { S.ui.dayDoneOpen = !S.ui.dayDoneOpen; haptic(); app.render(); };
 
+// Today's "3/12": routines (not all skipped), loose Floor items, your to-dos and PG27's, done out of
+// all. The one rule: Flow and the widget's Today's Timeline show the same count from dayCount(d).
+function countOf(d, routines, loose, main, pg) {
+  const activeRts = routines.filter(t => !routineProgress(d, t)?.allSkipped);
+  const counted = [...activeRts, ...loose, ...main, ...pg];
+  const doneAll = activeRts.filter(t => isDone(d, t.key) || !!routineProgress(d, t)?.partialSettled).length + loose.filter(f => floorDone(d, f)).length
+    + main.filter(t => !groupedKeysOf(d).has(t.key) && isDone(d, t.key)).length + pg.filter(t => isDone(d, t.key)).length;
+  return { counted, doneAll };
+}
+export function dayCount(d = today()) {
+  const floor = floorOn(d), gKeys = groupedKeysOf(d);
+  const all = tasksOn(d).filter(t => !chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`));
+  const by = k => all.filter(t => tierOf(t) === k);
+  const routines = by('routine'), inRt = new Set(routines.flatMap(t => t.it.items || []));
+  const { counted, doneAll } = countOf(d, routines, floor.filter(f => !inRt.has(f.id)), by('today'), by('pg').filter(t => !gKeys.has(t.key)));
+  return { dn: doneAll, n: counted.length };
+}
 function dayCard(d) {
   const rec = peekDay(d), mode = modeOf(d), hour = new Date().getHours();
   const floor = floorOn(d), built = builtOn(d), reps = active('reps'), edge = edgeFor(d);
@@ -186,17 +203,18 @@ function dayCard(d) {
   const dutySegs = pgd?.planned?.segs || pgd?.duty?.segs || [], dutyMins = paint(d).totals.duty || 0;
   const dutyRow = du && !du.archived ? `<div class="frow u-duty${dutyLive ? ' run' : ''}" data-key="u-duty"><div class="row"><span class="em">${h(du.icon || '🩺')}</span><span class="grow"><div class="t">${h(showName(du))}</div><div class="s num">${dutyLive ? `<span class="tk-live">⏱ <span data-since="${running().a}"></span> live · started ${hm(minOfDay(running().a))}</span>` : [dutyMins ? `${dur(dutyMins)} today` : '', dutySegs.length ? `shift ${dutySegs.map(([a, b]) => `${hm(a)}–${hm(b % 1440)}`).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Hospital duty'}</div></span><button type="button" class="btn sm${dutyLive ? '' : ' primary'}" data-act="m-duty">${dutyLive ? 'Stop' : '▶ Start'}</button></div></div>` : '';
 
-  const activeRts = routines.filter(t => !routineProgress(d, t)?.allSkipped);
-  const counted = [...activeRts, ...loose, ...main, ...pg];
-  const doneAll = activeRts.filter(t => isDone(d, t.key) || !!routineProgress(d, t)?.partialSettled).length + doneFl.length + doneMain.length + pg.filter(t => isDone(d, t.key)).length;
+  const { counted, doneAll } = countOf(d, routines, loose, main, pg);
   const fs = d === today() && hour >= 12 ? focusScore(d) : null;
   const passed = main.filter(t => passedOf(d, t, live) === 'ask');
   const awake = d === today() ? awakeLeft() : null;
-  const need = [...main, ...pg].filter(t => !isDone(d, t.key) && !routineProgress(d, t)?.settled && !t.wake && !passedOf(d, t, live)).reduce((a, t) => a + Math.max(0, (t.est || 0) - tookOf(d, t.key)), 0);
+  // Only what has a time counts against the day; what has none is said apart, as "unscheduled".
+  const hasTime = t => /^\d{1,2}:\d{2}/.test(rec?.c?.[`l:${t.key}`] || t.at || '');
+  const openLeft = [...main, ...pg].filter(t => !isDone(d, t.key) && !routineProgress(d, t)?.settled && !t.wake && !passedOf(d, t, live)), restOf = t => Math.max(0, (t.est || 0) - tookOf(d, t.key));
+  const need = openLeft.filter(hasTime).reduce((a, t) => a + restOf(t), 0), unsched = openLeft.filter(t => !hasTime(t)).reduce((a, t) => a + restOf(t), 0);
   const over = awake != null && need > awake + 15 ? need - awake : 0;
   const chk1 = passed.length ? `<button class="link small" data-act="bl-next" data-d="${d}">${passed.length === 1 ? `${h(passed[0].name)} passed: did you?` : `${passed.length} passed: did you?`}</button>` : '';
   const proHtml = todayPro(d).replace('>⚡ ', `>${ICON.bolt} `);
-  const fit = !proHtml && awake != null && (need || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left.` : need ? `${dur(need)} left planned${pg.some(t => !isDone(d, t.key)) ? ' (PG27 incl.)' : ''} · ${dur(awake)} of day left` : `Nothing else planned · ${dur(awake)} of day left`}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
+  const fit = !proHtml && awake != null && (need || unsched || chk1) ? `<p class="hint tk-fit${over ? ' bad-t' : ''}" data-key="tk-fit">${over ? `⚠️ Overplanned: ${dur(need)} left to do, ${dur(awake)} of your day left.` : need ? `${dur(need)} left planned · ${dur(awake)} of day left` : `Nothing else planned · ${dur(awake)} of day left`}${unsched ? ` · <span class="faint">+${dur(unsched)} unscheduled</span>` : ''}${chk1 ? ` · ${chk1}` : ''}</p>` : '';
 
   const y = addDays(d, -1), cp = d === today() && main.length < 2 && canCopy(y, d), tp = (S.lists.tpl || []).length;
   const quick = d === today() && (cp || (tp && !main.length)) ? `<div class="chips flat tk-quick" data-key="tk-quick">${cp ? `<button class="chip" data-act="tk-copy" data-f="${y}" data-d="${d}">⧉ Copy yesterday's plan</button>` : ''}${tp ? `<button class="chip" data-act="tpl-open" data-d="${d}">📋 From a template</button>` : ''}</div>` : '';

@@ -34,7 +34,7 @@ import { checkAlarms, answerFrom } from './checkin.js';
 import { workoutStart, workoutEnd, motionIn } from './sensed.js';
 import { facts, weekFacts, isPriv, aiwSnap, aiwLine } from './ai.js';
 import { widgetLines } from './brief.js';
-import { restOfDay } from './dayplan.js';
+import { dayBlocks } from './dayblocks.js';
 import { stepsSrc, addTask, setDone } from './tasks.js';
 import { planList, allEx } from './body.js';
 
@@ -156,13 +156,12 @@ function glance(t) {
   safe('day', () => {
     const lt = liveTask(), live = lt && lt.d === t && !lt.m?.vault ? lt : null;
     const row = (k, i, n, at, e, ok, f) => { const tk = tookOf(t, k), u = usualOf(k, t); return { k, i, n, at: at ?? null, e: e || null, u: u && u !== e ? u : null, tk: tk || 0, ok: ok ? 1 : 0, f: f ? 1 : 0, run: live?.key === k ? 1 : 0 }; };
-    // Ones with no time (or a missed one) get the time the coach's plan fits them in (pa, "~7:30p").
-    let fit = {}; try { for (const x of restOfDay(t)?.rows || []) if (x.move) fit[x.key] = x.at % 1440; } catch { fit = {}; }
-    const todo = widgetTasks(t).map(x => ({ ...row(x.k, x.i, x.n, x.at, x.e, x.ok, 0), ...(x.ms ? { ms: 1 } : {}), ...(fit[x.k] != null && !x.ok ? { pa: fit[x.k] } : {}) }));
+    // Ones with no time stay unscheduled: no guessed time is given to them here.
+    const todo = widgetTasks(t).map(x => ({ ...row(x.k, x.i, x.n, x.at, x.e, x.ok, 0), ...(x.ms ? { ms: 1 } : {}) }));
     // To-dos and PG27's list only: the Floor has its own card (and its count on the Now strip).
     const all = todo;
-    // Open ones by when they happen (their time, or where the plan fits them), missed ones after.
-    const eff = x => x.at != null ? (x.at < 240 ? x.at + 1440 : x.at) : x.pa != null ? (x.pa < 240 ? x.pa + 1440 : x.pa) : 9999;
+    // Open ones by when they happen (their time; unscheduled ones after), missed ones after.
+    const eff = x => x.at != null ? (x.at < 240 ? x.at + 1440 : x.at) : 9999;
     const open = all.filter(x => !x.run && !x.ok).sort((a, b) => (a.ms || 0) - (b.ms || 0) || eff(a) - eff(b));
     return [...all.filter(x => x.run), ...open, ...all.filter(x => !x.run && x.ok)].slice(0, 14);
   });
@@ -189,144 +188,20 @@ function glance(t) {
   // The Now widget through the day: the ideal day's phases from last night to tomorrow night (each
   // with its times in ms and one or two taps), what kind of day it is, and the Today strip.
   safe('idl', () => idealNow(t, out));
-  // The Timeline widget: everything today that has a time, in order (to-dos, routines, PG27
-  // lectures and blocks, the duty shift), with its length and whether it's done.
-  // A PG27 row's play button starts a PG27 focus of the matching kind (anki, qbank, pyq, notes, other).
-  const pgFocusKind = p => p?.kind === 'mis' ? 'qbank' : p?.kind === 'rev' ? 'notes' : p?.kind === 'blk' ? ({ Anki: 'anki', 'Q-bank': 'qbank', PYQs: 'pyq', Notes: 'notes' }[p.t] || 'other') : 'other';
-  // Open study that doesn't fit before you sleep is counted here, not squeezed in past your sleep time.
-  const UNP = { m: 0, n: 0 };
-  safe('tl', () => {
-    const r = peekDay(t), lt = liveTask(), rows = [];
-    const mm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
-    for (const x of tasksOn(t)) {
-      if (r?.c?.[`ib:${x.key}`]) continue;
-      const at = r?.c?.[`l:${x.key}`] || x.at; if (!at || x.kind === 'rep' || timerOf(x.it)?.vault || r?.c?.[`x:${x.key}`]) continue;
-      const rt = (out.rt || []).find(y => y.k === x.key); let m = rt ? rt.s.reduce((a, y) => a + y.m, 0) : +x.est || usualOf(x.key, t) || 30;
-      // Done (or going) late: the row sits where it really happened, as in Flow.
-      const ok = isDone(t, x.key), live = lt?.key === x.key && lt.d === t, s0 = ok || live ? startOf(t, x.key) : null, dt = ok && !s0 ? doneAt(t, x.key) : null;
-      /* A time before 4 am is the end of the day (the 00:30 night routine is tonight's, not last night's). */
-      let a = slot(mm(at)), len = m;
-      const took = ok || live ? tookOf(t, x.key) : 0;
-      const sm = s0 ? slot(minIn(t, s0)) : null, dm = dt ? minIn(t, dt) : null;
-      if (ok && took > 0) {
-        if (sm != null && Math.abs(sm - a) > 10) a = sm;
-        len = Math.max(1, Math.round(took));
-      } else if (sm != null && Math.abs(sm - a) > 10) {
-        a = sm; len = Math.max(m, Math.round(took || 0));
-      } else if (dm != null && dm >= 0 && dm < 1680 && slot(dm) - m - a > 10) {
-        a = Math.max(0, slot(dm) - Math.round(m));
-      }
-      m = len;
-      const isPg = x.kind === 'pg' || (x.kind === 'plan' && x.it.pg);
-      const ms = r?.c?.[`v:${x.key}`] === 'miss' && nowMin() >= a ? 1 : 0;
-      rows.push({ k: x.key, i: taskIcon(x), n: x.name, a, m: Math.round(m), ok: ok ? 1 : 0, ...(ms ? { ms: 1 } : {}), ty: rt ? 'r' : isPg ? 'pg' : x.kind === 'floor' ? 'f' : 't', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, ...(rt ? { st: rt.s.length } : {}), ...(isPg ? { pk: pgFocusKind(x.pg) } : {}) });
-    }
-    // PG27's scheduled study blocks from its day plan (skip cumulative lectures wrapper when individual lectures exist).
-    const PGFI = { lectures: '🎬', revision: '🔁', anki: '🃏', qbank: '❓', pyq: '📜', notes: '📝' };
-    const PGFK = { anki: 'anki', qbank: 'qbank', pyq: 'pyq', notes: 'notes' };
-    const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
-    const flowBlocks = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
-    for (const b of flowBlocks) {
-      const a = slot(mm(b.from)), m = Math.max(5, Math.round(+b.m || 30)), got = Math.round(+b.got || 0), ok = got >= m * 0.8 ? 1 : 0;
-      if (rows.some(y => y.ty === 'pg' && Math.abs(y.a - a) <= 5 && Math.abs(y.m - m) <= 10)) continue;
-      rows.push({ k: `pgb:${b.id || a}`, i: PGFI[b.kind] || '📚', n: b.what ? `${b.t || 'Study'} · ${b.what}` : (b.t || 'PG27 study'), a, m, ok, ty: 'pg', run: 0, ra: 0, pk: PGFK[b.kind] || 'other' });
-    }
-    // Duty: the Duty timer's real stretches today; else where PG27 says you were; else the plan.
-    const now = Date.now(), DB = S.blocks.filter(b => b.c === 'duty' && dayOf(b.a) === t && (b.b == null || b.b - b.a >= 5 * 6e4));
-    const DM = []; for (const b of DB.sort((p, q) => p.a - q.a)) { const l = DM[DM.length - 1], e = b.b ?? now; if (l && b.a - l[1] < 5 * 6e4) { l[1] = Math.max(l[1], e); l[2] = l[2] || b.b == null; } else DM.push([b.a, e, b.b == null]); }
-    const pSegs = pgDay(t)?.planned?.segs?.length ? pgDay(t).planned.segs : pgDay(t)?.duty?.segs?.length ? pgDay(t).duty.segs : null;
-    const pIdeal = !pSegs && ideal() ? dutyOf(t, dutyPlanned(t), pgLinked()) : null;
-    const pb = pSegs ? pSegs[pSegs.length - 1][1] : pIdeal ? pIdeal[1] : null;
-    const ds = DM.length ? DM.map(([a, e, live]) => [minOfDay(a), minOfDay(a) + Math.round((e - a) / 6e4), live]) : (pgDay(t)?.duty?.segs || pgDay(t)?.planned?.segs || []).map(([a, b]) => [a, b, false]);
-    const att = pgDay(t)?.att, offDuty = !DM.length && (att === 'missed' || att === 'leave');
-    for (const [a, b, live] of ds) { const end = live && pb != null && pb > b ? pb : b; rows.push({ k: `duty:${a}`, i: '🏥', n: 'Duty', a, m: Math.max(5, end - a), ok: DM.length && !live ? 1 : 0, ty: 'd', run: live ? 1 : 0, ...(offDuty ? { ms: 1 } : {}), ...(live ? { ra: DB.find(b => b.b == null).a } : {}) }); }
-    // Live & completed unscheduled moments today (merged within 5 min).
-    const MB = S.blocks.filter(b => dayOf(b.a) === t && !b.task && b.c !== 'duty' && b.c !== 'screen' && b.c !== 'sleep' && moment(b.c) && !moment(b.c).vault).sort((p, q) => p.a - q.a);
-    const MM = [];
-    for (const b of MB) {
-      const e = b.b ?? now, live = b.b == null;
-      let prev = null;
-      for (let i = MM.length - 1; i >= 0; i--) { if (MM[i].c === b.c && b.a - MM[i].e < 5 * 6e4) { prev = MM[i]; break; } }
-      if (prev) { prev.e = Math.max(prev.e, e); prev.live = prev.live || live; if (live) prev.ra = b.a; }
-      else MM.push({ c: b.c, a: b.a, e, live, ra: live ? b.a : 0 });
-    }
-    for (const mb of MM) {
-      const durM = Math.max(1, Math.round((mb.e - mb.a) / 6e4));
-      if (!mb.live && durM < 10) continue;
-      const mom = moment(mb.c), name = showName(mom), a = slot(minIn(t, mb.a));
-      if (rows.some(y => y.n === name && Math.max(y.a, a) < Math.min(y.a + y.m, a + durM))) continue;
-      rows.push({ k: `mom:${mb.c}:${a}`, i: mom.icon || '⏱️', n: name, a, m: durM, ok: mb.live ? 0 : 1, ty: 'm', run: mb.live ? 1 : 0, ...(mb.live ? { ra: mb.ra || mb.a } : {}) });
-    }
-    // Untimed open PG27 tasks (lectures, revisions, mistakes): placed into remaining free gaps so the evening never looks empty.
-    let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
-    const untimedPg = [];
-    for (const x of tasksOn(t)) {
-      if (!(x.kind === 'pg' || (x.kind === 'plan' && x.it.pg))) continue;
-      if (r?.c?.[`ib:${x.key}`] || r?.c?.[`l:${x.key}`] || x.at || isDone(t, x.key) || r?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
-      const est = Math.max(5, Math.round(+x.est || 30));
-      if ((x.pg?.kind || 'new') === 'new' && flowLecLeft >= Math.min(15, est * 0.5)) {
-        flowLecLeft = Math.max(0, flowLecLeft - est);
-        continue;
-      }
-      untimedPg.push(x);
-    }
-    if (untimedPg.length) {
-      const endM = sleepOfDay(t);
-      const startCur = Math.ceil((slot(nowMin()) + 2) / 5) * 5;
-      const busy = rows.filter(y => !y.ok && !y.ms).map(y => [y.a, y.a + y.m]);
-      const gaps = mergedFree(busy, startCur, endM).windows.map(([ga, gb]) => [ga, gb]);
-      let overflowAt = Math.max(endM, ...busy.map(([, bb]) => bb));
-      for (const x of untimedPg) {
-        const len = Math.max(5, Math.round((+x.est || 30) - Math.min(+x.est || 30, Math.max(+x.pg?.got || 0, tookOf(t, x.key)))));
-        let placedAt = null;
-        for (let gi = 0; gi < gaps.length; gi++) {
-          const [ga, gb] = gaps[gi];
-          if (gb - ga >= len) {
-            placedAt = ga;
-            if (ga + len < gb) gaps[gi] = [ga + len, gb]; else gaps.splice(gi, 1);
-            break;
-          }
-        }
-        if (placedAt == null) {
-          if (gaps.length && gaps[gaps.length - 1][1] === endM) {
-            const [ga] = gaps.pop();
-            placedAt = ga;
-            overflowAt = Math.max(overflowAt, ga + len);
-          } else {
-            placedAt = overflowAt;
-            overflowAt += len;
-          }
-        }
-        if (placedAt + len > endM) { UNP.m += len; UNP.n++; continue; }
-        rows.push({ k: x.key, i: taskIcon(x), n: x.name, a: placedAt, m: len, ok: 0, ty: 'pg', run: lt?.key === x.key ? 1 : 0, ra: lt?.key === x.key ? lt.a : 0, pk: pgFocusKind(x.pg), un: 1 });
-      }
-    }
-    return rows.sort((x, y) => x.a - y.a).slice(0, 30);
-  });
-  // The end of today for the Timeline's "left" and "free" is when YOU sleep: day(t).bed (the daily
-  // "Sleeping tonight at?" ask), else the default lights out. A later block never moves it: it is sent as
-  // `lastEnd` so the widget can warn, and open study that has no place before sleep is `unplacedM/N`.
+  // The Timeline widget: exactly Flow's timed blocks (dayblocks.js reads Flow's own list), in order, with
+  // their lengths and whether done. Nothing without a time is on it: that is counted apart as unscheduled.
+  const DB = (() => { try { return dayBlocks(t); } catch (e) { console.warn('dayBlocks', e); return null; } })();
+  safe('tl', () => DB ? DB.rows.slice(0, 30) : []);
+  // Every number the widget says about the rest of the day, from those same rows: sleep (day(t).bed, else
+  // the default lights out; a later block never moves it), left = study + other + free, the free stretches,
+  // the last open block's end, the done count (Today's rule) and the unscheduled minutes, apart.
   safe('tle', () => {
-    const bi = bedInfo(t), e = sleepOfDay(t);
-    /* Study planned comes only from PG27's own day plan (its study blocks and open tasks), never ideal-day placeholders. */
-    const hasIndivLecs = (pgToday(t)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
-    const F = pgFlow(t).filter(b => !(hasIndivLecs && b.kind === 'lectures'));
-    const st = F.length ? F.map(b => ({ a: slot(+b.from.slice(0, 2) * 60 + +b.from.slice(3, 5)), m: Math.round(+b.m), got: Math.round(+b.got || 0) })) : null;
-    const pgOpen = tasksOn(t).filter(x => (x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) && !isDone(t, x.key) && !peekDay(t)?.c?.[`x:${x.key}`] && !peekDay(t)?.c?.[`ib:${x.key}`]);
-    const pgTasksLeft = pgOpen.reduce((s, x) => s + Math.max(0, Math.round((+x.est || 0) - Math.max(+x.pg?.got || 0, tookOf(t, x.key)))), 0);
-    const pgFlowLeft = F.reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
-    const pgLeft = Math.max(pgTasksLeft, pgFlowLeft);
-    const pgCount = pgOpen.length;
-    const att = pgDay(t)?.att;
-    const baseMs = parseD(t).getTime();
-    // Inboxed (Not today) PG27 items still open: they have no slot either.
-    const rr = peekDay(t);
-    let upM = UNP.m, upN = UNP.n;
-    for (const x of tasksOn(t)) {
-      if (!(x.kind === 'pg' || (x.kind === 'plan' && x.it.pg)) || !rr?.c?.[`ib:${x.key}`] || isDone(t, x.key) || rr?.c?.[`x:${x.key}`] || x.pg?.kind === 'blk') continue;
-      upM += Math.max(5, Math.round(+x.est || 30)); upN++;
-    }
-    return { b: baseMs, e: baseMs + e * 6e4, src: 'sleep', ...(bi.lastEnd != null ? { lastEnd: baseMs + bi.lastEnd * 6e4 } : {}), unplacedM: Math.round(upM), unplacedN: upN, pgLeft, pgCount, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}), ...(st ? { st } : {}) };
+    if (!DB) return null;
+    const X = DB.sum, b = DB.base, ms = m => b + Math.round(m * 6e4), att = pgDay(t)?.att;
+    return { b, e: ms(X.end), src: 'sleep', nowAt: Date.now(), left: X.left, study: X.study, other: X.other, free: X.free, w: X.windows.map(([p, q]) => [ms(p), ms(q)]),
+      ...(X.lastEnd != null ? { lastEnd: ms(X.lastEnd) } : {}), dn: X.dn, n: X.n, unschedM: Math.round(X.unschedM), unschedN: X.unschedN,
+      // Older widgets read these names for the unscheduled tag.
+      unplacedM: Math.round(X.unschedM), unplacedN: X.unschedN, ...(att === 'missed' || att === 'leave' ? { off: 1 } : {}) };
   });
   // Siri and the Shortcuts app: what the questions are answered from ("How's my day", "How did I
   // sleep", "What's next", "My next set"), and the lists the voice commands pick from.

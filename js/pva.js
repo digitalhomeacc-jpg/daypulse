@@ -97,7 +97,8 @@ export function dayPlan(d) {
   const planned = items.filter(x => x.t.kind === 'plan' || x.t.kind === 'repeat' || x.t.kind === 'pg');
   return {
     items, blocks, planned,
-    est: planned.reduce((a, x) => a + (x.est || 0), 0), took: items.reduce((a, x) => a + (x.took || 0), 0),
+    // Planned time is only what was given a time; unscheduled minutes are kept apart (unsched).
+    est: planned.filter(x => x.at != null).reduce((a, x) => a + (x.est || 0), 0), unsched: planned.filter(x => x.at == null && !x.done).reduce((a, x) => a + (x.est || 0), 0), took: items.reduce((a, x) => a + (x.took || 0), 0),
     done: planned.filter(x => x.done).length, n: planned.length,
   };
 }

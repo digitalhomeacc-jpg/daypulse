@@ -1,5 +1,6 @@
 // The rest of today, worked out from what's real: timed to-dos stay at their times, duty and calendar
-// events are fixed, and what has no time (or whose time has passed) goes into the free gaps from now
+// events are fixed, and what slipped (its time has passed) goes into the free gaps from now; what has no
+// time stays unscheduled and is never placed
 // to lights out, each at its usual length. Meals keep to their hours (no dinner in the morning).
 // Nothing is invented and nothing lands in the past. Private things never appear.
 import { today, peekDay, minOfDay, hm, dur, day, stampDay } from './core.js';
@@ -53,6 +54,8 @@ export function restOfDay(d = today(), now = Date.now()) {
     const icon = taskIcon(t);
     // Still ahead (or just started): it stays at its own time.
     if (at != null && at + 15 >= M - 0) { take(at, at + len, { name: t.name, icon, key: t.key }); continue; }
+    // No time given: it stays unscheduled, never fitted in for you. Only one whose time has passed is re-fitted.
+    if (at == null) continue;
     flex.push({ t, len, icon, was: at });
   }
   busy.sort((a, b) => a[0] - b[0]);
