@@ -66,7 +66,7 @@ export function freeBudget(d = today(), now = Date.now()) {
 /* ---------- the pillars ---------- */
 const settingN = (k, def) => { const v = +S.settings[k]; return Number.isFinite(v) && v > 0 ? v : def; };
 export const targets = () => ({
-  studyWeek: settingN('studyWeek', 14), proteinGoal: settingN('proteinGoal', 140), kcalGoal: kcalGoal() || 0, waterGoal: settingN('waterGoal', 3000),
+  studyWeek: Math.round(studyWeek().goal / 6) / 10, proteinGoal: settingN('proteinGoal', 140), kcalGoal: kcalGoal() || 0, waterGoal: settingN('waterGoal', 3000),
   gymGoal: settingN('gymGoal', 4), muscleSetGoal: settingN('muscleSetGoal', 10), gymMins: settingN('gymMins', 60),
   sleepGoal: settingN('sleepGoal', 7.5), caffHours: settingN('caffHours', 8), windDownMins: settingN('windDownMins', 45),
 });

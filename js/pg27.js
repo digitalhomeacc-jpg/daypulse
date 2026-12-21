@@ -325,6 +325,9 @@ export function hrvRhr(d) {
 export const dutyMins = d => pgDay(d)?.duty?.mins || dutyTimerMins(d);
 export const studyMins = d => pgDay(d)?.study?.total || 0;
 export const pgLinked = () => !!C?.days;
+// This week's study target from PG27 (its digest's wk: Monday to Sunday, minutes of your time):
+// min = the bare minimum, need = the full plan. Null when PG27 hasn't sent one for this week.
+export const pgWeek = mon => { const w = C?.today?.wk; return w && w.mon === mon && +w.min > 0 ? { min: Math.round(+w.min), need: Math.round(+w.need || 0) } : null; };
 // Signs the Health Shortcut is set up so the numbers can't match the Health app:
 // short — it looks back fewer than 3 days, so a night missed by both apps is never filled in;
 // oneBlock — the last 5+ Watch nights each came as one unbroken block. A Watch night almost always

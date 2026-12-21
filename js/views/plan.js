@@ -1,6 +1,6 @@
 // Planned vs actual: today's plan on Today, each day's on its Day page, and the screen that
 // learns how long things really take you.
-import { studyWeek } from '../coach.js';
+import { studyWeek, weekTargetLabel, todayPaceLabel } from '../coach.js';
 import { slot, S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid, minOfDay, nowMin } from '../core.js';
 import { CHECK, ICON, haptic, toast } from '../ui.js';
 import { SECTIONS } from '../nav.js';
@@ -339,8 +339,8 @@ const fmtN = n => String(Math.round(n * 10) / 10);
 // NEET PG's week in one line under Doctor mode: done of the target, ahead or behind.
 function pgWeek(d) {
   const W = studyWeek(d), gap = W.done - W.pace;
-  const st = W.done >= W.goal ? '<span class="good-t">target hit</span>' : Math.abs(gap) < 30 ? 'on pace' : gap > 0 ? `<span class="good-t">${dur(gap)} ahead</span>` : `<span class="bad-t">${dur(-gap)} behind</span>`;
-  return `<button class="dw-pg" ${go('study')}>📚 NEET PG week: <b class="num">${dur(W.done)}</b> of ${dur(W.goal)} · ${st}</button>`;
+  const st = W.done >= W.goal ? '<span class="good-t">target hit</span>' : `<span class="${gap <= -30 ? 'bad-t' : gap >= 30 ? 'good-t' : ''}">${todayPaceLabel(W)}</span>`;
+  return `<button class="dw-pg" ${go('study')}>📚 NEET PG: ${st} · <b class="num">${dur(W.done)}</b> of ${weekTargetLabel(W)}</button>`;
 }
 
 /* ---------- Plan vs actual, in depth ---------- */

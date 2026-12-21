@@ -2389,7 +2389,8 @@ html.rt-on .toast { z-index: 100; bottom: calc(var(--sab) + 96px); }
 }
 .top h1, .topbar h1 { transition: font-size .22s var(--spring), line-height .22s var(--spring); }
 .top .sub, .topbar .sub {
-  max-height: 24px; overflow: hidden;
+  /* Room for two lines: on a narrow phone "MON 21 DEC · LV 2 / STEADY FOOTING" wraps under the buttons. */
+  max-height: 40px; overflow: hidden; line-height: 1.25; padding-top: 1px; margin-bottom: 5px;
   transition: max-height .2s ease, opacity .18s ease, margin-bottom .2s ease;
 }
 .top.scrolled, .topbar.scrolled {

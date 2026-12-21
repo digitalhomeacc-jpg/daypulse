@@ -22,7 +22,7 @@ import { openEditor } from './editor.js';
 import { routineProgress } from '../player.js';
 import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
-import { studyWeek, studyMovers, mondayOf, shutdownMin, tonight } from '../coach.js';
+import { studyWeek, studyMovers, mondayOf, shutdownMin, tonight, weekTargetLabel, todayPaceLabel } from '../coach.js';
 import { go, row, group } from './kit.js';
 import { weekStrip, daySummary } from './day.js';
 import { written, streak as jStreak } from '../journal.js';
@@ -269,13 +269,13 @@ ACT['td-filter'] = el => { S.ui.tdFilter = el.dataset.f === 'all' ? '' : el.data
 function bento(d) {
   const E = energyBudget(d), over = E.loadMins > E.capMins + 10, w = Math.round(Math.min(100, E.capMins ? E.loadMins / E.capMins * 100 : 0));
   const W = studyWeek(d), max = Math.max(60, ...W.days.map(x => x.m || 0)), gap = W.done - W.pace;
-  const pace = W.done >= W.goal ? ['good', 'Target hit'] : Math.abs(gap) < 30 ? ['', 'On pace'] : gap > 0 ? ['good', `${dur(gap)} ahead`] : ['warn', `${dur(-gap)} behind`];
+  const pace = W.done >= W.goal ? ['good', 'Target hit'] : [gap <= -30 ? 'warn' : gap >= 30 ? 'good' : '', todayPaceLabel(W)];
   return `<div class="bento" data-key="bento">
     <button class="bt bt-en${E.pct < 75 ? ' low' : ''}${over ? ' over' : ''}" data-act="go" data-v="flow" aria-label="Energy ${E.pct}%, ${h(E.label)}. Open Flow">
       <span class="bt-k">${ICON.bolt}Energy</span><b class="bt-n num"><span data-odo="bt-en">${E.pct}</span><small>%</small></b><span class="bt-s">${h(E.label)}</span>
       <i class="bt-bar"><i style="width:${w}%"></i></i><span class="bt-f num">${dur(E.loadMins)} of ${dur(E.capMins)} realistic</span></button>
-    <button class="bt bt-pg" ${go('study')} aria-label="NEET PG this week: ${dur(W.done)} of ${dur(W.goal)}">
-      <span class="bt-k">${ICON.target}NEET PG · week</span><b class="bt-n num" data-odo="bt-pg" data-odo-fmt="dur">${dur(W.done)}</b><span class="bt-s ${pace[0]}-t">${pace[1]}</span><span class="bt-f num">of ${dur(W.goal)} this week</span>
+    <button class="bt bt-pg" ${go('study')} aria-label="NEET PG: ${h(pace[1])} today, ${dur(W.done)} of ${h(weekTargetLabel(W))}">
+      <span class="bt-k">${ICON.target}NEET PG · week</span><b class="bt-n num" data-odo="bt-pg" data-odo-fmt="dur">${dur(W.done)}</b><span class="bt-s ${pace[0]}-t">${pace[1]}</span><span class="bt-f num">of ${h(weekTargetLabel(W))}</span>
       <span class="bt-ch">${W.days.map(x => `<i class="${x.d === d ? 'on' : ''}${x.m == null ? ' fut' : ''}" style="height:${x.m ? Math.max(8, Math.round(x.m / max * 100)) : 6}%"></i>`).join('')}</span></button>
   </div>`;
 }
