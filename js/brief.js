@@ -3,7 +3,7 @@
 // to protect today (a streak, a cap, tonight's lights out). Only what's clear from enough days;
 // the best three for this moment, each with the one tap that acts on it.
 import { S, today, addDays, dayOf, minOfDay, hm, dur, eventsOn, active, showName, tracked, floorOn, floorDone, streakOf, parseD, DOW } from './core.js';
-import { studyWeek, studyMovers, weekTargetLabel, todayPaceLabel } from './coach.js';
+import { studyWeek, studyMovers, weekTargetLabel, todayLabel } from './coach.js';
 import { startStats } from './pva.js';
 import { paint } from './ledger.js';
 import { sleepHours } from './pg27.js';
@@ -117,7 +117,7 @@ export function widgetLines({ move = null, run = null, score = null, floor = nul
   const day = [score != null ? `Day score ${score}` : null, fl.n ? `Floor ${fl.done}/${fl.n}` : null, st ? `${dur(st)} studied` : null].filter(Boolean).join(' · ') || 'A fresh day. One thing at a time.';
   const b = brief(now, 1)[0];
   const nowL = run ? `${run.n} running. Stay with it until it's done.` : b ? b.t : H >= 22 || H < 4 ? 'Wind down. Lights out on time protects tomorrow.' : 'Clear right now. Pick the next small thing.';
-  const pg = W.done >= W.goal ? `Week target hit · ${dur(W.done)} of ${weekTargetLabel(W)}` : `${todayPaceLabel(W)} · ${weekTargetLabel(W)}`;
+  const pg = `${todayLabel(W)} · ${W.done >= W.goal ? 'week target hit' : weekTargetLabel(W)}`;
   const di = run ? `${run.n} · keep going` : move ? move.t : 'One thing at a time';
   return { move: words(move ? move.t : 'Nothing urgent. Log as things happen.'), day: words(day), now: words(nowL), pg: words(pg), di: words(di, 6) };
 }
