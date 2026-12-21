@@ -2,19 +2,18 @@
 // long, joined by one line; free time between them says how much; a red "now" moves down the day.
 // What's on now opens up: Start (or Start, then the next ones), and Done · next, which ticks it and
 // starts what's next. Things with no time wait in a tray at the top: tap one to place it.
-import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin, active, floorOn, floorDone } from '../core.js';
+import { slot, S, h, today, addDays, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, minIn, moment, showName, removeBlock, DOW, plural, running, startMoment, dayOf, screenSessions, screenMins, nowMin, active, floorOn, floorDone, iso, toggleMoment, stopMoment, uid, dayStart, eventsOn, habit, kindOf, allowOf, touch } from '../core.js';
 import { CHECK, haptic, toast, openSheet, closeSheet, refreshSheet, ICON, ii } from '../ui.js';
-import { SCREENS, replace, push, current } from '../nav.js';
-import { ACT, CHANGE, app, commit } from '../act.js';
-import { note, related } from './kit.js';
-import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt, impactBarHtml } from '../tasks.js';
+import { SECTIONS, replace, push, current } from '../nav.js';
+import { ACT, CHANGE, app, commit, INPUT } from '../act.js';
+import { note, related, go } from './kit.js';
+import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt, impactBarHtml, recalcTaskMins } from '../tasks.js';
 import { blocksOf } from './blocks.js';
-import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours } from '../pg27.js';
-import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress } from '../player.js';
-import { topBar, setVibe } from './today.js';
-import { dayMore, dayName } from './day.js';
+import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours, pgLinked, pgCache } from '../pg27.js';
+import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress, stopRoutine } from '../player.js';
+import { topBar, setVibe, dayCount } from './today.js';
+import { dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
-import { openBlockEdit } from './map.js';
 import { hidePg } from '../menu.js';
 import { calEvents, calKind } from '../cal.js';
 import { anchorOf, anchorMet, smallOf } from '../floorx.js';
@@ -24,7 +23,10 @@ import { playSfx } from '../sfx.js';
 import { bedOfDay, bedInfo, mergedFree } from '../timeline.js';
 import { bedAskHtml } from '../bedask.js';
 import { sensedOn } from '../sensed.js';
-
+import { paint } from '../ledger.js';
+import { openEditor } from './editor.js';
+import { dayGuesses, guessedMins, guessAt } from '../guess.js';
+import { fillNow } from './now.js';
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayWord = d => d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : `${DOW[parseD(d).getDay()]} ${fmtDay(d).replace(/^\w+ /, '')}`;
@@ -82,7 +84,6 @@ document.addEventListener('touchend', e => {
   const s = touchScale; touchDist0 = 0; touchScale = 1;
   if (!pinching) stepZoom(s);
 }, { passive: true });
-ACT['fl-zoom'] = el => { S.ui.flZoom = Math.max(0, Math.min(3, zoomI() + +el.dataset.v)); haptic(); commit(); };
 const colorOf = t => timerOf(t.it)?.color || 'var(--accent)';
 // "2h late", "1h 20m late", "25m late".
 const lateW = m => { m = Math.round(m); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`; };
@@ -154,12 +155,14 @@ export function renderRoot() {
     ${timerStrip()}
     ${renderFlowBody(d).replace('<div class="ds"', '<div class="ds root"')}`;
 }
-SCREENS.flow = {
+SECTIONS.flow = {
   title: p => (p?.d && p.d !== today() ? dayName(p.d) : 'Flow'),
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) { return renderFlowBody(p.d || today()); },
 };
-function renderFlowBody(d) {
+// Everything on day d's clock, in order, exactly as Flow draws it: the one list the widget's
+// Today's Timeline is built from too (js/native.js), so the two can never show different plans.
+export function flowList(d) {
   const T = today(), isT = d === T, M = isT ? nowMin() : d < T ? 1e5 : -1, B0 = blocksOf(d), lt = liveTask(), P = isT ? playing() : null;
     const r = peekDay(d);
     const B = { ...B0, ...placed(B0, lt, d) };
@@ -184,14 +187,12 @@ function renderFlowBody(d) {
     const CE = calEvents(d), cev = CE.filter(e => !e.all && !(duty.length && calKind(e) === 'duty')).map(e => ({ cal: e, at: e.at, len: e.len })), allDay = CE.filter(e => e.all);
     const bedI = bedInfo(d);
     let bedM = bedI.bed;
-    // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed open fill free gaps.
+    // PG27 today's lectures/revisions/mistakes: moved (l:pg:) or timed sit at their time; inboxed (ib:pg:) excluded; untimed ones stay off the timeline.
     const pgi = [];
     if (pgTodayRec?.items?.length) {
       const pinnedPg = new Set([...B0.timed, ...B0.open].map(x => x.t.it?.pg).filter(Boolean));
       const pgItemsList = pgTodayRec.items.filter(it => it?.k && it.kind !== 'blk' && !pinnedPg.has(it.k) && !r?.c?.[`x:pg:${it.k}`]);
       const pgTimed = [];
-      let flowLecLeft = flowBlocks.filter(b => b.kind === 'lectures').reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
-      const pgUntimed = [];
       for (const it of pgItemsList) {
         const k = `pg:${it.k}`, movedAt = r?.c?.[`l:${k}`], inInbox = !!r?.c?.[`ib:${k}`];
         if (inInbox || gKeys.has(k)) continue;
@@ -201,44 +202,11 @@ function renderFlowBody(d) {
         } else if (it.at && /^\d{1,2}:\d{2}/.test(it.at)) {
           const at = slot(toMin(it.at));
           if (!pgb.some(y => Math.abs(y.at - at) <= 5 && Math.abs(y.len - est) <= 10)) pgTimed.push({ pgItem: it, at, len: est });
-        } else if (!it.done) {
-          if ((it.kind || 'new') === 'new' && flowLecLeft >= Math.min(15, est * 0.5)) {
-            flowLecLeft = Math.max(0, flowLecLeft - est);
-            continue;
-          }
-          pgUntimed.push({ it, len: Math.max(10, est - Math.min(est, Math.round(+it.got || 0))) });
         }
+        // No time given: it stays unscheduled. It waits in "To fit in today" (the Inbox) and is never
+        // put on the timeline, nor counted in any time left, free time or last-block end.
       }
       pgi.push(...pgTimed);
-      if (pgUntimed.length) {
-        const startCur = isT ? Math.ceil((M + 2) / 5) * 5 : 9 * 60;
-        const busy = [...soloTimed, ...grpItems, ...duty.filter(x => x.st.s !== 'miss' && x.st.s !== 'leave'), ...pgb, ...cev, ...pgTimed]
-          .filter(y => !y.done).map(y => [y.at, y.at + (y.span || y.len)]);
-        const gaps = mergedFree(busy, startCur, bedM).windows.map(([ga, gb]) => [ga, gb]);
-        let overflowAt = Math.max(bedM, ...busy.map(([, bb]) => bb));
-        for (const { it, len } of pgUntimed) {
-          let placedAt = null;
-          for (let gi = 0; gi < gaps.length; gi++) {
-            const [ga, gb] = gaps[gi];
-            if (gb - ga >= len) {
-              placedAt = ga;
-              if (ga + len < gb) gaps[gi] = [ga + len, gb]; else gaps.splice(gi, 1);
-              break;
-            }
-          }
-          if (placedAt == null) {
-            if (gaps.length && gaps[gaps.length - 1][1] === bedM) {
-              const [ga] = gaps.pop();
-              placedAt = ga;
-              overflowAt = Math.max(overflowAt, ga + len);
-            } else {
-              placedAt = overflowAt;
-              overflowAt += len;
-            }
-          }
-          pgi.push({ pgItem: it, at: placedAt, len, auto: 1 });
-        }
-      }
     }
     const timedTasks = new Set(B.timed.map(x => x.t.key));
     const blks = S.blocks.filter(b => dayOf(b.a) === d && b.c !== 'duty' && b.c !== 'sleep' && b.c !== 'screen' && !moment(b.c)?.vault && !(b.task && timedTasks.has(b.task))).map(b => {
@@ -270,7 +238,7 @@ function renderFlowBody(d) {
     // Auto-extend bedM to the latest open/timed block on Flow unless user locked a custom day(d).bed.
     let flowLastEnd = bedI.lastEnd;
     for (const x of L) {
-      if (x.blk || x.done || x.pgItem?.done || x.pgItem && x.auto) continue;
+      if (x.blk || x.done || x.pgItem?.done) continue;
       if (x.duty && (x.st.s === 'miss' || x.st.s === 'leave')) continue;
       if (x.grp && x.grp.items.length && x.grp.doneCount === x.grp.items.length) continue;
       const xe = x.at + (x.span || x.len || 0);
@@ -279,6 +247,10 @@ function renderFlowBody(d) {
     const bedAutoExt = !bedI.override && flowLastEnd != null && flowLastEnd > bedI.base;
     if (bedAutoExt) bedM = Math.max(bedM, flowLastEnd);
 
+    return { T, isT, M, B0, lt, P, r, B, wake, tray, gKeys, grpItems, soloTimed, duty, pgb, cev, allDay, bedI, bedM, L, flowLastEnd, bedAutoExt };
+}
+function renderFlowBody(d) {
+    const { T, isT, M, lt, P, B, wake, tray, duty, allDay, bedI, bedM, L, flowLastEnd, bedAutoExt } = flowList(d);
     // Overlap detection across open/active timed items on day d.
     const ovMeta = x => {
       if (x.blk) return null;
@@ -388,12 +360,14 @@ function renderFlowBody(d) {
       const bedTag = bedAutoExt ? ' · auto (last block)' : bedI.override ? ' · custom' : '';
       out.push(`<button type="button" class="fl-end fl-bed-btn" data-key="fl-end" data-act="fl-bed" data-d="${d}" data-last="${flowLastEnd ?? ''}"><span class="fl-tm num">${hm(bedM % 1440)}</span><i>${ii('moon')}</i><span class="fl-bed-lbl">🌙 Lights out · <b class="num">${hm(bedM % 1440)}</b><small class="faint">${bedTag}</small></span></button>`);
     }
+    setTimeout(bindFlowDrag, 0);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
-    const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, done = B.timed.filter(x => x.done).length + wake.filter(x => x.done).length;
+    // Done: the same count as Today's (and the widget's) header, one rule everywhere.
+    const left = B.timed.filter(x => !x.done && x.at + (x.span || x.len) > M).length + wake.filter(x => !x.done).length, DC = dayCount(d);
     return `${dayStrip(d, L, isT ? M : null)}<div class="bl-nav" data-key="fl-nav">${nav(addDays(d, -1), '‹')}<b>${dayWord(d)}</b>${nav(addDays(d, 1), '›')}${isT ? '<button class="btn sm" data-act="fl-nowgo">Now</button>' : nav(T, 'Today')}</div>
-      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${done} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
+      <p class="fl-sum muted" data-key="fl-sum">${L.length + wake.length ? `${DC.dn}/${DC.n} done · ${plural(left, 'thing')} ahead${SR.length ? ` · <span class="fl-sct">${ii('phone')} ${dur(Math.round(screenMins(d).total))} on screens</span>` : ''}${B.ask && isT ? ` · <button class="link small" data-act="bl-next" data-d="${d}">mark ${B.ask} that passed</button>` : ''}` : ''}</p>
       ${allDay.length ? `<p class="fl-sum small" data-key="fl-allday">${ii('cal')} ${allDay.map(e => `${calKind(e) === 'exam' ? `${ii('note')} ` : ''}<b>${h(e.t)}</b>`).join(' · ')} <span class="faint">all day</span></p>` : ''}
       ${ovBanner}
       ${isT ? bedAskHtml(d) : ''}
@@ -444,7 +418,7 @@ function inboxPill(d, tray) {
     : `<p class="px-empty">Park untimed tasks here or tap Not today on any block.</p>`;
   return `<div class="px-inbox${open ? ' on' : ''}" data-key="fl-inbox">
     <div class="px-ih">
-      <button class="px-ib grow" data-act="fl-inbox" data-d="${d}" aria-expanded="${!!open}"><span class="px-it">📥 Inbox</span><span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
+      <button class="px-ib grow" data-act="fl-inbox" data-d="${d}" aria-expanded="${!!open}"><span class="px-it">📥 To fit in today</span>${n && !past ? `<span class="px-um faint num">${dur(I.reduce((t, x) => t + (x.len || 0), 0))} unscheduled</span>` : ''}<span class="px-cnt num${n ? ' has' : ''}">${n ? n : 'Empty'}</span><span class="px-car">${ICON.chev}</span></button>
       ${!past ? `<button class="px-iadd" data-act="grp-create" data-d="${d}">＋ Group</button>` : ''}
     </div>
     ${open ? body : ''}
@@ -455,10 +429,6 @@ ACT['fl-inbox'] = el => {
   const n = d < today() ? 0 : inboxOf(d).length;
   const cur = S.ui.flInbox === undefined ? n > 0 : !!S.ui.flInbox;
   S.ui.flInbox = !cur; haptic(); app.render();
-};
-ACT['fl-inbox-add'] = el => {
-  const d = el.dataset.d || today();
-  import('../tasks.js').then(m => m.openAdd(d, { keep: 1, d, when: '' }));
 };
 // Floor habits hung off an anchor (after the morning routine, off duty, dinner): waiting, due now, done.
 function ancLine(d) {
@@ -501,7 +471,7 @@ function pgItemRow(d, x, M, ovName = '') {
   return `<div class="fl-i fl-pg ${s === 'done' ? 's-done' : ''}${s === 'now' ? ' fl-cur' : ''}${ovName ? ' is-ov' : ''}" data-key="fl-pgi-${h(it.k)}"${dragAttrs}>
     <button class="fl-tm num" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}" aria-label="Edit time for ${h(it.t || 'Study')}">${hm(a)}<small>${hm(e % 1440)}</small></button>
     <div class="fl-p fl-pv" style="--c:${PGC[it.kind] || '#3b82f6'};height:${pillH(x.len)}px">${it.done ? '<i class="fl-fill" style="height:100%"></i>' : ''}<span>${PGI[it.kind] || '📚'}</span></div>
-    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : x.auto ? ' · unscheduled' : ''}${ovTag} · <span class="faint">PG27</span></small></button></div>
+    <div class="fl-b"><button class="fl-n" data-act="fl-pg-open" data-k="${h(k)}" data-d="${d}" data-at="${a}"><b>${h(it.t || 'Study')}</b><small>${hm(a)}–${hm(e % 1440)} · ${dur(x.len)}${it.s ? ` · ${h(it.s)}` : ''}${it.done ? ' · <span class="v-ok">✓ done</span>' : ''}${x.moved ? ' · moved' : ''}${ovTag} · <span class="faint">PG27</span></small></button></div>
     <div class="fl-ra">${!it.done ? '<span class="fl-drag" role="button" aria-label="Drag to reschedule">⋮⋮</span>' : ''}<a class="fl-ext" href="${pgUrl(it.k)}" aria-label="Open ${h(it.t || 'Study')} in PG27">↗</a></div>
   </div>`;
 }
@@ -537,7 +507,7 @@ function pgSheetView() {
           <button class="btn sm" data-act="fl-pg-nextgap">Next gap</button>
         </div>
       </div>
-      <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>
+      <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to a Focus Set</div></span><span class="faint">›</span></button>
       <button class="row" data-act="fl-pg-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>
       ${!isDone(d, key) ? `<button class="row" data-act="tm-pgmute-k" data-k="${h(it.k)}"><span class="em">🙈</span><span class="grow"><div class="t">Hide until done in PG27</div></span><span class="faint">›</span></button>` : ''}
       <a class="row" href="${pgUrl(it.k)}"><span class="em">↗</span><span class="grow"><div class="t">Open in PG27</div></span><span class="faint">›</span></a>
@@ -768,7 +738,7 @@ ACT['fl-more'] = () => {
       <div class="card flush" style="margin-top:12px">
         <button class="row" data-act="m-unplanned"><span class="em">📝</span><span class="grow"><div class="t">Log something unplanned</div><div class="s">Enter or edit past time</div></span><span class="faint">${ICON.chev}</span></button>
         <button class="row" data-act="fl-map24"><span class="em">🗺️</span><span class="grow"><div class="t">24h Map & gap guesses</div><div class="s">View unmapped gaps and fill your day</div></span><span class="faint">${ICON.chev}</span></button>
-        <button class="row" data-act="fl-med"><span class="em">✏️</span><span class="grow"><div class="t">Manage groups & timers</div></span><span class="faint">${ICON.chev}</span></button>
+        <button class="row" data-act="fl-med"><span class="em">✏️</span><span class="grow"><div class="t">Manage Categories & timers</div></span><span class="faint">${ICON.chev}</span></button>
       </div>`;
   });
 };
@@ -955,31 +925,47 @@ function endDrag(cancel = false) {
   toast(`${cur.name} → ${hm(cur.curAt % 1440)}`, undo);
 }
 let armX = 0, armY = 0;
-document.addEventListener('touchstart', e => {
-  if (e.touches.length !== 1) { endDrag(true); return; }
-  const t = e.touches[0], handle = e.target?.closest?.('.fl-drag'), row = e.target?.closest?.('[data-drag-k]');
-  if (!row) return;
-  armX = t.clientX; armY = t.clientY;
-  if (handle) {
-    e.preventDefault();
-    startDrag(row, armX, armY);
-  } else {
-    clearTimeout(drTimer);
-    drTimer = setTimeout(() => startDrag(row, armX, armY), 250);
-  }
-}, { passive: false });
-document.addEventListener('touchmove', e => {
-  if (e.touches.length !== 1) { endDrag(true); return; }
-  const t = e.touches[0];
+// Touch drag is scoped to the Flow list itself (bound once per list element after each render), never the
+// whole document. touchstart is passive, so scrolling is never held up; the only non-passive listener is
+// touchmove, and it is attached only while a drag is armed (drag handle touched, or a long-press pending)
+// and removed again on touchend/cancel. A long-press is cancelled the moment the finger moves vertically.
+const BOUND = new WeakSet();
+const onDragMove = e => {
+  if (e.touches.length !== 1) { endDrag(true); disarm(); return; }
+  const t = e.touches[0], dx = Math.abs(t.clientX - armX), dy = Math.abs(t.clientY - armY);
   if (DR) {
     e.preventDefault();
     moveDrag(t.clientY);
-  } else if (drTimer && (Math.abs(t.clientY - armY) > 8 || Math.abs(t.clientX - armX) > 8)) {
-    clearTimeout(drTimer); drTimer = null;
+  } else if (drTimer && (dy > 3 || dx > 10)) {
+    clearTimeout(drTimer); drTimer = null; disarm(); // vertical scroll (or a sideways swipe) wins
+  } else if (armHandle && dy > 10) {
+    e.preventDefault();
+    const row = armHandle; armHandle = null; startDrag(row, armX, armY); moveDrag(t.clientY);
   }
-}, { passive: false });
-document.addEventListener('touchend', () => endDrag(false), { passive: true });
-document.addEventListener('touchcancel', () => endDrag(true), { passive: true });
+};
+let armedEl = null, armHandle = null;
+function arm(el) { if (armedEl === el) return; disarm(); armedEl = el; el.addEventListener('touchmove', onDragMove, { passive: false }); }
+function disarm() { if (armedEl) armedEl.removeEventListener('touchmove', onDragMove, { passive: false }); armedEl = null; armHandle = null; }
+function bindFlowDrag() {
+  const listEl = document.querySelector('#view .fl-list');
+  if (!listEl || BOUND.has(listEl)) return;
+  BOUND.add(listEl);
+  listEl.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { endDrag(true); disarm(); return; }
+    const t = e.touches[0], handle = e.target?.closest?.('.fl-drag'), row = e.target?.closest?.('[data-drag-k]');
+    if (!row) return;
+    armX = t.clientX; armY = t.clientY;
+    arm(listEl);
+    if (handle) {
+      armHandle = row; // the drag engages on the first >10px vertical move of the handle
+    } else {
+      clearTimeout(drTimer);
+      drTimer = setTimeout(() => { drTimer = null; startDrag(row, armX, armY); }, 250);
+    }
+  }, { passive: true });
+  listEl.addEventListener('touchend', () => { endDrag(false); disarm(); }, { passive: true });
+  listEl.addEventListener('touchcancel', () => { endDrag(true); disarm(); }, { passive: true });
+}
 // Mouse support for desktop / iPad trackpad drag on the handle.
 document.addEventListener('mousedown', e => {
   const handle = e.target?.closest?.('.fl-drag'), row = handle?.closest?.('[data-drag-k]');
@@ -990,3 +976,159 @@ document.addEventListener('mousedown', e => {
 document.addEventListener('mousemove', e => { if (DR) { e.preventDefault(); moveDrag(e.clientY); } });
 document.addEventListener('mouseup', () => { if (DR) endDrag(false); });
 
+// ── Merged from views/map.js (9.80) ──
+// Map: Duty timer, quick unplanned logging, and the 24-hour timeline. PG27 pre-paints sleep, duty
+// and study (badged PG27), Screen Time fills in from the App automations, groups track the rest.
+
+const SRC = ['', 'PG27', '', 'Screen', 'Watch / iPhone'];
+const MCOL = ['#38bdf8', '#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#a78bfa', '#2dd4bf', '#eab308', '#fb7185', '#22c55e'];
+
+function timeline(L, d) {
+  const isToday = d === clockDay(), sw = s => `<i style="left:${(s.a / 14.4).toFixed(2)}%;width:${((s.b - s.a) / 14.4).toFixed(2)}%;background:${s.cat.color}" class="${s.future ? 'f' : ''}${s.src === 1 ? ' pgs' : ''}"></i>`;
+  const dots = eventsOn(d).filter(e => habit(e.k) || e.k === 'urge_resisted').map(e => `<span class="ev" style="left:${(minOfDay(e.at) / 14.4).toFixed(2)}%;${e.k === 'urge_resisted' ? 'background:var(--accent)' : ''}"></span>`).join('');
+  return `<div class="tl">${L.runs.filter(s => s.cat).map(sw).join('')}${dots}${isToday ? `<b style="left:${(L.upTo / 14.4).toFixed(2)}%"></b>` : ''}</div>
+    <div class="ticks"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>`;
+}
+// The 24-hour bar with its legend (each name opens its screen) and how much is mapped.
+const LEG = { sleep: ['sleep'], inbed: ['sleep'], screen: ['screen'] };
+export function tlCard(d) {
+  const L = paint(d), mapped = L.upTo ? 1 - L.unmapped / L.upTo : 0, used = L.cats.filter(c => L.totals[c.id]);
+  return `<div class="card" data-key="tl" style="margin-top:12px">${timeline(L, d)}
+    <div class="legend">${used.map(c => { const sl = c.id === 'sleep' ? sleepHours(d) : null, to = LEG[c.id] || ['moment', { id: c.id }]; // the night that ended this morning, as Health counts it
+      return `<button ${go(to[0], to[1])}><i style="background:${c.color}"></i>${sl ? "Night's sleep" : h(showName(c))} <b class="num">${sl ? `${sl.checkin ? '~' : ''}${dur(sl.h * 60)}` : dur(L.totals[c.id])}</b></button>`; }).join('')}</div>
+    ${(() => { const M = active('moments'), g = M.filter(m => kindOf(m) === 'good').reduce((a, m) => a + (L.totals[m.id] || 0), 0), sk = M.filter(m => kindOf(m) === 'bad' && m.id !== 'screen'), b = sk.reduce((a, m) => a + (L.totals[m.id] || 0), 0), ov = sk.reduce((a, m) => a + Math.max(0, (L.totals[m.id] || 0) - allowOf(m)), 0);
+      return g || b ? `<button class="hstack small gb-line" data-act="gb" data-key="gb-line" style="margin-top:12px;width:100%;text-align:left"><span class="grow muted">🌱 Good time <b class="num good-t">${dur(g)}</b></span><span class="muted">⏳ Time sinks <b class="num ${ov > 0 ? 'bad-t' : ''}">${dur(b)}</b>${ov > 0 ? ` <small class="bad-t">+${dur(ov)}</small>` : ''}</span></button>` : ''; })()}
+    <div class="hstack small" style="margin-top:14px"><span class="grow muted">Mapped <b class="num" style="color:var(--text)">${Math.round(mapped * 100)}%</b> · PG27 auto <b class="num" style="color:var(--sky)">${dur(L.pgMin)}</b></span><span class="muted">Unmapped <b class="num warn-t">${dur(L.unmapped)}</b></span></div></div>`;
+}
+// Hour by hour: every block of the day, the gaps to name, and the guesses for them.
+export function runsBlock(d) {
+  const L = paint(d), rows = L.runs.filter(s => !s.future && (s.cat || s.b - s.a >= 10)), G = dayGuesses(d);
+  return `${G.length ? `<button class="card tap bundle" data-key="fillday" data-act="g-fill" data-d="${d}"><span class="em">🪄</span><span class="grow"><b>Fill ${dur(guessedMins(G))} from your usual day</b><small>${G.length} ${G.length === 1 ? 'gap' : 'gaps'} below show the guess. Tap a gap to change it.</small></span><span class="btn sm">Fill</span></button>` : ''}
+  <div class="card flush runs" data-key="runs">${rows.length ? rows.map(s => {
+    const len = s.b - s.a, blk = s.src === 2 ? blockAt(d, s.a) : null;
+    if (!s.cat) { const g = G.find(x => x.a < s.b && x.b > s.a); return `<button class="row gap" data-key="g-${s.a}" data-act="m-gap" data-d="${d}" data-a="${s.a}" data-b="${s.b}"><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw"${g ? ` style="background:${g.m.color};opacity:.35"` : ''}></span><span class="grow"><div class="t">${g ? `Probably ${h(g.m.icon)} ${h(showName(g.m))}` : 'Unmapped · tap to name it'}</div>${g ? '<div class="s">From your usual days · tap to confirm or change</div>' : ''}</span><span class="small faint num">${dur(len)}</span></button>`; }
+    return `<button class="row" data-key="r-${s.a}" ${blk ? `data-act="m-block" data-d="${d}" data-id="${blk.id}"` : ''}><span class="tm">${hm(s.a)}<br>${hm(s.b)}</span><span class="sw" style="background:${s.cat.color}"></span>
+      <span class="grow"><div class="t">${h(s.cat.icon)} ${h(showName(s.cat))} ${SRC[s.src] ? `<span class="pill ${s.src === 1 ? 'pg' : ''}">${SRC[s.src]}</span>` : ''}${blk?.g ? '<span class="pill">Filled</span>' : ''}</div>${blk?.note ? `<div class="s">${h(blk.note)}</div>` : ''}</span><span class="small muted num">${dur(len)}</span></button>`;
+  }).join('') : '<div class="empty">Nothing yet. The day fills in as you go.</div>'}</div>
+  ${!pgLinked() ? '<p class="hint" data-key="pgh">Sign in under Settings → Cloud & PG27 to pre-paint Watch sleep, duty and study from PG27.</p>' : `<p class="hint" data-key="pgh">PG27 data as of ${pgCache()?.at ? new Date(pgCache().at).toLocaleString('en-IN', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' }) : '—'}. Striped = from PG27. Edit duty and study in PG27.</p>`}`;
+}
+const blockAt = (d, a) => { const t = dayStart(d) + a * 6e4; return S.blocks.find(b => b.a <= t + 6e4 && (b.b ?? Date.now()) > t); };
+
+SECTIONS.map24 = {
+  title: () => '24h Map & Gaps',
+  action: () => '<button class="link" data-act="m-unplanned">Log</button>',
+  render(p = {}) { const d = p.d || S.ui.mapDay || clockDay(); return `${tlCard(d)}${runsBlock(d)}`; },
+};
+
+/* ---------- actions ---------- */
+ACT['m-duty'] = () => {
+  const was = running(), r = toggleMoment('duty');
+  for (const b of S.blocks) if (b === was || b === r) b.u = Date.now();
+  haptic(1, r ? 'start' : 'stop'); commit();
+  if (r) toast('Duty timer started'); else stoppedToast(was, showName(moment('duty')));
+};
+// Stopped within a minute is usually a mis-tap: say so, and offer to drop it instead of keeping 1 minute.
+function stoppedToast(b, name) {
+  if (Date.now() - b.a < 60000) toast(`${name ? `${name} s` : 'S'}topped within a minute`, () => { removeBlock(b.id); commit(); }, 'Remove');
+  else toast(`${name ? `${name} s` : 'S'}topped · ${dur((b.b - b.a) / 6e4)}`);
+}
+ACT['m-stop'] = () => { const r0 = running(); if (r0?.task && routineOwns(r0.task) && stopRoutine()) { haptic(); return; } const r = stopMoment(Date.now(), { resume: true }); if (r) { r.u = Date.now(); haptic(); commit(); stoppedToast(r); } };
+ACT['m-edit'] = () => openEditor('moments');
+
+// Log something unplanned, fill a gap, or edit/delete an existing entry.
+let B = null;
+const mapToHM = m => `${String(((Math.floor(m / 60) % 24) + 24) % 24).padStart(2, '0')}:${String(((Math.round(m) % 60) + 60) % 60).padStart(2, '0')}`;
+const fromHM = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+function blockSheet() {
+  if (!B) return '';
+  const cats = active('moments').filter(c => B.id ? !['screen'].includes(c.id) : !['screen', 'sleep'].includes(c.id));
+  const curLen = B.b >= B.a ? B.b - B.a : B.b + 1440 - B.a;
+  return `<h3>${B.id ? 'Edit entry' : 'Log something unplanned'}</h3><p class="lead">${B.d === clockDay() ? 'Today' : fmtDay(B.d)}${B.g && !B.id ? ' · picked from your usual day' : ''}</p>
+    ${!B.id && !B.g ? `<div class="seg" style="margin-bottom:12px" data-key="b-mode"><button data-act="b-mode" data-v="past" aria-pressed="${B.mode !== 'now'}">Log past time</button><button data-act="b-mode" data-v="now" aria-pressed="${B.mode === 'now'}">Time it now</button></div>` : ''}
+    <div class="lbl" style="margin-top:0">Group</div>
+    <div class="chips" style="padding:4px 0 12px">${cats.map(c => `<button class="chip${B.c === c.id ? ' on' : ''}" data-act="b-cat" data-id="${c.id}">${h(c.icon)} ${h(showName(c))}</button>`).join('')}<button class="chip${B.newg ? ' on' : ''}" data-act="b-newg">＋ New group</button></div>
+    ${B.newg ? `<div class="card" data-key="b-newg" style="padding:10px 12px;margin:0 0 12px"><div class="lbl" style="margin-top:0">A new Category</div>
+      <div class="hstack" style="gap:8px"><input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="b-gi" value="${h(B.newg.icon)}" aria-label="Icon"><input class="in" data-in="b-gn" value="${h(B.newg.name)}" placeholder="Name, e.g. Errands" aria-label="Group name"></div>
+      <div class="chips flat" style="margin:8px 0">${[['good', 'Good'], ['bad', 'Leisure']].map(([k, l]) => `<button class="chip${B.newg.kind === k ? ' on' : ''}" data-act="b-gk" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="hstack" style="gap:8px"><button class="btn sm primary" data-act="b-gadd">Add group</button><button class="btn sm" data-act="b-newg">Cancel</button></div></div>` : ''}
+    ${B.mode === 'now' ? '' : `${!B.id ? `<div class="chips flat" style="margin:0 0 10px">${[15, 30, 45, 60, 90].map(m => `<button class="chip${curLen === m ? ' on' : ''}" data-act="b-len" data-m="${m}">${dur(m)}</button>`).join('')}</div>` : ''}
+      <div class="edx"><label class="field"><span>From</span><input class="in" type="time" data-in="b-time" data-f="a" value="${mapToHM(B.a)}"></label><label class="field"><span>${B.live ? 'Running till now' : 'To'}</span><input class="in" type="time" data-in="b-time" data-f="b" value="${mapToHM(B.b)}"${B.live ? ' disabled' : ''}></label></div>`}
+    <label class="field"><span>Note (optional)</span><input class="in" data-in="b-note" value="${h(B.note || '')}" placeholder="Barbell: squat 5×5"></label>
+    ${B.mode === 'now' ? `<button class="btn primary block" data-act="b-start" ${B.c ? '' : 'disabled style="opacity:.5"'}>▶ Start timer</button>`
+      : `<button class="btn primary block" data-act="b-save" ${B.c ? '' : 'disabled style="opacity:.5"'}>Save</button>`}
+    ${B.id ? '<button class="btn danger block" style="margin-top:8px" data-act="b-del">Delete entry</button>' : ''}`;
+}
+const clockDay = () => iso(new Date());
+export function openBlockEdit(id, dd = null) {
+  const x = S.blocks.find(b => b.id === id); if (!x) return;
+  const d = dd || dayOf(x.a) || clockDay(), d0 = dayStart(d);
+  B = { id: x.id, d, a: Math.max(0, Math.round((x.a - d0) / 6e4)), b: Math.max(0, Math.round(((x.b ?? Date.now()) - d0) / 6e4)), c: x.c, note: x.note || '', live: x.b == null };
+  openSheet(blockSheet);
+}
+// Unplanned logging starts on today's clock date.
+ACT['m-unplanned'] = () => { const n = minOfDay(Date.now()); B = { d: iso(new Date()), a: Math.max(0, n - 30), b: n, c: null, mode: 'past' }; openSheet(blockSheet); };
+export function openGapLog(d, a, b) {
+  const g = guessAt(d, a, b);
+  B = { d, a: g ? Math.max(a, g.a) : a, b: g ? Math.min(b, g.b) : b, c: g?.c || null, g: g ? 1 : 0 };
+  openSheet(blockSheet);
+}
+ACT['m-gap'] = el => {
+  const d = el.dataset.d || (S.ui.mapDay && S.ui.mapDay <= clockDay() ? S.ui.mapDay : clockDay()), a = +el.dataset.a, b = +el.dataset.b;
+  openGapLog(d, a, b);
+};
+ACT['g-fill'] = el => fillNow(el.dataset.d || today());
+ACT['m-block'] = el => openBlockEdit(el.dataset.id, el.dataset.d || S.ui.mapDay || clockDay());
+ACT['m-note'] = () => { const r = running(); if (!r) return; openBlockEdit(r.id, dayOf(r.a) || iso(new Date())); };
+ACT['b-mode'] = el => { if (!B) return; B.mode = el.dataset.v; haptic(); refreshSheet(); };
+ACT['b-len'] = el => { if (!B) return; const n = minOfDay(Date.now()); B.b = n; B.a = Math.max(0, n - +el.dataset.m); haptic(); refreshSheet(); };
+ACT['b-cat'] = el => { if (!B) return; B.c = el.dataset.id; haptic(); refreshSheet(); };
+ACT['b-newg'] = () => { if (!B) return; B.newg = B.newg ? null : { name: '', icon: '⏱', kind: 'good' }; haptic(); refreshSheet(); if (B.newg) setTimeout(() => document.querySelector('[data-in="b-gn"]')?.focus(), 80); };
+INPUT['b-gn'] = el => { if (B?.newg) B.newg.name = el.value; };
+INPUT['b-gi'] = el => { if (B?.newg) B.newg.icon = el.value; };
+ACT['b-gk'] = el => { if (!B?.newg) return; B.newg.kind = el.dataset.v; haptic(); refreshSheet(); };
+ACT['b-gadd'] = () => {
+  if (!B?.newg) return;
+  const n = String(B.newg.name || '').trim(); if (!n) { toast('Give the group a name'); return; }
+  const same = active('moments').find(m => [m.name, m.alias].some(x => String(x || '').trim().toLowerCase() === n.toLowerCase()));
+  if (same) { B.c = same.id; B.newg = null; toast(`${showName(same)} already exists`); refreshSheet(); return; }
+  const m = { id: `m${uid()}`, name: n, alias: n, icon: String(B.newg.icon || '').trim() || '⏱', color: MCOL[(S.lists.moments || []).length % MCOL.length], kind: B.newg.kind === 'bad' ? 'bad' : 'good' };
+  (S.lists.moments ||= []).push(m); touch('lists'); B.c = m.id; B.newg = null;
+  haptic(); commit(); toast(`New group: ${m.icon} ${n}`); refreshSheet();
+};
+INPUT['b-time'] = el => { if (B && el.value) B[el.dataset.f] = fromHM(el.value); };
+INPUT['b-note'] = el => { if (B) B.note = el.value.slice(0, 140); };
+ACT['b-start'] = () => {
+  if (!B?.c) return;
+  const r = startMoment(B.c); if (r) { if (B.note) r.note = B.note; r.u = Date.now(); }
+  const name = showName(moment(B.c)); B = null; haptic(1, 'start'); commit(); closeSheet(); toast(`${name} started`);
+};
+ACT['b-save'] = () => {
+  if (!B?.c) return;
+  const d0 = dayStart(B.d); let a = d0 + B.a * 6e4, b = d0 + B.b * 6e4; if (b <= a) b += 864e5; // crosses midnight
+  const x = B.id ? S.blocks.find(y => y.id === B.id) : null;
+  const taskKey = x?.task;
+  if (x) { x.c = B.c; x.note = B.note || ''; x.a = a; if (!B.live) x.b = b; x.u = Date.now(); }
+  else S.blocks.push({ id: uid(), c: B.c, a, b, note: B.note || '', u: Date.now() });
+  if (taskKey && !B.live) {
+    const dd = dayOf(a), m = recalcTaskMins(dd, taskKey), r = day(dd);
+    if (m > 0) (r.tm ||= {})[taskKey] = m; else if (r.tm) delete r.tm[taskKey];
+    stampDay(dd);
+  }
+  B = null; haptic(); commit(); closeSheet(); toast('Saved');
+};
+ACT['b-del'] = () => {
+  const x = B?.id ? S.blocks.find(y => y.id === B.id) : null;
+  const copy = x ? { ...x } : null, dd = copy ? dayOf(copy.a) : null, prevTm = copy?.task ? peekDay(dd)?.tm?.[copy.task] : undefined;
+  removeBlock(B.id);
+  if (copy?.task && dd) {
+    const m = recalcTaskMins(dd, copy.task), r = day(dd);
+    if (m > 0) (r.tm ||= {})[copy.task] = m; else if (r.tm) delete r.tm[copy.task];
+    stampDay(dd);
+  }
+  B = null; haptic(); commit(); closeSheet();
+  toast('Entry deleted', copy ? () => {
+    delete S.gone[copy.id]; S.blocks.push(copy); S.blocks.sort((p, q) => p.a - q.a);
+    if (copy.task && dd) { const r = day(dd); if (prevTm === undefined) { if (r.tm) delete r.tm[copy.task]; } else (r.tm ||= {})[copy.task] = prevTm; stampDay(dd); }
+    commit();
+  } : null);
+};

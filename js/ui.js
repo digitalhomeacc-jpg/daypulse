@@ -129,13 +129,26 @@ export const currentSheet = () => current ? { render: current, opts: curOpts } :
 // opts.back ('Settings'): opened from another sheet; it gets a ‹ back button to that sheet.
 // The sheets under this one, each with its way back (a step in from a step in goes back one at a time).
 let backTo = [];
-export function sheetBack() { const b = backTo.pop(); if (b) openSheet(b.render, { ...b.opts, restore: true }); else closeSheet(); }
+export function sheetBack() { const b = backTo.pop(); if (b) openSheet(b.render, { ...b.opts, restore: true, scroll: b.scroll || 0 }); else closeSheet(); }
+// A sheet on top of the open one, in the same panel: the backdrop stays, the one underneath keeps its place
+// (scroll included) and popSheet() returns to it exactly as it was. content: HTML, a render function, or,
+// with opts.opener, a function that opens its own sheet (openX(...)), which then opens as the step in.
+let pushLabel = null;
+export function pushSheet(content, opts = {}) {
+  const back = opts.back || 'Back';
+  if (!current) { if (opts.opener) content(); else openSheet(typeof content === 'string' ? () => content : content, { ...opts, back: undefined }); return; }
+  if (opts.opener) { pushLabel = back; try { content(); } finally { pushLabel = null; } return; }
+  openSheet(typeof content === 'string' ? () => content : content, { ...opts, back });
+}
+export const popSheet = () => sheetBack();
 export function openSheet(render, opts = {}) {
   if (!root) build();
+  if (pushLabel && current && !opts.back && !opts.restore) opts = { ...opts, back: pushLabel };
+  pushLabel = null;
   const was = !!current, prev = current;
   if (opts.restore) { /* going back: the sheet as it was, back button and all */ }
   else if (opts.back && current && current.r0 === render) render = current; // the same sheet again: keep its way back
-  else if (opts.back && current && current !== render) { const r0 = render; backTo.push({ render: current, opts: curOpts }); render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
+  else if (opts.back && current && current !== render) { const r0 = render; backTo.push({ render: current, opts: curOpts, scroll: body.scrollTop }); render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
   else if (!opts.back) backTo = [];
   // Another sheet in its place (not a step in that keeps a way back), or a step back out of one: the
   // one it replaces is closed properly.
@@ -144,18 +157,18 @@ export function openSheet(render, opts = {}) {
   panel.className = `sheet ${opts.cls || ''}`;
   morph(body, render());
   if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => { if (current) root.classList.add('shown'); })); document.documentElement.classList.add('locked'); }
-  else body.scrollTop = 0;
+  else body.scrollTop = opts.restore ? (+opts.scroll || 0) : 0;
   document.dispatchEvent(new Event('dp:sheet'));
 }
 export function refreshSheet() { if (current) morph(body, current()); }
-export function closeSheet() {
+export async function closeSheet() {
   if (!current) return;
   const under = backTo.map(x => x.opts?.onClose).filter(Boolean).reverse(); backTo = []; // the sheets it was opened from close too
   const cb = onClose; current = null; onClose = null;
   // Closing (its 380 ms slide): a tap on it does nothing, so no button acts on a sheet that's gone.
   body.inert = true; root.classList.remove('shown'); document.documentElement.classList.remove('locked');
   document.dispatchEvent(new Event('dp:sheet'));
-  setTimeout(() => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
+  setTimeout(async () => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
   if (cb) cb();
   for (const f of under) if (f !== cb) { try { f(); } catch (e) { console.warn(e); } }
 }
@@ -175,6 +188,36 @@ export const CHECK = '<svg viewBox="0 0 24 24" class="ck"><path d="M5 12.5l4.5 4
 const sv = d => `<svg viewBox="0 0 24 24" class="ic">${d}</svg>`;
 // An icon inline with text (headers, sublines): 1em, sitting on the baseline.
 export const ii = k => (ICON[k] || '').replace('class="ic"', 'class="ic ii"');
+/* ---------- askConfirm / askInput: bottom-sheet stand-ins for the browser's yes/no and text dialogs ---------- */
+// Their own layer, above any open sheet (z-index 120), so the sheet underneath keeps its state.
+let askEl = null;
+function askLayer(html, wire) {
+  return new Promise(resolve => {
+    askEl?.remove();
+    const el = askEl = document.createElement('div'); el.className = 'ask-root';
+    el.innerHTML = `<div class="ask-scrim"></div><section class="ask-sheet" role="dialog" aria-modal="true">${html}</section>`;
+    document.body.append(el);
+    let done = false;
+    const close = v => { if (done) return; done = true; el.classList.remove('on'); setTimeout(() => el.remove(), 260); if (askEl === el) askEl = null; resolve(v); };
+    el.querySelector('.ask-scrim').addEventListener('click', () => close(wire.cancel));
+    el.addEventListener('click', e => { const b = e.target.closest('[data-ask]'); if (b) close(wire.pick(b.dataset.ask, el)); });
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') close(wire.cancel); else if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); close(wire.pick('ok', el)); } });
+    requestAnimationFrame(() => { el.classList.add('on'); el.querySelector('input')?.focus(); el.querySelector('input')?.select?.(); });
+  });
+}
+export function askConfirm(o = {}) {
+  if (typeof o === 'string') o = { title: o };
+  const { title = 'Are you sure?', body = '', confirmLabel = 'Yes', danger = false } = o;
+  return askLayer(`<h3>${esc(title)}</h3>${body ? `<p class="lead">${esc(body)}</p>` : ''}<div class="tk-2"><button class="btn" data-ask="no">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ask="ok">${esc(confirmLabel)}</button></div>`, { cancel: false, pick: v => v === 'ok' });
+}
+export function askInput(o = {}) {
+  if (typeof o === 'string') o = { title: o };
+  const { title = '', label = '', value = '', placeholder = '', type = 'text', confirmLabel = 'OK' } = o;
+  const num = type === 'number';
+  return askLayer(`<h3>${esc(title)}</h3>${label ? `<p class="lead">${esc(label)}</p>` : ''}<input class="in" type="${num ? 'text' : esc(type)}"${num ? ' inputmode="decimal"' : ''} value="${esc(String(value ?? ''))}" placeholder="${esc(placeholder)}" autocomplete="off" enterkeyhint="done" aria-label="${esc(title)}"><div class="tk-2" style="margin-top:12px"><button class="btn" data-ask="no">Cancel</button><button class="btn primary" data-ask="ok">${esc(confirmLabel)}</button></div>`, { cancel: null, pick: (v, el) => v === 'ok' ? el.querySelector('input').value : null });
+}
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
 export const ICON = {
   today: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   map: sv('<path d="M3.5 12h3l2-5 3.5 10 2.5-7 1.5 2h4.5"/>'),

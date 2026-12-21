@@ -6,8 +6,8 @@
 // • Wind-down: a routine before your shutdown time that the player runs step by step. Finishing it
 //   logs the shutdown, so the night is counted without a second tap.
 import { S, h, today, addDays, parseD, plural, hm, uid, touch, day, peekDay, stampDay, active, chk, floorOn, tracked } from '../core.js';
-import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen } from '../ui.js';
-import { SCREENS } from '../nav.js';
+import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen, askConfirm } from '../ui.js';
+import { SECTIONS } from '../nav.js';
 import { ACT, INPUT, CHANGE, commit, later } from '../act.js';
 import { group, row, note, stats, related, sec, card } from './kit.js';
 import { isDone, nextOf, scheduleText, openRepeat } from '../tasks.js';
@@ -87,8 +87,8 @@ ACT['ppl-save'] = () => {
   S.lists.people = old ? people().map(p => p.id === o.id ? o : p) : [...people(), o];
   touch('lists'); closeSheet(); haptic(2); commit(); toast(old ? `Saved: ${o.n}` : `Added ${o.n} · every ${plural(o.every, 'day')}`);
 };
-ACT['ppl-del'] = el => {
-  const x = people().find(p => p.id === el.dataset.id); if (!x || !confirm(`Remove ${x.n}? Past check-ins stay on their days.`)) return;
+ACT['ppl-del'] = async el => {
+  const x = people().find(p => p.id === el.dataset.id); if (!x || !(await askConfirm({ title: `Remove ${x.n}? Past check-ins stay on their days.`, confirmLabel: 'Delete', danger: true }))) return;
   S.lists.people = people().filter(p => p !== x); touch('lists'); closeSheet(); commit(); toast(`Removed ${x.n}`);
 };
 ACT['ppl-log'] = el => {
@@ -97,7 +97,7 @@ ACT['ppl-log'] = el => {
   toast(on ? `${HOW[el.dataset.how]}: ${p.n}${el.dataset.d === today() ? '' : ' (yesterday)'}` : `Cleared: ${p.n}`);
 };
 
-SCREENS.people = {
+SECTIONS.people = {
   title: () => 'People',
   action: () => '<button class="link" data-act="ppl-add">Add</button>',
   render() {
@@ -183,7 +183,7 @@ export function wdEffect(n = 28) {
   return { A, B };
 }
 
-SCREENS.home = {
+SECTIONS.home = {
   title: () => 'Room, laundry & nights',
   render() {
     const rows = CHORES.map(c => {

@@ -1,4 +1,4 @@
-// Structured Pro engine: 1-tap Replan, Inbox → gap slotting, the Energy budget and the Day draft.
+// Structured Pro engine: 1-tap Replan (timed items only), Inbox → tap a gap to give it a time, the Energy budget and the Day draft.
 // Everything here is worked out from what's real (duty, calendar, PG27, your own times) and is
 // shown in a preview first; nothing changes until you tap Apply, and one Undo puts it all back.
 // Private things (the vault, private names) never enter a plan, a preview or the AI prompt.
@@ -36,7 +36,7 @@ const nightShift = d => dutySegs(d).some(([a, b]) => b > 1440 || a >= 18 * 60);
 // Your to-dos that a plan may touch: not the Floor, reps, auto-tracked ones, the vault or anything
 // private; not done, not skipped. Wake-up ones stay with the morning.
 export function pool(d) {
-  const r = peekDay(d), lt = liveTask(), out = [];
+  const r = peekDay(d), lt = liveTask(), out = [], gKeys = new Set((r?.groups || []).flatMap(g => g?.keys || []));
   for (const t of tasksOn(d)) {
     if (!['plan', 'repeat', 'pg'].includes(t.kind) || t.wake) continue;
     if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
@@ -44,11 +44,12 @@ export function pool(d) {
     if (isPriv(t.name) || isDone(d, t.key) || (r?.c?.[`x:${t.key}`] && !r?.c?.[`ib:${t.key}`]) || routineStepCounts(d, t)?.settled) continue;
     const inInbox = !!r?.c?.[`ib:${t.key}`];
     const raw = inInbox ? null : (r?.c?.[`l:${t.key}`] || t.at), at = slot(toMin(raw));
-    const est = Math.max(5, Math.min(240, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
+    const est = Math.max(5, Math.min(600, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
     const run = lt?.key === t.key && lt.d === d;
     const len = Math.max(5, est - Math.round(tookOf(d, t.key) || 0));
     const pg = t.kind === 'pg' || !!t.it.pg;
-    const fixed = inInbox ? '' : (MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '');
+    // In a focus set: it moves only with its set, so Replan and the Day draft keep it where the set has it.
+    const fixed = inInbox ? '' : gKeys.has(t.key) ? 'group' : (MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '');
     out.push({ t, key: t.key, name: t.name, icon: taskIcon(t), at, len, run, pg, pgk: t.kind === 'pg' ? t.pg.k : null, inInbox, star: !!(t.it.star || t.it.pin), fixed, tier: t.it.star || t.it.pin ? 0 : pg ? 1 : 2 });
   }
   return out;
@@ -169,7 +170,8 @@ setDaySlotsHtml(daySlotsHtml);
 /* ---------- 1. Replan ---------- */
 export function buildReplan(d = today()) {
   const M = startOf(d), bed = bedOf(d), P = pool(d), A = anchorsOf(d, M, P), G = gapsOf(A, M, bed);
-  const mov = P.filter(x => !x.fixed && !x.run), rows = [], over = [];
+  // Only what already has a time is re-slotted: something with no time stays unscheduled (in the Inbox).
+  const mov = P.filter(x => !x.fixed && !x.run && x.at != null), rows = [], over = [];
   const keep = mov.filter(x => x.at != null && x.at >= M).sort((p, q) => p.tier - q.tier || p.at - q.at);
   const flow = mov.filter(x => !(x.at != null && x.at >= M));
   // Ahead and still free: it stays where you put it.
@@ -211,7 +213,7 @@ export function energyBudget(d = today()) {
   const capMins = Math.round(free * 0.7 * pct / 100 / 5) * 5;
   const hasIndivLecs = (pgToday(d)?.items || []).some(it => it?.k && (it.kind || 'new') === 'new');
   const pgLeft = pgFlow(d).filter(b => !(hasIndivLecs && b.kind === 'lectures')).reduce((s, b) => s + Math.max(0, Math.round((+b.m || 0) - (+b.got || 0))), 0);
-  const loadMins = P.filter(x => !x.fixed && !(x.at != null && x.at + x.len < from)).reduce((s, x) => s + x.len, 0) + (d >= today() ? pgLeft : 0);
+  const loadMins = P.filter(x => !x.fixed && x.at != null && !(x.at + x.len < from)).reduce((s, x) => s + x.len, 0) + (d >= today() ? pgLeft : 0);
   return { pct, label, capMins, loadMins, why: why.map(x => x[1]), suggestLow: pct <= 70 };
 }
 export const energyText = E => `${E.pct}% · ${E.label}`;
@@ -238,7 +240,8 @@ export function buildDayDraft(d = today()) {
       if (s != null) { rows.push({ ...x, from: at0, to: s }); used += 75; } else over.push({ ...x, chk: false });
     }
   }
-  const fill = P.filter(x => !x.fixed && !x.run && !(x.at != null && x.at >= M)).sort((p, q) => p.tier - q.tier || (p.at ?? 1e4) - (q.at ?? 1e4));
+  // Only timed ones that slipped behind; unscheduled ones are never placed for you.
+  const fill = P.filter(x => !x.fixed && !x.run && x.at != null && x.at < M).sort((p, q) => p.tier - q.tier || (p.at ?? 1e4) - (q.at ?? 1e4));
   for (const x of fill) {
     const s = x.tier === 0 || used + x.len <= E.capMins ? take(G, need(x)) : null;
     if (s == null) over.push({ ...x, chk: false }); else { rows.push({ ...x, from: x.at, to: s }); used += x.len; }
@@ -334,7 +337,7 @@ function later(d, x) {
   const r = day(d), nx = addDays(d, 1); r.c ||= {};
   delete r.c[`ib:${x.key}`];
   if (x.key.startsWith('t:')) { const t = moveTask(d, x.key.slice(2), nx); if (t) { delete t.at; t.when = 'wake'; t.moves = (t.moves || 0) + 1; } }
-  else if (x.pgk) { r.c[`x:${x.key}`] = 1; addTask(nx, x.name, x.len, 'study', { when: 'wake' }); }
+  else if (x.pgk) { r.c[`x:${x.key}`] = 1; addTask(nx, x.name, x.len, 'study', { when: 'wake', pg: x.pgk }); }
   else r.c[`x:${x.key}`] = 1;
 }
 export function applyPlan(R) {
@@ -380,7 +383,7 @@ function slotView() {
     <div class="px-btns" style="margin-bottom:10px">
       ${best ? `<button class="btn primary" data-act="px-slotat" data-at="${best[0]}">⚡ Next free gap (${hm(best[0])})</button>` : ''}
       <label class="btn tpick">🕐 Pick exact time<input type="time" data-ch="px-slot-time" value="${defT}" aria-label="Pick exact time"></label>
-      <button class="btn" data-act="px-slot-grp">📦 Add to group</button>
+      <button class="btn" data-act="px-slot-grp">📦 Add to a Focus Set</button>
     </div>
     <div class="lbl">Free gaps</div>
     ${fit.length ? `<div class="px-gaps">${fit.map(g => `<button class="px-g num" data-act="px-slotat" data-at="${g[0]}">${gapTxt(g)}</button>`).join('')}</div>` : `<p class="hint">No gap ${dayLab(s.d)} is ${dur(need(x))} long${small.length ? `; the biggest is ${dur(Math.max(...small.map(([a, b]) => b - a)))}` : ''}.</p>`}
@@ -433,7 +436,7 @@ ACT['px-gapput'] = el => {
 };
 ACT['px-gaplog'] = () => {
   const g = gapFor; if (!g) return; closeSheet();
-  setTimeout(() => import('./views/map.js').then(m => m.openGapLog(g.d, g.a, g.b)), 60);
+  setTimeout(() => import('./views/flow.js').then(m => m.openGapLog(g.d, g.a, g.b)), 60);
 };
 ACT['px-gapnew'] = () => {
   const g = gapFor; if (!g) return; closeSheet();

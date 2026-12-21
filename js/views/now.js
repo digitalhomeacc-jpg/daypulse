@@ -1,7 +1,7 @@
 // NOW: the one thing to do next, picked from your real data (time, PG27 duty, the Floor, your own
 // danger hours, the last slip), with the reason shown and a button that does it.
-import { stopRoutine, routineOwns, routineProgress, firstStartOf } from '../player.js';
-import { slot, day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay, iso } from '../core.js';
+import { stopRoutine, routineOwns, routineProgress, firstStartOf, chainFrom, playing, startRun, startRoutine } from '../player.js';
+import { slot, day, stampDay, eventsOn, minOfDay, tracked, dayStart, S, P, savePriv, h, today, addDays, active, habit, moment, showName, countOn, floorDone, floorPct, floorOn, missedYesterday, touch, chk, peekDay, water, meals, protein, running, startMoment, stopMoment, removeBlock, screenMins, dur, hm, clock, clamp, plural, addEvent, dayOf, ended, fmtDay, iso, vault, rupee, typicalCost, qty } from '../core.js';
 import { pgDay, sleepHours, sleepSegs, pgLinked, pgLive, pgCache, dutyAttend, internBalance } from '../pg27.js';
 import { paint } from '../ledger.js';
 import { blocksOf } from './blocks.js';
@@ -17,23 +17,19 @@ import { openRecap, recapped, gaps } from '../recap.js';
 import { fx } from '../analysis.js';
 import { nextPlan, startPlan, setsOn, proteinPlan } from '../body.js';
 import { push } from '../nav.js';
-import { supps, suppStreak, shopPlan, measHist } from './build.js';
-import { chainFrom, playing, startRun, startRoutine } from '../player.js';
+import { supps, suppStreak, shopPlan, measHist } from './body.js';
 import { streak as jStreak } from '../journal.js';
-import { askTrigger, openTagger } from './tag.js';
+import { askTrigger, openTagger, quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './deep.js';
 import { setup, persist, needsCoreUpdate, CORE_AT } from '../install.js';
 import { openSetup } from './setup.js';
 import { dutyMoves, callFilter } from './duty.js';
-import { neetMoves } from './neet.js';
-import { driveMoves } from './drive.js';
+import { neetMoves } from './control.js';
+import { driveMoves } from './rules.js';
 import { lifeMoves } from './life.js';
-import { polishMoves } from './polish.js';
-import { quitMoves, planText, runWinPlan, openWinPlan, reasonFor, pace } from './quit.js';
+import { polishMoves } from './settings.js';
 import { easyDay, smallOf, anchorOf, anchorMet } from '../floorx.js';
 import { confetti } from '../motion.js';
-import { vault, rupee, typicalCost, qty } from '../core.js';
 import { overrun, dayGuesses, guessedMins, guessLine, fillDay, usualNow, tagGuess, gradReady, graduate } from '../guess.js';
-
 const REG = new Map();
 const SGh = () => +S.settings.sleepGoal || 7.5;
 const tickFloor = id => ACT.floor?.({ dataset: { id } });

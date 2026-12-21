@@ -1,7 +1,7 @@
 // Day templates and copying a plan: "Duty day", "Off day", "Gym + study"; save any day's one-off
 // tasks as a template, put a template on any day, or copy yesterday's plan in one tap.
 import { S, h, today, addDays, fmtDay, peekDay, uid, touch, dur, plural, day, stampDay } from './core.js';
-import { openSheet, closeSheet, refreshSheet, haptic, toast } from './ui.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, pushSheet } from './ui.js';
 import { ACT, CHANGE, INPUT, commit } from './act.js';
 import { addTask } from './tasks.js';
 
@@ -43,7 +43,7 @@ function view() {
 }
 INPUT['tpl-name'] = el => { if (T) T.name = el.value; };
 ACT['tpl-nm'] = el => { if (!T) return; T.name = el.dataset.v; refreshSheet(); };
-ACT['tpl-open'] = el => { const d = el.dataset.d || today(); closeSheet(); setTimeout(() => openTemplates(d), 280); };
+ACT['tpl-open'] = el => { const d = el.dataset.d || today(); pushSheet(() => openTemplates(d), { opener: true, back: 'Back' }); };
 ACT['tpl-copy'] = el => { if (!T) return; const d = T.d; closeSheet(); copyPlan(el.dataset.f, d); };
 ACT['tk-copy'] = el => copyPlan(el.dataset.f || addDays(today(), -1), el.dataset.d || today());
 ACT['tpl-save'] = () => {

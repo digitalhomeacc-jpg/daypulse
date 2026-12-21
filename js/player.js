@@ -6,6 +6,7 @@
 // • Starting marks the schedule: a step with a time is on time (within 10 min) or late by how much.
 // • Closing the player keeps it running: a bar above the tabs shows the step, time left and Next.
 // Kept on the day (day.play), so it survives closing the app; synced like the rest of the day.
+import { onTick } from './tick.js';
 import { slot, S, h, today, addDays, dur, peekDay, day, stampDay, active, minOfDay, minIn, hm, uid, touch, floorDone, nowMin, dayOf, running, removeBlock } from './core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, CHECK, sheetOpen } from './ui.js';
 import { ACT, commit, later } from './act.js';
@@ -83,7 +84,7 @@ const stepDone = (d, x) => {
 };
 const stepSkipped = (d, x) => !!x.g && !stepDone(d, x) && !!peekDay(d)?.c?.[stepSkip(x)];
 // For the Floor card's routine chips: the same answer the widgets and the player give.
-export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || null, n: s.n });
+export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || null, ref: s.ref || null, n: s.n });
 export const routineStepSkipped = (d, t, s) => isRoutineStepSkipped(d, t.key, s);
 // How far a routine is on day d: { done, skipped, left, total, partial, partialSettled, allSkipped,
 // settled, steps } or null when t isn't a routine. Same truth for Today, Flow, Block Sheet & widgets.
@@ -276,16 +277,25 @@ export function startGroup(d, group, quiet = false) {
     else steps.push({ n: it.name, icon: it.icon || '•', min: Math.max(1, Math.round(+it.len || 15)), k: it.key });
     if (restMin > 0 && idx < openItems.length - 1) steps.push({ n: 'Breathing rest', icon: '🌬', min: restMin, rest: 1 });
   });
-  const P = { id: uid(), name: group.name || 'Focus set', icon: '📦', src: `grp:${group.id}`, steps };
+  const P = { id: uid(), name: group.name || 'Focus Set', icon: '📦', src: `grp:${group.id}`, steps };
   if (!begin(d, P)) return null;
   haptic(2); commit(); if (!quiet) open(); return P;
 }
 runner.run = startRun;
 runner.stop = () => stopRoutine();
 // A start by mistake: the player lets go of it without a trace (no plays entry, nothing ticked).
-runner.drop = () => { const d = playDay(), P = playing(); if (!P) return null; const copy = { ...P, steps: P.steps.slice() }; delete day(d).play; stampDay(d); closeIt(); return copy; };
+runner.drop = () => {
+  const d = playDay(), P = playing(); if (!P) return null; const copy = { ...P, steps: P.steps.slice() };
+  delete day(d).play; stampDay(d);
+  // Its step's timer goes too, as if it never ran (cancelTask finds no play left to touch).
+  const lt = liveTask(); if (lt && copy.steps.some(x => keyOf(x) === lt.key)) cancelTask(lt.key);
+  closeIt(); return copy;
+};
 runner.info = () => { const P = playing(); return P ? { name: P.name, src: P.src, i: P.i, n: P.steps.length, more: nextOpen(playDay(), P, P.i) >= 0, step: P.steps[P.i]?.n || '', stepKey: keyOf(P.steps[P.i]) } : null; };
 runner.open = () => open();
+runner.owns = key => routineOwns(key);
+// Pause the routine without touching the timer that's starting (startTask runs it).
+runner.pausePlay = () => { const d = playDay(), P = playing(); if (!P || P.p) return; P.e = secsOf(P); P.p = 1; const lt = liveTask(); if (lt && P.steps.some(x => keyOf(x) === lt.key)) stopTask(false); stampDay(d); };
 runner.skipStep = () => {
   const d = playDay(), P = playing(); if (!P) return;
   const x = P.steps[P.i], k = keyOf(x), lt = liveTask(), r = running();
@@ -297,7 +307,13 @@ runner.skipStep = () => {
   P.i = j; P.a = Date.now(); P.e = 0; delete P.p; delete P.rang;
   runStep(d, P); stampDay(d); haptic(); commit();
 };
-runner.cancel = key => { const d = playDay(), P = playing(); if (!P || !P.steps.some(x => keyOf(x) === key)) return; delete day(d).play; stampDay(d); closeIt(); };
+runner.cancel = key => {
+  const d = playDay(), P = playing(); if (!P || !P.steps.some(x => keyOf(x) === key)) return;
+  delete day(d).play; stampDay(d);
+  // Any other step's block still running (a step timer left behind) goes without a trace too.
+  const r = running(); if (r && r.task && r.task !== key && P.steps.some(x => keyOf(x) === r.task)) removeBlock(r.id);
+  closeIt();
+};
 
 /* ---------- moving through it ---------- */
 function finishStep(d, P, st) {
@@ -333,6 +349,7 @@ function back() {
   if (x.f && floorOk(d, x.f) && (!x.g || floorOwner(d, x.f) === x.g)) setDone(d, `f:${x.f}`, false);
   delete x.ok;
   if (x.k && isDone(d, x.k)) setDone(d, x.k, false);
+  if (x.tid && isDone(d, x.tid)) setDone(d, x.tid, false);
   if (P.log) delete P.log[i];
   const cur = keyOf(P.steps[P.i]); if (x.k && cur !== x.k) { const lt = liveTask(); if (lt?.key === cur) stopTask(false); }
   P.i = i; P.a = Date.now(); P.e = 0; delete P.p; delete P.rang; runStep(d, P); stampDay(d); haptic(); commit(); refreshSheet();
@@ -344,6 +361,13 @@ function pause() {
   stampDay(d); haptic(); commit(); refreshSheet();
 }
 export const pauseRoutine = () => pause();
+// The routine's steps for the Cockpit: done, skipped, the one now.
+export function playRows() {
+  const P = playing(); if (!P) return null; const d = playDay();
+  return { P, hasNext: nextOpen(d, P, P.i) >= 0, rows: P.steps.map((y, i) => { const dn = stepDone(d, y); return { n: y.n, icon: y.icon, min: y.min, done: dn, skip: !dn && (P.log?.[i]?.st === 'skip' || stepSkipped(d, y)), cur: i === P.i }; }) };
+}
+export const backRoutine = () => back();
+export const endRoutine = () => { const P = playing(); if (P) end(playDay(), P, false); };
 export const advanceRoutine = (st = 'done') => next(st);
 let fin = null; // the summary after the last step
 // Other parts can add to the summary when a routine is finished: { msg, night } (night: no "Next").
@@ -359,13 +383,14 @@ function end(d, P, done) {
   stampDay(d); commit();
   if (!done) { closeIt(); toast(`Stopped · ${n} of ${P.steps.length} done`); return; }
   fin = { P, n, mins, plan, ...more };
-  haptic(2); confetti();
+  runner.ckPaint?.(); haptic(2); confetti();
   if (sheetOpen()) refreshSheet(); else open();
 }
-const closeIt = () => { if (sheetOpen() && document.querySelector('.sheet.play')) closeSheet(); };
+const closeIt = () => { if (sheetOpen() && document.querySelector('.sheet.play')) closeSheet(); runner.ckPaint?.(); };
 
 /* ---------- the screen ---------- */
-export const open = () => { if (!playing() && !fin) return; openSheet(view, { cls: 'focus play', onClose: () => { fin = null; setTimeout(() => paintBar(), 0); } }); paintBar(); };
+// A playing routine shows in the one timer overlay (the Cockpit); the summary after it is a sheet.
+export const open = () => { if (!playing() && !fin) return; if (!fin && runner.cockpit?.()) return; openSheet(view, { cls: 'focus play', onClose: () => { fin = null; setTimeout(() => paintBar(), 0); } }); paintBar(); };
 function state() {
   const P = playing(); if (!P) return null; const d = playDay(), x = P.steps[P.i]; if (!x) return null;
   const s = secsOf(P), goal = x.min * 60, k = keyOf(x), lt = liveTask(), on = !P.p && lt?.key === k;
@@ -410,21 +435,14 @@ export function playBarState() { const st = state(); if (!st) return null; retur
 let iv = 0;
 function tick() {
   const st = state();
-  if (!st) { if (!fin && sheetOpen() && document.querySelector('.sheet.play .pl:not(.fin)')) closeSheet(); paintBar(); return; }
-  const el = document.querySelector('.sheet.play');
-  if (el) {
-    const t = el.querySelector('[data-pl-t]'), r = el.querySelector('[data-pl-r]'), s = el.querySelector('[data-pl-s]'), ring = el.querySelector('[data-pl-ring]');
-    if (t) t.textContent = st.over ? `+${clock(st.s - st.goal)}` : clock(st.goal - st.s);
-    if (r) r.style.strokeDashoffset = (C * (1 - st.frac)).toFixed(1);
-    if (s) s.textContent = st.P.p ? 'Paused' : st.over ? (st.x.rest ? 'Rest complete · Next when ready' : `${st.x.min} min is up · Next when done`) : st.x.rest ? 'Breathe slowly · let your mind reset' : `of ${st.x.min} min`;
-    if (ring) ring.classList.toggle('over', st.over);
-    if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(st.x.rest ? 'urgeBreath' : 2); ding(); playSfx('gong'); }
-  }
+  if (!st) { paintBar(); return; }
+  // The step's minutes are up: one bell (the Cockpit shows the clock going over).
+  if (st.over && !st.P.rang && !st.P.p) { st.P.rang = 1; haptic(st.x.rest ? 'urgeBreath' : 2); ding(); playSfx('gong'); }
   paintBar();
 }
 // The unified persistent Live Pill renders whatever is active across all tabs.
 export function paintBar() { barHook.paint?.(); }
-setInterval(() => { if (document.visibilityState === 'visible' && playing()) tick(); }, 1000);
+onTick(() => { if (playing()) tick(); });
 
 ACT['pl-start'] = el => startRoutine(el.dataset.k);
 ACT['pl-run'] = el => startRun(el.dataset.k || null);

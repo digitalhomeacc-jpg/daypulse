@@ -104,6 +104,13 @@ export async function ingestPg27State(st, stamp, src = 'cloud') {
   const rt = await runtimes();
   C = { ...(C || {}), v: PGV, at: Date.now(), stamp, src, days: build(st, rt), live: liveOf(st), away: awayOf(st), today: st.digest?.d ? st.digest : C?.today || null };
   store();
+  clearDoneMutes();
+}
+// A muted item PG27 now reports done: its mute has done its job. Run on new PG27 data, not on reads.
+function clearDoneMutes() {
+  const M = S.settings?.pgMuted; if (!M || !Object.keys(M).length) return;
+  const T = C?.today, all = [...(T?.items || []), ...Object.values(T?.byDay || {}).flatMap(b => b?.items || [])];
+  for (const x of all) if (x?.k && x.done && M[x.k]) unmutePg(x.k);
 }
 // Duty balance from PG27 (matches PG27 v109): allowed leaves (before + since tracking began)
 // count as present up to the leave limit; leaves past the limit and any unapproved missed days
@@ -178,7 +185,7 @@ function unmuted(g) {
   const M = S.settings?.pgMuted; if (!g || !M || !Object.keys(M).length || !g.items) return g;
   const items = g.items.filter(x => {
     if (!x?.k || !M[x.k]) return true;
-    if (x.done) { unmutePg(x.k); return true; } // PG27 says it's done: the mute has done its job
+    if (x.done) return true; // PG27 says it's done: shown again (the mute itself is cleared when PG27's data comes in, never on a read)
     return false;
   });
   return items.length === g.items.length ? g : { ...g, items };
@@ -246,6 +253,10 @@ export async function ingestNewer() {
 // Signed out: Safari shares storage with PG27 on this origin, so read its local copy.
 export async function ingestLocal() {
   const raw = read('pg27.v1');
+  // Never someone else's study: when DayPulse and PG27 are both signed in, it must be the same account.
+  // (DayPulse signed out uses PG27's account; PG27 signed out is this phone's own local copy.)
+  const pu = read('pg27.auth')?.uid, du = read('daypulse.auth')?.uid;
+  if (pu && du && pu !== du) return false;
   if (!raw || (C?.src === 'cloud' && C?.v === PGV && Date.now() - C.at < 864e5)) return false;
   await ingestPg27State(raw, null, 'local');
   return true;
@@ -328,7 +339,15 @@ export function shortcutCheck() {
 // Until when the hours after midnight still belong to day y: the end of a PG27 shift that began on
 // y and ran past midnight (cut short if you left the hospital), or of a Duty timer that was on at
 // midnight. Never more than 16 hours into the next day. Worked out once per second per day.
-let carry = new Map(), cC = -1, cN = -1, cA = -1, cB = -1;
+let carry = new Map(), cC = -1, cN = -1, cA = -1;
+let sigRef = null, sigVal = 0, sigFresh = false;
+function blocksSig(B) {
+  if (sigFresh && sigRef === B) return sigVal;
+  let x = B.length | 0;
+  for (const k of B) { x = (Math.imul(x, 31) + ((k.a / 1000) | 0)) | 0; x = (Math.imul(x, 31) + (k.b == null ? -7 : (k.b / 1000) | 0)) | 0; const cs = k.c || ''; for (let i = 0; i < cs.length; i++) x = (Math.imul(x, 31) + cs.charCodeAt(i)) | 0; }
+  sigRef = B; sigVal = x; sigFresh = true; queueMicrotask(() => { sigFresh = false; });
+  return x;
+}
 function untilOf(y) {
   const mid = dayStart(addDays(y, 1)), cap = mid + 16 * 36e5;
   let end = 0;
@@ -362,8 +381,9 @@ function awakeUntil(y) {
 }
 dayHooks.until = y => {
   // Worked out again whenever a timer starts or stops, PG27 syncs, or you leave the hospital.
-  const B = S.blocks || [], l = B[B.length - 1], c = C?.at || 0, a = l?.a || 0, b = l ? l.b ?? -2 : -3;
-  if (c !== cC || B.length !== cN || a !== cA || b !== cB) { cC = c; cN = B.length; cA = a; cB = b; carry = new Map(); dayHooks.ver++; }
+  // Keyed on every block (an edit to any one, not only the last, can move a night's end), hashed once per turn.
+  const B = S.blocks || [], c = C?.at || 0, a = blocksSig(B);
+  if (c !== cC || B.length !== cN || a !== cA) { cC = c; cN = B.length; cA = a; carry = new Map(); dayHooks.ver++; }
   const aw = S.days?.[y]?.away?.at || 0;
   let v = carry.get(y);
   if (!v || v.aw !== aw || (v.u && v.live && v.u < Date.now() + 6e4)) { v = { u: Math.max(untilOf(y), awakeUntil(y)), aw, live: B.some(x => x.c === 'duty' && x.b == null) }; carry.set(y, v); }

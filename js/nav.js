@@ -6,12 +6,56 @@ import { ACT, app } from './act.js';
 import { ICON, haptic, sheetOpen, currentSheet, closeSheet, openSheet } from './ui.js';
 import { swipe } from './motion.js';
 
-export const SCREENS = {}; // id → { title(p), render(p), action?(p) }
+export const SCREENS = {}; // the 24 routes (js/hubs.js): id → { title(p), render(p), action?(p) }
+export const SECTIONS = {}; // what each hub can show, by its old screen id (views register these)
+// Every retired screen id → its hub (and the section it opens), so widgets, notifications, Swift
+// deep links (doctorme://dp#s/ready), saved back stacks and history never land nowhere.
+// [hub, defaults] opens that hub; { tab, dd } opens a collapsible section on a tab's first page.
+export const SCREEN_ALIAS = {
+  pday: ['day', { sec: 'pday' }], blocks: ['day', { sec: 'blocks' }],
+  plan: ['flow', { sec: 'plan' }],
+  ptimer: ['task', { sec: 'ptimer' }],
+  ready: ['sleep', { sec: 'ready' }], nights: ['sleep', { sec: 'nights' }], ideal: ['sleep', { sec: 'ideal' }],
+  metric: ['metrics', { sec: 'metric' }],
+  water: ['fuel', { sec: 'water' }], shop: ['fuel', { sec: 'shop' }],
+  lift: ['gym', { sec: 'lift' }],
+  hday: ['watch', { sec: 'hday' }], hwhen: ['watch', { sec: 'hwhen' }], htrig: ['watch', { sec: 'htrig' }], heff: ['watch', { sec: 'heff' }],
+  hgaps: ['watch', { sec: 'hgaps' }], hprog: ['watch', { sec: 'hprog' }], hreduce: ['watch', { sec: 'hreduce' }], hcal: ['watch', { sec: 'hcal' }],
+  logs: ['watch', { sec: 'logs' }], quitplan: ['watch', { sec: 'quitplan' }], quitinfo: ['watch', { sec: 'quitinfo' }], habit: ['watch', {}],
+  rot: ['sa-duty', { sec: 'rot' }],
+  ifs: ['rules', { sec: 'ifs' }], playbooks: ['rules', { sec: 'playbooks' }],
+  self: ['insights', { sec: 'self' }], 'sa-day': ['insights', { sec: 'sa-day' }], 'sa-score': ['insights', { sec: 'sa-score' }],
+  'sa-best': ['insights', { sec: 'sa-best' }], 'sa-why': ['insights', { sec: 'sa-why' }], 'sa-reason': ['insights', { sec: 'sa-reason' }],
+  'sa-trend': ['insights', { sec: 'sa-trend' }], consistency: ['insights', { sec: 'consistency' }], hours: ['insights', { sec: 'hours' }],
+  year: ['insights', { sec: 'year' }], pattern: ['insights', { sec: 'pattern' }], moment: ['insights', { sec: 'moment' }],
+  calendar: ['insights', { sec: 'calendar' }], week: ['insights', { sec: 'week' }], ach: ['insights', { sec: 'ach' }], fscore: ['insights', { sec: 'fscore' }],
+  danger: ['patterns', { sec: 'danger' }], triggers: ['patterns', { sec: 'triggers' }], hour: ['patterns', { sec: 'hour' }],
+  trigger: ['patterns', { sec: 'trigger' }], factor: ['patterns', { sec: 'factor' }], fday: ['patterns', { sec: 'fday' }],
+  jstats: ['journal', { sec: 'jstats' }], jtheme: ['journal', { sec: 'jtheme' }],
+  'sa-q': ['jday', { sec: 'sa-q' }],
+  people: ['life', { sec: 'people' }], home: ['life', { sec: 'home' }],
+  floor: { tab: 'control', ui: { ctlSeg: 'build' }, dd: 'ctl:floor' }, reps: { tab: 'control', ui: { ctlSeg: 'build' }, dd: 'ctl:reps' },
+  gb: { tab: 'control', ui: { ctlSeg: 'balance' }, dd: 'ctl:gb' }, money: { tab: 'control', ui: { ctlSeg: 'break' }, dd: 'ctl:money' },
+};
+// Where an id really goes: { id, p } for a route, { tab, dd } for a tab section, or { id } unchanged.
+// The alias's section wins over a stale `sec` in p (a link built from another section's params).
+export function resolve(id, p = {}) {
+  let r = { id, p: { ...(p || {}) } };
+  for (let i = 0; i < 3 && !SCREENS[r.id] && SCREEN_ALIAS[r.id]; i++) {
+    const a = SCREEN_ALIAS[r.id];
+    if (!Array.isArray(a)) return { ...a, p: r.p };
+    const { sec, ...q } = r.p; r = { id: a[0], p: { ...q, ...a[1] } };
+  }
+  return r;
+}
+export const routeOk = id => !!(SCREENS[id] || SCREEN_ALIAS[id]);
 export const TAB_TITLE = { today: 'Today', flow: 'Flow', control: 'Control', health: 'Body', map: 'Flow', insights: 'Body' };
 export const TAB_ALIAS = { map: 'flow', insights: 'health' };
 export const canonTab = t => TAB_ALIAS[t] || t;
 const KEY = 'dp.nav';
 let stacks = (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+// A back stack saved before 9.80 still holds old ids: each becomes its hub section, so no page drops out.
+for (const k in stacks) if (Array.isArray(stacks[k])) stacks[k] = stacks[k].map(e => { const r = e && resolve(e.id, e.p); return r && !r.tab ? { id: r.id, p: r.p } : null; }).filter(Boolean);
 const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify(stacks)); } catch { /* private mode */ } };
 export const stack = (tab = S.ui.tab) => { const k = canonTab(tab); return stacks[k] || (stacks[k] = []); };
 export const current = (tab = S.ui.tab) => { const s = stack(canonTab(tab)).filter(x => SCREENS[x.id]); return s[s.length - 1] || null; };
@@ -31,7 +75,18 @@ function reopen(e) {
   const sh = e && under.get(e); if (!sh) return;
   setTimeout(() => { if (!sheetOpen()) openSheet(sh.render, sh.opts); }, 60);
 }
+// A { tab, dd } alias: that tab's first page, with the section open and in view.
+let openDD = () => {};
+export const setOpenDD = f => { openDD = f; };
+function toSection(r) {
+  const k = canonTab(r.tab); closeSheet(); if (stack(k).length) { stack(k).length = 0; persist(); }
+  if (r.ui) Object.assign(S.ui, r.ui);
+  openDD(r.dd); if (canonTab(S.ui.tab) !== k) app.go(k); else app.render();
+  setTimeout(() => document.querySelector(`[data-dd-k="${r.dd}"]`)?.scrollIntoView({ block: 'start' }), 160); // after the tab change has drawn
+}
 export function push(id, p = {}) {
+  const r = resolve(id, p); if (r.tab) return toSection(r);
+  id = r.id; p = r.p;
   if (!SCREENS[id]) return;
   const cur = current(), sh = currentSheet();
   if (cur && cur.id === id && JSON.stringify(cur.p) === JSON.stringify(p)) { if (sh) closeSheet(); return; }
@@ -43,6 +98,8 @@ export function push(id, p = {}) {
 }
 // Swap the top screen for another (the next day, the next month) without a push.
 export function replace(id, p = {}) {
+  const r = resolve(id, p); if (r.tab) return toSection(r);
+  id = r.id; p = r.p;
   if (!SCREENS[id]) return;
   const s = stack(); if (!s.length) return push(id, p);
   const e = { id, p }, was = s[s.length - 1]; if (under.has(was)) under.set(e, under.get(was));

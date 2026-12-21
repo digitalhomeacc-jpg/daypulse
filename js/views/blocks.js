@@ -3,20 +3,20 @@
 // right shows when the timers really ran, and a red line is now. Tap a block to control everything
 // for it in one sheet: start/pause, steps, sessions, schedule & verdict.
 import { slot, S, h, today, addDays, dayOf, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin, dayStart, removeBlock, uid, moment, running, iso } from '../core.js';
-import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, CHECK } from '../ui.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, CHECK, pushSheet } from '../ui.js';
 import { playSfx } from '../sfx.js';
-import { SCREENS, replace } from '../nav.js';
+import { SECTIONS, replace } from '../nav.js';
 import { ACT, CHANGE, INPUT, commit, app, later } from '../act.js';
 import { card, sec, stats, note, related, bars, days, pct } from './kit.js';
 import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, stopTask, laterTo, liveTask, taskBy, runner, addTask, dropTask, timerOf, recalcTaskMins, stepSkipKey, impactBarHtml } from '../tasks.js';
-// A timer that started by itself at the block's time isn't proof you started: it counts once you
-// confirm it (or tick the task).
 import { dayPlan } from '../pva.js';
 import { pgDay, dutyAttend } from '../pg27.js';
-import { openBlockEdit } from './map.js';
+import { openBlockEdit } from './flow.js';
 import { routineOwns, routineProgress, startRoutine, startRoutineStep, startRun, playing, pauseRoutine, advanceRoutine, toggleRoutineStep, toggleRoutineStepSkip } from '../player.js';
 import { openCockpit } from '../cockpit.js';
 import { freeGaps, daySlotsHtml } from '../replan.js';
+// A timer that started by itself at the block's time isn't proof you started: it counts once you
+// confirm it (or tick the task).
 
 const PX = 1.15; // pixels a minute: an hour is 69 px
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -100,7 +100,7 @@ function lanes(L) {
 }
 
 let jump = false;
-SCREENS.blocks = {
+SECTIONS.blocks = {
   title: () => 'Time blocks',
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) {
@@ -266,11 +266,11 @@ function sheet() {
   const schedHtml = `<div class="lbl bl-lbl"><span>Schedule</span></div><div class="card flush tm-list" data-key="bl-acts">
     <div class="row bl-sched" data-key="bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">${x.at != null ? `Starts ${hm(x.at)}` : 'No time set'}</div></span>
       <div class="bl-sched-b">${x.at != null ? `<button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button>` : ''}<label class="btn sm tpick">Pick<input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label></div></div>
-    ${!done && d >= T ? `<button class="row" data-act="grp-add-for" data-k="${h(k)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>` : ''}
+    ${!done && d >= T ? `<button class="row" data-act="grp-add-for" data-k="${h(k)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to a Focus Set</div></span><span class="faint">›</span></button>` : ''}
     ${x.at != null && !done && d >= T ? '<button class="row" data-act="bl-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>' : ''}
     ${t.kind === 'plan' && !done ? '<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Move to tomorrow</div></span><span class="faint">›</span></button>' : ''}
     ${!hasSkipInStatus && t.kind === 'repeat' && d === T && !done && !prog?.settled ? '<button class="row" data-act="bl-skip-today"><span class="em">⏭</span><span class="grow"><div class="t">Skip today</div></span><span class="faint">›</span></button>' : ''}
-    <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Edit task / repeat settings</div></span><span class="faint">›</span></button>
+    <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Item settings</div></span><span class="faint">›</span></button>
   </div>${d >= T ? `<details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, Math.max(10, x.est || 30), 'bl-slot', k)}</details>` : ''}`;
 
   return `${headerHtml}${primHtml}${impactBarHtml(d, t)}${stepsHtml}${statusHtml}${sessionsHtml}${schedHtml}`;
@@ -308,12 +308,6 @@ function mark(v, late = null) {
 ACT['bl-open'] = el => openBlock(el.dataset.d || today(), el.dataset.k);
 ACT['bl-place'] = el => openBlock(el.dataset.d || today(), el.dataset.k);
 ACT['bl-cockpit'] = () => { closeSheet(); later('Cockpit', () => openCockpit(), 220); };
-ACT['bl-cockpit-start'] = () => {
-  const c = cur(); if (!c) return;
-  if (c.x.t.kind === 'repeat' && (c.x.t.it.steps?.length || c.x.t.it.items?.length)) startRoutine(c.key, true);
-  else startRun(c.key, { quiet: true });
-  closeSheet(); later('Cockpit', () => openCockpit(), 220);
-};
 ACT['bl-pause'] = () => { stopTask(false); haptic(); commit(); refreshSheet(); };
 ACT['bl-pl-pause'] = () => pauseRoutine();
 ACT['bl-finish'] = () => {
@@ -500,17 +494,6 @@ ACT['bl-slot'] = el => {
   playSfx('tick'); haptic(2); commit(); refreshSheet();
   toast(`${c.x.t.name} · ${hm(hhmm(el.dataset.v))}`, undo);
 };
-ACT['bl-shift'] = el => {
-  const c = cur(); if (!c || c.x.at == null) return;
-  const dir = +el.dataset.v, len = Math.max(10, c.x.est || 30);
-  import('../groups.js').then(m => {
-    const toM = m.shiftTimeRelative(c.d, c.key, dir, c.x.at, len);
-    const to = toHM(toM % 1440);
-    const undo = movePlannedTime(c, to);
-    playSfx('tick'); haptic(); commit(); refreshSheet();
-    toast(`${c.x.t.name} · ${hm(toM % 1440)}`, undo);
-  });
-};
 ACT['bl-inbox'] = () => {
   const c = cur(); if (!c) return;
   const { d, x, key } = c, r = day(d);
@@ -528,17 +511,6 @@ ACT['bl-inbox'] = () => {
     stampDay(d); commit();
   });
 };
-ACT['bl-nextgap'] = () => {
-  const c = cur(); if (!c) return;
-  const { d, x } = c;
-  const len = Math.max(10, x.est || 15);
-  const gaps = freeGaps(d, len); const alt = gaps.length ? gaps : freeGaps(d, 5);
-  if (!alt.length) { toast('No free gap left before lights out'); return; }
-  const atMin = alt[0][0], to = toHM(atMin);
-  const undo = movePlannedTime(c, to);
-  haptic(2); commit(); refreshSheet();
-  toast(`${x.t.name} → ${hm(atMin)}`, undo);
-};
 ACT['bl-skip-today'] = () => {
   const c = cur(); if (!c) return;
   const { d, x, key } = c;
@@ -547,9 +519,9 @@ ACT['bl-skip-today'] = () => {
   toast(`Skipped today · ${x.t.name}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); });
 };
 ACT['bl-start'] = () => { const c = cur(); if (!c) return; closeSheet(); runner.run?.(c.key); };
-ACT['bl-edit-blk'] = el => { const id = el.dataset.id, dd = el.dataset.d; closeSheet(); later('Edit block', () => openBlockEdit(id, dd), 300); };
+ACT['bl-edit-blk'] = el => { const id = el.dataset.id, dd = el.dataset.d; pushSheet(() => openBlockEdit(id, dd), { opener: true, back: 'Block' }); };
 ACT['bl-tmr'] = () => { const c = cur(); if (!c) return; closeSheet(); laterTo(c.key, 'tmr'); commit(); };
-ACT['bl-menu'] = () => { const c = cur(); if (!c) return; closeSheet(); setTimeout(() => import('../menu.js').then(m => m.openMenu(c.d, c.key)), 300); };
+ACT['bl-menu'] = () => { const c = cur(); if (!c) return; import('../menu.js').then(m => pushSheet(() => m.openMenu(c.d, c.key), { opener: true, back: 'Block' })); };
 // One after another: every passed block without an answer, oldest first.
 function nextAsk(d) { const x = blocksOf(d).timed.find(y => y.v.s === 'ask'); if (x && !K) openBlock(d, x.t.key, true); }
 ACT['bl-next'] = el => nextAsk(el.dataset.d || today());

@@ -251,16 +251,18 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; max-height: calc(100dvh - var(--sat) - 18px);
   display: flex; flex-direction: column; background: #1c1c1e; border: 0;
-  border-radius: 24px 24px 0 0; transform: translate3d(0, 105%, 0); transition: transform .48s var(--spring); will-change: transform;
+  border-radius: 24px 24px 0 0; transform: translate3d(0, 105%, 0); transition: transform .48s var(--spring);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, .5);
   --surface: #2c2c2e; --surface-2: #3a3a3c; --line: rgba(84, 84, 88, .65);
 }
-.sheet-root.shown .sheet { transform: translate3d(0, 0, 0); }
+.sheet-root.shown .sheet { transform: none; }
+/* will-change only while the sheet is moving (opening, closing or being dragged); a permanently promoted layer makes WKWebView hit-testing drift from what is drawn. */
+.sheet-root.on:not(.shown) .sheet, .sheet.drag, .sheet.moving { will-change: transform; }
 .sheet.drag { transition: none; }
 .sheet.tall { height: calc(100dvh - var(--sat) - 18px); }
 .grab { padding: 9px 0 4px; display: grid; place-items: center; flex: none; touch-action: none; }
 .grab i { width: 36px; height: 5px; border-radius: 9px; background: rgba(235, 235, 245, .3); }
-.sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 16px calc(var(--sab) + 22px); }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--sab) + 22px); }
 .sheet h3 { font: 700 22px/1.2 var(--display); margin: 4px 0 4px; letter-spacing: .01em; }
 .sheet .lead { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
 .sheet .card { background: var(--surface); }
@@ -343,7 +345,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .live .em { font-size: 24px; } .live b { display: block; font-size: 15px; } .live small { color: var(--c); font: 650 14px var(--round); }
 .divider { height: 1px; background: var(--line); margin: 14px 0; }
 .chips.flat { padding: 0; }
-.tabsx { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabsx { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px; scrollbar-width: none; }
 .tabsx::-webkit-scrollbar { display: none; }
 .tabsx .chip { flex: none; height: 34px; }
 .heat i.pre { background: repeating-linear-gradient(135deg, rgba(148, 170, 190, .10) 0 3px, transparent 3px 7px); }
@@ -689,7 +691,6 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 /* things in charts and grids you can tap */
 .heat i[data-act], .hgrid i[data-act], .sch-p > div[data-act] { cursor: pointer; }
 .lnk { text-align: left; color: inherit; min-width: 0; }
-.bars button.r { width: 100%; text-align: left; color: inherit; }
 .cal ~ .hlegend { flex-wrap: wrap; gap: 6px 14px; }
 
 /* ---------- tasks & timers (9.4) ---------- */
@@ -1359,8 +1360,9 @@ html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px)
 @keyframes boot-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .upd-pill, #view.boot > * { animation: none; } }
 /* Text size (Settings): pages and sheets scale together; the tab bar stays put. */
-html[data-ts="1"] #app, html[data-ts="1"] .sheet-body { zoom: 1.08; }
-html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
+/* Larger text without CSS zoom: zoom scales WebKit hit-test coordinates. Font-size on the root plus iOS text-size-adjust (which also scales px text) keeps taps 1:1. */
+html[data-ts="1"] { font-size: 108%; -webkit-text-size-adjust: 108%; text-size-adjust: 108%; }
+html[data-ts="2"] { font-size: 116%; -webkit-text-size-adjust: 116%; text-size-adjust: 116%; }
 .ed .mv button:disabled { opacity: .3; }
 /* Apple Watch menu preview */
 .wpre { background: #000; border-radius: 22px; padding: 12px 12px 8px; margin: 0 auto 12px; max-width: 220px; border: 3px solid var(--surface-2); }
@@ -1707,7 +1709,7 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .row { min-height: 50px; }
 .chip { min-height: 32px; }
 /* A single-line chip strip that scrolls sideways instead of wrapping. */
-.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 4px 0; margin: -2px 0; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 0; margin: -2px 0; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll > * { flex: none; scroll-snap-align: start; }
 .chips.scroll .chip { height: 36px; padding: 0 14px; }
@@ -2008,7 +2010,7 @@ svg.ic.c18, .sec-l > svg.ic, .hero-hi svg.ic, .bb-h svg.ic, .px-et svg.ic, .px-b
 .bat.bat-full svg { filter: none; }
 
 /* ---------- 9.60 Focus Cockpit ---------- */
-.cockpit { position: fixed; inset: 0; z-index: 95; background: #000; color: var(--text); display: flex; flex-direction: column;
+.cockpit { position: fixed; inset: 0; z-index: 80; background: #000; color: var(--text); display: flex; flex-direction: column;
   padding: calc(var(--sat) + 10px) 18px calc(var(--sab) + 16px); opacity: 0; transform: scale(1.03); transition: opacity .3s var(--spring), transform .4s var(--spring); }
 .cockpit.on { opacity: 1; transform: none; }
 html.ck-on .toast { z-index: 100; bottom: calc(var(--sab) + 110px); }
@@ -2129,7 +2131,7 @@ html.rt-on .toast { z-index: 100; bottom: calc(var(--sab) + 96px); }
 .rt-dots i.on { width: 18px; background: var(--text); }
 .rt-x { width: 36px; height: 36px; border-radius: 50%; background: #11151c; display: grid; place-items: center; color: var(--muted); flex: none; }
 .rt-x svg.ic { width: 18px; height: 18px; }
-.rt-deck { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.rt-deck { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .rt-deck::-webkit-scrollbar { display: none; }
 .rt-c { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; overflow-y: auto; padding: 18px 22px 12px; display: flex; flex-direction: column; gap: 14px; }
 .rt-kick { font: 650 12px/1 -apple-system, system-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -2474,7 +2476,7 @@ html.cmdk-on .toast { z-index: 100; }
   font-size: 12.5px; font-weight: 550; color: var(--muted);
 }
 .cmdk-list {
-  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  flex: 1; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px;
 }
 .cmdk-sec {
@@ -2697,6 +2699,7 @@ button.fl-tm:active { opacity: .7; transform: scale(.96); color: var(--accent); 
   background: none; border: 0; color: var(--text); text-align: left; font: 600 13.5px/1.2 -apple-system, system-ui;
 }
 .px-it { font-weight: 650; }
+.px-um { font-size: 12px; margin-left: 6px; }
 .px-cnt {
   display: inline-flex; align-items: center; justify-content: center; min-height: 20px; padding: 0 8px;
   border-radius: 999px; font-size: 11px; font-weight: 650; color: var(--muted);
@@ -3004,7 +3007,8 @@ button.grp-it:active, button.td-grp-chip:active {
 .in-trends { margin-bottom: 4px; }
 .ck-tr { display: flex; gap: 8px; align-items: center; }
 .ck-det.ck-nn { color: var(--muted); }
-html.ck-on.ck-sheet .sheet-root { z-index: 98; }
+/* Anything opened from the Cockpit (to-do menu, Not now, Urge Shield, how long it took) sits above it. */
+html.ck-on .sheet-root { z-index: 95; }
 .nn-stack { display: flex; flex-direction: column; gap: 10px; }
 .nn-later { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
 .tm-notnow { margin: 0 0 12px; background: rgba(255, 69, 58, .14); border: 1px solid rgba(255, 69, 58, .36); color: #ff8a80; font-weight: 650; }
@@ -3024,3 +3028,110 @@ button, .chip, .iconbtn { -webkit-user-select: none; user-select: none; -webkit-
 .ed .mv { gap: 4px; }
 .ed .mv button { height: 30px; position: relative; }
 .ed .mv button::after { content: ''; position: absolute; inset: -2px -6px; }
+
+/* step rows: the left side is one tappable button; − / + / ↑ / ✕ stay separate */
+.rp-st .rp-sed{display:flex;align-items:center;gap:10px;flex:1;min-width:0;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rp-st .rp-sed .grow{min-width:0}.rp-st .rp-chev{margin-left:auto;padding-right:6px}
+.rp-pick{margin:10px 0 12px}.rp-pick summary{padding:12px 14px;cursor:pointer}
+.rp-pk{width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;gap:10px}.rp-pk.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.rp-ck{width:22px;text-align:center;font-weight:700}
+
+/* Tap accuracy: disabled controls never take a tap meant for a neighbour. */
+button:disabled, [disabled] { pointer-events: none; }
+/* Tap accuracy: adjacent hit areas (::after) never overlap; each stays >= 44px tall with >= 2px between neighbours. */
+.rp-mn .iconbtn.sm::after, .rp-mv .iconbtn.sm::after { inset: -6px 0; }
+.top .iconbtn::after { inset: -6px -4px; }
+.chips { row-gap: 14px; }
+.chips.tk-c { row-gap: 8px; }
+.sr-chips { row-gap: 14px; }
+.px-bar { row-gap: 14px; }
+
+/* 9.79: compact dropdowns (dd.js) — Today's routines and sections, and every item's ⋯ sheet. */
+.dd { border-top: 1px solid var(--hair, rgba(255,255,255,.06)); }
+.card > .dd:first-child { border-top: 0; }
+.dd-hr { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
+.dd-h { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 14px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dd-h:focus-visible, .dd-more:focus-visible, .rt-st .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.dd-car { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--muted); transition: transform .2s var(--spring); }
+.dd-car svg { width: 14px; height: 14px; }
+.dd.open > .dd-hr .dd-car { transform: rotate(90deg); }
+.dd-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.dd-n { font-weight: 650; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-sub { flex: none; font-size: 13px; color: var(--muted); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-sec > .dd-hr .dd-n { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.dd-rt.done > .dd-hr .dd-n { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+.dd-hr .rt-go { flex: none; height: 32px; padding: 0 12px; position: relative; }
+.dd-more { flex: none; width: 40px; height: 40px; border-radius: 12px; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; display: grid; place-items: center; position: relative; cursor: pointer; }
+.dd-more::after { content: ''; position: absolute; inset: -2px 0; }
+.dd-more:active { background: var(--surface-2); }
+.dd-hr .rt-go::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+.dd-b { padding: 0 0 4px; }
+.dd-b > .frow, .dd-b > .row, .dd-b > .td-grp { margin-left: 0; }
+.rt-st { display: flex; align-items: center; padding-left: 14px; }
+.rt-st > .row { flex: 1; min-width: 0; min-height: 48px; }
+.rt-st .s:empty { display: none; }
+.dd-all { margin-left: auto; margin-right: 8px; white-space: nowrap; }
+.td-grp-hd .grp-acts { display: flex; align-items: center; gap: 4px; }
+/* The settings sheet's sections. */
+.sheet .ent-sec { border-top: 1px solid var(--line, rgba(255,255,255,.09)); margin: 0 -4px; }
+.sheet .ent-sec > .dd-b { padding: 2px 4px 12px; }
+.sheet .ent-sec > .dd-hr .dd-h { padding-left: 4px; }
+.sheet .ent-sec .dd { border-top: 0; }
+.sheet .ent-sec .dd .dd-h { min-height: 44px; padding-left: 4px; }
+.sheet .ent-sec .dd .dd-n, .sheet .ent-sec .dd .dd-t > span:not(.em) { font-weight: 560; font-size: 15px; }
+.ent-danger > .dd-hr .dd-n { color: var(--bad); }
+.ent-del.armed { background: var(--bad); color: #fff; }
+.ent-note { margin: 4px 0 10px; }
+
+/* 9.80 hubs: one screen per subject; its sections switch in place (chips) or from a dropdown. */
+.hub-dd { margin: 0 0 14px; }
+.hub-dd .dd { border-radius: 14px; background: var(--card, rgba(255,255,255,.04)); }
+.hub-dd .hub-cur { font-weight: 600; }
+.hub-dd .chips { padding: 4px 12px 12px; }
+.hub-seg { margin-bottom: 14px; }
+/* A Control section opened from an old link lands below the sticky top bar, not under it. */
+.ctl-dd { scroll-margin-top: 104px; margin: 12px 0; }
+.ctl-dd .ctl-act { display: flex; justify-content: flex-end; padding: 0 14px 6px; }
+
+/* askConfirm / askInput: their own bottom-sheet layer above everything */
+.ask-root { position: fixed; inset: 0; z-index: 120; visibility: hidden; }
+.ask-root.on { visibility: visible; }
+.ask-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .25s; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ask-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; padding: 18px 16px calc(var(--sab, 0px) + 18px); background: #1c1c1e; border-radius: 24px 24px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); transform: translate3d(0, 105%, 0); transition: transform .35s var(--spring); }
+.ask-root.on .ask-scrim { opacity: 1; }
+.ask-root.on .ask-sheet { transform: none; }
+.ask-sheet h3 { margin: 0 0 6px; font-size: 17px; line-height: 1.3; }
+.ask-sheet .lead { margin: 0 0 14px; }
+.ask-sheet h3 + .tk-2 { margin-top: 14px; }
+.ask-sheet .in { width: 100%; box-sizing: border-box; }
+
+/* Settings: four folding sections */
+.set-sec { margin: 0 0 12px; border-radius: 14px; background: var(--surface, #2c2c2e); overflow: hidden; }
+.set-sec > summary { display: flex; align-items: center; gap: 12px; padding: 14px 14px; min-height: 56px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.set-sec > summary::-webkit-details-marker { display: none; }
+.set-sec .set-ic { font-size: 20px; width: 28px; text-align: center; flex: none; }
+.set-sec summary .grow { min-width: 0; }
+.set-sec summary b { display: block; font-size: 16px; font-weight: 650; }
+.set-sec summary small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-sec .set-chev { color: var(--faint); transition: transform .2s; flex: none; }
+.set-sec .set-chev svg { width: 14px; height: 14px; }
+.set-sec[open] .set-chev { transform: rotate(90deg); }
+.set-sec > .grouped { margin: 0; border-radius: 0; border-top: 1px solid var(--line); }
+
+/* Cockpit: routine steps and a to-do's checklist */
+.ck-pl, .ck-list { width: 100%; max-width: 420px; margin: 6px auto 0; }
+.ck-plb { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 8px 0 4px; }
+.ck-s { min-height: 40px; padding: 0 14px; border-radius: 12px; background: #11151c; border: 1px solid rgba(255, 255, 255, .1); font-size: 14px; font-weight: 600; color: var(--text); }
+.ck-s.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.ck-s[disabled] { opacity: .35; }
+.ck-list { max-height: 34vh; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 14px; background: #0b0e13; border: 1px solid rgba(255, 255, 255, .06); text-align: left; }
+.ck-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, .06); color: var(--text); font-size: 14.5px; }
+.ck-row:first-child { border-top: 0; }
+.ck-row .chk { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .25); display: grid; place-items: center; flex: none; }
+.ck-row .chk svg { width: 13px; height: 13px; opacity: 0; }
+.ck-row.done .chk { background: var(--accent); border-color: transparent; }
+.ck-row.done .chk svg { opacity: 1; }
+.ck-row.done .grow { color: var(--muted); text-decoration: line-through; }
+.ck-row.sk .grow { color: var(--faint); }
+.ck-row.cur { background: rgba(76, 201, 192, .1); }
+.ck-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -5,12 +5,16 @@ import { slot, nowMin, S, h, today, addDays, fmtDay, day, peekDay, stampDay, chk
 import { openSheet, closeSheet, refreshSheet, toast, haptic, CHECK } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, later } from './act.js';
 import { push } from './nav.js';
-import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, mutePg, unmutePg, mutedPg, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, isOnFloor, setOnFloor, routinesOf, inRoutine, toggleRoutineMember, gymBox, gymProgress, nextOf, priOf, baseWeightOf, impactBarHtml } from './tasks.js';
+import { taskBy, isDone, tookOf, liveTask, askTime, openLater, laterTo, openLink, openRepeat, openEdit, timerOf, taskIcon, scheduleText, pauseText, autoOf, pgLink, PG_KIND, tasksOn, mutePg, unmutePg, mutedPg, addTask, moveTask, startTask, isRoutine, routineMin, stepTimes, bumpStep, isOnFloor, setOnFloor, routinesOf, inRoutine, toggleRoutineMember, gymBox, gymProgress, nextOf, priOf, baseWeightOf, impactBarHtml, timerable, alarmOf, stepsChanged } from './tasks.js';
+import { dd, entSections, dangerZone } from './dd.js';
 import { gymOn, exOf } from './body.js';
 import { openFocus } from './focus.js';
-import { playing } from './player.js';
+import { playing, routineOwns } from './player.js';
 import { norm } from './pva.js';
 import { groupedKeysOf, groupsOf, toggleInGroup } from './groups.js';
+import { openStepSheet } from './tasks.js';
+import { hooks } from './core.js';
+hooks.stepGroups = { list: groupsOf, toggle: toggleInGroup };
 
 const svg = (b, fill) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"'}>${b}</svg>`;
 const IC = {
@@ -21,7 +25,7 @@ const IC = {
   later: svg('<circle cx="12" cy="12" r="8.6"/><path d="M12 7.6V12l3 2"/>'),
   skip: svg('<path d="M4.5 6.6v10.8l7.6-5.4zM12.5 6.6v10.8l7.6-5.4z"/>', 1),
 };
-const KIND = { plan: 'Today only', repeat: 'Repeat', floor: 'The Floor', rep: 'Personality rep', pg: 'PG27' };
+const KIND = { plan: 'Today only', repeat: 'Routine', floor: 'The Floor', rep: 'Personality rep', pg: 'PG27' };
 const LENS = [10, 15, 30, 45, 60];
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 
@@ -61,54 +65,75 @@ function view() {
     Q.push(skipped ? [IC.undo, 'Unskip', 'tm-skip', ' dim'] : [IC.skip, fut ? 'Skip it' : 'Skip today', 'tm-skip', ' dim']);
   }
   const hd = holder(d, t), est = +hd?.est || null;
-  // One line each: icon · label · value ›. What you use most first; removing it sits apart, at the bottom.
+  const rt = t.kind === 'repeat' && hd && isRoutine(hd), named = ['plan', 'repeat', 'floor'].includes(t.kind) && hd;
+  // Rules & Actions: one line each (icon · label · value ›); Category, length and time live in Identity.
   const rows = [], live = !past && !fut && measured && !pg && !done && !miss;
-  if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', 'Edit repeat', '', '›']);
-  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit', '', '›']);
+  if (t.kind === 'repeat') rows.push(['tm-edit', '✏️', rt ? 'Edit routine & steps' : 'Edit routine', '', '›']);
+  if (t.kind === 'plan') rows.push(['tm-edit', '✏️', 'Edit everything', '', '›']);
+  if (t.kind === 'floor') rows.push(['tm-step', '🧩', 'Step settings (icon, notes)', '', '›']);
   if (t.kind === 'floor') rows.push(['tm-edit', '✏️', 'Customize the Floor', '', '›']);
   if (t.kind === 'rep') rows.push(['tm-edit', '✏️', 'Edit personality reps', '', '›']);
   if (['plan', 'repeat'].includes(t.kind)) rows.push(['tm-star', '⭐', 'Important', `<span class="tgl${it.star ? ' on' : ''}" aria-hidden="true"></span>`, '', '', it.star ? 'true' : 'false']);
+  if (t.kind === 'plan') rows.push(['tm-carry', '↪︎', 'Auto-carry to the next day if not done', `<span class="tgl${it.carry ? ' on' : ''}" aria-hidden="true"></span>`, '', '', it.carry ? 'true' : 'false']);
   if (live) rows.push(['tm-focus', '🎯', on ? 'Focus mode' : 'Start in Focus', '', '›']);
   if (done && measured && !pg) rows.push(['tm-took', '⏱', took ? 'Time it took' : 'How long did it take?', took ? dur(took) : '', '›']);
   if (pg && !done) rows.push(['tm-pgmute', '🙈', 'Hide until done in PG27', '', '']);
+  if (['plan', 'repeat', 'floor'].includes(t.kind)) rows.push(['tm-dup', '⧉', 'Duplicate', '', '›']);
   rows.push(['tm-hist', '📊', 'History', '', '›']);
   if (t.kind === 'floor') rows.push(['tm-streak', '🔥', 'Streak & calendar', '', '›']);
-  if (!pg && measured) rows.push(['tm-link', m?.icon || '⏱', 'Group', h(m ? showName(m) : 'None'), '›']);
-  if (t.kind === 'plan') rows.push(['tm-dup', '⧉', 'Duplicate', '', '›']);
-  const del = t.kind === 'plan' ? ['tm-drop', `Remove from ${d === T ? 'today' : fut && d === addDays(T, 1) ? 'tomorrow' : fmtDay(d)}`] : t.kind === 'repeat' ? ['tm-delrep', 'Delete repeat'] : null;
-  const lenOn = hd && !pg && measured && !(t.kind === 'repeat' && isRoutine(hd)), custom = est && !LENS.includes(est);
+  const lenOn = hd && !pg && measured && !rt, custom = est && !LENS.includes(est);
   const pri = priOf(t, d), bw = baseWeightOf(t);
   const priRow = ['plan', 'repeat', 'pg'].includes(t.kind)
-    ? `<div class="tm-lenrow" data-key="tm-pri"><span class="tm-ll">Priority</span><div class="chips scroll tm-len">${[['high', 'High · ×3'], ['normal', `Normal · ×${bw}`], ['low', 'Low · ×0.5']].map(([v, lbl]) => `<button class="chip${pri === v ? ' on' : ''}" data-act="tm-pri" data-v="${v}">${lbl}</button>`).join('')}</div></div>`
+    ? `<div class="tm-lenrow" data-key="tm-pri"><span class="tm-ll">Priority</span><div class="chips scroll tm-len">${[['high', 'High · ×3'], ['normal', `Normal · ×${bw}`], ['low', 'Low · ×0.5']].map(([v, lbl]) => `<button class="chip${pri === v ? ' on' : ''}" data-act="tm-pri" data-v="${v}" aria-pressed="${pri === v}">${lbl}</button>`).join('')}</div></div>`
     : '';
-  return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · skipped' : on ? ` · <span class="tk-live">${rtOn && P.p ? 'paused' : 'running'}</span>` : ''}</p></div></div>
+  // Identity & Timing.
+  const cat = !pg && named && measured ? dd('ent:cat', '<span>Category</span>', `<div class="chips flat" data-key="tm-cat"><button type="button" class="chip${!hd.m ? ' on' : ''}" data-act="tm-cat" data-v="">✨ From its name${!hd.m && m ? ` · ${h(m.icon || '')} ${h(showName(m))}` : ''}</button>${timerable().map(x => `<button type="button" class="chip${hd.m === x.id ? ' on' : ''}" data-act="tm-cat" data-v="${x.id}">${h(x.icon || '')} ${h(showName(x))}</button>`).join('')}<button type="button" class="chip${hd.m === 'none' ? ' on' : ''}" data-act="tm-cat" data-v="none">None</button></div>`, { sub: m ? `${h(m.icon || '')} ${h(showName(m))}` : 'None' }) : '';
+  const lenRow = lenOn ? `<div class="tm-lenrow" data-key="tm-len"><span class="tm-ll">Duration</span><div class="chips scroll tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${n % 60 ? dur(n) : `${n / 60}h`}</button>`).join('')}<label class="chip mins${custom ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${custom ? est : ''}" placeholder="1–600" aria-label="Duration in minutes (1 to 600)">${custom ? ' min' : ''}</label></div></div>` : '';
+  const anchorOn = ['plan', 'repeat'].includes(t.kind) && hd && !past, atNow = t.kind === 'plan' ? (peekDay(d)?.c?.[`l:${key}`] || hd?.at) : hd?.at, wakeNow = hd?.when === 'wake';
+  const anchor = anchorOn ? `<div class="tm-lenrow" data-key="tm-anc"><span class="tm-ll">When</span><div class="chips scroll tm-len">
+      <button type="button" class="chip${!atNow && !wakeNow ? ' on' : ''}" data-act="tm-anc" data-v="none" aria-pressed="${!atNow && !wakeNow}">Unscheduled</button>
+      <button type="button" class="chip${wakeNow ? ' on' : ''}" data-act="tm-anc" data-v="wake" aria-pressed="${wakeNow}">☀️ First thing</button>
+      <label class="chip tpick${atNow && !wakeNow ? ' on' : ''}">🕐 ${atNow && !wakeNow ? hm(mins(atNow)) : 'Fixed time'}<input type="time" data-ch="tm-anct" value="${atNow && !wakeNow ? h(atNow) : ''}" aria-label="Fixed time"></label></div></div>
+    ${atNow && !wakeNow ? `<button type="button" class="row tm-r" data-act="tm-alarm" role="switch" aria-checked="${alarmOf(hd) >= 0}"><span class="em">⏰</span><span class="grow t">Alarm${alarmOf(hd) > 0 ? ` · ${alarmOf(hd)} min before` : alarmOf(hd) === 0 ? ' · at the time' : ''}</span><span class="tgl${alarmOf(hd) >= 0 ? ' on' : ''}" aria-hidden="true"></span></button>` : ''}` : '';
+  const identity = `${named && !pg ? `<div class="lbl">Title</div><input class="in" data-ch="tm-name" data-key="tm-name" maxlength="80" value="${h(hd.name || t.name)}" aria-label="Title" enterkeyhint="done" style="margin:8px 0 10px">` : ''}
+    ${cat}${lenRow}${anchor}
+    ${rt ? routineSteps(d, hd) : ''}
+    ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
+    ${t.kind === 'plan' ? subBlock(d, it) : ''}
+    ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
+    ${pg ? `<a class="btn block" href="${h(pgLink(t.pg?.k || it.pg))}" style="margin:0 0 12px">↗ Open in PG27</a>` : ''}`;
+  const membership = where(d, t, skipped, past);
+  const rules = `${priRow}
+    ${t.kind === 'plan' && !past ? `<div class="chips scroll tm-x" data-key="tm-x">${d !== T ? '<button class="chip" data-act="tm-today">Do it today</button>' : ''}<label class="chip tpick">📅 Move to a day<input type="date" data-ch="tm-move" min="${T}" aria-label="Move to a day"></label></div>` : ''}
+    <div class="card flush tm-list" data-key="tm-list">${rows.map(([a, i, ti, v, chev, , pr]) => `<button class="row tm-r" data-act="${a}"${pr ? ` role="switch" aria-checked="${pr}"` : ''}><span class="em">${h(i)}</span><span class="grow t">${h(ti)}</span>${v ? `<span class="rv">${v}</span>` : ''}${chev ? `<span class="faint">${chev}</span>` : ''}</button>`).join('')}</div>`;
+  const danger = t.kind === 'plan' ? dangerZone('todo', { k: key, d }, t.name, 'Deletes this to-do and its time, skip and Focus Set place. Undo brings it back.')
+    : t.kind === 'repeat' ? dangerZone('routine', { k: key, d }, t.name, `Deletes this routine on every day. ${rt ? 'Its steps stay as items (on the Floor or in your library).' : ''} Past days keep their history. Undo brings it back.`)
+    : t.kind === 'floor' ? dangerZone('lib', { id: it.id, d }, t.name, 'Removes it from the Floor, every routine and any Focus Set. Past ticks stay in your history. Undo brings it all back.')
+    : '';
+  return `<div class="tm-h" data-key="tm-h"><span class="tm-ic">${h(taskIcon(t))}</span><div class="grow"><h3>${h(t.name)}</h3><p>${h(meta)}${done ? ' · <span class="good-t">done</span>' : skipped ? ' · hidden today' : on ? ` · <span class="tk-live">${rtOn && P.p ? 'paused' : 'running'}</span>` : ''}</p></div></div>
     ${Q.length ? `<div class="tm-q" data-key="tm-q" style="--n:${Q.length}">${Q.map(([i, l, a, c = '']) => `<button class="${c.trim()}" data-act="${a}"><b>${i}</b>${l}</button>`).join('')}</div>` : ''}
     ${on ? `<button type="button" class="btn block tm-notnow" data-key="tm-notnow" data-act="tm-notnow">✕ Stop timer · don't count</button>` : ''}
     ${impactBarHtml(d, t)}
-    ${t.kind === 'repeat' && hd && isRoutine(hd) ? routineSteps(d, hd) : ''}
-    ${hd && !done && !past && ['plan', 'repeat'].includes(t.kind) && m?.id === 'gym' ? (d === T && gymOn(d).length ? gymSteps(d) : gymBox(hd.gp, 'tm-gp')) : ''}
-    ${lenOn ? `<div class="tm-lenrow" data-key="tm-len"><span class="tm-ll">${t.kind === 'repeat' ? 'Length' : t.kind === 'plan' ? 'Planned' : 'Usually'}</span><div class="chips scroll tm-len">${LENS.map(n => `<button class="chip${est === n ? ' on' : ''}" data-act="tm-est" data-v="${n}">${n % 60 ? dur(n) : `${n / 60}h`}</button>`).join('')}<label class="chip mins${custom ? ' on' : ''}"><input type="number" inputmode="numeric" min="1" max="600" data-ch="tm-mins" value="${custom ? est : ''}" placeholder="Custom" aria-label="Custom length in minutes">${custom ? ' min' : ''}</label></div></div>` : ''}
-    ${priRow}
-    ${where(d, t)}
-    ${t.kind === 'plan' ? subBlock(d, it) : ''}
-    ${t.kind === 'plan' && (it.note || M.note) ? `<textarea class="in tm-note" data-key="tm-note" data-ch="tm-note" rows="2" maxlength="600" placeholder="A note: which ward, what to bring, the link…">${h(it.note || '')}</textarea>` : ''}
-    ${pg ? `<a class="btn block" href="${h(pgLink(t.pg?.k || it.pg))}" style="margin:0 0 12px">↗ Open in PG27</a>` : ''}
-    ${t.kind === 'plan' && !past ? `<div class="chips scroll tm-x" data-key="tm-x">${d !== T ? '<button class="chip" data-act="tm-today">Do it today</button>' : ''}<label class="chip tpick">📅 Move to a day<input type="date" data-ch="tm-move" min="${T}" aria-label="Move to a day"></label></div>` : ''}
-    <div class="card flush tm-list" data-key="tm-list">${rows.map(([a, i, ti, v, chev, , pr]) => `<button class="row tm-r" data-act="${a}"${pr ? ` role="switch" aria-checked="${pr}"` : ''}><span class="em">${h(i)}</span><span class="grow t">${h(ti)}</span>${v ? `<span class="rv">${v}</span>` : ''}${chev ? `<span class="faint">${chev}</span>` : ''}</button>`).join('')}</div>
-    ${del ? `<button class="btn block tm-del" data-key="tm-del" data-act="${del[0]}">🗑 ${h(del[1])}</button>` : ''}`;
+    ${entSections({ identity, membership, rules, danger })}`;
 }
-// "Where it belongs": the Floor, any number of routines, and today's focus sets. Leaving one never deletes the to-do.
-function where(d, t) {
-  if (!['floor', 'plan', 'repeat'].includes(t.kind) || (t.kind === 'repeat' && isRoutine(t.it))) return '';
-  const on = isOnFloor(t), rts = routinesOf(), gs = groupsOf(d), chip = (a, id, lbl, v) => `<button class="chip${v ? ' on' : ''}" data-act="${a}" data-id="${h(id)}" aria-pressed="${v}">${v ? '✓ ' : ''}${h(lbl)}</button>`;
-  return `<div class="lbl">Where it belongs</div><div class="card flush tm-where" data-key="tm-where">
-    <button class="row tm-r" data-act="tm-onfloor" role="switch" aria-checked="${on}"><span class="em">🧼</span><span class="grow t">On The Floor</span><span class="tgl${on ? ' on' : ''}" aria-hidden="true"></span></button>
-    <div class="tm-lenrow" data-key="tm-wr"><span class="tm-ll">Routines</span><div class="chips scroll tm-len">${rts.length ? rts.map(rp => chip('tm-rtog', rp.id, rp.name, inRoutine(rp, t))).join('') : '<span class="faint small">No routines yet</span>'}</div></div>
-    <div class="tm-lenrow" data-key="tm-wg"><span class="tm-ll">Focus sets</span><div class="chips scroll tm-len">${gs.map(g => chip('tm-gtog', g.id, g.name, g.keys.includes(t.key))).join('')}<button class="chip" data-act="grp-add-for" data-d="${d}" data-k="${h(t.key)}">＋ New</button></div></div></div>`;
+// Membership & Placement: the Floor, any number of Routines, today's Focus Sets, and Show Today.
+// Leaving one only takes it out of that one: the to-do / item itself is never deleted here.
+function where(d, t, skipped, past) {
+  const chip = (a, id, lbl, v) => `<button type="button" class="chip${v ? ' on' : ''}" data-act="${a}" data-id="${h(id)}" aria-pressed="${v}">${v ? '✓ ' : ''}${h(lbl)}</button>`;
+  const gs = groupsOf(d), inG = gs.filter(g => g.keys.includes(t.key));
+  const sets = ['floor', 'plan', 'repeat', 'pg'].includes(t.kind) ? dd('ent:sets', '<span>In Focus Set</span>', `<div class="chips flat" data-key="tm-wg">${gs.map(g => chip('tm-gtog', g.id, g.name, g.keys.includes(t.key))).join('')}<button type="button" class="chip" data-act="grp-add-for" data-d="${d}" data-k="${h(t.key)}">＋ New Focus Set</button></div>`, { sub: inG.length ? h(inG.map(g => g.name).join(', ')) : 'None' }) : '';
+  const showT = ['plan', 'repeat', 'pg', 'floor'].includes(t.kind) && !past ? `<button type="button" class="row tm-r" data-act="tm-show" role="switch" aria-checked="${!skipped}"><span class="em">📅</span><span class="grow t">Show ${d === today() ? 'Today' : fmtDay(d)}</span><span class="tgl${skipped ? '' : ' on'}" aria-hidden="true"></span></button>` : '';
+  if (!['floor', 'plan', 'repeat'].includes(t.kind) || (t.kind === 'repeat' && isRoutine(t.it))) return showT || sets ? `<div class="card flush tm-where" data-key="tm-where">${showT}</div>${sets}` : '';
+  const on = isOnFloor(t), rts = routinesOf(), inR = rts.filter(rp => inRoutine(rp, t));
+  return `<div class="card flush tm-where" data-key="tm-where">
+    <button type="button" class="row tm-r" data-act="tm-onfloor" role="switch" aria-checked="${on}"><span class="em">🧼</span><span class="grow t">On the Floor</span><span class="tgl${on ? ' on' : ''}" aria-hidden="true"></span></button>${showT}</div>
+    ${dd('ent:rts', '<span>In Routine</span>', `<div class="chips flat" data-key="tm-wr">${rts.length ? rts.map(rp => chip('tm-rtog', rp.id, rp.name, inRoutine(rp, t))).join('') : '<span class="faint small">No routines yet</span>'}</div>`, { sub: inR.length ? h(inR.map(x => x.name).join(', ')) : 'None' })}
+    ${sets}
+    <p class="hint">Leaving the Floor, a Routine or a Focus Set only takes it out of that one. The item stays.</p>`;
 }
 ACT['tm-onfloor'] = () => { const c = cur(); if (!c?.t) return; const on = isOnFloor(c.t); if (!setOnFloor(c.t, !on)) return; haptic(); commit(); refreshSheet(); toast(on ? 'Off the Floor · still in its routines' : 'On the Floor'); };
 ACT['tm-rtog'] = el => { const c = cur(); const rp = c?.t && (S.lists.repeats || []).find(x => x.id === el.dataset.id); if (!rp) return; const r = toggleRoutineMember(rp, c.t); if (r === 'last') { toast('A routine needs at least one step'); return; } haptic(); commit(); refreshSheet(); toast(r === 'in' ? `Added to ${rp.name}` : `Removed from ${rp.name} · kept as a to-do`); };
-ACT['tm-gtog'] = el => { const c = cur(); if (!c?.t) return; const r = toggleInGroup(c.d, el.dataset.id, c.key); if (r == null) return; haptic(); commit(); refreshSheet(); toast(r ? 'Added to the focus set' : 'Out of the focus set · kept as a to-do'); };
+ACT['tm-gtog'] = el => { const c = cur(); if (!c?.t) return; const r = toggleInGroup(c.d, el.dataset.id, c.key); if (r == null) return; haptic(); commit(); refreshSheet(); toast(r ? 'Added to the Focus Set' : 'Out of the Focus Set · the item is kept'); };
 // A routine's steps right in its menu: each one's time and length (− / +); the routine's length is
 // their sum. Add, reorder or remove them in Edit repeat.
 function routineSteps(d, rp) {
@@ -142,7 +167,39 @@ const cur = () => M && { ...M, t: taskOf(M.d, M.key) };
 const then = (fn, label = 'Task') => { const c = cur(); if (!c?.t) return; closeSheet(); later(label, () => fn(c)); };
 const fake = (o) => ({ dataset: o });
 
-ACT['tm-open'] = el => { haptic(); openMenu(el.dataset.d || today(), el.dataset.k); };
+ACT['tm-open'] = el => {
+  haptic(); const k = el.dataset.k || '', d = el.dataset.d || today();
+  // A routine step's row (st:<routine key>:<index>) opens that step's settings.
+  const st = /^st:(.+):(\d+)$/.exec(k); if (st) { ACT['ent-open']?.(fake({ type: 'step', k: st[1], i: st[2], d })); return; }
+  openMenu(d, k);
+};
+// Identity & Timing.
+const saveHd = (c, hd) => { if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); };
+CHANGE['tm-name'] = el => {
+  const c = cur(); const hd = c?.t && holder(c.d, c.t); const v = el.value.trim(); if (!hd || !v || v === hd.name) return;
+  hd.name = v.slice(0, c.t.kind === 'plan' ? 80 : 40);
+  // A Floor item's name is also its name in every routine that has it as a step.
+  if (c.t.kind === 'floor') for (const rp of S.lists.repeats || []) for (const s of rp.steps || []) if ((s.f || s.ref) === hd.id) s.n = hd.name;
+  saveHd(c, hd); haptic(); commit(); refreshSheet();
+};
+ACT['tm-cat'] = el => { const c = cur(); const hd = c?.t && holder(c.d, c.t); if (!hd) return; const v = el.dataset.v; if (v) hd.m = v; else delete hd.m; saveHd(c, hd); haptic(); commit(); refreshSheet(); };
+function setAnchor(c, v, at) {
+  const hd = holder(c.d, c.t); if (!hd) return;
+  const r = c.t.kind === 'plan' ? day(c.d) : null;
+  if (r) delete r.c[`l:${c.key}`];
+  if (v === 'wake') { delete hd.at; hd.when = 'wake'; }
+  else if (v === 'at' && at) { hd.at = at; delete hd.when; }
+  else { delete hd.at; delete hd.when; }
+  if (r) stampDay(c.d); else touch('lists');
+  haptic(); commit(); refreshSheet();
+}
+ACT['tm-anc'] = el => { const c = cur(); if (c?.t) setAnchor(c, el.dataset.v); };
+CHANGE['tm-anct'] = el => { const c = cur(); if (c?.t && /^\d{1,2}:\d{2}$/.test(el.value)) setAnchor(c, 'at', el.value); };
+ACT['tm-alarm'] = () => { const c = cur(); const hd = c?.t && holder(c.d, c.t); if (!hd) return; if (alarmOf(hd) >= 0) hd.alarm = -1; else delete hd.alarm; saveHd(c, hd); haptic(); commit(); refreshSheet(); };
+// Rules & Actions.
+ACT['tm-carry'] = () => { const c = planIt(); if (!c?.it) return; if (c.it.carry) delete c.it.carry; else c.it.carry = 1; stampDay(c.d); haptic(); commit(); refreshSheet(); toast(c.it.carry ? 'Auto-carry on: moves to the next day if not done' : 'Auto-carry off'); };
+// Membership: Show Today (the same skip as "Skip today", without closing the sheet).
+ACT['tm-show'] = () => { const c = cur(); if (!c?.t) return; const r = day(c.d), k = `x:${c.key}`; if (r.c[k]) delete r.c[k]; else r.c[k] = 1; stampDay(c.d); haptic(); commit(); refreshSheet(); toast(r.c[k] ? `Hidden ${c.d === today() ? 'today' : fmtDay(c.d)} · ${c.t.name} (kept)` : `Back on · ${c.t.name}`); };
 ACT['tm-play'] = () => then(({ key }) => ACT['tk-play']?.(fake({ k: key })), 'Started');
 ACT['tm-notnow'] = () => {
   const c = cur(); if (!c?.t) return;
@@ -156,7 +213,6 @@ ACT['tm-tick'] = () => then(({ d, key, t }) => {
   else ACT['tk-tick']?.(fake({ k: key, d }));
 }, 'Done');
 ACT['tm-later'] = () => then(({ key }) => openLater(key));
-ACT['tm-tmr'] = () => then(({ key }) => laterTo(key, 'tmr'), 'Moved to tomorrow');
 ACT['tm-skip'] = () => {
   const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d), k = `x:${key}`, was = !!r.c[k];
   if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); closeSheet();
@@ -170,17 +226,6 @@ export function hidePg(pk, it, then) {
 }
 ACT['tm-pgmute'] = () => { const c = cur(); if (!c?.t || c.t.kind !== 'pg') return; const pk = c.t.pg?.k || c.t.it?.pg; closeSheet(); hidePg(pk, { t: c.t.name }); };
 ACT['pg-unmute'] = el => { unmutePg(el.dataset.k); haptic(); commit(); refreshSheet(); toast('Back on your lists'); };
-ACT['tm-inbox'] = () => {
-  const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d);
-  const snap = JSON.parse(JSON.stringify(r));
-  r.c[`ib:${key}`] = 1;
-  delete r.c[`l:${key}`];
-  delete r.c[`x:${key}`];
-  if (t.kind === 'plan') { const it = (r.tasks || []).find(x => x.id === t.it.id); if (it) { delete it.at; delete it.when; } }
-  if (Array.isArray(r.groups)) r.groups = r.groups.map(g => ({ ...g, keys: (g.keys || []).filter(k => k !== key) })).filter(g => g.keys.length);
-  stampDay(d); closeSheet(); haptic(); commit();
-  toast(`Moved to Inbox · ${t.name}`, () => { S.days[d] = snap; stampDay(d); commit(); });
-};
 function setEst(v) {
   const c = cur(); if (!c?.t) return; const hd = holder(c.d, c.t); if (!hd) return;
   if (v) hd.est = v; else delete hd.est;
@@ -211,9 +256,17 @@ ACT['tm-edit'] = () => then(({ d, t }) => {
 });
 const planIt = () => { const c = cur(); return c?.t?.kind === 'plan' ? { ...c, it: (peekDay(c.d)?.tasks || []).find(x => x.id === c.t.it.id) } : null; };
 ACT['tm-star'] = () => { const c = cur(); if (!c?.t) return; const it = c.t.kind === 'plan' ? planIt()?.it : (S.lists.repeats || []).find(x => x.id === c.t.it.id); if (!it) return; if (it.star) delete it.star; else it.star = 1; if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); haptic(2); commit(); refreshSheet(); toast(it.star ? `⭐ ${c.t.name} · to the top` : `${c.t.name} · back in its place`); };
-ACT['tm-dup'] = () => then(({ d, t }) => { const n = addTask(d, t.name, t.est, t.it.m, { ...t.it, sub: (t.it.sub || []).map(x => ({ id: uid(), n: x.n })) }); if (t.it.alarm != null) n.alarm = t.it.alarm; haptic(2); commit(); toast(`Duplicated · ${n.name}`, () => { day(d).tasks = day(d).tasks.filter(x => x !== n); stampDay(d); commit(); }); }, 'Duplicated');
-ACT['tm-addnote'] = () => { if (!M) return; M.note = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-note"]')?.focus(), 80); };
-ACT['tm-addsub'] = () => { if (!M) return; M.sub = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 80); };
+ACT['tm-dup'] = () => {
+  const c = cur(); if (!c?.t) return;
+  if (c.t.kind === 'repeat' || c.t.kind === 'floor') {
+    const L = c.t.kind === 'repeat' ? (S.lists.repeats ||= []) : (S.lists.floor ||= []), src = L.find(x => x.id === c.t.it.id); if (!src) return;
+    const n = { ...JSON.parse(JSON.stringify(src)), id: c.t.kind === 'floor' ? `f${uid()}` : uid(), name: `${src.name} copy`.slice(0, 40) }; delete n.grad;
+    L.push(n); if (n.steps) stepsChanged(n); touch('lists'); haptic(2); commit(); toast(`Duplicated · ${n.name}`);
+    openMenu(c.d, `${c.t.kind === 'floor' ? 'f' : 'r'}:${n.id}`); return;
+  }
+  ACT['tm-dup-plan']();
+};
+ACT['tm-dup-plan'] = () => then(({ d, t }) => { const n = addTask(d, t.name, t.est, t.it.m, { ...t.it, sub: (t.it.sub || []).map(x => ({ id: uid(), n: x.n })) }); if (t.it.alarm != null) n.alarm = t.it.alarm; haptic(2); commit(); toast(`Duplicated · ${n.name}`, () => { day(d).tasks = day(d).tasks.filter(x => x !== n); stampDay(d); commit(); }); }, 'Duplicated');
 CHANGE['tm-note'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (v) c.it.note = v.slice(0, 600); else delete c.it.note; stampDay(c.d); commit(); };
 CHANGE['tm-subadd'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (!v) return; el.value = ''; c.it.sub = [...(c.it.sub || []), { id: uid(), n: v.slice(0, 80) }]; stampDay(c.d); haptic(); commit(); refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 60); };
 ACT['tm-sub'] = el => {
@@ -225,21 +278,15 @@ ACT['tm-subdel'] = el => { const c = planIt(); if (!c?.it?.sub) return; c.it.sub
 CHANGE['tm-move'] = el => { const c = planIt(); const to = el.value; if (!c?.it || !to || to === c.d) return; const from = c.d; closeSheet(); moveTask(from, c.it.id, to < today() ? today() : to); haptic(2); commit(); toast(`Moved to ${to === addDays(today(), 1) ? 'tomorrow' : fmtDay(to)} · ${c.t.name}`, () => { moveTask(to, c.it.id, from); commit(); }); };
 ACT['tm-today'] = () => { const c = planIt(); if (!c?.it) return; closeSheet(); moveTask(c.d, c.it.id, today()); haptic(2); commit(); toast(`On today · ${c.t.name}`); };
 ACT['tm-focus'] = () => then(({ key }) => openFocus(key), 'Focus');
-ACT['tm-two'] = () => then(({ key }) => openFocus(key, true), '2-minute start');
 ACT['tm-hist'] = () => then(({ t }) => push('task', { id: histId(t) }));
 ACT['tm-streak'] = () => then(({ t }) => push('fitem', { id: t.it.id }));
-ACT['tm-drop'] = () => then(({ d, t }) => ACT['tk-drop']?.(fake({ d, id: t.it.id })), 'Dropped');
-ACT['tm-delrep'] = () => then(({ t }) => {
-  const L = S.lists.repeats || [], i = L.findIndex(y => y.id === t.it.id); if (i < 0) return;
-  const [gone] = L.splice(i, 1); touch('lists'); haptic(); commit();
-  toast(`Deleted · ${gone.name}`, () => { L.splice(i, 0, gone); touch('lists'); commit(); });
-}, 'Deleted a repeat');
 
 // Skipped today: one row on Today brings any of them back (excludes grouped & inboxed items).
 export const skippedOn = d => {
   const gKeys = groupedKeysOf(d);
   return tasksOn(d).filter(t => chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`) && !gKeys.has(t.key) && ['plan', 'pg'].includes(t.kind))
-    .concat((S.lists.repeats || []).filter(rp => !rp.archived && chk(d, `x:r:${rp.id}`) && !chk(d, `ib:r:${rp.id}`) && !gKeys.has(`r:${rp.id}`)).map(rp => ({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name })));
+    .concat((S.lists.repeats || []).filter(rp => !rp.archived && chk(d, `x:r:${rp.id}`) && !chk(d, `ib:r:${rp.id}`) && !gKeys.has(`r:${rp.id}`)).map(rp => ({ key: `r:${rp.id}`, kind: 'repeat', it: rp, name: rp.name })))
+    .concat((S.lists.floor || []).filter(f => !f.archived && f.onFloor !== false && chk(d, `x:f:${f.id}`)).map(f => ({ key: `f:${f.id}`, kind: 'floor', it: f, name: f.name })));
 };
 let SK = null;
 function skView() {
@@ -305,3 +352,5 @@ const swEnd = (e, cancelled = false) => {
   else { const x = day(d); x.c[`x:${key}`] = 1; stampDay(d); haptic(); commit(); toast(`Skipped ${fmtDay(d)}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); }); }
 };
 addEventListener('pointerup', swEnd); addEventListener('pointercancel', e => { if (SW?.on) swEnd(e, true); else SW = null; });
+
+ACT['tm-step'] = () => { const c = cur(); if (c?.t?.kind === 'floor') openStepSheet(c.t.it.id, null, 'Menu'); };

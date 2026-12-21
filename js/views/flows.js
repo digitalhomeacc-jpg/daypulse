@@ -2,20 +2,18 @@
 // Hard Moment SOS, Shutdown, and the 4-digit PIN for the vault.
 import { S, screenOn, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, removeEvent, habit, showName, vault, touch, clock, hm, dur, running, stopMoment, typicalCost, rupee, dayStart, eventsOn, thisDev, typedScreen, screenMins, DEVICES, iso } from '../core.js';
 import { applyQuick } from '../quick.js';
-import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph, pushSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
-import { askTrigger } from './tag.js';
+import { askTrigger, shieldReasons } from './deep.js';
 import { tagGuess, debriefDrafts } from '../guess.js';
 import { pageOf, setPage, streak as jStreak } from '../journal.js';
 import { confetti } from '../motion.js';
 import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight, urgeGuess } from '../coach.js';
-import { shieldReasons } from './quit.js';
 import { openQs } from '../analysis.js';
 import { windDown } from './life.js';
 import { isDone } from '../tasks.js';
 import { rulesOn, tomorrowOf, openRule } from './rules.js';
-
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
 
@@ -304,7 +302,7 @@ ACT['sd-go'] = el => {
   commit(); haptic(2); closeSheet(); toast(msg ? `${msg} Good night.` : 'Good night.');
 };
 ACT['sd-rule'] = () => { const L = rulesOn(tomorrowOf()).filter(r => !r.virt); openRule(L.length === 1 ? L[0].id : null, { back: 'Shutdown' }); };
-ACT['sd-debrief'] = () => { closeSheet(); setTimeout(openDebrief, 380); };
+ACT['sd-debrief'] = () => pushSheet(openDebrief, { opener: true, back: 'Shutdown' });
 
 /* ---------- PIN ---------- */
 async function hashPin(pin) {

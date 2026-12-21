@@ -231,7 +231,8 @@ async function syncState(tk, uid) {
     }
     if (remote && !legacy && !sy.dirty && remote.updated_at === sy.lastPulled) return;
     const at = new Date().toISOString(), data = strip(next);
-    try { localStorage.setItem(XSIG, sigOf({ nudges: data.nudges, widget: data.widget })); } catch { /* ignore */ }
+    // The same signature line 217 compares against: every extra key, as it went up in this upload.
+    try { localStorage.setItem(XSIG, sigOf(Object.fromEntries(Object.keys(extras()).map(k => [k, data[k]])))); } catch { /* ignore */ }
     if (!remote) await call('/rest/v1/daypulse_state', { method: 'POST', token: tk, headers: { Prefer: 'return=minimal' }, body: { user_id: uid, data, updated_at: at } });
     else {
       const done = await call(`/rest/v1/daypulse_state?user_id=eq.${uid}&updated_at=eq.${encodeURIComponent(remote.updated_at)}`, { method: 'PATCH', token: tk, headers: { Prefer: 'return=representation' }, body: { data, updated_at: at } });
@@ -295,10 +296,13 @@ async function pullPg27(tk, uid, light = false) {
       const rows = await call(`/rest/v1/pg27_state?user_id=eq.${uid}&select=health:data->health,duty:data->duty,progress:data->progress,sessions:data->sessions,settings:data->settings,runtimes:data->runtimes,btrVideos:data->btrVideos,focus:data->focus,watch:data->watch,attend:data->attend,digest:data->digest`, { token: tk });
       if (rows?.[0]) { await ingestPg27State(rows[0], stamp); try { localStorage.setItem(PG_STAMP, stamp); } catch { /* ignore */ } try { applyPgTicks(rows[0].digest?.dpTicks); } catch (e) { console.warn(e); } }
     }
-    const hr = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=key,data,updated_at`, { token: tk });
+    // One read of PG27's health row, with the alarms its Shortcut already handed to the Clock app (not
+    // offered again here). Only if that column isn't there is the row read again without it.
+    let hr;
+    try { hr = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=key,data,updated_at,alarms_sent`, { token: tk }); }
+    catch { hr = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=key,data,updated_at`, { token: tk }); }
     status.key = hr?.[0]?.key || null;
-    // Alarms PG27's alarm Shortcut already handed to the Clock app: not offered again here.
-    try { const as = await call(`/rest/v1/pg27_health?user_id=eq.${uid}&select=alarms_sent`, { token: tk }); const L = as?.[0]?.alarms_sent; if (Array.isArray(L)) localStorage.setItem('daypulse.alsent', JSON.stringify(L.filter(x => String(x).includes('|dp|')))); } catch { /* no alarms set up: fine */ }
+    try { const L = hr?.[0]?.alarms_sent; if (Array.isArray(L)) localStorage.setItem('daypulse.alsent', JSON.stringify(L.filter(x => String(x).includes('|dp|')))); } catch { /* storage full: fine */ }
     if (hr?.[0]?.data) ingestPg27Health(hr[0].data, hr[0].updated_at);
     status.pg = { at: new Date(), error: '' };
     document.dispatchEvent(new Event('dp:render'));
