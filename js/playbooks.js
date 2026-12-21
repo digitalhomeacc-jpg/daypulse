@@ -89,6 +89,10 @@ export function dutyPresence(d, M = nowMin()) {
 // No names of private things: their minutes count as "other".
 export const DN_LABEL = { nap: 'Nap', study: 'Study', duty: 'Duty', gym: 'Gym & exercise', routine: 'Routines & tasks', other: 'Other logged', unlogged: 'Unlogged', free: 'Free', task: 'Planned' };
 const toMinHM = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
+// What's planned that runs past Lights out (Flow builds it: routines, tasks, Focus sets, PG27 blocks).
+// Set by flow.js so this file needn't import the Flow view.
+let lateFn = null;
+export const setLateFn = fn => { lateFn = fn; };
 export function dayNumbers(d = today(), now = Date.now()) {
   const t = today(), isT = d === t, w0 = wakeOfDay(d), wake = Number.isFinite(w0) ? Math.round(w0) : 7 * 60;
   const bed = Math.max(wake + 60, Math.round(bedInfo(d).bed)), M = isT ? Math.min(bed, Math.max(wake, slot(nowMin()))) : d < t ? bed : wake;
@@ -132,7 +136,9 @@ export function dayNumbers(d = today(), now = Date.now()) {
   const study = W ? (() => { const left = Math.max(0, W.dayGoal - W.dayDone), fits = Math.min(left, ahead + rest.free); return { target: W.dayGoal, done: W.dayDone, left, ahead, fits, short: left - fits, src: W.daySrc }; })() : null;
   // The bar: runs of one kind from wake to sleep.
   const segs = []; for (let i = 0; i < len;) { let j = i; while (j < len && cat[j] === cat[i]) j++; segs.push([wake + i, wake + j, cat[i]]); i = j; }
-  return { d, wake, now: M, bed, past, rest, study, segs };
+  let late = []; if (lateFn && d >= t) try { late = lateFn(d) || []; } catch (e) { console.warn(e); }
+  late = late.map(x => ({ ...x, n: priv(x.n) ? 'Other plans' : x.n }));
+  return { d, wake, now: M, bed, past, rest, study, segs, late };
 }
 // For PG27's "Your day": yesterday and today, as DayPulse's Flow sees them: duty presence and free time.
 export function dayOut(now = Date.now()) {
@@ -140,7 +146,7 @@ export function dayOut(now = Date.now()) {
   for (const d of [addDays(today(), -1), today()]) {
     const duty = dutyPresence(d), f = freeDay(d, now);
     let nums = null; try { nums = dayNumbers(d, now); } catch (e) { console.warn(e); }
-    out[d] = { duty, free: { left: d === today() ? f.left : 0, total: f.total, wake: f.wake, bed: f.bed }, nums, at: now };
+    out[d] = { bed: Math.round(bedInfo(d).bed), duty, free: { left: d === today() ? f.left : 0, total: f.total, wake: f.wake, bed: f.bed }, nums, at: now };
   }
   return out;
 }

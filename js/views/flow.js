@@ -7,7 +7,7 @@ import { CHECK, haptic, toast, openSheet, closeSheet, refreshSheet, ICON, ii } f
 import { SECTIONS, replace, push, current } from '../nav.js';
 import { ACT, CHANGE, app, commit, INPUT } from '../act.js';
 import { note, related, go } from './kit.js';
-import { isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt, impactBarHtml, recalcTaskMins } from '../tasks.js';
+import { laterTo, isDone, taskIcon, liveTask, timerOf, startTask, stopTask, setDone, tookOf, taskBy, stepsOf, orderOf, orderedAt, impactBarHtml, recalcTaskMins } from '../tasks.js';
 import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours, pgLinked, pgCache } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress, stopRoutine } from '../player.js';
@@ -27,7 +27,8 @@ import { paint } from '../ledger.js';
 import { openEditor } from './editor.js';
 import { dayGuesses, guessedMins, guessAt } from '../guess.js';
 import { fillNow } from './now.js';
-import { dayNumsHtml } from './daynums.js';
+import { dayNumsHtml, lateHtml } from './daynums.js';
+import { dayNumbers, setLateFn } from '../playbooks.js';
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayWord = d => d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : `${DOW[parseD(d).getDay()]} ${fmtDay(d).replace(/^\w+ /, '')}`;
@@ -236,7 +237,7 @@ export function flowList(d) {
       blks.push({ blk: { id: `sensed-${c}-${sa}`, c, note: src === 'watch' ? 'Watch' : 'iPhone' }, at: a, len, live: false, ro: 1 });
     }
     const L = [...soloTimed, ...grpItems, ...blks, ...duty, ...pgb, ...pgi, ...cev].sort((a, b) => a.at - b.at);
-    // Auto-extend bedM to the latest open/timed block on Flow unless user locked a custom day(d).bed.
+    // How far the plan runs. Lights out (bedM) stays where it was set: what runs past it is flagged, not absorbed.
     let flowLastEnd = bedI.lastEnd;
     for (const x of L) {
       if (x.blk || x.done || x.pgItem?.done) continue;
@@ -245,13 +246,28 @@ export function flowList(d) {
       const xe = x.at + (x.span || x.len || 0);
       if (xe <= 1860 && (flowLastEnd == null || xe > flowLastEnd)) flowLastEnd = xe;
     }
-    const bedAutoExt = !bedI.override && flowLastEnd != null && flowLastEnd > bedI.base;
-    if (bedAutoExt) bedM = Math.max(bedM, flowLastEnd);
 
-    return { T, isT, M, B0, lt, P, r, B, wake, tray, gKeys, grpItems, soloTimed, duty, pgb, cev, allDay, bedI, bedM, L, flowLastEnd, bedAutoExt };
+    return { T, isT, M, B0, lt, P, r, B, wake, tray, gKeys, grpItems, soloTimed, duty, pgb, cev, allDay, bedI, bedM, L, flowLastEnd };
 }
+// Everything still open that runs past Lights out (routines, tasks, Focus sets, PG27 study),
+// for the past-bedtime block on Flow and in "Your day in numbers" (and PG27's Your day).
+export function lateOf(d, F = flowList(d)) {
+  const { isT, M, bedM, L } = F, out = [];
+  if (d < F.T) return out;
+  for (const x of L) {
+    if (x.blk || x.done || x.cal || x.duty) continue;
+    const len = Math.round(x.span || x.len || 0), a = Math.round(x.at), b = a + len;
+    if (!(len > 0) || b <= bedM || (isT && b <= M)) continue;
+    if (x.grp) { if (x.grp.items.length && x.grp.doneCount === x.grp.items.length) continue; out.push({ n: x.grp.g.name || 'Focus set', k: 'grp', key: x.grp.g.id, a, b, m: len }); }
+    else if (x.pgItem) { if (x.pgItem.done) continue; out.push({ n: x.pgItem.t || 'Study', k: 'pg', key: `pg:${x.pgItem.k}`, a, b, m: len }); }
+    else if (x.pg) { if ((+x.pg.got || 0) >= (+x.pg.m || 0) * 0.8) continue; out.push({ n: `Study: ${String(x.pg.t || 'block').slice(0, 40)}`, k: 'pgb', key: `pgb:${x.pg.id}`, a, b, m: len }); }
+    else if (x.t) { if (isDone(d, x.t.key) || routineProgress(d, x.t)?.settled || ['miss', 'done', 'ok'].includes(x.v?.s)) continue; out.push({ n: timerOf(x.t.it)?.vault ? 'Other plans' : String(x.t.name).slice(0, 40), k: 'task', key: x.t.key, a, b, m: len }); }
+  }
+  return out;
+}
+setLateFn(d => lateOf(d));
 function renderFlowBody(d) {
-    const { T, isT, M, lt, P, B, wake, tray, duty, allDay, bedI, bedM, L, flowLastEnd, bedAutoExt } = flowList(d);
+    const { T, isT, M, lt, P, B, wake, tray, duty, allDay, bedI, bedM, L, flowLastEnd } = flowList(d);
     // Overlap detection across open/active timed items on day d.
     const ovMeta = x => {
       if (x.blk) return null;
@@ -274,7 +290,7 @@ function renderFlowBody(d) {
       }
       if (x.t) {
         const prog = routineProgress(d, x.t);
-        if (x.done || prog?.settled || x.v?.s === 'miss') return null;
+        if (x.done || isDone(d, x.t.key) || prog?.settled || x.v?.s === 'miss') return null;
         return { id: x.t.key, kind: 'task', key: x.t.key, name: x.t.name, a: x.at, b: x.at + (x.span || x.len), len: x.span || x.len, movable: true };
       }
       return null;
@@ -312,21 +328,38 @@ function renderFlowBody(d) {
     if (slRow) out.push(slRow);
     if (wake.length) out.push(`<div class="fl-sec" data-key="fl-wk">When you're up</div>${wake.map(x => item(d, x, M, cur, lt, P)).join('')}`);
     let dEnd = null;
+    // Lights out: one hard line at its own minute. Free time stops there; what runs past it is flagged.
+    const N = d === T ? (() => { try { return dayNumbers(d); } catch (e) { console.warn(e); return null; } })() : null;
+    const late = N ? N.late : lateOf(d, { T, isT, M, bedM, L });
+    let bedPut = !(d >= T || L.length || wake.length);
+    const putBed = () => {
+      if (bedPut) return; bedPut = true;
+      const bedTag = bedI.override ? ' · custom' : '', over = late.length ? ` · <span class="fl-ov-tag">⚠️ ${late.length} past it</span>` : '';
+      out.push(`<button type="button" class="fl-end fl-bed-btn" data-key="fl-end" data-act="fl-bed" data-d="${d}" data-last="${flowLastEnd ?? ''}"><span class="fl-tm num">${hm(bedM % 1440)}</span><i>${ii('moon')}</i><span class="fl-bed-lbl">🌙 Lights out · <b class="num">${hm(bedM % 1440)}</b><small class="faint">${bedTag}</small>${over}</span></button>`);
+      const lw = N ? lateHtml(N, 'fl') : lateHtml(late.length ? { d, bed: bedM, late, study: null } : null, 'fl');
+      if (lw) out.push(`<div class="fl-late">${lw}</div>`);
+    };
     for (const x of L) {
       // Away between two stretches of duty (lunch, another block): said so, not "free".
       const away = x.duty && x.real && dEnd != null && dEnd === end;
-      if (end != null && x.at - end >= (away ? 5 : 10)) {
-        const free = x.at - end, spansNow = isT && M >= end && M < x.at;
+      // Free time never runs past Lights out.
+      const gEnd = Math.min(x.at, bedM), tillBed = x.at > bedM;
+      if (end != null && gEnd - end >= (away ? 5 : 10)) {
+        const free = gEnd - end, spansNow = isT && M >= end && M < gEnd;
         flushScr(end);
         if (spansNow) {
-          const rem = x.at - M;
-          if (!nowPut) { flushScr(M); nowPut = true; out.push(nowRow(rem > 0 ? `${dur(rem)} free till ${hm(x.at)}` : '')); }
+          const rem = gEnd - M;
+          if (!nowPut) { flushScr(M); nowPut = true; out.push(nowRow(rem > 0 ? `${dur(rem)} free till ${tillBed ? `lights out ${hm(bedM)}` : hm(gEnd)}` : '')); }
           if (!away && rem >= 10) out.push(gapRow(d, M, rem));
         } else {
           // Now is inside something that ended just above (a Focus set): it comes before the gap that starts later, never after it.
           if (isT && !nowPut && end > M) { flushScr(M); nowPut = true; out.push(nowRow('')); }
-          out.push(away ? `<div class="fl-scr fl-away" data-key="fl-aw-${end}"><span class="fl-tm num">${hm(end)}</span><i style="height:22px"></i><span class="fl-st">🚶 Away from duty · ${dur(free)} <small>${hm(end)}–${hm(x.at)}</small></span></div>` : gapRow(d, end, free));
+          out.push(away ? `<div class="fl-scr fl-away" data-key="fl-aw-${end}"><span class="fl-tm num">${hm(end)}</span><i style="height:22px"></i><span class="fl-st">🚶 Away from duty · ${dur(free)} <small>${hm(end)}–${hm(gEnd)}</small></span></div>` : gapRow(d, end, free, tillBed ? 'free till bed' : undefined));
         }
+      }
+      if (!bedPut && x.at >= bedM) {
+        if (isT && !nowPut && M < bedM) { flushScr(M); nowPut = true; out.push(nowRow(`lights out in ${dur(bedM - M)}`)); }
+        flushScr(bedM); putBed();
       }
       if (x.duty && x.real) dEnd = x.at + x.len;
       // Inside a Focus set that is going on: Now sits right above it and says which.
@@ -356,11 +389,8 @@ function renderFlowBody(d) {
     // What's left before bed, counted from now once now is past the last thing.
     // M is already in this day's frame (past 1440 only while a night carries it).
     const Mx = M, fromB = isT && end != null ? Math.max(end, Mx) : null;
-    if (fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
-    if (d >= T || L.length || wake.length) {
-      const bedTag = bedAutoExt ? ' · auto (last block)' : bedI.override ? ' · custom' : '';
-      out.push(`<button type="button" class="fl-end fl-bed-btn" data-key="fl-end" data-act="fl-bed" data-d="${d}" data-last="${flowLastEnd ?? ''}"><span class="fl-tm num">${hm(bedM % 1440)}</span><i>${ii('moon')}</i><span class="fl-bed-lbl">🌙 Lights out · <b class="num">${hm(bedM % 1440)}</b><small class="faint">${bedTag}</small></span></button>`);
-    }
+    if (!bedPut && fromB != null && bedM - fromB >= 20) out.push(gapRow(d, fromB, bedM - fromB, fromB === Mx ? 'left before bed' : 'free till bed'));
+    putBed();
     setTimeout(bindFlowDrag, 0);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
@@ -773,10 +803,9 @@ const BED_CHIPS = [[1380, '11:00p'], [1410, '11:30p'], [1440, '12:00a'], [1470, 
 function bedSheetView() {
   if (!BEDD) return '';
   const { d, last } = BEDD, bi = bedInfo(d);
-  const curBed = bi.override ? bi.bed : (last && last > bi.base ? Math.max(bi.bed, last) : bi.bed);
-  const lastM = last || bi.lastEnd;
+  const curBed = bi.bed, lastM = last || bi.lastEnd;
   return `<div class="shead"><h3>🌙 Lights out · ${dayWord(d)}</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
-    <p class="lead num">Currently <b>${hm(curBed % 1440)}</b>${bi.override ? ' (custom for this day)' : bi.autoExtended || (lastM && lastM > bi.base) ? ' (auto-extended to last block)' : ' (default)'}.</p>
+    <p class="lead num">Currently <b>${hm(curBed % 1440)}</b>${bi.override ? ' (custom for this day)' : ' (default)'}.${lastM != null && lastM > curBed ? ` <span class="fl-ov-tag">Your plan runs to ${hm(lastM % 1440)}: what's past it is flagged on Flow, not moved.</span>` : ''}</p>
     <div class="chips flat" style="margin-bottom:12px">
       ${BED_CHIPS.map(([m, lbl]) => `<button type="button" class="chip${curBed === m ? ' on' : ''}" data-act="fl-bed-pick" data-m="${m}">${lbl}</button>`).join('')}
       ${lastM != null ? `<button type="button" class="chip${curBed === lastM ? ' on' : ''}" data-act="fl-bed-pick" data-m="${lastM}">Match last block (${hm(lastM % 1440)})</button>` : ''}
@@ -861,6 +890,31 @@ ACT['fl-ov-fix'] = el => {
   playSfx('tick'); haptic(2); commit();
   toast(`${name} → ${hm(at % 1440)}`, undo);
 };
+
+// Past bedtime, the three one-tap choices. Each does all the flagged items at once, with one Undo.
+const snapDays = (...ds) => ds.map(x => [x, JSON.stringify(S.days[x] ?? null)]);
+const restoreDays = sn => { for (const [x, j] of sn) { const v = JSON.parse(j); if (v == null) delete S.days[x]; else S.days[x] = v; stampDay(x); } commit(); };
+ACT['late-fit'] = el => {
+  const d = el.dataset.d || today(), late = lateOf(d).filter(x => x.k !== 'pgb'), bed = bedOfDay(d);
+  if (!late.length) return;
+  const sn = snapDays(d), moved = [], stuck = [];
+  for (const x of late) {
+    const g = freeGaps(d, x.m)[0];
+    if (!g || g[0] + x.m > bed) { stuck.push(x.n); continue; }
+    if (applyBlockMove(d, x.k === 'grp' ? 'grp' : x.k === 'pg' ? 'pg' : 'task', x.key, g[0], x.n)) moved.push(`${x.n} → ${hm(g[0])}`);
+  }
+  if (!moved.length) { toast(`No free gap of that length before ${hm(bed)}: try Tomorrow or Move bedtime`); return; }
+  playSfx('tick'); haptic(2); commit();
+  toast(`${moved.join(' · ')}${stuck.length ? ` · didn't fit: ${stuck.join(', ')}` : ''}`, () => restoreDays(sn));
+};
+ACT['late-tmr'] = el => {
+  const d = el.dataset.d || today(); if (d !== today()) return;
+  const late = lateOf(d).filter(x => x.k === 'task' || x.k === 'pg');
+  if (!late.length) return;
+  const sn = snapDays(d, addDays(d, 1)), n = late.filter(x => laterTo(x.key, 'tmr')).length;
+  if (n) toast(`${plural(n, 'thing')} moved to tomorrow, first thing`, () => restoreDays(sn));
+};
+ACT['late-bed'] = el => { const m = +el.dataset.m; if (Number.isFinite(m) && m > 0) saveBed(el.dataset.d || today(), m); };
 
 /* ---------- Touch-Safe Vertical Drag-to-Reschedule on Flow ---------- */
 let DR = null, drTimer = null, drPill = null;
