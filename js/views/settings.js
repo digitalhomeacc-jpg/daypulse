@@ -29,42 +29,57 @@ const navRow = (act, ic, c, t, s = '') => `<button class="g-row g-nav" data-act=
 
 /* ---------- main ---------- */
 export function openSettings() { openSheet(mainView); }
+// Four sections that fold: Daily & Timers, Connected Data, Display & Controls, Backup & Updates.
+const SECS = [['daily', '⏱', 'Daily & Timers'], ['data', '🔗', 'Connected Data'], ['display', '🎛', 'Display & Controls'], ['backup', '💾', 'Backup & Updates']];
+const secOpen = k => (S.ui.setOpen ?? 'daily') === k;
+const fold = (k, ic, title, sub, body) => `<details class="set-sec" data-key="set-${k}"${secOpen(k) ? ' open' : ''}><summary data-act="s-fold" data-v="${k}"><span class="set-ic">${ic}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="set-chev">${ICON.chev}</span></summary><div class="grouped">${body}</div></details>`;
+const tg = (k, title, sub, on) => `<label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="${k}" ${on ? 'checked' : ''}><span class="grow"><div class="g-t">${title}</div><div class="g-s">${sub}</div></span></label>`;
 function mainView() {
   const a = sync.account(), st = sync.status, p = setupProgress();
   const lo = ideal() ? lightsOutFor(today()) : null, wk = ideal() ? wakeFor(addDays(today(), 1)) : null;
   const idealSub = lo != null && wk != null ? `Lights out ${hm(lo % 1440)} · Wake ${hm(wk % 1440)}` : 'Set everyday lights out & wake time';
+  const syncSub = a ? `${h(a.email)} · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}` : 'Not signed in';
+  const nCl = testRuns().length + ghosts().length;
+  const daily = [
+    tg('autoStart', 'Start timers by themselves', 'Off by default. When on, a task\'s timer starts at its time and asks if you\'re on it.', S.settings.autoStart === true),
+    tg('askTime', 'Ask how long it took', 'When you tick something without a timer', S.settings.askTime !== false),
+    navRow('s-ideal', ICON.moon, '#5e5ce6', 'Sleep, wake alarms & Ideal Day', idealSub),
+    navRow('s-goals', ICON.target, '#ff453a', 'Goals & Baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`),
+    navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, groups, foods'),
+    navRow('gb', ICON.sparkle, '#30d158', 'Good and bad habits', 'Which timers build you, which are time sinks'),
+  ].join('');
+  const data = [
+    a ? `<button class="g-row g-nav" data-act="s-cloud"><span class="g-av">${h((a.email || '?')[0].toUpperCase())}</span><span class="grow"><div class="g-t">PG27 account & sync</div><div class="g-s">${syncSub}</div></span><span class="g-chev">${ICON.chev}</span></button>` : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study'),
+    dmApp() ? navRow('s-dm', ICON.sliders, '#30b0c7', 'Apple Health, Watch & Places', 'Geofences, alarms, haptics, setup check') : navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`),
+    dmApp() ? navRow('s-cal', ICON.cal, '#ff453a', 'Calendar & Reminders', 'Your calendar in Flow · to-dos both ways') : '',
+    dmApp() ? navRow('s-siri', ICON.sparkle, '#bf5af2', 'Siri & AI', 'What you can say · on-device AI') : '',
+    dmApp() ? navRow('s-music', ICON.wave, '#ff2d55', 'Music & sound', 'Study playlist · noise at lights out') : '',
+    dmApp() ? navRow('s-wx', ICON.cloud, '#0a84ff', 'Weather & daylight', 'Walk window · sunset · low-daylight days') : '',
+    navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges'),
+  ].join('');
+  const display = [
+    `<div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>`,
+    textRow(),
+    tg('sfx', 'UI sounds', 'A soft tick, a done chime and a timer bell. Your music keeps playing', S.settings.sfx !== false),
+    tg('badge', 'Badge on the app icon', 'How many planned things are left today', S.settings.badge !== false),
+    navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`),
+    navRow('s-ns', ICON.target, '#e5b84b', 'Personal North Star', (S.settings.northStar ?? DEFAULT_NORTH_STAR).trim() ? 'Set · private on this phone' : 'Optional · quiet anchor'),
+  ].join('');
+  const backup = [
+    navRow('upd-check', ICON.sparkle, '#0a84ff', 'Check for updates', `You have ${APP_VERSION.v}`),
+    navRow('s-data', ICON.box, '#30d158', 'Export & import', 'JSON backup, health files'),
+    navRow('s-cl', ICON.check || ICON.sparkle, '#30d158', 'Diagnostics · data check', nCl ? `${nCl} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers'),
+    navRow('undo-open', ICON.sparkle, '#64d2ff', 'Change history', 'Every change, with Undo'),
+    navRow('s-wn', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Everything added in this version'),
+  ].join('');
+  const subs = { daily: S.settings.autoStart === true ? 'Timers start by themselves' : 'Defaults, alarms, goals', data: a ? (st.state === 'ok' ? 'PG27 synced' : `PG27 · ${h(st.state)}`) : 'PG27, Health, Places', display: 'Text, sounds, privacy', backup: `Version ${APP_VERSION.v}` };
+  const bodies = { daily, data, display, backup };
   return `<div class="shead"><h3>Settings</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
-  ${a ? `<button class="grouped g-acct" data-act="s-cloud"><span class="g-av">${h((a.email || '?')[0].toUpperCase())}</span><span class="grow"><div class="g-t">${h(a.email)}</div><div class="g-s">PG27 account · ${st.state === 'ok' ? 'synced' : st.state === 'error' ? h(st.error) : st.state}</div></span><span class="g-chev">${ICON.chev}</span></button>` : ''}
-  ${!dmApp() || !a ? `<div class="grouped">
-    ${dmApp() ? '' : navRow('s-setup', ICON.sparkle, '#30b0c7', p.complete ? 'Setup Assistant' : 'Finish Setting Up', p.complete ? 'Add Shortcuts again or check what\'s working' : `${p.done} of ${p.total} done`)}
-    ${a ? '' : navRow('s-cloud', ICON.cloud, '#0a84ff', 'Sign In with PG27', 'Sync, and bring in sleep, duty and study')}
-  </div>` : ''}
-  ${dmApp() ? `<div class="grouped">${navRow('s-dm', ICON.sliders, '#30b0c7', 'DoctorMe settings', 'Places, alarms, haptics, Apple Health, setup check')}${navRow('s-siri', ICON.sparkle, '#bf5af2', 'Siri & AI', 'What you can say · on-device AI')}${navRow('s-cal', ICON.cal, '#ff453a', 'Calendar & Reminders', 'Your calendar in Flow · your plan on the calendar · to-dos both ways')}${navRow('s-music', ICON.wave, '#ff2d55', 'Music & sound', 'Study playlist with Study · noise at lights out')}${navRow('s-wx', ICON.cloud, '#0a84ff', 'Weather & daylight', 'Walk window · sunset · low-daylight days')}</div>` : ''}
-  <div class="grouped">
-    ${navRow('s-studio', ICON.bolt, '#ff375f', 'Widgets & Shortcuts', 'Buttons, Back Tap, Action Button, nudges')}
-    ${navRow('s-privacy', ICON.lock, '#5e5ce6', 'Privacy & PIN', `Stealth ${S.settings.stealth ? 'on' : 'off'} · PIN ${S.settings.pinHash ? 'set' : 'not set'}`)}
-    ${navRow('s-ns', ICON.target, '#e5b84b', 'Personal North Star', (S.settings.northStar ?? DEFAULT_NORTH_STAR).trim() ? 'Set · private on this phone' : 'Optional · quiet anchor')}
-  </div>
-  <div class="grouped">
-    ${navRow('s-custom', ICON.sliders, '#8e8e93', 'Customize', 'Floor, habits, groups, foods')}
-    ${navRow('s-goals', ICON.target, '#ff453a', 'Goals & Baseline', `Water ${S.settings.waterGoal} ml · protein ${S.settings.proteinGoal} g`)}
-    ${navRow('s-ideal', ICON.moon, '#5e5ce6', 'Sleep & Ideal Day', idealSub)}
-    <label class="toggle g-tg"><input type="checkbox" data-ch="s-set" data-k="autoStart" ${S.settings.autoStart === true ? 'checked' : ''}><span class="grow"><b>Start timers by themselves</b><div class="small muted">Off by default. When on, a task's timer starts at its time and asks if you're on it.</div></span></label>
-    ${navRow('s-data', ICON.box, '#30d158', 'Data & Backup', 'Export, import, health files')}
-  </div>
-  <div class="grouped">
-    <div class="g-row acc-g"><span class="grow"><div class="g-t">Accent colour</div>${accentRow()}</span></div>
-    ${textRow()}
-    <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="sfx" ${S.settings.sfx === false ? '' : 'checked'}><span class="grow"><div class="g-t">UI sounds</div><div class="g-s">A soft tick, a done chime, the full-day chord and a timer bell. Mixed in: your music keeps playing</div></span></label>
-    <label class="g-row toggle"><input type="checkbox" data-ch="s-set" data-k="badge" ${S.settings.badge === false ? '' : 'checked'}><span class="grow"><div class="g-t">Badge on the app icon</div><div class="g-s">How many planned things are left today</div></span></label>
-    ${navRow('s-cl', ICON.check || ICON.sparkle, '#30d158', 'Data check', (n => n ? `${n} to look at: Shortcut tests, 1-minute timers` : 'Finds Shortcut tests and mis-tapped timers')(testRuns().length + ghosts().length))}
-    ${navRow('gb', ICON.sparkle, '#30d158', 'Good and bad habits', 'Which timers build you, which are time sinks, and how much a day is fine')}
-    ${navRow('undo-open', ICON.sparkle, '#64d2ff', 'Change history', 'Every change, when and what it changed, with Undo')}
-    ${navRow('s-wn', ICON.sparkle, '#ff9f0a', `What's new in ${APP_VERSION.v}`, 'Everything added in this version')}
-    ${navRow('upd-check', ICON.sparkle, '#0a84ff', 'Check for updates', `You have ${APP_VERSION.v}`)}
-  </div>
+  ${SECS.map(([k, ic, t]) => fold(k, ic, t, subs[k], bodies[k])).join('')}
   <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;
 }
+// One open at a time; the choice is remembered (the <details> toggles itself, this keeps re-renders in step).
+ACT['s-fold'] = (el, e) => { e?.preventDefault?.(); const k = el.dataset.v; S.ui.setOpen = (S.ui.setOpen ?? 'daily') === k ? 'none' : k; haptic(); refreshSheet(); };
 ACT['s-setup'] = () => openSetup();
 ACT['s-music'] = () => import('./settings.js').then(m => openSheet(m.musicView));
 ACT['s-wx'] = () => import('./settings.js').then(m => openSheet(m.wxView));

@@ -3103,3 +3103,16 @@ button:disabled, [disabled] { pointer-events: none; }
 .ask-sheet .lead { margin: 0 0 14px; }
 .ask-sheet h3 + .tk-2 { margin-top: 14px; }
 .ask-sheet .in { width: 100%; box-sizing: border-box; }
+
+/* Settings: four folding sections */
+.set-sec { margin: 0 0 12px; border-radius: 14px; background: var(--surface, #2c2c2e); overflow: hidden; }
+.set-sec > summary { display: flex; align-items: center; gap: 12px; padding: 14px 14px; min-height: 56px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.set-sec > summary::-webkit-details-marker { display: none; }
+.set-sec .set-ic { font-size: 20px; width: 28px; text-align: center; flex: none; }
+.set-sec summary .grow { min-width: 0; }
+.set-sec summary b { display: block; font-size: 16px; font-weight: 650; }
+.set-sec summary small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-sec .set-chev { color: var(--faint); transition: transform .2s; flex: none; }
+.set-sec .set-chev svg { width: 14px; height: 14px; }
+.set-sec[open] .set-chev { transform: rotate(90deg); }
+.set-sec > .grouped { margin: 0; border-radius: 0; border-top: 1px solid var(--line); }
