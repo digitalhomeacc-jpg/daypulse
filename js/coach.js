@@ -206,15 +206,15 @@ export function studyCost(hid) {
   return r?.ok && r.diff <= -20 ? r : null;
 }
 // NEET PG this week (Monday to today): PG27 study + DayPulse Study, against the week's target:
-// PG27's minimum for this week when it has sent one (src 'pg'), else your own setting (src 'set').
+// PG27's full plan for this week (wk.need) when it has sent one (src 'pg'), else your own setting (src 'set').
 export const studyGoalSet = () => Math.max(1, +S.settings.studyWeek || 14) * 60;
-// "14h week goal" (your setting) or "7h 09m week min" (PG27's minimum for this week).
-export const weekTargetLabel = W => `${dur(W.goal)} week ${W.src === 'pg' ? 'min' : 'goal'}`;
+// "14h week goal" (your setting) or "32h 18m week plan" (PG27's full plan for this week).
+export const weekTargetLabel = W => `${dur(W.goal)} week ${W.src === 'pg' ? 'plan' : 'goal'}`;
 // Today against today's target, apart from the week's: "0m of 5h 23m today". The target is PG27's
 // own (its Today's goal ring) when it has sent today's; else the week's target ÷ 7.
 export const todayLabel = W => `${dur(W.dayDone)} of ${dur(W.dayGoal)} today`;
 export function studyWeek(d = today()) {
-  const mon = mondayOf(d), pw = pgWeek(mon), goal = pw ? pw.min : studyGoalSet(), days = [];
+  const mon = mondayOf(d), pw = pgWeek(mon), goal = pw ? (pw.need || pw.min) : studyGoalSet(), days = [];
   for (let i = 0; i < 7; i++) { const x = addDays(mon, i); days.push({ d: x, m: x > d ? null : paint(x).totals.study || 0 }); }
   const done = days.reduce((a, x) => a + (x.m || 0), 0), H = new Date().getHours();
   // Today counts as far through as the clock is (8 am to 11 pm); a past week is all done.

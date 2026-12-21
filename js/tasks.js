@@ -910,7 +910,7 @@ const goalFrom = (k, n) => {
   return null;
 };
 // A day's study goal: your "Study 3h" to-do when you have one, else the week's goal spread over 7 days.
-export const studyGoalDay = () => { const rp = repeats().find(x => autoOf(x)?.k === 'study'); if (rp && autoOf(rp).v) return autoOf(rp).v; const t = today(), mon = addDays(t, -((parseD(t).getDay() + 6) % 7)), pw = pgWeek(mon); return (pw ? pw.min : Math.max(1, +S.settings.studyWeek || 14) * 60) / 7; };
+export const studyGoalDay = () => { const rp = repeats().find(x => autoOf(x)?.k === 'study'); if (rp && autoOf(rp).v) return autoOf(rp).v; const t = today(), mon = addDays(t, -((parseD(t).getDay() + 6) % 7)), pw = pgWeek(mon); return (pw ? (pw.need || pw.min) : Math.max(1, +S.settings.studyWeek || 14) * 60) / 7; };
 export function autoOf(it) {
   if (!it || it.auto === 'none') return null;
   if (it.auto) { const [k, v] = String(it.auto).split(':'); return { k, v: +v || null }; }
