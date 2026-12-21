@@ -127,19 +127,14 @@ export function lastPlannedEnd(d = today()) {
   return maxEnd;
 }
 
-/** Full bedtime metadata for day d: respects explicit day(d).bed override, else auto-extends to lastPlannedEnd(d). */
+/** Bedtime for day d: the chosen Lights out (day(d).bed), else the default. One hard boundary:
+ *  never pushed later by what's planned. lastEnd says how far the plan runs; over = it runs past bed. */
 export function bedInfo(d = today()) {
   const ov = peekDay(d)?.bed;
   const def = defaultBedOfDay(d);
   const lastEnd = lastPlannedEnd(d);
-  if (ov != null && Number.isFinite(+ov)) {
-    const bed = normBed(+ov);
-    return { bed, base: def, lastEnd, override: true, autoExtended: false };
-  }
-  if (lastEnd != null && lastEnd > def) {
-    return { bed: lastEnd, base: def, lastEnd, override: false, autoExtended: true };
-  }
-  return { bed: def, base: def, lastEnd, override: false, autoExtended: false };
+  const override = ov != null && Number.isFinite(+ov), bed = override ? normBed(+ov) : def;
+  return { bed, base: def, lastEnd, override, autoExtended: false, over: lastEnd != null && lastEnd > bed };
 }
 
 /** When you said you're sleeping (day(d).bed), else the default lights out. Never auto-extended to the last block. */
