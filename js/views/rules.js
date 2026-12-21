@@ -684,7 +684,7 @@ ACT['pb-log'] = el => {
 
 /* ---------- targets ---------- */
 const TG = {
-  study: [['studyWeek', 'Weekly study goal (hours; PG27\'s weekly minimum replaces it once synced)', 0.5, '']],
+  study: [['studyWeek', 'Weekly study goal (hours; PG27\'s week plan replaces it once synced)', 0.5, '']],
   food: [['proteinGoal', 'Protein goal (g)', 5, 140], ['kcalGoal', 'Calorie goal (kcal)', 50, ''], ['waterGoal', 'Water goal (mL)', 250, 3000]],
   gym: [['gymGoal', 'Sessions per week', 1, 4], ['muscleSetGoal', 'Sets per muscle per week', 1, 10], ['gymMins', 'Typical session (min)', 5, 60]],
   duty: [['sleepGoal', 'Sleep goal (hours)', 0.25, 7.5], ['caffHours', 'Caffeine cutoff (hours before bed)', 1, 8], ['windDownMins', 'Wind-down (min before bed)', 5, 45]],

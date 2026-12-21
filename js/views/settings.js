@@ -270,7 +270,7 @@ function customView() {
 for (const k of Object.keys(LISTS)) ACT[`s-ed-${k}`] = () => openEditor(k);
 
 /* ---------- Goals ---------- */
-const NUMS = [['studyWeek', 'NEET PG study target (hours a week; PG27\'s weekly minimum replaces it once synced)'], ['waterGoal', 'Water goal (ml)'], ['glass', 'One glass (ml)'], ['proteinGoal', 'Protein goal (g)'], ['sleepGoal', 'Sleep goal (h)'], ['weightGoal', 'Goal weight (kg)']];
+const NUMS = [['studyWeek', 'NEET PG study target (hours a week; PG27\'s week plan replaces it once synced)'], ['waterGoal', 'Water goal (ml)'], ['glass', 'One glass (ml)'], ['proteinGoal', 'Protein goal (g)'], ['sleepGoal', 'Sleep goal (h)'], ['weightGoal', 'Goal weight (kg)']];
 function goalsView() {
   return `<div class="shead">${back('s-main')}<h3>Goals & baseline</h3></div>
   <div class="card"><h2>Default day</h2>${seg('s-mode', S.settings.mode, [['low', '🔋 Low-Battery'], ['full', '⚡ Full-Build']])}

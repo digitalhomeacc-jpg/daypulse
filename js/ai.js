@@ -90,7 +90,7 @@ export function facts(d = today(), o = {}) {
   const what = id => id !== 'leisure' ? '' : (n => n.length ? ` (${n.join(', ')})` : '')([...new Set(S.blocks.filter(b => b.c === 'leisure' && b.note && dayOf(b.a) === d && !isPriv(b.note) && !isHab(b.note)).map(b => b.note))].slice(0, 3));
   if (tot.length) L.push(`Time by activity: ${tot.slice(0, 10).map(([m, v]) => `${showName(m)}${what(m.id)} ${dur(v)}`).join(', ')}.`);
   if (P.unmapped >= 30) L.push(`Unaccounted awake time: ${dur(P.unmapped)}.`);
-  const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} (${W.src === 'pg' ? "PG27's weekly minimum" : 'weekly goal'}).`);
+  const W = studyWeek(d); L.push(`Study: ${dur(P.totals.study || 0)} today; this week ${dur(W.done)} of ${dur(W.goal)} (${W.src === 'pg' ? "PG27's plan for the week" : 'weekly goal'}).`);
   const pgt = pgToday(d);
   if (pgt?.items?.length) {
     const po = pgt.items.filter(x => x && !x.done && !r?.c?.[`x:pg:${x.k}`]);
