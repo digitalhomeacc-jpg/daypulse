@@ -1,6 +1,6 @@
 // Life Playbooks engine: pure, live maths and rule evaluation for the five pillars.
 // No DOM, no views. Imports only from core, timeline, pg27, body, coach, ideal and tasks.
-import { S, today, addDays, dayStart, nowMin, slot, peekDay, active, sumOn, protein, kcal, water, floorOn, floorDone, parseD } from './core.js';
+import { S, today, addDays, dayStart, nowMin, slot, peekDay, active, sumOn, protein, kcal, water, floorOn, floorDone, parseD, dayOf, minOfDay } from './core.js';
 import { bedInfo, actualSpans, mergedFree, wakeOfDay } from './timeline.js';
 import { pgDay, dutyPlanned, pgToday, studyMins, sleepHours, hrvRhr } from './pg27.js';
 import { carbs, fat, macroGoals, kcalGoal, sessions7, weekSets, MUSCLES, nextPlan, nextSet, exOf, gymOn } from './body.js';
@@ -43,9 +43,8 @@ export function dayMode(d = today()) {
 export const MODE_LABEL = { night: 'Night shift', postcall: 'Post-call', duty: 'Duty day', sunday: 'Sunday', normal: 'Normal day' };
 
 /** What is left of today before you sleep: free windows (ms), the biggest gap, and the bedtime. */
-export function freeBudget(d = today(), now = Date.now()) {
-  const bi = bedInfo(d), d0 = dayStart(d), bedM = bi.bed, bedMs = d0 + bedM * 6e4;
-  const nowS = d === today() ? slot(nowMin()) : 0;
+// What's busy on day d from minute "from" on: timed tasks still open, duty, and what really ran.
+function busyOf(d, from, now) {
   const c = peekDay(d)?.c || {}, busy = [];
   for (const t of tasksOn(d)) {
     if (t.kind === 'floor' || t.kind === 'rep' || !t.at || c[`x:${t.key}`] || c[`ib:${t.key}`]) continue;
@@ -54,13 +53,43 @@ export function freeBudget(d = today(), now = Date.now()) {
     busy.push([slot(a), slot(a) + Math.max(5, R(+t.est || 30))]);
   }
   for (const [a, b] of segsOf(d)) busy.push([a, b]);
-  for (const s of actualSpans(d, now) || []) if (s.kind !== 'sleep' && s.b > nowS) busy.push([s.a, s.b]);
-  const mf = mergedFree(busy, Math.max(nowS, 0), bedM);
+  for (const s of actualSpans(d, now) || []) if (s.kind !== 'sleep' && s.b > from) busy.push([s.a, s.b]);
+  return busy;
+}
+export function freeBudget(d = today(), now = Date.now()) {
+  const bi = bedInfo(d), d0 = dayStart(d), bedM = bi.bed, bedMs = d0 + bedM * 6e4;
+  const nowS = d === today() ? slot(nowMin()) : 0;
+  const mf = mergedFree(busyOf(d, nowS, now), Math.max(nowS, 0), bedM);
   const windows = mf.windows.map(([a, b]) => ({ a, b, ms: d0 + a * 6e4, me: d0 + b * 6e4, mins: R(b - a) }));
   return {
     bedMs, bedM, hoursToBed: Math.max(0, (bedMs - now) / 36e5), freeMinsLeft: mf.freeMins, freeWindows: windows,
     largestGapMins: windows.reduce((m, w) => Math.max(m, w.mins), 0),
   };
+}
+// The whole waking day's free time (wake to bed, same busy rule as freeBudget) and what's left of it.
+export function freeDay(d = today(), now = Date.now()) {
+  const fb = freeBudget(d, now), w = wakeOfDay(d), from = Number.isFinite(w) ? w : 7 * 60;
+  const total = from < fb.bedM ? mergedFree(busyOf(d, from, now), from, fb.bedM).freeMins : 0;
+  return { left: fb.freeMinsLeft, total, wake: from, bed: fb.bedM };
+}
+// Where you really were on duty that day: the Duty timer's stretches (joined across gaps under
+// 5 min); the one running now goes to now. [start, end, live] in minutes of the day.
+export function dutyPresence(d, M = nowMin()) {
+  const L = (S.blocks || []).filter(b => b.c === 'duty' && dayOf(b.a) === d).map(b => {
+    const a = minOfDay(b.a), e = b.b == null ? (d === today() ? M : a) : minOfDay(b.b) + (dayOf(b.b) > d ? 1440 : 0);
+    return [a, Math.max(a, e), b.b == null ? 1 : 0];
+  }).sort((p, q) => p[0] - q[0]), out = [];
+  for (const x of L) { const l = out[out.length - 1]; if (l && x[0] - l[1] < 5) { l[1] = Math.max(l[1], x[1]); l[2] = l[2] || x[2]; } else out.push([...x]); }
+  return out;
+}
+// For PG27's "Your day": yesterday and today, as DayPulse's Flow sees them: duty presence and free time.
+export function dayOut(now = Date.now()) {
+  const out = {};
+  for (const d of [addDays(today(), -1), today()]) {
+    const duty = dutyPresence(d), f = freeDay(d, now);
+    out[d] = { duty, free: { left: d === today() ? f.left : 0, total: f.total, wake: f.wake, bed: f.bed }, at: now };
+  }
+  return out;
 }
 
 /* ---------- the pillars ---------- */
