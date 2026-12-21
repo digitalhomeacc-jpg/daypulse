@@ -118,7 +118,7 @@ export function flowOut(mirror = true) {
       const t = x.t; if (t.kind === 'pg' || r?.c?.[`x:${t.key}`] || r?.c?.[`ib:${t.key}`] || timerOf(t.it)?.vault || priv(t.name) || AUTOK.includes(autoOf(t.it)?.k)) continue;
       if (x.at == null && !t.wake) continue;
       out.push({ d, k: t.key, n: String(t.name).slice(0, 60), i: taskIcon(t), c: timerOf(t.it)?.color || null, at: x.at != null ? toHM(x.at) : null, wake: t.wake ? 1 : 0, m: +x.est || 0,
-        done: x.done ? 1 : 0, st: x.st, took: Math.round(x.took || 0), star: t.it.star ? 1 : 0, o: orderOf(t.it), od: orderedAt(d, t.key), pt: +r?.c?.[`pt:${t.key}`] || 0 });
+        done: x.done ? 1 : 0, st: x.st, took: Math.round(x.took || 0), star: t.it.star ? 1 : 0, o: orderOf(t.it), od: orderedAt(d, t.key), pt: +r?.c?.[`pt:${t.key}`] || 0, dt: x.dt ?? null });
     }
   }
   if (mirror) mirrorFlowLocal(out);
@@ -141,10 +141,14 @@ export function pgMovesOut() {
   }
   return out;
 }
+// The day's duty presence and free time (playbooks.js), set from sync.js so this file needn't import it.
+let dayOutFn = null;
+export const setDayOut = fn => { dayOutFn = fn; };
 export function mirrorFlowLocal(fl = null) {
   try {
     localStorage.setItem('pg27.dpflow', JSON.stringify(fl ?? flowOut(false)));
     localStorage.setItem('pg27.dpmoves', JSON.stringify(pgMovesOut()));
+    if (dayOutFn) localStorage.setItem('pg27.dpday', JSON.stringify(dayOutFn()));
   } catch { /* ignore */ }
 }
 onSave(() => mirrorFlowLocal());
