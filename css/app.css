@@ -3159,3 +3159,4 @@ button:disabled, [disabled] { pointer-events: none; }
 .dnum-routine { background: #14b8a6; } .dnum-other { background: #a855f7; } .dnum-unlogged { background: rgba(127,127,127,.38); }
 .dnum-task { background: rgba(20,184,166,.45); } .dnum-free { background: repeating-linear-gradient(45deg, rgba(127,127,127,.25) 0 3px, transparent 3px 6px); }
 .dnum-in { border-top: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+.dnum-nap { background: #6366f1; }

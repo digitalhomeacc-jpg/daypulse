@@ -87,7 +87,7 @@ export function dutyPresence(d, M = nowMin()) {
 // sleep) as the planned things, each with its own minutes, and the free time left, adding up to
 // the time till sleep. Each minute counts once (study, then duty, gym, routines and tasks, other).
 // No names of private things: their minutes count as "other".
-export const DN_LABEL = { study: 'Study', duty: 'Duty', gym: 'Gym & exercise', routine: 'Routines & tasks', other: 'Other logged', unlogged: 'Unlogged', free: 'Free', task: 'Planned' };
+export const DN_LABEL = { nap: 'Nap', study: 'Study', duty: 'Duty', gym: 'Gym & exercise', routine: 'Routines & tasks', other: 'Other logged', unlogged: 'Unlogged', free: 'Free', task: 'Planned' };
 const toMinHM = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 export function dayNumbers(d = today(), now = Date.now()) {
   const t = today(), isT = d === t, w0 = wakeOfDay(d), wake = Number.isFinite(w0) ? Math.round(w0) : 7 * 60;
@@ -96,7 +96,9 @@ export function dayNumbers(d = today(), now = Date.now()) {
   const vw0 = active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(x => x && x.length >= 3).map(x => x.toLowerCase()), isPrivName = n => !!n && vw0.some(x => String(n).toLowerCase().includes(x));
   const paint = (a, b, k, upto = M) => { let n = 0; for (let i = Math.max(wake, Math.round(a)); i < Math.min(upto, Math.round(b)); i++) if (!cat[i - wake]) { cat[i - wake] = k; n++; } return n; };
   // So far: what really ran.
-  const sp = (actualSpans(d, now) || []).filter(x => x.kind !== 'sleep' && x.kind !== 'cal');
+  const all = actualSpans(d, now) || [], sp = all.filter(x => x.kind !== 'sleep' && x.kind !== 'cal');
+  // Sleep after getting up (an afternoon nap) is its own group, not unlogged time awake.
+  for (const x of all) if (x.kind === 'sleep') paint(x.a, x.b, 'nap');
   const pres = dutyPresence(d, slot(nowMin()));
   const blk = (S.blocks || []).filter(b => b.b == null ? isT : true).filter(b => dayOf(b.a) === d);
   for (const x of sp) if (x.cat === 'study' || x.kind === 'pg_study' || x.kind === 'pg_live') paint(x.a, x.b, 'study');
@@ -108,7 +110,7 @@ export function dayNumbers(d = today(), now = Date.now()) {
   // Other logged groups, each by its short name (the alias: never a private habit's own name).
   const oN = new Map(), nameOf = c => { const m = moment(c); return !m || m.vault || isPrivName(m.name) || isPrivName(m.alias) ? 'Other' : String(m.alias || m.name).slice(0, 30); };
   for (const x of sp) if (x.kind === 'block' && x.cat !== 'screen') { const n = paint(x.a, x.b, 'other'); if (n) { const k = nameOf(x.cat); oN.set(k, (oN.get(k) || 0) + n); } }
-  const past = { total: M - wake, g: { duty: 0, study: 0, gym: 0, routine: 0, other: 0, unlogged: 0 }, other: [...oN].map(([n, m]) => ({ n, m })).sort((p, q) => q.m - p.m) };
+  const past = { total: M - wake, g: { nap: 0, duty: 0, study: 0, gym: 0, routine: 0, other: 0, unlogged: 0 }, other: [...oN].map(([n, m]) => ({ n, m })).sort((p, q) => q.m - p.m) };
   for (let i = 0; i < M - wake; i++) { const k = cat[i] || 'unlogged'; past.g[k]++; if (!cat[i]) cat[i] = 'unlogged'; }
   // The rest: what's planned, in the order it comes; the minutes nothing else has are free.
   const items = [], c = peekDay(d)?.c || {}, vw = active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(x => x && x.length >= 3).map(x => x.toLowerCase());
