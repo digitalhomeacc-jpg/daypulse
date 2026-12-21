@@ -3,7 +3,7 @@
 // to protect today (a streak, a cap, tonight's lights out). Only what's clear from enough days;
 // the best three for this moment, each with the one tap that acts on it.
 import { S, today, addDays, dayOf, minOfDay, hm, dur, eventsOn, active, showName, tracked, floorOn, floorDone, streakOf, parseD, DOW } from './core.js';
-import { studyWeek, studyMovers } from './coach.js';
+import { studyWeek, studyMovers, weekTargetLabel, todayPaceLabel } from './coach.js';
 import { startStats } from './pva.js';
 import { paint } from './ledger.js';
 import { sleepHours } from './pg27.js';
@@ -21,9 +21,9 @@ function studyForecast(now) {
   // Done before today, then today (what's done, or the usual day if more), then the usual day for the rest.
   const before = W.days.filter(x => x.d < d).reduce((a, x) => a + (x.m || 0), 0), rate = before / gone, now0 = W.done - before;
   const proj = Math.round(before + Math.max(now0, rate) + rate * (left - 1));
-  if (proj >= W.goal * 0.95) return { s: 40, i: '📈', t: `At this week's pace you reach <b>${dur(proj)}</b> of ${dur(W.goal)} study. On track.`, go: 'study' };
+  if (proj >= W.goal * 0.95) return { s: 40, i: '📈', t: `At this week's pace you reach <b>${dur(proj)}</b> of your ${weekTargetLabel(W)}. On track.`, go: 'study' };
   const need = Math.ceil((W.goal - W.done) / Math.max(1, left) / 5) * 5;
-  return { s: 80, i: '📚', t: `At this pace the week ends at <b>${dur(proj)}</b> of ${dur(W.goal)}. Closing it takes <b>${dur(need)} a day</b> from today.`, go: 'study' };
+  return { s: 80, i: '📚', t: `At this pace the week ends at <b>${dur(proj)}</b> of your ${weekTargetLabel(W)}. Closing it takes <b>${dur(need)} a day</b> from today.`, go: 'study' };
 }
 // What sleep (or a habit) does to your study: the strongest one PG27 and DayPulse can both see.
 function mover() {
@@ -117,8 +117,7 @@ export function widgetLines({ move = null, run = null, score = null, floor = nul
   const day = [score != null ? `Day score ${score}` : null, fl.n ? `Floor ${fl.done}/${fl.n}` : null, st ? `${dur(st)} studied` : null].filter(Boolean).join(' · ') || 'A fresh day. One thing at a time.';
   const b = brief(now, 1)[0];
   const nowL = run ? `${run.n} running. Stay with it until it's done.` : b ? b.t : H >= 22 || H < 4 ? 'Wind down. Lights out on time protects tomorrow.' : 'Clear right now. Pick the next small thing.';
-  const behind = Math.round(W.pace - W.done);
-  const pg = `${st ? `${dur(st)} today` : 'No study yet today'} · week ${dur(W.done)} of ${dur(W.goal)}${behind > 30 ? `, ${dur(behind)} behind` : ''}`;
+  const pg = W.done >= W.goal ? `Week target hit · ${dur(W.done)} of ${weekTargetLabel(W)}` : `${todayPaceLabel(W)} · ${weekTargetLabel(W)}`;
   const di = run ? `${run.n} · keep going` : move ? move.t : 'One thing at a time';
   return { move: words(move ? move.t : 'Nothing urgent. Log as things happen.'), day: words(day), now: words(nowL), pg: words(pg), di: words(di, 6) };
 }

@@ -7,7 +7,7 @@
 // • Stop a Map timer that exactly one open task belongs to, long enough, and that task ticks itself.
 // • Planned minutes vs the minutes it took is what Plan vs actual learns from.
 import { slot, minIn, S, h, eventsOn, removeEvent, active, moment, day, peekDay, stampDay, today, addDays, dayOf, parseD, fmtDay, save, dayStart, minOfDay, hm, startMoment, stopMoment, running, hooks, uid, chk, touch, showName, dur, floorDone, floorOn, protein, kcal, water, removeBlock, modeOf, tracked, nowMin, iso, evVersion } from './core.js';
-import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache, isPgMuted, mutePg, unmutePg, mutedPg } from './pg27.js';
+import { dutyAttend, dutyPlanned, sleepHours, nightSpan, pgToday, pgLive, pgUrl, pgDay, pgCache, isPgMuted, mutePg, unmutePg, mutedPg, pgWeek } from './pg27.js';
 import { paint } from './ledger.js';
 import { playSfx } from './sfx.js';
 import { openSheet, closeSheet, refreshSheet, sheetBack, toast, haptic, CHECK } from './ui.js';
@@ -910,7 +910,7 @@ const goalFrom = (k, n) => {
   return null;
 };
 // A day's study goal: your "Study 3h" to-do when you have one, else the week's goal spread over 7 days.
-export const studyGoalDay = () => { const rp = repeats().find(x => autoOf(x)?.k === 'study'); return (rp && autoOf(rp).v) || Math.max(1, +S.settings.studyWeek || 14) * 60 / 7; };
+export const studyGoalDay = () => { const rp = repeats().find(x => autoOf(x)?.k === 'study'); if (rp && autoOf(rp).v) return autoOf(rp).v; const t = today(), mon = addDays(t, -((parseD(t).getDay() + 6) % 7)), pw = pgWeek(mon); return (pw ? pw.min : Math.max(1, +S.settings.studyWeek || 14) * 60) / 7; };
 export function autoOf(it) {
   if (!it || it.auto === 'none') return null;
   if (it.auto) { const [k, v] = String(it.auto).split(':'); return { k, v: +v || null }; }

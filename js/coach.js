@@ -3,7 +3,7 @@
 import { lightsOutFor } from './ideal.js';
 import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon, watchMenu } from './tasks.js';
 import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog, iso } from './core.js';
-import { pgDay, pgLinked, pgCache, sleepHours } from './pg27.js';
+import { pgDay, pgLinked, pgCache, sleepHours, pgWeek } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
 import { playSnap } from './player.js';
@@ -205,14 +205,23 @@ export function studyCost(hid) {
   const r = studyLink().rows.find(x => x.hb.id === hid);
   return r?.ok && r.diff <= -20 ? r : null;
 }
-// NEET PG this week (Monday to today): PG27 study + DayPulse Study, against your weekly target.
+// NEET PG this week (Monday to today): PG27 study + DayPulse Study, against the week's target:
+// PG27's minimum for this week when it has sent one (src 'pg'), else your own setting (src 'set').
+export const studyGoalSet = () => Math.max(1, +S.settings.studyWeek || 14) * 60;
+// "14h week goal" (your setting) or "7h 09m week min" (PG27's minimum for this week).
+export const weekTargetLabel = W => `${dur(W.goal)} week ${W.src === 'pg' ? 'min' : 'goal'}`;
+// Today against the pace so far, apart from the week's target: "0m of 1h 28m pace".
+export const todayPaceLabel = W => `${dur(W.todayM)} of ${dur(W.todayPace)} pace`;
 export function studyWeek(d = today()) {
-  const mon = mondayOf(d), goal = Math.max(1, +S.settings.studyWeek || 14) * 60, days = [];
+  const mon = mondayOf(d), pw = pgWeek(mon), goal = pw ? pw.min : studyGoalSet(), days = [];
   for (let i = 0; i < 7; i++) { const x = addDays(mon, i); days.push({ d: x, m: x > d ? null : paint(x).totals.study || 0 }); }
   const done = days.reduce((a, x) => a + (x.m || 0), 0), H = new Date().getHours();
   // Today counts as far through as the clock is (8 am to 11 pm); a past week is all done.
   const elapsed = days.filter(x => x.d < d).length + (d === today() ? Math.min(1, Math.max(0, (H - 8) / 15)) : 1);
-  return { mon, goal, done, days, pace: goal * elapsed / 7 };
+  const pace = goal * elapsed / 7, todayM = d === today() ? days.find(x => x.d === d)?.m || 0 : 0;
+  // Today's share of the pace: what today should have by now, if earlier days had done their share.
+  const todayPace = Math.max(0, Math.round(pace - (done - todayM)));
+  return { mon, goal, src: pw ? 'pg' : 'set', need: pw?.need || 0, done, days, pace, todayM, todayPace };
 }
 // What moves your study, from your own days: short nights, and each habit (only clear gaps).
 let smMemo = { key: '', v: [] };

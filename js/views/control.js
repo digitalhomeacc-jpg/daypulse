@@ -16,7 +16,7 @@ import { topBar } from './today.js';
 import { openShield, openSOS, unlockVault, openPin } from './flows.js';
 import { openEditor } from './editor.js';
 import { openStudio } from './settings.js';
-import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf, windows, windowTrigger, trig, studyCost, mondayOf, slipEvents, studyWeek, studyMovers } from '../coach.js';
+import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf, windows, windowTrigger, trig, studyCost, mondayOf, slipEvents, studyWeek, studyMovers, weekTargetLabel, todayPaceLabel } from '../coach.js';
 import { askTrigger, openTagger, deepRows, ladOf, ladTxt, ladCards, askWho, planCard, eligible, pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './deep.js';
 import { tagGuess, guessedTags, graduate } from '../guess.js';
 import { ruleBanner } from './rules.js';
@@ -783,10 +783,10 @@ SECTIONS.study = { title: () => 'NEET PG study', render() {
   for (const x of L) for (const r of paint(x).runs) if (r.cat?.id === 'study') for (let m = r.a; m < r.b; m += 60) hrs[Math.floor(m / 60) % 24] += Math.min(60, r.b - m);
   const hm = Math.max(1, ...hrs), behind = W.pace - W.done;
   return `${lv ? card(`<div class="hstack"><span style="font-size:24px">📗</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><div class="small muted">Counts here by itself</div></span><span class="clock" data-since="${lv.from}">0:00</span></div>`, 'st-live', 'glow') : ''}
-    ${stats([[dur(W.done), `of ${dur(W.goal)} this week`], [behind > 30 ? dur(behind) : 'On pace', behind > 30 ? 'behind pace' : 'so far', behind > 30 ? 'warn-t' : 'good-t'], [a == null ? '–' : dur(a), 'a day, 30d'], [hit, `days ≥ ${dur(goalDay)}`]])}
+    ${stats([[dur(W.done), `of ${weekTargetLabel(W)}`], [`${dur(W.todayM)} / ${dur(W.todayPace)}`, 'today of pace', behind > 30 ? 'warn-t' : 'good-t'], [a == null ? '–' : dur(a), 'a day, 30d'], [hit, `days ≥ ${dur(goalDay)}`]])}
     ${neetCards()}
     ${sec('This week', 'stwk', `${dur(goalDay)} a day`)}${card(bars(W.days.map(x => x.m), { goal: goalDay, dayList: W.days.map(x => x.d), color: 'var(--blue)', fmt: dur, hi: W.days.findIndex(x => x.d === d) }), 'st-w')}
-    ${sec('8 weeks', 'st8', `target ${dur(W.goal)}`)}${card(bars(weeks, { goal: W.goal, color: 'var(--blue)', fmt: dur, label: i => i === 7 ? 'This week' : `Week of ${fmtDay(addDays(mondayOf(d), -7 * (7 - i)))}`, open: i => ['week', { w: addDays(mondayOf(d), -7 * (7 - i)) }] }) + '<div class="ticks"><span>8 weeks ago</span><span>This week</span></div>', 'st-8')}
+    ${sec('8 weeks', 'st8', weekTargetLabel(W))}${card(bars(weeks, { goal: W.goal, color: 'var(--blue)', fmt: dur, label: i => i === 7 ? 'This week' : `Week of ${fmtDay(addDays(mondayOf(d), -7 * (7 - i)))}`, open: i => ['week', { w: addDays(mondayOf(d), -7 * (7 - i)) }] }) + '<div class="ticks"><span>8 weeks ago</span><span>This week</span></div>', 'st-8')}
     ${sec('When you study', 'stw', '30 days')}${card(hours(hrs.map(Math.round), { color: 'var(--blue)', tip: v => `${dur(v)} in 30 days` }), 'st-h')}
     ${mv.length ? group('What moves it', mv.map(m => row({ id: m.k === 'sleep' ? 'sleep' : 'watch', p: m.k === 'sleep' ? null : { id: m.k }, icon: m.k === 'sleep' ? '😴' : '⚠️', title: h(m.line) })), 'st-mv') : ''}
     ${note(`${pgLinked() ? 'PG27 Focus sessions and videos count here by themselves, plus' : 'Counts'} Study moments on the Map. Weekly target in Settings → Goals.`)}

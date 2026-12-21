@@ -684,7 +684,7 @@ ACT['pb-log'] = el => {
 
 /* ---------- targets ---------- */
 const TG = {
-  study: [['studyWeek', 'Weekly study goal (hours)', 1, 14]],
+  study: [['studyWeek', 'Weekly study goal (hours; PG27\'s weekly minimum replaces it once synced)', 0.5, '']],
   food: [['proteinGoal', 'Protein goal (g)', 5, 140], ['kcalGoal', 'Calorie goal (kcal)', 50, ''], ['waterGoal', 'Water goal (mL)', 250, 3000]],
   gym: [['gymGoal', 'Sessions per week', 1, 4], ['muscleSetGoal', 'Sets per muscle per week', 1, 10], ['gymMins', 'Typical session (min)', 5, 60]],
   duty: [['sleepGoal', 'Sleep goal (hours)', 0.25, 7.5], ['caffHours', 'Caffeine cutoff (hours before bed)', 1, 8], ['windDownMins', 'Wind-down (min before bed)', 5, 45]],
@@ -694,7 +694,7 @@ function tgSheet() {
   if (!TP) return '';
   const T = targets();
   return `<div class="shead"><h3>Targets · ${(PILLARS.find(x => x[0] === TP) || [])[1] || ''}</h3><button class="navbtn" data-act="sheet-close">Cancel</button></div>
-    ${(TG[TP] || []).map(([k, l, st, def]) => `<label class="field"><span>${l}</span><input class="in" type="number" inputmode="decimal" step="${st}" min="0" id="pbt-${k}" value="${h(String(k === 'kcalGoal' ? (+S.settings.kcalGoal || T.kcalGoal || '') : T[k] ?? def))}"></label>`).join('')}
+    ${(TG[TP] || []).map(([k, l, st, def]) => `<label class="field"><span>${l}</span><input class="in" type="number" inputmode="decimal" step="${st}" min="0" id="pbt-${k}" value="${h(String(k === 'kcalGoal' ? (+S.settings.kcalGoal || T.kcalGoal || '') : k === 'studyWeek' ? (+S.settings.studyWeek || '') : T[k] ?? def))}"${k === 'studyWeek' ? ` placeholder="${T.studyWeek}"` : ''}></label>`).join('')}
     <button class="btn primary block" style="margin-top:14px" data-act="pb-tg-save">Save targets</button>`;
 }
 ACT['pb-tg'] = el => { TP = el.dataset.p; haptic(); openSheet(tgSheet, { onClose: () => { TP = null; } }); };
