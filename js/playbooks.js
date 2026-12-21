@@ -1,12 +1,12 @@
 // Life Playbooks engine: pure, live maths and rule evaluation for the five pillars.
 // No DOM, no views. Imports only from core, timeline, pg27, body, coach, ideal and tasks.
-import { S, today, addDays, dayStart, nowMin, slot, peekDay, active, sumOn, protein, kcal, water, floorOn, floorDone, parseD, dayOf, minOfDay } from './core.js';
+import { S, today, addDays, dayStart, nowMin, slot, peekDay, active, sumOn, protein, kcal, water, floorOn, floorDone, parseD, dayOf, minOfDay, minIn, moment } from './core.js';
 import { bedInfo, actualSpans, mergedFree, wakeOfDay } from './timeline.js';
-import { pgDay, dutyPlanned, pgToday, studyMins, sleepHours, hrvRhr } from './pg27.js';
+import { pgDay, dutyPlanned, pgToday, studyMins, sleepHours, hrvRhr, pgFlow } from './pg27.js';
 import { carbs, fat, macroGoals, kcalGoal, sessions7, weekSets, MUSCLES, nextPlan, nextSet, exOf, gymOn } from './body.js';
 import { studyWeek, shutdownStats, riskWindow, minsToWindow } from './coach.js';
 import { isSunday, dutyMorning, wakeFor } from './ideal.js';
-import { tasksOn, dayParts } from './tasks.js';
+import { tasksOn, dayParts, timerOf } from './tasks.js';
 
 export const MODES = [['all', 'All'], ['normal', 'Normal'], ['duty', 'Duty'], ['night', 'Night'], ['postcall', 'Post-call'], ['sunday', 'Sunday']];
 export const CONDS = [['always', 'Always'], ['behind_study', 'Behind study'], ['low_sleep', 'Sleep < goal'], ['protein_gap', 'Protein gap'], ['gym_day', 'Gym day'], ['risk_soon', 'Risk window < 1h']];
@@ -82,12 +82,63 @@ export function dutyPresence(d, M = nowMin()) {
   for (const x of L) { const l = out[out.length - 1]; if (l && x[0] - l[1] < 5) { l[1] = Math.max(l[1], x[1]); l[2] = l[2] || x[2]; } else out.push([...x]); }
   return out;
 }
+// Your day in numbers, on the waking-day rule (wake after the main sleep to the planned sleep):
+// so far (wake to now) split into groups that add up to the time awake, and the rest (now to
+// sleep) as the planned things, each with its own minutes, and the free time left, adding up to
+// the time till sleep. Each minute counts once (study, then duty, gym, routines and tasks, other).
+// No names of private things: their minutes count as "other".
+export const DN_LABEL = { study: 'Study', duty: 'Duty', gym: 'Gym & exercise', routine: 'Routines & tasks', other: 'Other logged', unlogged: 'Unlogged', free: 'Free', task: 'Planned' };
+const toMinHM = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
+export function dayNumbers(d = today(), now = Date.now()) {
+  const t = today(), isT = d === t, w0 = wakeOfDay(d), wake = Number.isFinite(w0) ? Math.round(w0) : 7 * 60;
+  const bed = Math.max(wake + 60, Math.round(bedInfo(d).bed)), M = isT ? Math.min(bed, Math.max(wake, slot(nowMin()))) : d < t ? bed : wake;
+  const len = bed - wake, cat = new Array(len).fill(null);
+  const vw0 = active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(x => x && x.length >= 3).map(x => x.toLowerCase()), isPrivName = n => !!n && vw0.some(x => String(n).toLowerCase().includes(x));
+  const paint = (a, b, k, upto = M) => { let n = 0; for (let i = Math.max(wake, Math.round(a)); i < Math.min(upto, Math.round(b)); i++) if (!cat[i - wake]) { cat[i - wake] = k; n++; } return n; };
+  // So far: what really ran.
+  const sp = (actualSpans(d, now) || []).filter(x => x.kind !== 'sleep' && x.kind !== 'cal');
+  const pres = dutyPresence(d, slot(nowMin()));
+  const blk = (S.blocks || []).filter(b => b.b == null ? isT : true).filter(b => dayOf(b.a) === d);
+  for (const x of sp) if (x.cat === 'study' || x.kind === 'pg_study' || x.kind === 'pg_live') paint(x.a, x.b, 'study');
+  if (pres.length) for (const [a, b] of pres) paint(a, b, 'duty'); else for (const x of sp) if (x.kind === 'duty' || x.cat === 'duty') paint(x.a, x.b, 'duty');
+  for (const x of sp) if (x.kind !== 'block' && x.kind !== 'duty' && !String(x.kind).startsWith('pg_')) paint(x.a, x.b, 'gym'); // Watch workouts, motion
+  for (const x of sp) if (x.kind === 'block' && /gym|walk|run|sport|workout|exercise|yoga/i.test(x.cat)) paint(x.a, x.b, 'gym');
+  for (const b of blk) if (b.task && b.c !== 'sleep') { const a = minIn(d, b.a), e = minIn(d, b.b ?? now); paint(a, e, 'routine'); }
+  for (const x of sp) if (x.kind === 'block' && x.cat === 'routine') paint(x.a, x.b, 'routine');
+  // Other logged groups, each by its short name (the alias: never a private habit's own name).
+  const oN = new Map(), nameOf = c => { const m = moment(c); return !m || m.vault || isPrivName(m.name) || isPrivName(m.alias) ? 'Other' : String(m.alias || m.name).slice(0, 30); };
+  for (const x of sp) if (x.kind === 'block' && x.cat !== 'screen') { const n = paint(x.a, x.b, 'other'); if (n) { const k = nameOf(x.cat); oN.set(k, (oN.get(k) || 0) + n); } }
+  const past = { total: M - wake, g: { duty: 0, study: 0, gym: 0, routine: 0, other: 0, unlogged: 0 }, other: [...oN].map(([n, m]) => ({ n, m })).sort((p, q) => q.m - p.m) };
+  for (let i = 0; i < M - wake; i++) { const k = cat[i] || 'unlogged'; past.g[k]++; if (!cat[i]) cat[i] = 'unlogged'; }
+  // The rest: what's planned, in the order it comes; the minutes nothing else has are free.
+  const items = [], c = peekDay(d)?.c || {}, vw = active('habits').filter(x => x.vault).flatMap(x => [x.name, x.alias]).filter(x => x && x.length >= 3).map(x => x.toLowerCase());
+  const priv = n => vw.some(x => String(n).toLowerCase().includes(x));
+  const plan = (n, k, a, b) => { const m = paint(a, b, k === 'task' ? 'task' : k, bed); if (m > 0) items.push({ n, k, a: Math.max(M, Math.round(a)), b: Math.min(bed, Math.round(b)), m }); };
+  if (M < bed) {
+    const live = pres.length && pres[pres.length - 1][2];
+    if (!pres.length || live) for (const [a, b] of segsOf(d)) if (b > M) plan('Duty', 'duty', Math.max(a, M), b);
+    for (const b of pgFlow(d)) { const a = toMinHM(b.from); if (a == null || !(+b.m > 0)) continue; const A = slot(a), e = A + +b.m - Math.min(+b.got || 0, +b.m); if (e > M) plan(`Study: ${String(b.t || 'block').slice(0, 40)}`, 'study', Math.max(A, M), A + +b.m); }
+    const T = tasksOn(d).filter(x => x.kind !== 'floor' && x.kind !== 'rep' && x.kind !== 'pg' && x.at && !c[x.key] && !c[`x:${x.key}`] && !c[`ib:${x.key}`])
+      .map(x => { const at = /^\d{1,2}:\d{2}$/.test(c[`l:${x.key}`] || '') ? c[`l:${x.key}`] : x.at, a = toMinHM(at); return a == null ? null : { x, a: slot(a), e: slot(a) + Math.max(5, Math.round(+x.est || 30)) }; })
+      .filter(Boolean).sort((p, q) => p.a - q.a);
+    for (const { x, a, e } of T) if (e > M) plan(timerOf(x.it)?.vault || priv(x.name) ? 'Other plans' : String(x.name).slice(0, 40), 'task', Math.max(a, M), e);
+  }
+  const rest = { total: bed - M, items: items.sort((p, q) => p.a - q.a), free: 0 };
+  for (let i = M - wake; i < len; i++) if (!cat[i]) { cat[i] = 'free'; rest.free++; }
+  // Study check: today's target (PG27's own goal when it sent one), done, left, and what fits.
+  const W = isT ? studyWeek(d) : null, ahead = items.filter(x => x.k === 'study').reduce((s2, x) => s2 + x.m, 0);
+  const study = W ? (() => { const left = Math.max(0, W.dayGoal - W.dayDone), fits = Math.min(left, ahead + rest.free); return { target: W.dayGoal, done: W.dayDone, left, ahead, fits, short: left - fits, src: W.daySrc }; })() : null;
+  // The bar: runs of one kind from wake to sleep.
+  const segs = []; for (let i = 0; i < len;) { let j = i; while (j < len && cat[j] === cat[i]) j++; segs.push([wake + i, wake + j, cat[i]]); i = j; }
+  return { d, wake, now: M, bed, past, rest, study, segs };
+}
 // For PG27's "Your day": yesterday and today, as DayPulse's Flow sees them: duty presence and free time.
 export function dayOut(now = Date.now()) {
   const out = {};
   for (const d of [addDays(today(), -1), today()]) {
     const duty = dutyPresence(d), f = freeDay(d, now);
-    out[d] = { duty, free: { left: d === today() ? f.left : 0, total: f.total, wake: f.wake, bed: f.bed }, at: now };
+    let nums = null; try { nums = dayNumbers(d, now); } catch (e) { console.warn(e); }
+    out[d] = { duty, free: { left: d === today() ? f.left : 0, total: f.total, wake: f.wake, bed: f.bed }, nums, at: now };
   }
   return out;
 }

@@ -27,6 +27,7 @@ import { paint } from '../ledger.js';
 import { openEditor } from './editor.js';
 import { dayGuesses, guessedMins, guessAt } from '../guess.js';
 import { fillNow } from './now.js';
+import { dayNumsHtml } from './daynums.js';
 const toMin = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const toHM = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayWord = d => d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : `${DOW[parseD(d).getDay()]} ${fmtDay(d).replace(/^\w+ /, '')}`;
@@ -372,6 +373,7 @@ function renderFlowBody(d) {
       ${ovBanner}
       ${isT ? bedAskHtml(d) : ''}
       ${d >= T ? proBar(d) + energyStrip(d).replace('<b class="num">⚡ ', `<b class="num">${ICON.bolt} `) : ''}
+      ${d <= T ? dayNumsHtml(d) : ''}
       ${inboxPill(d, tray)}
       <div class="fl-list z${zoomI()}" data-key="fl-list">${out.map(rail).join('') || ''}</div>
       ${!L.length && !wake.length && !slRow ? `<div class="card fl-empty" data-key="fl-empty"><p>Nothing on the clock ${isT ? 'today' : 'that day'} yet.</p><button class="btn primary sm" data-act="bl-add" data-d="${d}">Add a block</button></div>` : ''}`;
