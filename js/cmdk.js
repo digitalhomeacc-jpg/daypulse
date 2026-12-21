@@ -6,10 +6,10 @@
 import { S, h, today, addDays, fmtDay, peekDay, dur, hm, active, moment, showName, water, protein, addEvent, removeEvent, touch, floorOn, floorDone, vault, dayOf, minOfDay } from './core.js';
 import { ICON, haptic, toast, sheetOpen, closeSheet } from './ui.js';
 import { ACT, app, commit } from './act.js';
-import { SCREENS, push } from './nav.js';
+import { routeOk, push } from './nav.js';
 import { tasksOn, isDone, parseQuick, addTask, dropTask, timerOf } from './tasks.js';
 import { blocksOf } from './views/blocks.js';
-import { openBlockEdit } from './views/map.js';
+import { openBlockEdit } from './views/flow.js';
 import { pgFlow, pgToday } from './pg27.js';
 import { FOOD_LIB } from './body.js';
 import { openReplan, openDraft } from './replan.js';
@@ -21,7 +21,6 @@ import * as audio from './audio.js';
 import { playSfx } from './sfx.js';
 import { isPriv } from './ai.js';
 import { norm } from './pva.js';
-
 let el = null, query = '', selIdx = 0, items = [], opener = null;
 
 export const cmdkOpen = () => !!el;
@@ -349,7 +348,7 @@ function buildGroups(raw) {
 
   // Body & Insights screens
   const scrHits = BODY_SCREENS
-    .filter(([id, title, sub]) => SCREENS[id] && (hit(title) || hit(sub) || hit(id)))
+    .filter(([id, title, sub]) => routeOk(id) && (hit(title) || hit(sub) || hit(id)))
     .slice(0, 6)
     .map(([id, title, sub, icon]) => ({
       id: `scr-${id}`,

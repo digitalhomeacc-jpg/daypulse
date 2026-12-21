@@ -1,52 +1,28 @@
 // DayPulse: boot, tabs, deep links, the 1-second ticker, and event routing.
-import './clean.js';
-import './recap.js';
-import { sheetBack } from './ui.js';
+import { sheetBack, morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog, toastHooks } from './ui.js';
 import { checkTap } from './views/rules.js';
 import { paintBar, startRoutine, startRun, playing, open as openPlayer } from './player.js';
 import { windDown } from './views/life.js';
-import { tasksOn, isDone as taskDone } from './tasks.js';
+import { tasksOn, isDone as taskDone, autoStart, autoTicks, applyPgTicks, backfillRoutineSteps } from './tasks.js';
 import { S, save, flushSave, today, vault, dur, markSeen, screenSeen, running, ended, undoBegin, undoEnd, undoStack, undoLast, changeSrc, linkUndo } from './core.js';
 import { serverExtras } from './coach.js';
 import { topMoves } from './views/now.js';
-import { hideBar } from './views/tag.js';
-import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog, toastHooks } from './ui.js';
-import './views/undo.js';
+import { hideBar } from './views/deep.js';
 import { autoCarry } from './entity.js';
-import './views/goodbad.js';
-import './views/duty.js';
-import './views/life.js';
-import './views/polish.js';
 import { ACT, INPUT, CHANGE, app, later } from './act.js';
-import { SCREENS, goTo } from './nav.js';
+import * as nav from './nav.js';
+import { SCREENS, goTo, resolve } from './nav.js';
 import * as sync from './sync.js';
 import { ingestLocal, ingestNewer, pgCache, pgLive } from './pg27.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
 import * as todayV from './views/today.js';
-import './views/map.js';
 import * as healthV from './views/health.js';
 import * as controlV from './views/control.js';
-import './views/insights.js';
-import './views/day.js';
-import { autoStart, autoTicks, applyPgTicks, backfillRoutineSteps } from './tasks.js';
 import { ckBlocks } from './checkin.js';
-import './views/plan.js';
-import './views/ideal.js';
-import './views/playbooks.js';
-import './menu.js';
-import './focus.js';
-import './templates.js';
-import './views/blocks.js';
 import * as flowV from './views/flow.js';
 import { paintChrome, openQuickSheet } from './livepill.js';
 import { bindSwipes } from './gestures.js';
-bindSwipes(document);
-import * as extra from './views/extra.js';
-import './views/body.js';
-import './views/build.js';
-import './views/deep.js';
-import './views/self.js';
-import './views/journal.js';
+import * as extra from './views/insights.js';
 import * as flows from './views/flows.js';
 import * as settings from './views/settings.js';
 import { openReview } from './views/review.js';
@@ -54,9 +30,21 @@ import { openSetup } from './views/setup.js';
 import { autoTag, reviewBuilt } from './guess.js';
 import { APP_VERSION } from './version.js';
 import * as motion from './motion.js';
-import * as nav from './nav.js';
 import { mountCharts } from './charts.js';
 import { openCmdK, closeCmdK, cmdkOpen, bindPullSpotlight } from './cmdk.js';
+import './clean.js';
+import './recap.js';
+import './views/day.js';
+import './views/duty.js';
+import './hubs.js';
+import './views/plan.js';
+import './menu.js';
+import './focus.js';
+import './templates.js';
+import './views/blocks.js';
+import './views/body.js';
+import './native.js';
+bindSwipes(document);
 
 const TABS = [['today', 'Today', ICON.today], ['flow', 'Flow', ICON.map], ['control', 'Control', ICON.control], ['health', 'Body', ICON.health]];
 const VIEWS = { today: todayV.render, flow: flowV.renderRoot, control: controlV.render, health: healthV.render };
@@ -261,7 +249,8 @@ function route() {
   if (name.startsWith('s/')) {
     const id = name.slice(2);
     if (id === 'flow' && !q.has('d')) { closeSheet(); S.ui.flowDay = null; app.go('flow'); return; }
-    if (SCREENS[id]) { closeSheet(); goTo(nav.canonTab(S.ui.tab) || 'today', id, Object.fromEntries(q)); }
+    const r = resolve(id, Object.fromEntries(q));
+    if (r.tab || SCREENS[r.id]) { closeSheet(); goTo(nav.canonTab(S.ui.tab) || 'today', id, Object.fromEntries(q)); }
     return;
   }
   const open = { cmdk: openCmdK, quick: openQuickSheet, sos: flows.openSOS, shield: flows.openShield, reset: flows.openReset, debrief: flows.openDebrief, shutdown: flows.openShutdown, review: () => openReview(), setup: () => openSetup(), settings: settings.openSettings, shortcuts: settings.openStudio, sync: settings.openCloud };
@@ -374,4 +363,3 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   let quietFor = 0; setInterval(() => { if (!upd.waiting) return; quietFor = quietNow() ? quietFor + 5 : 0; if (quietFor >= 60 && !nav.current()) applyUpdate(); }, 5000);
 }
 try { const was = sessionStorage.getItem('dp.updated'); if (was) { sessionStorage.removeItem('dp.updated'); if (String(APP_VERSION.v) !== was) setTimeout(() => toast(`Updated to DayPulse ${APP_VERSION.v}`), 600); } } catch { /* ignore */ }
-import './native.js';

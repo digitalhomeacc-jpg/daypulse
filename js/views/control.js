@@ -1,35 +1,32 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
-import { S, screenOn, P, h, pad, iso, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct } from '../core.js';
-import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet, pushSheet } from '../ui.js';
-import { SCREENS, push } from '../nav.js';
+
+// "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
+// The Clean Clock: time since the last one, ticking ("14h 22m clean"). Under 10 minutes it says "last
+// 3 min ago" instead, so a second tap of the same one is never a guess. Not for a locked vault.
+import { S, screenOn, P, h, pad, iso, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct, moment, kindOf, allowOf, ownCap, floorPct, modeOf, DOW, peekDay } from '../core.js';
+import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet, pushSheet, CHECK } from '../ui.js';
+import { SECTIONS, push, SCREENS } from '../nav.js';
+import { dd } from '../dd.js';
 import { playSfx } from '../sfx.js';
-import { days, spanLabel, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
+import { days, spanLabel, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec, line } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { topBar } from './today.js';
 import { openShield, openSOS, unlockVault, openPin } from './flows.js';
 import { openEditor } from './editor.js';
 import { openStudio } from './settings.js';
-import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf, windows, windowTrigger, trig, studyCost, mondayOf } from '../coach.js';
-import { askTrigger, openTagger } from './tag.js';
-import { tagGuess, guessedTags } from '../guess.js';
-import { deepRows } from './deep.js';
+import { riskWindow, winLabel, triggerCounts, reclaimed, spent, untagged, calib, baselineOf, windows, windowTrigger, trig, studyCost, mondayOf, slipEvents, studyWeek, studyMovers } from '../coach.js';
+import { askTrigger, openTagger, deepRows, ladOf, ladTxt, ladCards, askWho, planCard, eligible, pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './deep.js';
+import { tagGuess, guessedTags, graduate } from '../guess.js';
 import { ruleBanner } from './rules.js';
-import { ladOf, ladTxt, ladCards, askWho, planCard, eligible } from './ladder.js';
-import { effects, drivers, metricOf, strength, factorTone, gaps, habitEvents } from '../analysis.js';
+import { effects, drivers, metricOf, strength, factorTone, gaps, habitEvents, fx, pastDays, factorOf, splitBy, balance, goodBadMins, payback, weakDay, timing } from '../analysis.js';
 import { cpill, strip as cstrip, collecting, clock24, logLine, startFor, spark, swapChoices, topTrig, openHour, blueprintCard } from './dossier.js';
-import { slipEvents } from '../coach.js';
-import { ring, smallOf, easyDay } from '../floorx.js';
-import { bounceCard } from './habit.js';
-import { balanceCard, liftDrain } from './goodbad.js';
-import { fx, pastDays } from '../analysis.js';
-import { pace, paceTxt, paceBump, paceCard, whyCard, jarCard, winPlansGroup, swTxt, switchCard } from './quit.js';
+import { ring, smallOf, easyDay, strip, anchorOf, anchorLine, ANCHORS } from '../floorx.js';
 import { renderHeatmap90 } from '../charts.js';
-
-// "· last 12 min ago" (live), so a second log of the same one is never a guess. Not for a locked vault.
-// The Clean Clock: time since the last one, ticking ("14h 22m clean"). Under 10 minutes it says "last
-// 3 min ago" instead, so a second tap of the same one is never a guess. Not for a locked vault.
+import { timerOf, usualOf, liveTask, openLink, studyGoalDay } from '../tasks.js';
+import { paint } from '../ledger.js';
+import { pgLinked, pgLive, pgToday, pgUrl } from '../pg27.js';
 export const cleanTxt = at => { const m = Math.floor((Date.now() - at) / 6e4); return m < 60 ? `${m}m clean` : m < 2880 ? `${Math.floor(m / 60)}h ${m % 60}m clean` : `${Math.floor(m / 1440)}d ${Math.floor(m / 60) % 24}h clean`; };
 const lastTxt = hb => {
   if (hb.vault && !vault.open) return ''; const e = lastLog(hb.id); if (!e) return '';
@@ -100,14 +97,18 @@ function ctlBuild(d) {
     ${built.length ? `<div class="card built" data-key="c-built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
       <div class="chips flat" style="margin-top:10px">${built.map(f => `<button class="chip${floorDone(d, f) ? ' on' : ''}" data-act="floor" data-id="${h(f.id)}">${h(f.icon || '•')} ${h(f.name)}</button>`).join('')}</div></div>` : ''}
     ${rpRows}
-    ${group('', [row({ id: 'floor', icon: '🧱', title: 'Full Floor 30-day grid & streaks', sub: ed ? `${h(ed)} · low-battery version active` : 'Strength rings, streaks & 12-week history' })], 'c-fll')}`;
+    ${ctlDD('floor', '🧱', 'Full Floor · 30-day grid & streaks', ed ? 'low-battery' : '')}
+    ${reps.length ? ctlDD('reps', '🎸', 'Personality reps · 2 weeks') : ''}`;
 }
+// The Floor grid, reps, good & bad and money live on Control's first page as collapsible sections
+// (old links to those screens open them here, through SCREEN_ALIAS).
+const ctlDD = (k, icon, title, sub) => dd(`ctl:${k}`, `<span class="em">${icon}</span> ${title}`, () => `${SECTIONS[k].action ? `<div class="ctl-act">${SECTIONS[k].action({})}</div>` : ''}${SECTIONS[k].render({})}`, { cls: 'card flush ctl-dd', sub });
 function ctlBalance(d) {
   return `${bounceCtl(d)}
     ${renderHeatmap90(null, S.ui.hmDay || d, 'ctl-hm')}
     ${balanceCard()}
     ${liftDrain()}
-    ${group('', [row({ id: 'gb', icon: '⚖️', title: 'Good & bad allowances & rules', sub: 'Pick which timers build you and which have a daily allowance' })], 'c-gb')}`;
+    ${ctlDD('gb', '⚖️', 'Good & bad allowances & rules')}`;
 }
 export function render() {
   const d = today(), R = riskWindow(null, 30), urges = sumOn(d, 'urge_resisted'), sc = screenMins(d), cap = +S.settings.screenCap || 90;
@@ -121,7 +122,8 @@ export function render() {
       screenOn() && tile({ id: 'screen', icon: ICON.phone, title: 'Screen Time', value: sc.total ? `${sc.est ? '~' : ''}${dur(sc.total)}` : '–', c: 'var(--violet)', sub: sc.total ? `of ${dur(cap)}` : 'Not set up', viz: mini(L7.map(x => screenMins(x).total), 'var(--violet)'), tone: sc.total > cap ? 'over' : '' }),
       tile({ id: 'danger', icon: '⏰', title: 'Danger hours', value: ws[0] ? winLabel(ws[0]) : R.from != null ? winLabel(R) : R.total ? peakHr(R.hours) : '0', c: 'var(--bad)', sub: ws[0] ? showName(ws[0].hb) : R.from != null ? 'all habits' : R.total ? `peak · ${R.total} logs` : 'No slips in 30 days', viz: hours24(R.hours) }),
       tile({ id: 'triggers', icon: '🎯', title: 'Triggers', value: tc.list[0] ? `${tc.list[0].t.icon}` : tc.total, c: 'var(--warn)', sub: tc.list[0] ? `${h(tc.list[0].t.name)} · ${tc.list[0].n}` : `${tc.tagged} of ${tc.total} tagged`, viz: '' }),
-      tile({ id: 'money', icon: '₹', title: `Money · ${spanLabel(30)}`, value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}`;
+      tile({ id: 'money', icon: '₹', title: `Money · ${spanLabel(30)}`, value: rupee(money), c: 'var(--accent-2)', sub: sp.length ? sp.map(x => showName(x.hb)).slice(0, 2).join(' · ') : 'Nothing spent', viz: mini(days(14).map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0)), 'var(--accent-2)') })])}
+    ${ctlDD('money', '₹', 'Money & time', rupee(money))}`;
   return `${topBar('Control', S.settings.stealth ? 'Stealth on · private names hidden' : 'Stealth off')}
   <div class="pair" data-key="pair"><button class="sosbtn" data-act="c-shield"><span class="em">${ICON.shield}</span><span class="grow"><b>Beat an urge</b><small>${urges ? `${urges} beaten today` : '90 seconds'}</small></span></button>
     <button class="sosbtn sos2" data-act="c-sos"><span class="em">${ICON.sos}</span><span class="grow"><b>Hard moment</b><small>Talk it down</small></span></button></div>
@@ -184,7 +186,7 @@ function driversCard(hb) {
     <div class="dr-h">🧩 When it runs higher</div>${ctx.length ? ctx.map(crow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">No context stands out yet.</p>'}
     <div class="dr-h">${ii('shield')} Good habits that crowd it out</div>${prot.length ? prot.map(prow).join('') : days0 < 6 ? collecting(days0, 6) : '<p class="hint" style="margin:0">None of your good habits shows a clear effect yet.</p>'}`, 'w-drc')}`;
 }
-SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(hb)) : 'Habit'; }, render(p) {
+SECTIONS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(hb)) : 'Habit'; }, render(p) {
   const hb = habit(p.id); if (!hb) return '<div class="empty">This habit is gone.</div>';
   if (hb.vault && !vault.open) return `${card(`<p class="hint" style="margin:0">Locked. Unlock to see the details.</p><button class="btn" style="margin-top:10px" data-act="hb-unlock" data-id="${hb.id}">${ICON.lock} Unlock</button>`, 'w-lock')}`;
   const d = today(), cap = capOf(hb), L = days(30), v = L.map(x => countOn(x, hb.id)), done = L.slice(0, -1).filter(tracked);
@@ -231,7 +233,7 @@ export function shareCard(hb) {
 const logRow = (hb, e, named = false) => { const nt = P[e.id] || e.n, hide = (hb.vault && !vault.open) || S.settings.stealth;
   return `<div class="row lrow" data-key="e-${e.id}"><button class="grow lnk" ${go('hday', { id: hb.id, d: dayOf(e.at) })}><div class="t num">${named ? `${h(hb.icon || '•')} ${h(showName(hb))} · ` : ''}${fmtDay(dayOf(e.at))} · ${clock(e.at)}${withOf(e) ? ` · ${withOf(e) === 1 ? '🧍 alone' : `👥 ${shareTxt(withOf(e))}`}` : ''}${paidOf(e) ? ` · ${rupee(paidOf(e))}` : ''}${e.tr && trig(e.tr) ? ` · ${h(trig(e.tr).icon)}` : ''}</div>${nt ? `<div class="s">${hide ? '•••••• (hidden)' : h(nt)}</div>` : ''}</button><button class="minus" data-act="hb-del" data-id="${e.id}" aria-label="Delete">${ICON.x}</button></div>`; };
 // Every log of one habit, newest first, a group per day.
-SCREENS.logs = { title: () => 'All logs', render(p) {
+SECTIONS.logs = { title: () => 'All logs', render(p) {
   // No habit named (the Log widget): every habit's logs together, newest first (a locked one stays out).
   if (!p.id) {
     const HB = active('habits').filter(x => !(x.vault && !vault.open)), ids = new Set(HB.map(x => x.id)), by = new Map();
@@ -272,7 +274,7 @@ function studyImpact(cap) {
   const a = m(A), b = m(B), diff = b - a;
   return card(`<div class="impact ${diff >= 15 ? 'bad' : diff <= -15 ? 'good' : ''}"><span>📚</span><div><b>${Math.abs(diff) < 15 ? 'Study holds either way' : diff > 0 ? `${dur(diff)} less study on days over the limit` : `${dur(-diff)} more study on days over the limit`}</b><small>${dur(a)} a day over ${dur(cap)} (${A.length} days) vs ${dur(b)} within it (${B.length} days)</small></div></div>`, 's-imp');
 }
-SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="link" data-act="c-screen">Set up</button>', render(p = {}) {
+SECTIONS.screen = { title: () => 'Screen Time', action: () => '<button class="link" data-act="c-screen">Set up</button>', render(p = {}) {
   const d = p.d && p.d <= today() ? p.d : today(), sc = screenMins(d), cap = +S.settings.screenCap || 90, L = days(14), v = L.map(x => screenMins(x).total || null), ss = screenSessions(d).slice().reverse();
   const a7 = avg(days(8).slice(0, -1).map(x => screenMins(x).total || null)), over = L.slice(0, -1).filter(x => screenMins(x).total > cap).length;
   const over1 = sc.total > cap, left = cap - sc.total;
@@ -292,7 +294,7 @@ SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="lin
 const seen = hb => hb && (!hb.vault || vault.open);
 const dangerEv = () => slipEvents(30).filter(e => seen(habit(e.k)));
 const plansAt = () => { const o = {}; for (const hb of active('habits')) if (seen(hb) && !hb.vault) for (const k of Object.keys(hb.hourPlan || {})) o[k] = hb.hourPlan[k]; return o; };
-SCREENS.danger = { title: () => 'Danger hours', render() {
+SECTIONS.danger = { title: () => 'Danger hours', render() {
   const ev = dangerEv(), hrs = new Array(24).fill(0); for (const e of ev) hrs[new Date(e.at).getHours()] += +e.v || 1;
   const R = radar(active('habits').filter(seen).map(x => x.id)), ws = windows().filter(w => seen(w.hb)), plan = plansAt(), tot = hrs.reduce((a, b) => a + b, 0);
   return `${card(`${tot ? clock24(hrs, { act: 'dg-hour', id: '*', plan }) : `<div class="empty-sm">${collecting(tot, 5, 'logs')}<p class="hint">Each log lands on its hour. Then every hour is a tap: which habit, what set it off, and a shield 30 minutes before.</p></div>`}
@@ -325,7 +327,7 @@ ACT['dg-swap'] = () => { const hb = dgTop(), hr = DG; if (hb) pushSheet(() => op
 ACT['dg-open'] = el => { closeSheet(); push('watch', { id: el.dataset.id }); };
 
 /* ---------- Triggers: Trigger → Habit → 2-minute swap ---------- */
-SCREENS.triggers = { title: () => 'Triggers', action: () => '<button class="link" data-act="c-trig-edit">Edit</button>', render() {
+SECTIONS.triggers = { title: () => 'Triggers', action: () => '<button class="link" data-act="c-trig-edit">Edit</button>', render() {
   const tc = triggerCounts(null, 30), ut = untagged(7).length, gt = guessedTags(30).length, ev = slipEvents(30).filter(e => seen(habit(e.k)));
   const flow = t => { const by = {}; for (const e of ev) if (e.tr === t.id) by[e.k] = (by[e.k] || 0) + (+e.v || 1); const hs = Object.entries(by).sort((a, b) => b[1] - a[1]), n = hs.reduce((a, x) => a + x[1], 0);
     return `<div class="card flowc" data-key="tf-${t.id}"><button class="tf-a" ${go('trigger', { t: t.id })}><span class="tf-i">${h(t.icon)}</span><span class="grow"><b>${h(t.name)}</b><small>${n ? `${plural(n, 'log')}, 30 days` : 'Nothing tagged, 30 days'}</small></span><span class="faint">›</span></button>
@@ -357,7 +359,7 @@ ACT['tg-own'] = () => { const v = TOWN.trim().slice(0, 80); if (!v) return toast
 ACT['tg-clear'] = () => setPlan('');
 
 /* ---------- Money: spent against reclaimed ---------- */
-SCREENS.money = { title: () => 'Money & time', render() {
+SECTIONS.money = { title: () => 'Money & time', render() {
   const sp = spent(30), rc = reclaimed(30), c = calib(), total = sp.reduce((a, x) => a + x.money, 0), L = days(30);
   const v = L.map(x => active('habits').reduce((a, hb) => a + spentOn(x, hb.id), 0));
   const urges = L.reduce((a, x) => a + sumOn(x, 'urge_resisted'), 0), base = rc.calibrating ? null : Object.values(rc.baseSpend || {}).reduce((a, b) => a + b, 0);
@@ -545,3 +547,298 @@ export const _u = { closeSheet, refreshSheet, seg, minOfDay, openPin };
 
 // A soft tick under the quick actions here (the sound respects Settings › UI sounds).
 document.addEventListener('click', e => { const el = e.target.closest?.('[data-act]'); if (el && S.ui.tab === 'control' && el.closest('#view, .sheet') && (el.dataset.act !== 'floor' || el.classList.contains('chip') || e.target.closest('.chk')) && /^(c-shield|c-shield-id|hb-plus|hb-minus|dg-shield|rep|floor)$/.test(el.dataset.act)) playSfx('tick'); }, true);
+
+// ── Merged from views/goodbad.js (9.80) ──
+// Good and bad habits (9.20): every timer is good, neutral or a time sink, your choice. Time sinks get
+// a daily allowance; past it, the day score drops and "What makes a good day" marks them. Counted
+// habits (cigarettes, J's…) are bad habits with caps; the Floor and reps are the good ones.
+
+// Good minutes up, bad minutes down, 14 days: the balance that compounds.
+export function balanceCard() {
+  const L = days(14), V = L.map(goodBadMins), mx = Math.max(30, ...V.map(v => Math.max(v.good, v.bad))), W = 320, H = 120, mid = H / 2, bw = W / L.length;
+  const net = V.reduce((a, v) => a + v.good - v.bad, 0), t = V[V.length - 1], tot = t.good + t.bad;
+  const svg = `<svg class="gbal" viewBox="0 0 ${W} ${H}" role="img" aria-label="Good against bad, 14 days"><line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="rgba(214,226,236,.2)"/>
+    ${V.map((v, i) => { const g = v.good / mx * (mid - 4), b = v.bad / mx * (mid - 4), x = (i * bw + 3).toFixed(1), w = (bw - 6).toFixed(1); return `<rect x="${x}" y="${(mid - g).toFixed(1)}" width="${w}" height="${g.toFixed(1)}" rx="2" fill="var(--good, #4ade80)" opacity="${i === V.length - 1 ? 1 : .75}"/><rect x="${x}" y="${mid}" width="${w}" height="${b.toFixed(1)}" rx="2" fill="var(--bad, #f07373)" opacity="${i === V.length - 1 ? 1 : .75}"><title>${dur(v.good)} good · ${dur(v.bad)} bad</title></rect>`; }).join('')}</svg>`;
+  return card(`<div class="hstack"><span class="grow"><div class="tiny faint" style="font-weight:700;letter-spacing:.06em">COMPOUNDING BALANCE · 14 DAYS</div><div class="gb-net ${net >= 0 ? 'good-t' : 'bad-t'}">${net >= 0 ? '+' : '−'}${dur(Math.abs(net))}</div><small class="muted">good time minus what the bad habits and time sinks took</small></span></div>
+    <div style="margin-top:10px">${svg}</div><div class="ticks"><span>2 weeks ago</span><span>today</span></div>
+    ${tot ? `<div class="gb-split"><i style="flex:${t.good}" class="g"></i><i style="flex:${t.bad}" class="b"></i></div><div class="tiny muted" style="margin-top:4px">Today: <b class="good-t">${dur(t.good)}</b> good · <b class="bad-t">${dur(t.bad)}</b> bad</div>` : ''}`, 'gb-bal');
+}
+// One tap against each drain.
+const topSink = () => active('moments').filter(m => kindOf(m) === 'bad').map(m => [m, fx(today()).tm?.[m.id] || 0]).sort((a, b) => b[1] - a[1])[0]?.[0];
+function drainAct(F) {
+  const id = F.id, btn = (l, v) => `<button class="btn sm" data-act="ds-start" data-v="${v}">${l}</button>`, sheetB = (l, m) => m ? `<button class="btn sm" data-act="gb-open" data-v="${h(m)}">${l}</button>` : '';
+  if (id === 'sleep') return btn('Wind down', 'go:shut');
+  if (id === 'late') return btn('Sleep', 'go:sleep');
+  if (id === 'screen' || id === 'pscreen') return btn('Screen Time', 'go:screen');
+  if (id === 'pover') return btn('Danger hours', 'go:danger');
+  if (id === 'sink' || id === 'psink') return sheetB('Allowance', topSink()?.id);
+  if (id === 'gang' || id === 'pgang') return sheetB('Allowance', 'gang');
+  if (F.mom) return sheetB('Allowance', F.mom);
+  return `<button class="btn sm" ${go('ctx', { m: 'score' })}>Why</button>`;
+}
+export function liftDrain() {
+  const B = balance(), r = (x, act) => `<div class="row lrow bl-r"><span class="em">${h(x.F.i)}</span><span class="grow"><div class="t">${h(x.F.yes)}</div><div class="s">Day score <b class="${x.eff > 0 ? 'good-t' : 'bad-t'}">${Math.round(x.a)}</b> vs ${Math.round(x.b)} (${h(x.F.no.toLowerCase())})</div></span>${act}</div>`;
+  const liftAct = x => { const s = startFor(x.F); return s ? `<button class="btn sm primary" data-act="ds-start" data-v="${s[1]}">${h(s[0])}</button>` : `<button class="btn sm" ${go('ctx', { m: 'score' })}>Why</button>`; };
+  if (!B.lift.length && !B.drain.length) return `${sec('What lifts and drains your days', 'gb-ld')}${card(`<div class="empty-sm">${collecting(B.days, 14)}<p class="hint">Needs a couple of weeks of days with and without each thing before it can say which ones move your score.</p></div>`, 'gb-ldc')}`;
+  return `${B.lift.length ? `<div class="gh" data-key="gh-gb-lift">⬆️ Top lifting</div><div class="card flush lst" data-key="gb-lift">${B.lift.map(x => r(x, liftAct(x))).join('')}</div>` : ''}
+    ${B.drain.length ? `<div class="gh" data-key="gh-gb-drain">⬇️ Top draining</div><div class="card flush lst" data-key="gb-drain">${B.drain.map(x => r(x, drainAct(x.F))).join('')}</div>` : ''}`;
+}
+
+const say = t => card(`<p class="small" style="margin:0;line-height:1.5">${t}</p>`, 'gb-say');
+
+const KIND = { good: ['🌱', 'Good', 'builds you'], neutral: ['◌', 'Neutral', 'neither'], bad: ['⏳', 'Time sink', 'costs you'] };
+const ALLOW = [0, 15, 30, 45, 60, 90, 120, 180];
+let openId = null;
+// Minutes on one timer, today and over the last 14 finished days.
+function mins(id) {
+  const D = pastDays(14), v = D.map(d => fx(d).tm?.[id] || 0), t = fx(today()).tm?.[id] || 0;
+  return { t, avg: D.length ? v.reduce((a, b) => a + b, 0) / D.length : 0, n: D.length, any: v.filter(x => x > 0).length, max: Math.max(0, ...v), v, D };
+}
+const factorFor = m => m.id === 'gang' ? factorOf('gang') : ['duty', 'study', 'gym', 'screen', 'sleep'].includes(m.id) ? factorOf(m.id) : factorOf(`m:${m.id}`);
+
+SECTIONS.gb = {
+  title: () => 'Good and bad habits',
+  render() {
+    const x = fx(today()), D = pastDays(14), F = D.map(fx), M = active('moments');
+    const sinkAvg = D.length ? F.reduce((a, y) => a + (y.sink || 0), 0) / D.length : 0, over = F.filter(y => y.sinkOver > 0).length;
+    const s = splitBy(metricOf('score'), factorOf('sink'));
+    const line = s.ok ? ` On days past an allowance your day score averaged <b class="bad-t">${Math.round(s.a)}</b>, against <b>${Math.round(s.b)}</b> on days with none.` : '';
+    const tm = m => { const r = mins(m.id), al = allowOf(m), isBad = kindOf(m) === 'bad' && !ownCap(m.id);
+      return row({ act: 'gb-open', data: `data-v="${h(m.id)}"`, key: `gb-${m.id}`, icon: h(m.icon || '⏺'), title: h(showName(m)),
+        sub: `Today ${dur(r.t)}${isBad ? ` of ${al ? dur(al) : 'none'} allowed` : m.id === 'screen' && kindOf(m) === 'bad' ? ` · cap ${dur(+S.settings.screenCap || 90)}` : m.id === 'idle' && kindOf(m) === 'bad' ? ` · in Idle / Drift's cap` : ''} · ${dur(r.avg)} a day, 2 weeks`,
+        value: isBad && r.t > al ? `<b class="bad-t">+${dur(r.t - al)}</b>` : '', chev: true }); };
+    const by = k => M.filter(m => kindOf(m) === k);
+    const hb = active('habits');
+    return `${balanceCard()}${liftDrain()}${blueprintCard('gb-bp')}
+      ${stats([[dur(x.good || 0), 'good time today', 'good-t'], [dur(x.sink || 0), 'time sinks today', x.sinkOver > 0 ? 'bad-t' : ''], [dur(sinkAvg), 'sinks a day, 2 wks'], [D.length ? `${over}/${D.length}` : '–', 'days over']])}
+      ${group('🌱 Good · what builds you', [...by('good').map(tm), row({ id: 'floor', key: 'gb-floor', icon: '🧼', title: 'The Floor', sub: `${active('floor').length} basics a day` }), row({ id: 'reps', key: 'gb-reps', icon: '⭐', title: 'Personality reps', sub: `${active('reps').length} reps` })], 'gb-good')}
+      ${group('⏳ Time sinks · where the time goes', by('bad').map(tm), 'gb-bad')}
+      ${group('🚫 Bad habits · counted against a cap', hb.map(b => { const n = countOn(today(), b.id), cap = +b.cap || 0; return row({ id: 'watch', p: { id: b.id }, key: `gb-h-${b.id}`, icon: h(b.icon), title: h(showName(b)), sub: `Today ${b.unit === 'min' ? dur(n) : n} of ${b.unit === 'min' ? dur(cap) : cap} allowed`, value: n > cap ? '<b class="bad-t">over</b>' : '' }); }), 'gb-hb')}
+      ${group('◌ Neutral', by('neutral').map(tm), 'gb-neu')}
+      ${note('Tap a timer to make it good, neutral or a time sink, and to set how much a day is fine. Time past an allowance lowers the day score, and time sinks are marked in What makes a good day. Screen Time keeps its own cap (Settings), so it is not counted twice.')}
+      ${related([['ctx', { m: 'score' }, '⭐', 'What makes a good day'], x.sinkN ? ['ctx', { m: 'sink' }, '🧩', 'What leads to time sinks'] : null, ['self', null, '🪞', 'Self-analysis']])}`;
+  },
+};
+
+function sheet() {
+  const m = moment(openId); if (!m) return '<div class="empty">This timer is gone.</div>';
+  const k = kindOf(m), al = allowOf(m), r = mins(m.id), F = factorFor(m), s = F ? splitBy(metricOf('score'), F) : null;
+  const eff = !F ? '' : s.ok ? `Day score <b class="${s.a < s.b ? 'bad-t' : 'good-t'}">${Math.round(s.a)}</b> on days with ${h(F.yes.toLowerCase())}, vs <b>${Math.round(s.b)}</b> on days with none (${s.A.length} vs ${s.B.length} days).` : `What it does to your day score shows after 3 days with it and 3 without (${s.A.length} and ${s.B.length} so far).`;
+  return `<div class="shead"><h3>${h(m.icon || '')} ${h(showName(m))}</h3><button class="navbtn" data-act="sheet-close">Done</button></div>
+    <p class="lead">Today ${dur(r.t)} · ${dur(r.avg)} a day over ${plural(r.n, 'day')} · on ${r.any} of them · longest ${dur(r.max)}</p>
+    <div class="lbl">This timer is…</div>
+    <div class="seg" data-key="gb-seg">${['good', 'neutral', 'bad'].map(v => `<button data-act="gb-kind" data-v="${v}" aria-pressed="${k === v}" aria-label="${h(showName(m))}: ${KIND[v][1].toLowerCase()}" class="${k === v ? 'on' : ''}">${KIND[v][0]} ${KIND[v][1]}</button>`).join('')}</div>
+    ${k === 'bad' && !ownCap(m.id) ? `<div class="lbl" style="margin-top:14px">Fine up to, a day</div><div class="chips flat" data-key="gb-al">${ALLOW.map(v => `<button class="chip${al === v ? ' on' : ''}" data-act="gb-allow" data-v="${v}" aria-pressed="${al === v}" aria-label="${h(showName(m))}: ${v ? `${dur(v)} a day is fine` : 'no allowance'}">${v ? dur(v) : 'None'}</button>`).join('')}</div>
+      <p class="hint">Past this, the day score drops, more the further past you go.${r.n ? ` Over the last 2 weeks: past ${al ? dur(al) : 'zero'} on ${r.v.filter(v => v > al).length} of ${r.n} days.` : ''}</p>` : ''}
+    ${k === 'bad' && m.id === 'idle' ? `<p class="hint">Idle time already counts in Idle / Drift (cap ${dur(+habit('drift')?.cap || 0)} a day), so the time-sink part of the score leaves it out.</p>` : ''}
+    ${k === 'bad' && m.id === 'screen' ? '<p class="hint">Screen Time already counts against its own cap (Settings → Screen Time cap), so the time-sink part of the score leaves it out.</p>' : ''}
+    ${eff ? `<p class="hint" style="margin-top:12px">${eff}</p>` : ''}`;
+}
+const save = (msg) => { touch('lists'); commit(); refreshSheet(); haptic(); toast(msg); };
+ACT['gb-open'] = el => { openId = el.dataset.v; openSheet(sheet); };
+ACT['gb-kind'] = el => {
+  const m = moment(openId); if (!m || kindOf(m) === el.dataset.v) return;
+  m.kind = el.dataset.v; if (m.kind === 'bad' && m.allow == null && !ownCap(m.id)) m.allow = 60;
+  save(`${showName(m)}: ${KIND[m.kind][1].toLowerCase()}${m.kind === 'bad' && !ownCap(m.id) ? ` · ${allowOf(m) ? `${dur(allowOf(m))} a day is fine` : 'none is fine'}` : ''}`);
+};
+ACT['gb-allow'] = el => { const m = moment(openId); if (!m || allowOf(m) === +el.dataset.v) return; m.allow = +el.dataset.v; save(`${showName(m)}: ${m.allow ? `${dur(m.allow)} a day is fine` : 'no allowance'}`); };
+ACT['gb'] = () => import('../nav.js').then(n => n.push('gb'));
+
+// ── Merged from views/habit.js (9.80) ──
+// The Floor in depth: the whole Floor over 30 days, one screen per Floor item (today's steps,
+// streaks, Strength, 12 weeks), the Full-Build reps, and this week's NEET PG study.
+
+const item = id => active('floor').find(f => f.id === id);
+function grid(f, d) {
+  const mon = addDays(d, -((parseD(d).getDay() + 6) % 7)), from = addDays(mon, -77), cells = [];
+  for (let i = 0; i < 84; i++) {
+    const x = addDays(from, i);
+    const c = x > d ? 'fut' : x < S.settings.start ? 'pre' : floorDone(x, f) ? 'on' : tracked(x) && x < d ? 'miss' : x < d ? 'gap' : '';
+    cells.push(`<i class="${c}${x === d ? ' t' : ''}" title="${fmtDay(x)}"${x <= d && x >= S.settings.start ? ` data-act="ds-day" data-id="${h(f.id)}" data-d="${x}"` : ''}></i>`);
+  }
+  return `<div class="hgrid">${cells.join('')}</div>`;
+}
+const WDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+const weekdayLabels = () => `<div class="ch-x" style="--n:7">${DOW.map(x => `<span>${x[0]}</span>`).join('')}</div>`;
+
+// The top of a Floor item: Strength as a ring, the streak inside it, the last 21 days beside it,
+// the hard-day version and the anchor, and the two buttons that matter.
+function fHero(f, d, st, done) {
+  const sm = !done && smallOf(f, d), left = Math.max(0, 21 - st.cur), key = `f:${f.id}`, tm = timerOf(f), on = liveTask()?.key === key, anc = anchorOf(f);
+  return card(`<div class="fhero">${ring(st.strength, `<b class="num">${pct(st.strength)}</b><small>strength</small>`, 112)}
+    <div class="grow"><div class="fhero-k">${st.cur ? `🔥 ${st.cur} day${st.cur === 1 ? '' : 's'} in a row` : done ? '✓ Done today' : 'Start the streak today'}</div>
+      ${strip(f, d, 21)}<div class="tiny faint" style="margin-top:4px">${f.grad ? 'Built habit' : left ? `${left} more to leave the Floor` : 'Ready to leave the Floor'} · best ${st.best} · ${st.pct30 == null || st.t30 < 3 ? 'new' : `${pct(st.pct30)} of 30 days`}</div>
+      ${sm ? `<div class="fhero-min">🔋 ${h(easyDay(d))}: <b>${h(sm)}</b> counts today</div>` : f.minVer ? `<div class="tiny faint" style="margin-top:4px">🔋 Hard day: ${h(f.minVer)} counts</div>` : ''}
+      ${anc ? `<div class="tiny" style="margin-top:4px">${anc[1]} ${anchorLine(f, d)}</div>` : ''}</div></div>
+    <div class="tk-2" style="margin-top:12px"><button class="btn ${done ? '' : 'primary '}" data-act="hs-tick" data-id="${h(f.id)}">${done ? '✓ Done · undo' : 'Done today'}</button>${tm ? `<button class="btn${on ? ' primary' : ''}" data-act="tk-play" data-k="${key}">${on ? '■ Stop timer' : `▶ Start ${h(tm.icon || '')}`}</button>` : `<button class="btn" data-act="fl-tmr" data-id="${h(f.id)}">⏱ Time it</button>`}</div>`, 'hs-hero');
+}
+// What doing it buys you: the same day, done against skipped.
+function paybackStrip(f) {
+  const P = payback(f), tone = r => !r.ok || strength(r.eff) === 'none' || r.fmt(r.a) === r.fmt(r.b) ? '' : r.eff > 0 ? 'good' : 'bad';
+  const lbl = { score: 'Day score', study: 'NEET PG study', mood: 'Battery', slips: 'Slips that day' };
+  return cstrip('What it pays back', 'hs-pay', P.rows.map(r => cpill({ key: `hp-${r.k}`, i: r.i, l: lbl[r.k], a: r.ok ? r.fmt(r.a) : '', b: r.ok ? r.fmt(r.b) : '', la: 'done days', lb: 'skipped', tone: tone(r), go: r.go ? go(...r.go) : '', wait: r.ok ? null : collecting(Math.min(r.nA, r.nB)) })));
+}
+// When in the day it gets done, and how long it takes against the plan.
+function timingCard(f) {
+  const T = timing(f), mx = Math.max(...T.b), names = ['Morning', 'Afternoon', 'Evening'], icons = ['🌅', '☀️', '🌙'];
+  const when = T.n >= 3 ? `<div class="tseg">${T.b.map((v, i) => `<div class="${v === mx && v ? 'on' : ''}"><span>${icons[i]}</span><b class="num">${v}</b><small>${names[i]}</small></div>`).join('')}</div>
+    <p class="small" style="margin:8px 0 0">Usually around <b>${hm(T.med)}</b>${T.b[0] === mx ? '. Mornings are when it sticks: keep it there.' : T.b[2] === mx ? '. Late in the day it competes with being tired; an earlier anchor makes it safer.' : '.'}</p>`
+    : `<div class="empty-sm">${collecting(T.n, 3, 'ticks')}<p class="hint">Each tick keeps its time. After three, this shows when in the day it really happens.</p></div>`;
+  const plan = +f.mins || 0, L = days(30), V = L.map(x => +peekDay(x)?.tm?.[`f:${f.id}`] || null);
+  const over = plan ? T.tm.filter(m => m > plan * 1.25).length : 0;
+  const len = T.tm.length >= 2 ? `${bars(V, { dayList: L, goal: plan || null, color: timerOf(f)?.color || 'var(--accent)', tip: v => dur(v) })}
+    <p class="small" style="margin:8px 0 0">Averages <b>${dur(T.avgTm)}</b>${plan ? ` against a plan of <b>${dur(plan)}</b>${over ? `; over by a quarter or more on ${over} of ${T.tm.length} days` : ', on plan'}` : ''}.</p>`
+    : `<div class="empty-sm">${collecting(T.tm.length, 2, 'timed days')}<p class="hint">Start the timer when you do it and the length lands here, against your plan.</p></div>`;
+  return `${sec('Timing', 'hs-tmg', T.n ? `${T.n} ticks, 60 days` : '')}${card(when, 'hs-when')}
+    ${sec('How long it takes', 'hs-len', plan ? `plan ${dur(plan)}` : '30 days')}${card(`${len}<button class="link small" style="margin-top:8px" data-act="fl-plan" data-id="${h(f.id)}">${plan ? 'Change the plan' : 'Set a planned length'}</button>`, 'hs-lenc')}`;
+}
+ACT['fl-plan'] = el => {
+  const f = item(el.dataset.id); if (!f) return;
+  const v = prompt('Planned length in minutes (empty to remove).', f.mins || ''); if (v == null) return;
+  const n = Math.round(+v); if (n > 0 && n <= 240) f.mins = n; else delete f.mins; touch('lists'); haptic(); commit();
+};
+// Never miss twice: whatever was missed yesterday and isn't done yet today.
+export function bounceCard(d = today(), key = 'f-bb') {
+  const L = floorOn(d).filter(f => !floorDone(d, f) && floorStats(f, d).missed); if (!L.length) return '';
+  return card(`<div class="bb-h">↩️ <b>Never miss twice</b></div><p class="small" style="margin:4px 0 10px">Missed yesterday. Doing ${L.length === 1 ? 'it' : 'them'} today keeps ${L.length === 1 ? 'the habit' : 'each habit'} alive: one miss is noise, two is a new pattern.${easyDay(d) ? ` The ${h(easyDay(d))} version counts.` : ''}</p>
+    <div class="chips flat">${L.map(f => `<button class="chip big" data-act="hs-tick" data-id="${h(f.id)}">✓ ${h(f.icon || '•')} ${h(smallOf(f, d) || f.name)}</button>`).join('')}</div>`, key, 'bb');
+}
+// The Low-Battery version and the anchor, set from the item's screen.
+ACT['fl-min'] = el => {
+  const f = item(el.dataset.id); if (!f) return;
+  const v = prompt('The smallest version that still counts on a hard day (e.g. 10m stretch, 15 Anki cards). Empty to remove.', f.minVer || '');
+  if (v == null) return; const t = v.trim().slice(0, 60);
+  if (t) f.minVer = t; else delete f.minVer; touch('lists'); haptic(); commit();
+};
+let ancFor = null;
+const ancView = () => { const f = item(ancFor); if (!f) return '';
+  return `<h3>Anchor: ${h(f.name)}</h3><p class="lead">Hang it off something that already happens every day. Now brings it up the moment the anchor's done, and Flow shows it.</p>
+    <div class="vstack">${[...ANCHORS, [null, '✕', 'No anchor']].map(([k, i, l]) => `<button class="btn block${(f.anchor || null) === k ? ' primary' : ''}" data-act="fl-anc-set" data-v="${k || ''}">${i} ${k ? `After ${h(l)}` : h(l)}</button>`).join('')}</div>`; };
+ACT['fl-anc'] = el => { ancFor = el.dataset.id; openSheet(ancView, { onClose: () => { ancFor = null; } }); };
+ACT['fl-anc-set'] = el => {
+  const f = item(ancFor); if (!f) return closeSheet();
+  if (el.dataset.v) f.anchor = el.dataset.v; else delete f.anchor;
+  touch('lists'); haptic(); commit(); closeSheet();
+};
+
+// One Floor item.
+SECTIONS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Habit'; }, render(p) {
+  const f = item(p.id); if (!f) return '<div class="empty">Not on the Floor any more.</div>';
+  const d = today(), st = floorStats(f, d), done = floorDone(d, f), subs = f.sub ? active(f.sub) : [];
+  const line = f.grad ? `A built habit since ${fmtDay(f.grad)}. Miss it 3 times in a week and it comes back to the Floor.`
+    : st.missed && !done ? 'Missed yesterday. Do the smallest version today: two in a row is how habits fade.'
+    : st.cur >= 21 ? '21 days straight. It can leave the Floor whenever you like.'
+    : st.cur ? `${21 - st.cur} more days in a row and it can leave the Floor.` : '21 days in a row and it leaves the Floor.';
+  // Which weekdays it gets missed on (8 weeks).
+  const L = days(56).filter(x => x < d && x >= S.settings.start && tracked(x));
+  const wk = [0, 1, 2, 3, 4, 5, 6].map(i => { const ds = L.filter(x => parseD(x).getDay() === i); return ds.length ? Math.round(ds.filter(x => floorDone(x, f)).length / ds.length * 100) : null; });
+  const wd = weakDay(f), key = `f:${f.id}`, tm = timerOf(f), u = usualOf(key, d);
+  const weak = wd ? `<div class="wk-l" data-key="hs-wk"><b>Weakest: ${WDAYS[wd.w]}</b>, done ${pct(wd.r)} against ${pct(wd.rr)} on other days${wd.why ? `. On ${WDAYS[wd.w]} ${wd.why}.` : '.'}
+      ${!f.minVer ? `<button class="link small" data-act="fl-min" data-id="${h(f.id)}">Give ${WDAYS[wd.w]} a Low-Battery version</button>` : !anchorOf(f) ? `<button class="link small" data-act="fl-anc" data-id="${h(f.id)}">Anchor it to something ${WDAYS[wd.w]} always have</button>` : ''}</div>`
+    : `<div style="margin-top:8px">${collecting(L.length, 14)}</div>`;
+  return `${fHero(f, d, st, done)}
+    ${paybackStrip(f)}
+    ${subs.length ? `${sec('Steps today')}<div class="chips flat" data-key="hs-s">${subs.map(s => `<button class="chip big${chk(d, `${f.sub}:${s.id}`) ? ' on' : ''}" data-act="sub" data-l="${f.sub}" data-id="${s.id}">${h(s.name)}</button>`).join('')}</div>` : ''}
+    ${sec('Last 12 weeks', 'hs-12', 'tap a day')}${card(`${grid(f, d)}<div class="hlegend"><span><i class="on"></i>Done</span><span><i class="miss"></i>Missed</span><span><i class="gap"></i>App not opened</span></div>${weak}`, 'hs-g')}
+    ${L.length >= 14 ? `${sec('By weekday', 'hswk', '% done, 8 weeks')}${card(bars(wk, { color: 'var(--accent)', hi: wk.indexOf(Math.min(...wk.filter(v => v != null))), max: 100, label: i => WDAYS[i], tip: v => `${v}% done` }) + weekdayLabels(), 'hs-w')}` : ''}
+    ${timingCard(f)}
+    ${group('Make it easy', [row({ act: 'fl-min', data: `data-id="${h(f.id)}"`, key: 'hs-min', icon: '🔋', title: 'Low-Battery version', sub: f.minVer ? `Counts instead on a Low-Battery or post-duty day${easyDay(d) ? ` · <b class="good-t">today (${h(easyDay(d))})</b>` : ''}` : 'The smallest version that still counts, e.g. 10m stretch', value: f.minVer ? h(f.minVer) : 'Add' }),
+      row({ act: 'fl-anc', data: `data-id="${h(f.id)}"`, key: 'hs-anc', icon: '🔗', title: 'Anchor', sub: anchorOf(f) ? anchorLine(f, d) : 'Hang it off something you already do', value: anchorOf(f) ? h(anchorOf(f)[2]) : 'None' }),
+      row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Category', sub: tm ? 'Ticking it counts toward this Category' : 'Pick the Category this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
+      u ? row({ key: 'hs-u', icon: '⌛', title: 'It usually takes you', value: dur(u), chev: false }) : ''], 'hs-ez')}
+    ${!f.grad && st.cur >= 21 ? `<button class="btn block" data-key="hs-gr" data-act="hs-grad" data-id="${h(f.id)}">Make it a built habit</button>` : ''}
+    ${note('Strength builds daily; one miss never resets it.')}
+    ${related([['fday', { id: f.id, d }, '📅', 'Today, in detail'], ['ctx', { m: `f:${f.id}` }, '🧩', 'What makes you do it, or skip it'], ['floor', null, '🧱', 'The whole Floor'], ['consistency', null, '🗓️', 'Consistency']])}`;
+} };
+
+// The whole Floor.
+SECTIONS.floor = { title: () => 'The Floor', action: () => '<button class="link" data-act="edit-floor">Edit</button>', render() {
+  const d = today(), L = days(30), v = L.map(x => tracked(x) || x === d ? Math.round(floorPct(x) * 100) : null), fl = floorOn(d), bl = builtOn(d);
+  const done = L.filter(x => x < d && tracked(x)), won = done.filter(x => floorPct(x) >= 1).length;
+  const r = f => { const st = floorStats(f, d); return row({ id: 'fitem', p: { id: f.id }, title: h(f.name), sub: `${strip(f, d, 14)} ${st.pct30 == null ? 'New' : `${pct(st.pct30)} of 30 days`}${anchorOf(f) ? ` · ${anchorOf(f)[1]} after ${h(anchorOf(f)[2].toLowerCase())}` : ''}`, icon: ring(st.strength, h(f.icon || '•'), 40), value: st.cur >= 2 ? `🔥 ${st.cur}` : floorDone(d, f) ? '✓' : '' }); };
+  return `${bounceCard(d)}${stats([[`${fl.filter(f => floorDone(d, f)).length}/${fl.length}`, 'done today'], [done.length ? `${won}/${done.length}` : '–', 'days won, 30d'], [pct(avg(done.map(floorPct))), 'average day']])}
+    ${sec('30 days', 'f30', '% of the Floor')}${card(bars(v, { goal: 100, dayList: L, color: 'var(--accent)', max: 100, tip: x => `${x}% of the Floor` }), 'f-b')}
+    ${group('On the Floor', fl.map(r), 'f-on')}
+    ${blueprintCard('f-bp')}
+    ${bl.length ? group('Built habits', bl.map(r), 'f-bl') : ''}
+    ${note('Do an item 21 days straight and it can leave the Floor as a built habit. Miss a built one 3 times in a week and it comes back.')}
+    ${related([['ctx', { m: 'floor' }, '🧩', 'What moves the Floor'], ['consistency', null, '🗓️', 'Consistency'], ['pattern', { k: 'floor' }, '🧹', 'The Floor vs mood']])}`;
+} };
+
+// Full-Build days: the personality reps.
+SECTIONS.reps = { title: () => 'Personality reps', action: () => '<button class="link" data-act="edit-reps">Edit</button>', render() {
+  const d = today(), L = days(14), v = L.map(x => modeOf(x) === 'full' && tracked(x) ? Math.round(repsPct(x) * 100) : null);
+  return `<div class="card flush" data-key="reps">${active('reps').map(r => `<button class="row${chk(d, `reps:${r.id}`) ? ' on done' : ''}" data-key="r-${r.id}" data-act="rep" data-id="${r.id}"><span class="chk">${CHECK}</span><span class="em">${h(r.icon || '•')}</span><span class="grow t">${h(r.name)}</span><span class="faint small num">+${+r.xp || 0}</span></button>`).join('')}</div>
+    ${sec('Full-Build days, 2 weeks')}${card(bars(v, { dayList: L, color: 'var(--violet)', max: 100, tip: x => `${x}% of the reps` }), 'rp-b')}
+    ${note('On a Full-Build day the Floor is 60% and the reps 40% of the day.')}`;
+} };
+
+// NEET PG: this week against the target, 8 weeks, when in the day, and what moves it.
+SECTIONS.study = { title: () => 'NEET PG study', render() {
+  const d = today(), W = studyWeek(d), mv = studyMovers(), lv = pgLive();
+  const weeks = [...Array(8)].map((_, i) => i === 7 ? W.done : studyWeek(addDays(mondayOf(d), -7 * (7 - i) + 6)).done);
+  const L = days(30), v = L.map(x => tracked(x) || x === d ? paint(x).totals.study || 0 : null), a = avg(v.slice(0, -1));
+  const goalDay = studyGoalDay(), hit = v.slice(0, -1).filter(x => x != null && x >= goalDay).length;
+  const hrs = new Array(24).fill(0);
+  for (const x of L) for (const r of paint(x).runs) if (r.cat?.id === 'study') for (let m = r.a; m < r.b; m += 60) hrs[Math.floor(m / 60) % 24] += Math.min(60, r.b - m);
+  const hm = Math.max(1, ...hrs), behind = W.pace - W.done;
+  return `${lv ? card(`<div class="hstack"><span style="font-size:24px">📗</span><span class="grow"><b>Studying in PG27 · ${h(lv.label)}</b><div class="small muted">Counts here by itself</div></span><span class="clock" data-since="${lv.from}">0:00</span></div>`, 'st-live', 'glow') : ''}
+    ${stats([[dur(W.done), `of ${dur(W.goal)} this week`], [behind > 30 ? dur(behind) : 'On pace', behind > 30 ? 'behind pace' : 'so far', behind > 30 ? 'warn-t' : 'good-t'], [a == null ? '–' : dur(a), 'a day, 30d'], [hit, `days ≥ ${dur(goalDay)}`]])}
+    ${neetCards()}
+    ${sec('This week', 'stwk', `${dur(goalDay)} a day`)}${card(bars(W.days.map(x => x.m), { goal: goalDay, dayList: W.days.map(x => x.d), color: 'var(--blue)', fmt: dur, hi: W.days.findIndex(x => x.d === d) }), 'st-w')}
+    ${sec('8 weeks', 'st8', `target ${dur(W.goal)}`)}${card(bars(weeks, { goal: W.goal, color: 'var(--blue)', fmt: dur, label: i => i === 7 ? 'This week' : `Week of ${fmtDay(addDays(mondayOf(d), -7 * (7 - i)))}`, open: i => ['week', { w: addDays(mondayOf(d), -7 * (7 - i)) }] }) + '<div class="ticks"><span>8 weeks ago</span><span>This week</span></div>', 'st-8')}
+    ${sec('When you study', 'stw', '30 days')}${card(hours(hrs.map(Math.round), { color: 'var(--blue)', tip: v => `${dur(v)} in 30 days` }), 'st-h')}
+    ${mv.length ? group('What moves it', mv.map(m => row({ id: m.k === 'sleep' ? 'sleep' : 'watch', p: m.k === 'sleep' ? null : { id: m.k }, icon: m.k === 'sleep' ? '😴' : '⚠️', title: h(m.line) })), 'st-mv') : ''}
+    ${note(`${pgLinked() ? 'PG27 Focus sessions and videos count here by themselves, plus' : 'Counts'} Study moments on the Map. Weekly target in Settings → Goals.`)}
+    ${related([['ctx', { m: 'study' }, '🧩', 'What moves your study'], ['sleep', null, '🌙', 'Sleep']])}`;
+} };
+
+ACT['fl-tmr'] = el => openLink(today(), `f:${el.dataset.id}`);
+ACT['hs-tick'] = el => ACT.floor({ dataset: { id: el.dataset.id } });
+ACT['hs-grad'] = el => {
+  const f = item(el.dataset.id); if (!f) return;
+  graduate(f); commit(); haptic(2);
+  toast(`${f.name} is a built habit now`, () => { delete f.grad; touch('lists'); commit(); });
+};
+ACT.habit = el => push('fitem', { id: el.dataset.id });
+export const openHabit = id => push('fitem', { id });
+
+// ── Merged from views/neet.js (9.80) ──
+// NEET PG, from what PG27 shares each save: questions against your daily goal (Q-bank and PYQ
+// sessions ask for the count when they end), 50/10 sprints, the mock-test trend with where the
+// marks go, and revisions due today. Studying stays in PG27; this shows the day and starts it.
+
+export const neet = (d = today()) => { const g = pgToday(d); return g && (g.q || g.tests || g.due) ? g : null; };
+const link = (k, t, cls = '') => `<a class="btn sm${cls ? ` ${cls}` : ''}" href="${pgUrl(k)}">${t}</a>`;
+// The last test against the average of the three before it, in points of percentage.
+export function testTrend(T = neet()?.tests || []) {
+  if (!T.length) return null;
+  const last = T[T.length - 1], prev = T.slice(-4, -1), avg = prev.length ? prev.reduce((a, x) => a + x.f, 0) / prev.length : null;
+  return { last, avg, delta: avg == null ? null : Math.round((last.f - avg) * 100), n: T.length };
+}
+export function neetCards() {
+  const g = neet(); if (!g) return '';
+  const Q = g.q || {}, goal = Q.goal || 0, T = g.tests || [], tr = testTrend(T), W = g.weak || [], D = g.due || {};
+  const qCard = goal || Q.n ? `${sec('Questions today', 'nq', goal ? `goal ${goal}` : '')}${card(`<div class="hstack"><b class="num" style="font-size:28px">${Q.n || 0}</b><span class="muted">${goal ? `of ${goal}` : 'questions'}</span><span class="grow"></span>${Q.c != null ? `<b class="num ${Q.c >= 0.7 ? 'good-t' : Q.c < 0.5 ? 'bad-t' : 'warn-t'}">${pct(Q.c)}</b><small class="muted">&nbsp;right</small>` : ''}</div>
+      ${goal ? `<div class="ic-bar"><i style="width:${Math.min(100, (Q.n || 0) / goal * 100).toFixed(1)}%"></i></div>` : ''}
+      ${Q.week?.some(Boolean) ? bars(Q.week, { goal: goal || null, dayList: [...Array(7)].map((_, i) => addDays(today(), i - 6)), color: 'var(--blue)', ht: 90, tip: v => `${v} questions` }) : ''}
+      <p class="small muted" style="margin:6px 0 10px">${g.sp ? `${plural(g.sp, 'sprint')} of 50 minutes today. ` : ''}A Q-bank or PYQ session in PG27 asks for the count when it ends.</p>
+      <div class="hstack">${link('focus:qbank-sp', '▶︎ 50/10 sprints', 'primary')}${link('focus:qbank', 'Q-bank')}${link('focus:pyq', 'PYQs')}</div>`, 'nq-c')}` : '';
+  const tCard = T.length ? `${sec('Tests', 'nt', `last ${T.length}`)}${card(`<div class="hstack"><span class="grow"><b>${pct(tr.last.f)}</b> <span class="muted small">last, ${fmtDay(tr.last.d)}</span></span>${tr.delta != null ? `<b class="num ${tr.delta >= 0 ? 'good-t' : 'bad-t'}">${tr.delta >= 0 ? '↑' : '↓'}${Math.abs(tr.delta)}</b><small class="muted">&nbsp;vs the 3 before</small>` : ''}</div>
+      ${T.length >= 2 ? line(T.map(x => Math.round(x.f * 100)), { ht: 110, color: 'var(--blue)', fmt: v => `${v}%`, tip: v => `${v}% of max`, label: i => fmtDay(T[i].d) }) : ''}`, 'nt-c')}
+    ${W.length ? group('Where the marks go', W.map((x, i) => row({ key: `nw-${i}`, icon: i ? '•' : '🎯', title: h(x.sj), sub: `${x.lost} marks lost to wrong answers${x.acc != null ? ` · ${pct(x.acc)} right` : ''}`, value: '' })), 'nw') : ''}` : '';
+  const dCard = D.n ? card(`<div class="hstack"><span class="em">🔁</span><span class="grow"><b>${plural(D.n, 'revision')} due today</b><small class="muted" style="display:block">${D.over ? `${D.over} overdue · ` : ''}about ${dur(D.m)}</small></span>${link('revs', 'Open')}</div>`, 'nd') : '';
+  return `${dCard}${qCard}${tCard}`;
+}
+// NOW: revisions piling up, the question goal in the evening, and the weakest subject after a test.
+export function neetMoves(add, d, H, M, busy) {
+  const g = neet(d); if (!g || busy || pgLive()) return;
+  const D = g.due || {}, Q = g.q || {}, W = g.weak || [];
+  if (D.over >= 3 && H >= 7 && H < 22) add({ k: `revs-${d}`, pri: 49, icon: '🔁', tag: `${D.over} overdue`, title: `Clear ${plural(D.n, 'revision')} · about ${dur(D.m)}`,
+    why: 'Revisions are what turn watched into remembered; each day late makes the next one longer. The oldest first.', go: ['Open in PG27', () => { location.href = pgUrl('revs'); }] });
+  if (Q.goal && H >= 18 && H < 23 && (Q.n || 0) < Q.goal) {
+    const left = Q.goal - (Q.n || 0), w = W[0];
+    add({ k: `qgoal-${d}`, pri: 47, icon: '❓', tag: `${Q.n || 0} of ${Q.goal}`, title: `${left} questions to today's goal`, why: `About ${dur(Math.round(left * 1.2))} at a minute and a bit each.${w ? ` Make them ${w.sj}: it cost you ${w.lost} marks in your last tests.` : ''}`,
+      go: ['Start a sprint', () => { location.href = pgUrl('focus:qbank-sp'); }] });
+  }
+}

@@ -5,17 +5,15 @@ import { applyQuick } from '../quick.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph, pushSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
-import { askTrigger } from './tag.js';
+import { askTrigger, shieldReasons } from './deep.js';
 import { tagGuess, debriefDrafts } from '../guess.js';
 import { pageOf, setPage, streak as jStreak } from '../journal.js';
 import { confetti } from '../motion.js';
 import { triggerCounts, shutdownMin, shutdownStats, shutdownEv, tonight, urgeGuess } from '../coach.js';
-import { shieldReasons } from './quit.js';
 import { openQs } from '../analysis.js';
 import { windDown } from './life.js';
 import { isDone } from '../tasks.js';
 import { rulesOn, tomorrowOf, openRule } from './rules.js';
-
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
 

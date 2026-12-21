@@ -4,25 +4,18 @@
 // exactly like a Shortcut tap (applyQuick), once. In Safari none of this runs.
 import { evVersion, hooks, dayHooks, iso, parseD, dayOf, addEvent, startMoment, stopMoment, dur, S, floorOn, floorDone, lastLog, pricesOf, onSave, today, running, moment, active, showName, countOn, water, changeSrc, save, day, peekDay, stampDay, dayStart, minOfDay, hm, allowOf, addDays, meals, eventsOn, protein, kcal, habit, spentOn, nowMin, slot, minIn } from './core.js';
 import { serverExtras, shutdownMin, shutdownEv, shutdownStats, tonight, studyWeek, slipHabits, riskWindow, urgeGuess } from './coach.js';
-// Counted habits a widget may name: never the private one or a quiet one.
-const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
-// Urges beaten for one habit on a day ('nrt' = gum instead), and the last one.
-const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt');
-const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 import { score } from './analysis.js';
-import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt, dayParts } from './tasks.js';
+import { doctorWeek, widgetTasks, tookOf, usualOf, tasksOn, doneAt, dayParts, alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask, stepsSrc, addTask, setDone } from './tasks.js';
 import { bedInfo, sleepOfDay, mergedFree } from './timeline.js';
 import { dayPlan, allTasks, startOf } from './pva.js';
-import { dutyPlanned, dutyAttend, pgLinked, sleepHours } from './pg27.js';
+import { dutyPlanned, dutyAttend, pgLinked, sleepHours, pgDay, pgFlow, pgToday } from './pg27.js';
 import { topMoves, widgetMoves } from './views/now.js';
-import { pace } from './views/quit.js';
+import { pace } from './views/deep.js';
 import { applyQuick, applyHealthPayload } from './quick.js';
-import { alarmsAhead, orderDue, taskBy, liveTask, taskIcon, timerOf, isDone, isRoutine, startTask, chunkTask } from './tasks.js';
 import { toast, haptic, closeSheet } from './ui.js';
-import { pgDay, pgFlow, pgToday } from './pg27.js';
 import { playSnap, playing, widgetRoutines, widgetPlay, startRoutine, startRun, stopRoutine, routineOwns } from './player.js';
 import { shieldSnap } from './views/flows.js';
-import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal } from './body.js';
+import { gymOn, setsOn, volOn, sessions7, addSet, exOf, nextSet, targetSet, nextPlan, planOf, startPlan, proteinPlan, macro, kcalGoal, planList, allEx } from './body.js';
 import { startRest, resting, restFor, upNext } from './rest.js';
 import { ACT } from './act.js';
 import { calSync, calSoon, calOnChange } from './cal.js';
@@ -35,8 +28,11 @@ import { workoutStart, workoutEnd, motionIn } from './sensed.js';
 import { facts, weekFacts, isPriv, aiwSnap, aiwLine } from './ai.js';
 import { widgetLines } from './brief.js';
 import { dayBlocks } from './dayblocks.js';
-import { stepsSrc, addTask, setDone } from './tasks.js';
-import { planList, allEx } from './body.js';
+// Counted habits a widget may name: never the private one or a quiet one.
+const urgeHabits = () => slipHabits().filter(hb => !hb.vault && !hb.quiet);
+// Urges beaten for one habit on a day ('nrt' = gum instead), and the last one.
+const urgesOf = id => d => eventsOn(d, 'urge_resisted').filter(e => id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt');
+const lastUrge = id => S.events.filter(e => e.k === 'urge_resisted' && (id === 'nrt' ? e.sw === 'nrt' : e.on === id && e.sw !== 'nrt')).reduce((a, e) => Math.max(a, e.at), 0);
 
 const H = window.webkit?.messageHandlers?.dm;
 export const inApp = !!H;

@@ -1,12 +1,12 @@
 // Health & Fuel: a 0–100 Recovery Readiness score from the Watch + PG27, Apple Watch metrics,
 // hydration, a 1-tap high-protein food logger, and a 14-day weight trend.
-import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, floorDone, floorOn, chk, countOn, peekDay, touch, tracked } from '../core.js';
+import { S, h, today, addDays, fmtDay, dur, clock, dayStart, parseD, DOW, MON, water, meals, protein, kcal, addEvent, removeEvent, day, stampDay, active, floorPct, floorDone, floorOn, chk, countOn, peekDay, touch, tracked, hm } from '../core.js';
 import { ring, bar, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
-import { SCREENS, push } from '../nav.js';
+import { SECTIONS, push } from '../nav.js';
 import { playSfx } from '../sfx.js';
 import { days, spanLabel, avg, f1, go, tile, tiles, row, group, related, note, stats, bars, mini, line, xrange, card, sec } from './kit.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
-import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck } from '../pg27.js';
+import { sleepHours, sleepSegs, hrvRhr, dutyMins, pgLinked, shortcutCheck, dutyPlanned, pgDay } from '../pg27.js';
 import { applyHealthPayload } from '../quick.js';
 import { kcalGoal, paceVerdict, sessions7, setsOn, nextPlan, gymOn, addSet, delSet, exOf, targetSet, nextSet, startPlan, proteinPlan } from '../body.js';
 import { startRest } from '../rest.js';
@@ -17,10 +17,10 @@ import { paint } from '../ledger.js';
 import { topBar } from './today.js';
 import { openEditor } from './editor.js';
 import { openStudio, openSettings, openCloud, openData } from './settings.js';
-import { measHist } from './build.js';
+import { measHist } from './body.js';
 import { stepsSrc } from '../tasks.js';
 import { renderScrubChart } from '../charts.js';
-
+import { IDEAL0, ideal, wakeSkipped, wakeFor, baseWakeFor, lightsOutFor, sleepWindow, mm, morningRoutine, wakeTimes, wakeOffsets, MULTI_WAKE } from '../ideal.js';
 /* ---------- readiness ---------- */
 function baseline(d, f) { const v = []; for (let i = 1; i <= 14; i++) { const x = f(addDays(d, -i)); if (x != null) v.push(x); } return v.length >= 3 ? avg(v) : null; }
 export function readiness(d = today()) {
@@ -197,7 +197,7 @@ function moreDrawerView() {
 }
 
 /* ---------- screens ---------- */
-SCREENS.ready = { title: () => 'Readiness', render() {
+SECTIONS.ready = { title: () => 'Readiness', render() {
   const d = today(), R = readiness(d), L = days(14);
   if (!R) return `${card(`<div class="mid">Waiting for last night's sleep</div>`, 'rd-w')}${note('It comes from PG27 or the Watch Health Shortcut. DayPulse never guesses it.')}${related([['sleep', null, '🌙', 'Sleep']])}`;
   return `${card(`<div class="heroline">${ring(R.score / 100, R.score, 'Readiness', 112, tone(R.score))}<div class="grow"><div class="mid">${R.label[0]}</div><p class="hint" style="margin-top:4px">${R.label[1]}</p></div></div>`, 'rd-h', 'hero')}
@@ -262,7 +262,7 @@ function fixCard() {
   if (c.short) out.push(`The Health Shortcut looks back only ${Math.max(1, Math.round(c.span))} ${Math.round(c.span) === 1 ? 'day' : 'days'}. Set <b>Find Health Samples</b> → Start Date <b>is in the last 14 days</b>, so a night either app missed is filled in next run.`);
   return out.length ? `<div class="card warn" data-key="sl-fix"><p class="small" style="margin:0">⚠️ ${out.join('</p><p class="small" style="margin:8px 0 0">')}</p><p class="hint" style="margin:8px 0 0">The Shortcut is in the Shortcuts app; its steps are in PG27 → Settings → Apple Health.</p></div>` : '';
 }
-SCREENS.sleep = { title: () => 'Sleep', render() {
+SECTIONS.sleep = { title: () => 'Sleep', render() {
   const t = today(), L = days(14), L30 = days(30), goal = +S.settings.sleepGoal || 7.5, v = L.map(d => hval(d, 'sleep'));
   const a7 = avg(days(7).map(d => hval(d, 'sleep'))), a30 = avg(L30.map(d => hval(d, 'sleep')));
   const short = L30.filter(d => { const x = hval(d, 'sleep'); return x != null && x < goal - 1; }).length, nights = L30.filter(d => hval(d, 'sleep') != null).length;
@@ -276,14 +276,14 @@ SCREENS.sleep = { title: () => 'Sleep', render() {
     ${related([['ctx', { m: 'sleep' }, '🧩', 'What moves your sleep'], ['ready', null, '🔋', 'Readiness'], ['pattern', { k: 'sleep' }, '😴', 'Sleep vs slips'], ['study', null, '📚', 'NEET PG study', 'Short nights vs study'], ['day', { d: t }, '🗺️', 'Last night on the Map']])}`;
 } };
 // Every night since you started (up to 180), newest first, a group per month.
-SCREENS.nights = { title: () => 'All nights', render() {
+SECTIONS.nights = { title: () => 'All nights', render() {
   const t = today(), start = S.settings.start || addDays(t, -30), out = new Map();
   for (let i = 0; i < 180; i++) { const d = addDays(t, -i); const n = night(d); if (d < start && n.h == null) break; const k = `${MON[parseD(d).getMonth()]} ${parseD(d).getFullYear()}`; out.set(k, [...(out.get(k) || []), n]); }
   return [...out].map(([m, ns]) => { const ok = ns.filter(n => n.h != null && !n.checkin); return group(`${m} · ${ok.length ? `${dur(avg(ok.map(n => n.h)) * 60)} average` : 'no Watch data'}`, ns.map(nightRow), `nm-${m}`); }).join('') || '<div class="empty">No nights yet.</div>';
 } };
 
 const kfmt = (k, x) => x >= 1000 ? `${(x / 1000).toFixed(x >= 1e4 ? 0 : 1)}k` : fmtV(k, x); // 4.0k–10k fits a stat box
-SCREENS.metric = { title: p => (WM[p.k] || ['Metric'])[0], render(p) {
+SECTIONS.metric = { title: p => (WM[p.k] || ['Metric'])[0], render(p) {
   const k = p.k, [t, u, c] = WM[k] || ['', '', 'var(--accent)'], L = days(14), v = L.map(d => hval(d, k)), L30 = days(30).map(d => hval(d, k));
   const last = latest(k, 14), a7 = avg(days(7).map(d => hval(d, k))), a30 = avg(L30), lo = Math.min(...L30.filter(x => x != null)), hi = Math.max(...L30.filter(x => x != null));
   const trend = ['hrv', 'rhr', 'vo2', 'spo2'].includes(k);
@@ -292,12 +292,12 @@ SCREENS.metric = { title: p => (WM[p.k] || ['Metric'])[0], render(p) {
     ${k === 'hrv' ? note('Higher than your own average means you have recovered. Compare it with yourself, never with others.') : k === 'rhr' ? note('Lower than your own average is better. A jump of 5+ bpm often means poor sleep, illness or a heavy duty.') : ''}
     ${related([['ready', null, '🔋', 'Readiness'], k === 'steps' || k === 'exercise' || k === 'move' ? ['pattern', { k: 'gym' }, '🏋️', 'Lifting vs slips'] : ['sleep', null, '🌙', 'Sleep'], ['metrics', null, '⌚', 'Everything from the Watch']])}`;
 } };
-SCREENS.metrics = { title: () => 'Apple Watch', render() {
+SECTIONS.metrics = { title: () => 'Apple Watch', render() {
   return `${group('', Object.keys(WM).map(k => row({ id: 'metric', p: { k }, icon: WM[k][3], title: WM[k][0], value: `${fmtV(k, latest(k, 3)?.v)}${WM[k][1] ? ` ${WM[k][1]}` : ''}` })), 'all-m')}
     ${group('', [row({ act: 'h-studio', icon: '⌚', title: 'Silent Health automation', chev: true }), row({ act: 'h-import', icon: '📥', title: 'Import a Health export', chev: true })], 'm-set')}`;
 } };
 
-SCREENS.water = { title: () => 'Water', render() {
+SECTIONS.water = { title: () => 'Water', render() {
   const d = today(), wl = water(d), wg = +S.settings.waterGoal || 3000, L = days(14), v = L.map(x => water(x) / 1000), hit = L.slice(0, -1).filter(x => water(x) >= wg).length;
   return `${card(`<div class="hstack"><span class="big num">${(wl / 1000).toFixed(2)}<small class="muted" style="font-size:15px"> / ${(wg / 1000).toFixed(1)} L</small></span><span class="grow"></span><span class="num muted">${Math.round(wl / wg * 100)}%</span></div>
       <div style="margin:12px 0">${bar(wl / wg, 'sky')}</div>
@@ -391,3 +391,82 @@ export const _x = { touch, refreshSheet, closeSheet, fmtDay };
 
 // A soft tick under the quick actions here (the sound respects Settings › UI sounds).
 document.addEventListener('click', e => { const el = e.target.closest?.('[data-act]'); if (el && S.ui.tab === 'health' && el.closest('#view, .sheet') && (el.dataset.act !== 'floor' || el.classList.contains('chip') || e.target.closest('.chk')) && /^(h-water|body-qmeal|body-qset|floor)$/.test(el.dataset.act)) playSfx('tick'); }, true);
+
+// ── Merged from views/ideal.js (9.80) ──
+// The ideal day, as a screen: when you get up, lights out, naps, and the day itself. The wake
+// alarm (DoctorMe), the shutdown and the habit pace follow these times while it's on.
+
+// Your copy of the plan, made on the first change (the written plan stays as it is).
+const own = () => { if (!S.settings.ideal) S.settings.ideal = JSON.parse(JSON.stringify(IDEAL0)); return S.settings.ideal; };
+const save = msg => { touch('settings'); haptic(); commit(); if (msg) toast(msg); };
+const timeIn = (ch, v, data = '') => `<input class="in" type="time" data-ch="${ch}" ${data} value="${h(v || '')}" style="max-width:130px">`;
+const dateIn = (ch, v, data = '') => `<input class="in" type="date" data-ch="${ch}" ${data} value="${h(v || '')}" style="max-width:170px">`;
+
+const DUTY = [['7:15', 'Up. Water, 10 min outside, brush, shower'], ['7:45', 'Breakfast'], ['8:10', 'Revisions due, or 20 Q-bank'], ['9:00', 'Duty (Saturday to 1 pm). Q-bank in sets of 10 in quiet stretches'], ['1:00p', 'Lunch'], ['5:15p', 'Snack, a 20-min rest if you need it'], ['6:00p', 'Block 1: one lecture, two 50/10 sprints'], ['7:50p', 'Gym Mon, Wed, Fri; a walk on the other days'], ['8:00p', 'Order dinner'], ['8:45p', 'Dinner'], ['9:30p', 'Block 2: Q-bank on the same subject, then revisions due'], ['10:45p', 'Free hour'], ['11:45p', 'Close the day: PG27, Night Debrief, tomorrow\'s rule'], ['12:00a', 'Phone on the charger: Shutdown and Sleep start']];
+const SUN = [['9:00', 'Study until 11 (the monthly grand test: 9 to 12:30)'], ['12:00p', 'Study until 1:30'], ['8:30p', 'Review the week']];
+
+// Several alarms each morning, and every one that is armed in the next 24 hours, right here.
+const offKey = L => L.join(',');
+function wakeAlarmsHtml(I, tm) {
+  const cur = offKey(wakeOffsets(I)), extra = S.settings.wakeExtra?.[tm] || [], now = Date.now();
+  const armed = wakeTimes(4, now).filter(x => x.ms < now + 24 * 36e5);
+  const dayName = ms => (new Date(ms).toDateString() === new Date(now).toDateString() ? 'Today' : 'Tomorrow');
+  return `${sec('Multiple wake alarms', 'id-mw', 'rings every one, 2+ minutes apart')}${card(`
+    <div class="chips flat" style="margin-bottom:10px">${MULTI_WAKE.map(([l, o]) => `<button type="button" class="chip${offKey(o) === cur ? ' on' : ''}" data-act="id-mw" data-o="${offKey(o)}">${h(l)}</button>`).join('')}
+      <label class="chip tpick">+ Add alarm time<input type="time" data-ch="id-wx" aria-label="Extra wake alarm for tomorrow"></label></div>
+    ${extra.length ? `<div class="chips flat" style="margin-bottom:10px">${extra.map(x => `<button type="button" class="chip on" data-act="id-wxdel" data-t="${h(x)}" aria-label="Remove ${h(x)}">Tomorrow ${h(hm(mm(x)))} ✕</button>`).join('')}</div>` : ''}
+    <div class="lbl"><span>Armed in the next 24 hours</span></div>
+    ${armed.length ? armed.map(x => `<div class="hstack" style="gap:8px;margin:4px 0"><b class="num" style="min-width:64px">${hm(x.m)}</b><span class="grow">${h(x.label)}</span><span class="faint small">${dayName(x.ms)}</span></div>`).join('') : '<p class="hint" style="margin:0">No wake alarm in the next 24 hours.</p>'}
+    <button type="button" class="row tpick" style="margin-top:8px" data-act="id-g6"><span class="em">🛌</span><span class="grow"><div class="t">After a very late night, wait for 6 hours of sleep</div><div class="s">Off by default. Never on a duty morning.</div></span><span class="tgl${I.guard6h ? ' on' : ''}" aria-hidden="true"></span></button>`, 'id-mwc')}`;
+}
+
+SECTIONS.ideal = { title: () => 'Ideal day', render() {
+  const I = ideal(), t = today(), tm = addDays(t, 1), L = I || IDEAL0, mr = morningRoutine();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i + 1));
+  const steps = (k, ch) => (L[k] || []).map(([d, v], i) => `<div class="hstack" style="gap:8px;margin:6px 0" data-key="${k}-${i}">${dateIn(`${ch}-d`, d, `data-i="${i}"`)}${timeIn(`${ch}-t`, v, `data-i="${i}"`)}${(L[k] || []).length > 1 ? `<button class="minus" data-act="id-del" data-k="${k}" data-i="${i}" aria-label="Remove">✕</button>` : ''}</div>`).join('');
+  return `${I ? stats([[hm(wakeFor(tm)), 'up tomorrow'], [hm(lightsOutFor(t) % 1440), 'lights out tonight'], [`${(sleepWindow(t) ?? 0).toFixed(1)}h`, 'in bed']]) : ''}
+    ${group('', [row({ act: 'id-tog', key: 'id-on', icon: I ? '🌅' : '⏸', title: I ? 'On' : 'Off', sub: I ? 'The wake alarm, the shutdown and your pace follow these times.' : 'Off: the wake alarm uses its own time in DoctorMe Settings, the shutdown its own time.', value: I ? 'Turn off' : 'Turn on', chev: false })], 'id-t')}
+    ${I ? wakeAlarmsHtml(I, tm) : ''}
+    ${I ? group('The next 7 days', days.map(d => {
+      const pd = pgDay(d), dp = dutyPlanned(d), att = pd?.att, ds = (pd?.duty?.segs || dp?.segs || [])[0];
+      const wk = wakeFor(d), bw = baseWakeFor(d), adj = wk != null && bw != null && wk < bw;
+      const dNote = att === 'leave' ? ' · on leave' : att === 'missed' ? ' · missed' : ds ? ` · duty ${hm(ds[0])}` : dp ? ' · duty' : '';
+      return row({ act: 'id-skip', data: `data-d="${d}"`, key: `id-${d}`, icon: wakeSkipped(d) ? '🔕' : d === tm ? '⏰' : '·', title: fmtDay(d), sub: `Lights out the night before ${hm(lightsOutFor(addDays(d, -1)) % 1440)}${dNote}${adj ? ' · adjusted for duty' : ''}${S.settings.wakeSkip?.[d] ? ' · alarm off (tap to turn back on)' : wakeSkipped(d) ? ' · alarm off: night shift before' : ''}`, value: wakeSkipped(d) ? 'no alarm' : hm(wk) });
+    }), 'id-7') : ''}
+    ${sec('Wake time', 'id-w', 'one time, every day')}${card(`<p class="hint" style="margin:0">From each date on, until the next step.</p>${steps('wake', 'idw')}<button class="btn sm" data-act="id-add" data-k="wake" style="margin-top:4px">+ Step</button>
+      <label class="field" style="margin:12px 0 0"><span>Sunday, up by</span>${timeIn('id-sun', L.sun)}</label>`, 'id-wc')}
+    ${sec('Lights out', 'id-o', 'the night before each date')}${card(`${steps('out', 'ido')}<button class="btn sm" data-act="id-add" data-k="out" style="margin-top:4px">+ Step</button>
+      <p class="hint" style="margin:8px 0 0">The phone goes on the charger 15 minutes before: that's the shutdown.</p>`, 'id-oc')}
+    ${sec('Naps', 'id-n')}${card(`<div class="hstack" style="gap:10px"><label class="field" style="margin:0"><span>At most (min)</span><input class="in" type="number" min="5" max="60" data-ch="id-nm" value="${+L.napMax || 20}" style="max-width:90px"></label><label class="field" style="margin:0"><span>Done by</span>${timeIn('id-nb', L.napBy)}</label></div>`, 'id-nc')}
+    ${group('The morning', [row({ id: mr ? 'repeats' : null, key: 'id-m', icon: '🌅', title: mr ? h(mr.name) : 'Made the first time you tap I\'m up', sub: mr ? `${(mr.steps || []).length} steps · starts when you tap I'm up on the alarm` : 'Water, 10 minutes outside, brush, shower: 30 minutes', chev: !!mr })], 'id-mg')}
+    ${group('A duty day', DUTY.map(([a, b], i) => row({ key: `id-d${i}`, title: h(b), value: a })), 'id-dd')}
+    ${group('Sunday', SUN.map(([a, b], i) => row({ key: `id-s${i}`, title: h(b), value: a })), 'id-sd')}
+    ${note('A bad day: Low-Battery mode. The win is getting up on time, the 4 basics, block 1, and lights out. Everything else can wait for tomorrow.')}`;
+} };
+
+ACT['id-tog'] = () => { const I = own(); I.on = I.on ? 0 : 1; save(I.on ? 'Ideal day on: the alarm and the shutdown follow it.' : 'Ideal day off.'); };
+ACT['id-add'] = el => { const I = own(), k = el.dataset.k, L = I[k] = I[k] || [], last = L[L.length - 1]; L.push([addDays(last?.[0] > today() ? last[0] : today(), 7), last?.[1] || (k === 'wake' ? '07:00' : '00:00')]); save(); };
+ACT['id-del'] = el => { const I = own(), L = I[el.dataset.k] || []; if (L.length > 1) L.splice(+el.dataset.i, 1); save(); };
+const setStep = (k, part) => el => { const I = own(), L = I[k] || [], i = +el.dataset.i; if (!L[i]) return; const v = el.value; if (part === 'd' ? !/^\d{4}-\d{2}-\d{2}$/.test(v) : mm(v) == null) return; L[i][part === 'd' ? 0 : 1] = v; L.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); save(); };
+CHANGE['idw-d'] = setStep('wake', 'd'); CHANGE['idw-t'] = setStep('wake', 't');
+CHANGE['ido-d'] = setStep('out', 'd'); CHANGE['ido-t'] = setStep('out', 't');
+CHANGE['id-sun'] = el => { own().sun = mm(el.value) != null ? el.value : ''; save(); };
+CHANGE['id-nm'] = el => { const v = Math.round(+el.value); if (v >= 5 && v <= 60) { own().napMax = v; save(); } };
+CHANGE['id-nb'] = el => { if (mm(el.value) != null) { own().napBy = el.value; save(); } };
+// Tap a day: its wake alarm off (a day off, after a night shift) or back on.
+ACT['id-skip'] = el => { const d = el.dataset.d; if (!d) return; const W = S.settings.wakeSkip = { ...(S.settings.wakeSkip || {}) }; if (W[d]) delete W[d]; else W[d] = 1; for (const k of Object.keys(W)) if (k < today()) delete W[k]; touch('settings'); haptic(); commit(); toast(W[d] ? `No wake alarm on ${fmtDay(d)}` : `Wake alarm back on for ${fmtDay(d)}`); };
+
+ACT['id-mw'] = el => { const o = String(el.dataset.o || '0').split(',').map(Number).filter(Number.isFinite); own().multiWake = o.length ? o : [0]; save(o.length > 1 ? `${o.length} wake alarms each morning` : 'One wake alarm'); };
+ACT['id-g6'] = () => { const I = own(); I.guard6h = I.guard6h ? 0 : 1; save(I.guard6h ? 'Late nights now delay the alarm to 6 hours of sleep (not on duty mornings)' : 'The alarm rings at its time, always'); };
+CHANGE['id-wx'] = el => {
+  if (mm(el.value) == null) return;
+  const tm = addDays(today(), 1), W = { ...(S.settings.wakeExtra || {}) };
+  for (const k of Object.keys(W)) if (k < today()) delete W[k];
+  W[tm] = [...new Set([...(W[tm] || []), el.value])].sort();
+  S.settings.wakeExtra = W; save(`Extra alarm ${hm(mm(el.value))} tomorrow`);
+};
+ACT['id-wxdel'] = el => {
+  const tm = addDays(today(), 1), W = { ...(S.settings.wakeExtra || {}) };
+  W[tm] = (W[tm] || []).filter(x => x !== el.dataset.t); if (!W[tm].length) delete W[tm];
+  S.settings.wakeExtra = W; save('Alarm removed');
+};

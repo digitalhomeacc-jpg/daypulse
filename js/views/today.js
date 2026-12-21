@@ -1,40 +1,34 @@
 // Today: win The Floor (a Low-Battery day is 100% when the basics are done), or go Full-Build.
+
+// Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 import { lightsOutFor } from '../ideal.js';
 import { bedAskHtml } from '../bedask.js';
-import { nowMin as nowMinNow } from '../core.js';
-import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running } from '../core.js';
+import { nowMin as nowMinNow, slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, tracked, stampDay, active, chk, floorDone, floorWhy, floorPct, floorOn, builtOn, streakOf, missedYesterday, dur, hm, minOfDay, plural, moment, showName, DOW, repsPct, dayPct, dayXp, tier, modeOf, water, meals, sumOn, addEvent, removeEvent, touch, parseD, running, nowMin } from '../core.js';
 import { ring, bar, seg, CHECK, ICON, ii, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
 import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow, weightOf, impactOf, taskIcon, isPgMuted } from '../tasks.js';
-import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, routineDD, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
+import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, runRow, routineRow, routineDD, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
 import { pgDay, pgToday } from '../pg27.js';
 import { paint } from '../ledger.js';
-import { topStrip, focusScore } from './drive.js';
+import { topStrip, focusScore, rulesCard } from './rules.js';
 import { blueprintCard } from './dossier.js';
-import { ACT, app, commit } from '../act.js';
+import { ACT, app, commit, CHANGE, later } from '../act.js';
 import * as sync from '../sync.js';
 import { openReset, openDebrief, openShield } from './flows.js';
-import { openSettings } from './settings.js';
+import { openSettings, wxStrip } from './settings.js';
 import { openEditor } from './editor.js';
 import { routineProgress } from '../player.js';
 import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
-import { studyWeek, studyMovers, mondayOf } from '../coach.js';
-import './habit.js';
+import { studyWeek, studyMovers, mondayOf, shutdownMin, tonight } from '../coach.js';
 import { go, row, group } from './kit.js';
 import { weekStrip, daySummary } from './day.js';
 import { written, streak as jStreak } from '../journal.js';
-import { tipCard, nextTip, newCard } from './extra.js';
+import { tipCard, nextTip, newCard } from './insights.js';
 import { cleanCard } from '../clean.js';
-import { shutdownMin, tonight } from '../coach.js';
-import { rulesCard } from './rules.js';
-import { ckCard } from './ckcard.js';
-import { briefCard } from './briefcard.js';
 import { aiCard } from './coachai.js';
-import { calStrip } from './calview.js';
-import { wxStrip } from './wxview.js';
 import { todayPro, energyBudget } from '../replan.js';
 import { playSfx } from '../sfx.js';
 import { VW, VH } from '../batcanvas.js';
@@ -42,8 +36,11 @@ import { ritualPill } from '../ritual.js';
 import { renderBatWeekStrip } from '../charts.js';
 import { groupsOf, groupedKeysOf, resolveGroup, todayGroupCard } from '../groups.js';
 import { dd, ddAll } from '../dd.js';
-
-// Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
+import { brief } from '../brief.js';
+import { calEvents, calKind, calState, calAt, calSync, calBlocks } from '../cal.js';
+import { openHours, choices, matchAnswer, answer, answerSplit, skipHour } from '../checkin.js';
+import { aiState, parseCheckin } from '../ai.js';
+import './control.js';
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
 export { dayParts } from '../tasks.js';
 // Ambient glow at the top of the screen: duty (steel-crimson), focus (teal, something running),
@@ -363,3 +360,101 @@ ACT.debrief = () => openDebrief();
 ACT.shield = () => openShield();
 ACT['edit-floor'] = () => openEditor('floor');
 ACT['edit-reps'] = () => openEditor('reps');
+
+// ── Merged from views/briefcard.js (9.80) ──
+// Your brief on Today: the three things your own data says most clearly right now.
+
+export function briefCard(mood) {
+  const L = brief(); if (!L.length) return '';
+  return `<div class="card brief" data-key="brief"><div class="br-h"><b>Your brief</b><span class="faint small">from your own days</span>${mood ? `<button class="br-m" data-act="mood-again" aria-label="Change battery">${MOODS[mood - 1][1]}</button>` : ''}</div>
+    ${L.map((x, i) => `<div class="br-r" data-key="br-${i}"><span class="em">${x.i}</span><p class="small">${x.t}</p>${x.act ? `<button class="btn sm" data-act="${x.act.a}" data-id="${h(x.act.id)}">${h(x.act.l)}</button>` : x.go ? `<button class="iconbtn sm br-go" ${go(x.go, x.p)} aria-label="More">›</button>` : ''}</div>`).join('')}</div>`;
+}
+
+// ── Merged from views/calview.js (9.80) ──
+// Calendar & Reminders: the slim line on Today (what's on your calendar next) and its Settings sheet.
+
+// Today: the rest of today's calendar in one line (tap for Flow). Nothing when there's nothing.
+export function calStrip(d = today()) {
+  if (!S.settings.calRead || d !== today()) return '';
+  const M = nowMin(), L = calEvents(d).filter(e => e.all || e.at + e.len > M).slice(0, 3);
+  if (!L.length) return '';
+  const one = e => `${calKind(e) === 'duty' ? '🩺' : calKind(e) === 'exam' ? '📝' : ''}<b>${h(e.t)}</b> <span class="faint num">${e.all ? 'all day' : e.at <= M ? `now · till ${hm((e.at + e.len) % 1440)}` : hm(e.at)}</span>`;
+  return `<button class="card tap cal-s" data-key="cal-s" ${go('flow')}><span class="em">📅</span><span class="grow small">${L.map(one).join(' · ')}</span></button>`;
+}
+
+const word = s => ({ ok: 'Allowed', ask: 'Not asked yet', denied: 'Not allowed: turn it on in iPhone Settings → Privacy & Security', write: 'Add-only access: allow Full Access in iPhone Settings → Privacy & Security' }[s] || 'Opens in the DoctorMe app');
+export function calView() {
+  const st = calState(), on = k => S.settings[k] ? 'checked' : '';
+  const tog = (k, t, s) => `<label class="toggle"><input type="checkbox" data-ch="cal-set" data-k="${k}" ${on(k)}><span><b>${t}</b><br><small class="faint">${s}</small></span></label>`;
+  const n = S.settings.calWrite ? calBlocks().length : 0;
+  return `<div class="shead"><button class="navbtn" data-act="s-main">‹ Settings</button><h3>Calendar & Reminders</h3><span></span></div>
+    <div class="lbl">Calendar · ${h(word(st.cal))}</div>
+    <div class="card">${tog('calRead', 'Show my calendar in DayPulse', 'Duty rosters, exams and classes appear in Flow and on Today; the coach knows about them.')}
+      ${tog('calWrite', 'Put my plan on the calendar', `Today's and tomorrow's timed to-dos and PG27 study blocks go on a "DayPulse" calendar${n ? ` (${n} now)` : ''}, so the Calendar app and your Watch show them.`)}</div>
+    <div class="lbl">Reminders · ${h(word(st.rem))}</div>
+    <div class="card">${tog('remSync', 'Sync to-dos with Reminders', 'Today\'s to-dos sit in a "DayPulse" list. Tick either one and the other ticks; a reminder added there (Siri, your Watch, a Mac) lands on today.')}</div>
+    <p class="hint">Works with a free Apple ID. Nothing private goes out: the private habit and anything named like it stay in the app.${calAt() ? ` Last synced ${hm(minOfDay(calAt()))}.` : ''}</p>
+    ${S.settings.calRead || S.settings.calWrite || S.settings.remSync ? '<button class="btn sm" data-act="cal-now">Sync now</button>' : ''}`;
+}
+CHANGE['cal-set'] = el => { S.settings[el.dataset.k] = el.checked; touch('settings'); haptic(); commit(); if (el.checked) calSync({ ask: true }); };
+ACT['cal-now'] = () => { haptic(); calSync({ ask: true }); };
+ACT['s-cal'] = () => openSheet(calView);
+
+// ── Merged from views/ckcard.js (9.80) ──
+// The hourly check-in on Today: one past hour at a time, oldest first, answered in one tap.
+
+export function ckCard() {
+  if (S.settings.checkin === false) return '';
+  const L = openHours(); if (!L.length) return '';
+  const o = L[0], { ms: ms0, dk, allMs = ms0, allDk = dk } = choices(o), ms = allMs.slice(0, 5), b = `data-h="${o.h}"`;
+  const chip = (k, id, lab) => `<button class="chip" data-act="ck-pick" ${b} data-k="${k}" data-id="${h(id)}">${lab}</button>`;
+  const optMs = allMs.map(m => `<option value="m:${h(m.id)}">${h(m.icon || '⏱')} ${h(showName(m))}</option>`).join('');
+  const optDk = allDk.length ? `<optgroup label="Saved activities">${allDk.map(x => `<option value="d:${h(x.id)}">⏳ ${h(x.name)}</option>`).join('')}</optgroup>` : '';
+  return `<div class="card ck" data-key="ck" style="padding:12px 14px">
+    <div class="ck-h"><b>What were you doing, ${hm(o.h)}–${hm(o.h + 60)}?</b>${L.length > 1 ? `<span class="faint small num">1 of ${L.length}</span>` : ''}</div>
+    <p class="hint" style="margin:2px 0 6px">${dur(o.m)} not on a timer${o.gaps.length === 1 ? ` (${hm(o.gaps[0][0])}–${hm(o.gaps[0][1])})` : ''}</p>
+    <div class="chips flat">${ms.map(m => chip('m', m.id, `${h(m.icon || '⏱')} ${h(showName(m))}`)).join('')}${dk.map(x => chip('d', x.id, `⏳ ${h(x.name)}`)).join('')}${chip('idle', '', '⏳ Just idle')}</div>
+    <select class="in sm ck-sel" data-ch="ck-drop" ${b} aria-label="Pick any timer or activity">
+      <option value="">Link to any timer or activity…</option>
+      <optgroup label="Timers & moments">${optMs}</optgroup>
+      ${optDk}
+      <optgroup label="Other"><option value="idle:">⏳ Just idle</option></optgroup>
+    </select>
+    <div class="ck-in"><input class="in sm" data-in="ck-txt" placeholder="Something else…" autocomplete="off" enterkeyhint="done"><button class="btn sm primary" data-act="ck-save" ${b}>Save</button><button class="link small" data-act="ck-skip" ${b}>Skip</button>${L.length > 2 ? `<button class="link small" data-act="ck-skip-all">Skip all ${L.length}</button>` : ''}</div>
+  </div>`;
+}
+const done = msg => { if (!msg) return; haptic(); commit(); toast(msg); };
+ACT['ck-pick'] = el => done(answer(+el.dataset.h, { k: el.dataset.k, id: el.dataset.id || null }));
+CHANGE['ck-drop'] = el => {
+  if (!el.value) return;
+  const i = el.value.indexOf(':'), k = i >= 0 ? el.value.slice(0, i) : el.value, id = i >= 0 ? el.value.slice(i + 1) || null : null;
+  el.value = '';
+  done(answer(+el.dataset.h, { k, id }));
+};
+ACT['ck-save'] = async el => {
+  const inp = document.querySelector('[data-in="ck-txt"]'), v = inp?.value || '', a = matchAnswer(v), hr = +el.dataset.h;
+  if (!a) { toast('Type what you were doing, or tap one above'); return; }
+  // Saved: the box empties (it keeps its text while focused otherwise) and the keyboard goes.
+  const clear = () => { if (inp) { inp.value = ''; inp.blur(); } };
+  // Several things in your own words ("lecture till 2:20, then a nap"): the on-device model splits
+  // them, each takes its own part of the hour. Without the model, the whole hour goes to the words.
+  if (a.k === 'new' && SPLIT.test(v) && aiState().ok) {
+    const was = el.textContent; el.disabled = true; el.textContent = '…';
+    // After the wait, still one undoable change with its own Undo.
+    const run = fn => (later.wrap ? later.wrap('Check-in', fn) : fn());
+    let msg = null;
+    try {
+      const r = await parseCheckin(v, hm(hr), hm(hr + 60));
+      const one = r.ok && r.list.length === 1 ? matchAnswer(r.list[0].what) : null;
+      if (r.ok && r.list.length > 1) run(() => { msg = answerSplit(hr, r.list); done(msg); });
+      else if (one && one.k !== 'new') run(() => { msg = answer(hr, one); done(msg); });
+      if (!msg) run(() => done(answer(hr, a)));
+      clear(); return;
+    } catch (e) { console.warn(e); run(() => done(answer(hr, a))); clear(); return; } finally { el.disabled = false; el.textContent = was; }
+  }
+  clear(); done(answer(hr, a));
+};
+const SPLIT = /\b(then|and|till|until|after|before|from)\b|,|\d/i;
+ACT['ck-skip'] = el => { skipHour(+el.dataset.h); haptic(); commit(); };
+// A backlog of hours: clear them all without saying anything (nothing is logged, nothing counts as idle).
+ACT['ck-skip-all'] = () => { const L = openHours(); for (const o of L) skipHour(o.h); haptic(); commit(); toast(`Skipped ${L.length} hours · nothing logged`); };

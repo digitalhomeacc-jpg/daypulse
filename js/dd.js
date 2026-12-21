@@ -15,7 +15,7 @@ export function dd(key, head, body, { def = false, cls = '', side = '', sub = ''
   const o = isOpen(key, def);
   return `<div class="dd${o ? ' open' : ''}${cls ? ` ${cls}` : ''}" data-key="dd-${key}" data-dd-k="${key}" data-dd-def="${def ? 1 : 0}">`
     + `<div class="dd-hr"><button type="button" class="dd-h" data-act="dd-tog" data-dd="${key}" aria-expanded="${o}"><span class="dd-car" aria-hidden="true">${ICON.chev}</span><span class="dd-t">${head}</span>${sub ? `<span class="dd-sub num">${sub}</span>` : ''}</button>${side}</div>`
-    + `${o ? `<div class="dd-b">${body}</div>` : ''}</div>`;
+    + `${o ? `<div class="dd-b">${typeof body === 'function' ? body() : body}</div>` : ''}</div>`; // a function body is only drawn when open
 }
 // "Expand all / Collapse all" for a set of keys (with their defaults).
 export function ddAll(scope, keys) {

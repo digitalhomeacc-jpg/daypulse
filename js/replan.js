@@ -436,7 +436,7 @@ ACT['px-gapput'] = el => {
 };
 ACT['px-gaplog'] = () => {
   const g = gapFor; if (!g) return; closeSheet();
-  setTimeout(() => import('./views/map.js').then(m => m.openGapLog(g.d, g.a, g.b)), 60);
+  setTimeout(() => import('./views/flow.js').then(m => m.openGapLog(g.d, g.a, g.b)), 60);
 };
 ACT['px-gapnew'] = () => {
   const g = gapFor; if (!g) return; closeSheet();

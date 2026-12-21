@@ -9,7 +9,7 @@
 // Duty itself (the plan and your answers) lives in PG27; this reads it and never writes to it.
 import { S, h, today, addDays, fmtDay, parseD, plural, dur, hm, uid, touch, day, peekDay, stampDay, startMoment, running } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
-import { SCREENS, push } from '../nav.js';
+import { SECTIONS, push } from '../nav.js';
 import { ACT, INPUT, CHANGE, commit } from '../act.js';
 import { card, sec, note, group, row, stats, go } from './kit.js';
 import { internBalance, dutyPlanned, dutyAttend, pgUrl } from '../pg27.js';
@@ -211,7 +211,7 @@ ACT['rot-del'] = el => {
   const x = S.lists.rot?.find(r => r.id === el.dataset.id); if (!x || !confirm(`Delete ${x.n}?`)) return;
   S.lists.rot = S.lists.rot.filter(r => r !== x); touch('lists'); closeSheet(); commit(); toast(`Deleted ${x.n}`);
 };
-SCREENS.rot = {
+SECTIONS.rot = {
   title: () => 'Rotations',
   render() {
     const L = rots(), t = today(), r = rotOn(t), nx = rotNext(t);

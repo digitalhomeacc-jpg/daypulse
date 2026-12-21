@@ -5,18 +5,18 @@
 import { slot, S, h, today, addDays, dayOf, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin, dayStart, removeBlock, uid, moment, running, iso } from '../core.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, CHECK, pushSheet } from '../ui.js';
 import { playSfx } from '../sfx.js';
-import { SCREENS, replace } from '../nav.js';
+import { SECTIONS, replace } from '../nav.js';
 import { ACT, CHANGE, INPUT, commit, app, later } from '../act.js';
 import { card, sec, stats, note, related, bars, days, pct } from './kit.js';
 import { tasksOn, isDone, taskIcon, autoOf, setDone, tookOf, startTask, stopTask, laterTo, liveTask, taskBy, runner, addTask, dropTask, timerOf, recalcTaskMins, stepSkipKey, impactBarHtml } from '../tasks.js';
-// A timer that started by itself at the block's time isn't proof you started: it counts once you
-// confirm it (or tick the task).
 import { dayPlan } from '../pva.js';
 import { pgDay, dutyAttend } from '../pg27.js';
-import { openBlockEdit } from './map.js';
+import { openBlockEdit } from './flow.js';
 import { routineOwns, routineProgress, startRoutine, startRoutineStep, startRun, playing, pauseRoutine, advanceRoutine, toggleRoutineStep, toggleRoutineStepSkip } from '../player.js';
 import { openCockpit } from '../cockpit.js';
 import { freeGaps, daySlotsHtml } from '../replan.js';
+// A timer that started by itself at the block's time isn't proof you started: it counts once you
+// confirm it (or tick the task).
 
 const PX = 1.15; // pixels a minute: an hour is 69 px
 const hhmm = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
@@ -100,7 +100,7 @@ function lanes(L) {
 }
 
 let jump = false;
-SCREENS.blocks = {
+SECTIONS.blocks = {
   title: () => 'Time blocks',
   action: p => `<button class="link" data-act="bl-add" data-d="${(p && p.d) || today()}">Add</button>`,
   render(p = {}) {

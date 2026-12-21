@@ -7,7 +7,7 @@
 //   logs the shutdown, so the night is counted without a second tap.
 import { S, h, today, addDays, parseD, plural, hm, uid, touch, day, peekDay, stampDay, active, chk, floorOn, tracked } from '../core.js';
 import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen } from '../ui.js';
-import { SCREENS } from '../nav.js';
+import { SECTIONS } from '../nav.js';
 import { ACT, INPUT, CHANGE, commit, later } from '../act.js';
 import { group, row, note, stats, related, sec, card } from './kit.js';
 import { isDone, nextOf, scheduleText, openRepeat } from '../tasks.js';
@@ -97,7 +97,7 @@ ACT['ppl-log'] = el => {
   toast(on ? `${HOW[el.dataset.how]}: ${p.n}${el.dataset.d === today() ? '' : ' (yesterday)'}` : `Cleared: ${p.n}`);
 };
 
-SCREENS.people = {
+SECTIONS.people = {
   title: () => 'People',
   action: () => '<button class="link" data-act="ppl-add">Add</button>',
   render() {
@@ -183,7 +183,7 @@ export function wdEffect(n = 28) {
   return { A, B };
 }
 
-SCREENS.home = {
+SECTIONS.home = {
   title: () => 'Room, laundry & nights',
   render() {
     const rows = CHORES.map(c => {

@@ -3,22 +3,20 @@
 import { studyWeek } from '../coach.js';
 import { slot, S, h, today, addDays, fmtDay, parseD, dur, peekDay, chk, showName, plural, hm, modeOf, DOW, touch, uid, minOfDay, nowMin } from '../core.js';
 import { CHECK, ICON, haptic, toast } from '../ui.js';
-import { SCREENS } from '../nav.js';
+import { SECTIONS } from '../nav.js';
 import { ACT, app, commit } from '../act.js';
 import { PG27_PATH } from '../config.js';
 import { pgToday, pgAhead, pgLinked, internBalance } from '../pg27.js';
 import { go, row, group, card, sec, stats, note, related, bars, days, avg, pct } from './kit.js';
-import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, isRoutine, routineMin, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt, gymProgress, gymPlanFor } from '../tasks.js';
+import { tasksOn, isDone, tookOf, liveTask, pgItem, timerOf, leftFrom, usualOf, taskIcon, autoOf, autoProg, isRoutine, routineMin, scheduleText, repeats, dueOn, pgLink, PG_KIND, alarmRow, alarmOf, PRESETS, openRepeat, doctorWeek, pauseText, orderOf, orderedAt, gymProgress, gymPlanFor, stepsOf } from '../tasks.js';
 import { exOf, planOf } from '../body.js';
 import { allTasks, startStats, norm } from '../pva.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
 import { chainFrom, playing, routineStepDone, routineStepSkipped, routineOwns, routineProgress, firstStartOf } from '../player.js';
-import { stepsOf } from '../tasks.js';
 import { dd } from '../dd.js';
 import { internCount } from './duty.js';
-import { topStrip, focusScore } from './drive.js';
-
+import { topStrip, focusScore } from './rules.js';
 // What was planned for a day: your tasks and PG27's list (its lectures and revisions are planned
 // time too); not routines, the Floor, or the goals that tick themselves.
 const plans = d => tasksOn(d).filter(t => t.kind === 'pg' || ((t.kind === 'plan' || (t.kind === 'repeat' && !t.it.items?.length)) && !autoOf(t.it)));
@@ -273,7 +271,7 @@ const ratioLine = r => r == null ? 'Do a few planned tasks with a timer and this
   : r > 1.15 ? `Things take you <b>${r.toFixed(1)}×</b> what you plan. Plan a 45-minute task as ${dur(Math.round(45 * r / 5) * 5)}, and the day stops running over.`
   : r < 0.85 ? `You finish in <b>${Math.round(r * 100)}%</b> of the time you plan. You can plan more into a day.`
   : `Your plans are honest: things take <b>${r.toFixed(2)}×</b> what you plan.`;
-SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="link" data-act="tk-new">Add</button>', render() {
+SECTIONS.plan = { title: () => 'Plan vs actual', action: () => '<button class="link" data-act="tk-new">Add</button>', render() {
   const d = today(), T = totals(d), L = learn(d), D = days(14), live = liveTask();
   const doneV = D.map(x => { const P = plans(x); return P.length ? Math.round(P.filter(t => isDone(x, t.key)).length / P.length * 100) : null; });
   const tookV = D.map(x => { const m = tasksOn(x).reduce((a, t) => a + tookOf(x, t.key), 0); return m ? Math.round(m) : null; });
@@ -297,7 +295,7 @@ SCREENS.plan = { title: () => 'Plan vs actual', action: () => '<button class="li
 
 /* ---------- routines & repeats ---------- */
 const lastDone = (rp, d) => { for (let i = 0; i <= 120; i++) { const x = addDays(d, -i); if (chk(x, `r:${rp.id}`)) return i; } return null; };
-SCREENS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
+SECTIONS.repeats = { title: () => 'Routines & repeats', action: () => '<button class="link" data-act="rp-new">Add</button>', render() {
   const d = today(), R = repeats(), have = new Set(R.map(r => r.name.toLowerCase()));
   const sub = rp => [pauseText(rp) ? `⏸ ${pauseText(rp)}` : '', scheduleText(rp), rp.when === 'wake' ? '☀️ first thing' : '', (isRoutine(rp) ? routineMin(rp) : rp.est) ? dur(isRoutine(rp) ? routineMin(rp) : rp.est) : '', rp.items?.length ? plural(rp.items.length, "Floor item") : '', autoOf(rp) ? '✓ ticks itself' : '', rp.at && alarmOf(rp) >= 0 ? `⏰ ${alarmOf(rp) ? `${alarmOf(rp)} min before` : 'at the time'}` : '', rp.at && orderOf(rp) ? `🛵 order ${orderOf(rp)} min before` : ''].filter(Boolean).join(' · ');
   const rate = rp => { let due = 0, dn = 0; for (let i = 1; i <= 28; i++) { const x = addDays(d, -i); if (x < (rp.start || S.settings.start)) break; const u = dueOn(rp, x, true); if (u && u.since === x) { due++; if (isDone(x, `r:${rp.id}`)) dn++; } } return due >= 3 ? Math.round(dn / due * 100) : null; };

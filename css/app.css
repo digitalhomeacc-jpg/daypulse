@@ -3081,3 +3081,13 @@ button:disabled, [disabled] { pointer-events: none; }
 .ent-danger > .dd-hr .dd-n { color: var(--bad); }
 .ent-del.armed { background: var(--bad); color: #fff; }
 .ent-note { margin: 4px 0 10px; }
+
+/* 9.80 hubs: one screen per subject; its sections switch in place (chips) or from a dropdown. */
+.hub-dd { margin: 0 0 14px; }
+.hub-dd .dd { border-radius: 14px; background: var(--card, rgba(255,255,255,.04)); }
+.hub-dd .hub-cur { font-weight: 600; }
+.hub-dd .chips { padding: 4px 12px 12px; }
+.hub-seg { margin-bottom: 14px; }
+/* A Control section opened from an old link lands below the sticky top bar, not under it. */
+.ctl-dd { scroll-margin-top: 104px; margin: 12px 0; }
+.ctl-dd .ctl-act { display: flex; justify-content: flex-end; padding: 0 14px 6px; }

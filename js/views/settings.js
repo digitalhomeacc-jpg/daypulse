@@ -1,11 +1,10 @@
 // Settings: Cloud & PG27, Shortcuts Studio, Privacy & PIN, Customize, Goals, Data.
-import { S, h, DEFAULT_NORTH_STAR, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, addDays, hm, pricesOf , screenModel } from '../core.js';
-import { accentRow } from './extra.js';
-import { textRow, backupLine, backupNow } from './polish.js';
+import { S, h, DEFAULT_NORTH_STAR, dur, touch, uid, active, habit, showName, replaceState, mergeState, save, today, addDays, hm, pricesOf, screenModel, plural, minOfDay, moment } from '../core.js';
+import { accentRow } from './insights.js';
 import { testRuns, ghosts } from '../clean.js';
 import { openSheet, closeSheet, refreshSheet, haptic, toast, copy, ICON, seg } from '../ui.js';
 import { ACT, INPUT, CHANGE, app, commit } from '../act.js';
-import { push } from '../nav.js';
+import { push, SCREENS } from '../nav.js';
 import { ideal, lightsOutFor, wakeFor } from '../ideal.js';
 import * as sync from '../sync.js';
 import { pgCache, mutedPg } from '../pg27.js';
@@ -16,7 +15,12 @@ import { widgetsSec, dmWidgetsSec, nudgeSec, menuCode, silentCode, get } from '.
 import { openSetup, setupProgress } from './setup.js';
 import { tile } from '../install.js';
 import { calib, baselineOf } from '../coach.js';
-
+import { listPlaylists, playStudy, pauseStudy, musicSet } from '../music.js';
+import * as audio from '../audio.js';
+import { group, row, note, card } from './kit.js';
+import { FACTORS, metricOf, splitBy, showVal, strength } from '../analysis.js';
+import { addTask } from '../tasks.js';
+import { wxSet, wxOn, wxFetch, wxNow, wxIcon, walkWindow, lowLight, wxCity, wxHere, wxStamp } from '../weather.js';
 const back = fn => `<button class="navback" data-act="${fn}">${ICON.back}<span>Settings</span></button>`;
 // Inside the iPhone app (DoctorMe): its own Settings screen (Places, alarms, Controls). Not in Safari.
 const dmApp = () => window.webkit?.messageHandlers?.dm;
@@ -62,11 +66,11 @@ function mainView() {
   <p class="g-foot">DayPulse ${APP_VERSION.v} · companion to PG 2027</p>`;
 }
 ACT['s-setup'] = () => openSetup();
-ACT['s-music'] = () => import('./musicview.js').then(m => openSheet(m.musicView));
-ACT['s-wx'] = () => import('./wxview.js').then(m => openSheet(m.wxView));
+ACT['s-music'] = () => import('./settings.js').then(m => openSheet(m.musicView));
+ACT['s-wx'] = () => import('./settings.js').then(m => openSheet(m.wxView));
 ACT['s-siri'] = () => import('./coachai.js').then(m => openSheet(m.siriView));
 ACT['s-cl'] = () => import('../clean.js').then(m => m.openClean({ back: 'Settings' }));
-ACT['s-wn'] = () => import('./extra.js').then(m => m.whatsNew(true, { back: 'Settings' }));
+ACT['s-wn'] = () => import('./insights.js').then(m => m.whatsNew(true, { back: 'Settings' }));
 ACT['s-main'] = () => openSheet(mainView);
 ACT['s-cloud'] = () => openCloud();
 ACT['s-studio'] = () => openStudio();
@@ -312,3 +316,141 @@ ACT['upd-check'] = async el => {
   else { if (s) s.textContent = r === 'none' ? `Up to date · ${APP_VERSION.v}` : 'Can\'t check right now (offline?)'; toast(r === 'none' ? `You're on the latest version (${APP_VERSION.v})` : 'Couldn\'t check: no connection?'); }
 };
 ACT['s-wipe'] = el => { if (el.dataset.armed !== '1') { el.dataset.armed = '1'; el.textContent = 'Tap again to erase'; return; } for (const k of Object.keys(localStorage)) if (k.startsWith('daypulse')) localStorage.removeItem(k); location.reload(); };
+
+// ── Merged from views/musicview.js (9.80) ──
+// Settings → Music & sound: the study playlist (from the Music app, or a Spotify link) that plays with
+// the Study timer, and the noise that comes on at lights out and fades out while you fall asleep.
+
+let lists = null, why = '', loading = false;
+const M = () => (S.settings.music ||= {});
+const FADES = [[30, '30 min'], [60, '1 hour'], [120, '2 hours'], [0, 'All night']];
+export function musicView() {
+  const m = musicSet(), nz = S.settings.sleepNoise || '', fade = +S.settings.noiseFade || 0;
+  const pick = lists ? `<div class="chips flat" style="margin-top:8px">${lists.length ? lists.map(p => `<button class="chip${m.pl === p.id ? ' on' : ''}" data-act="mu-pick" data-id="${h(p.id)}" data-n="${h(p.n)}">${h(p.n)} <span class="faint">${p.c}</span></button>`).join('') : '<span class="faint small">No playlists in the Music app yet.</span>'}</div>` : '';
+  return `<div class="shead"><button class="navbtn" data-act="s-main">‹ Settings</button><h3>Music & sound</h3><span></span></div>
+    <div class="lbl">Study playlist</div>
+    <div class="card">
+      <div class="hstack"><span class="grow">${m.pl ? `🎵 <b>${h(m.pn || 'Playlist')}</b> <span class="faint small">Music app</span>` : m.sp ? '🎵 <b>Spotify playlist</b>' : '<span class="faint">None yet</span>'}</span>
+        <button class="btn sm" data-act="mu-list"${loading ? ' disabled' : ''}>${loading ? '…' : lists ? 'Refresh' : 'Choose from Music'}</button></div>
+      ${why ? `<p class="hint">${h(why)}</p>` : ''}${pick}
+      <input class="in" data-in="mu-sp" value="${h(m.sp || '')}" placeholder="…or paste a Spotify playlist link" autocomplete="off" style="margin-top:10px">
+      <label class="toggle"><input type="checkbox" data-ch="mu-set" data-k="on" ${m.on ? 'checked' : ''}><span>Play it when Study starts, pause when it stops</span></label>
+      <label class="toggle"><input type="checkbox" data-ch="mu-set" data-k="sh" ${m.sh ? 'checked' : ''}><span>Shuffle</span></label>
+      ${m.pl || m.sp ? '<div class="btns"><button class="btn sm" data-act="mu-test">▶ Play now</button><button class="btn sm" data-act="mu-stop">Pause</button></div>' : ''}
+      <p class="hint">${m.sp && !m.pl ? 'Spotify opens with the playlist when Study starts (it can\'t be paused from here).' : 'Works from widgets, Siri and the Watch too.'}</p></div>
+    <div class="lbl">Lights out</div>
+    <div class="card">
+      <div class="chips flat">${[['', 'Off'], ['brown', '🟤 Brown noise'], ['rain', '🌧️ Rain'], ['gotham', '🌃 Gotham night']].map(([k, l]) => `<button class="chip${nz === k ? ' on' : ''}" data-act="mu-nz" data-k="${k}">${l}</button>`).join('')}</div>
+      ${nz ? `<p class="small" style="margin:10px 0 4px">Fade out after</p><div class="chips flat">${FADES.map(([v, l]) => `<button class="chip${fade === v ? ' on' : ''}" data-act="mu-fade" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
+      <p class="hint">Comes on when Sleep starts (Shutdown, the Sleep tile, Siri "Going to bed"), keeps playing with the phone locked, and stops at "I'm up". Pause it from the Lock Screen.</p></div>`;
+}
+ACT['mu-list'] = async () => {
+  loading = true; why = ''; refreshSheet();
+  const r = await listPlaylists(); loading = false;
+  if (r.ok) lists = r.pl || []; else why = r.why || 'Not allowed';
+  refreshSheet();
+};
+ACT['mu-pick'] = el => { const m = M(); m.pl = el.dataset.id; m.pn = el.dataset.n; if (m.on == null) m.on = true; touch('settings'); haptic(); commit(); };
+ACT['mu-test'] = () => { playStudy(); haptic(); };
+ACT['mu-stop'] = () => { pauseStudy(); haptic(); };
+ACT['mu-nz'] = el => { S.settings.sleepNoise = el.dataset.k; if (S.settings.noiseFade == null) S.settings.noiseFade = 60; touch('settings'); haptic(); commit(); if (!el.dataset.k && audio.playing()) audio.stop(); };
+ACT['mu-fade'] = el => { S.settings.noiseFade = +el.dataset.v; touch('settings'); haptic(); commit(); };
+CHANGE['mu-set'] = el => { M()[el.dataset.k] = el.checked; touch('settings'); haptic(); commit(); };
+INPUT['mu-sp'] = el => {
+  const v = el.value.trim(), ok = !v || /^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/[A-Za-z0-9]+/i.test(v); // a shared link can carry /intl-xx/
+  if (!ok) return;
+  const m = M(); m.sp = v; if (v) { delete m.pl; delete m.pn; if (m.on == null) m.on = true; }
+  touch('settings'); clearTimeout(INPUT._ms); INPUT._ms = setTimeout(() => { commit(); if (v) toast('Spotify playlist saved'); }, 600);
+};
+
+// ── Merged from views/polish.js (9.80) ──
+// Polish (9.17):
+// • Text size: Standard, Large or Larger, for the whole app (pages and sheets).
+// • Backup: a copy of everything to Files, and a reminder when the last one is a week old (a month
+//   when cloud sync is on, since the cloud already keeps a copy).
+
+const isSnz = k => S.ui.snooze?.[k] > Date.now();
+const snooze = (k, ms) => { S.ui.snooze = { ...(S.ui.snooze || {}), [k]: Date.now() + ms }; };
+
+/* ---------- text size ---------- */
+export const TEXT = [[0, 'Standard'], [1, 'Large'], [2, 'Larger']];
+export function applyText() { const v = +S.settings.textSize || 0; if (v) document.documentElement.dataset.ts = String(v); else delete document.documentElement.dataset.ts; }
+applyText();
+ACT['ts'] = el => { S.settings.textSize = +el.dataset.v || 0; touch('settings'); applyText(); haptic(); commit(); };
+export const textRow = () => `<div class="g-row"><span class="grow"><div class="g-t">Text size</div><div class="chips" style="padding:6px 0 0">${TEXT.map(([v, l]) => `<button class="chip${(+S.settings.textSize || 0) === v ? ' on' : ''}" data-act="ts" data-v="${v}">${l}</button>`).join('')}</div></span></div>`;
+
+/* ---------- backup ---------- */
+const DAY = 864e5;
+export const backupAge = () => { const t = +S.settings.backupAt || 0; return t ? Math.floor((Date.now() - t) / DAY) : null; };
+const backupDue = () => { const a = backupAge(), lim = sync.account() ? 30 : 7; if (a != null) return a >= lim; const st = S.settings.start; return !!st && st <= addDays(today(), -lim); };
+// Everything, as one file to keep in Files (the share sheet: Save to Files, or send it to yourself).
+// Must run inside the tap, so iOS lets the share sheet open.
+export function backupNow() {
+  const name = `daypulse-${today()}.json`, body = JSON.stringify({ ...S, ui: undefined, sync: undefined, backupOf: APP_VERSION.v }, null, 1);
+  const done = how => { S.settings.backupAt = Date.now(); touch('settings'); commit(); toast(how === 'share' ? 'Backup saved. Next reminder in a week.' : `Backup downloaded: ${name}`); };
+  const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); done('file'); };
+  const file = typeof File === 'function' ? new File([body], name, { type: 'application/json' }) : null;
+  if (file && navigator.canShare?.({ files: [file] })) navigator.share({ files: [file], title: name }).then(() => done('share')).catch(e => { if (e?.name !== 'AbortError') download(); });
+  else download();
+}
+ACT['backup-now'] = () => backupNow();
+export const backupLine = () => { const a = backupAge(); return a == null ? 'No backup yet' : a === 0 ? 'Last backup today' : `Last backup ${plural(a, 'day')} ago`; };
+
+/* ---------- NOW ---------- */
+export function polishMoves(add, d, H) {
+  if (H >= 18 && H < 23 && backupDue() && !isSnz('backup')) {
+    const a = backupAge();
+    add({ k: `backup-${d}`, pri: 22, icon: '💾', tag: '20 seconds', title: 'Save a backup',
+      why: `${a == null ? 'No copy of your data yet' : `Last backup ${plural(a, 'day')} ago`}. One file in Files keeps everything if this phone is lost or reset.`,
+      go: ['Save backup', () => backupNow()], alt: ['Next week', () => { snooze('backup', 7 * DAY); commit(); }] });
+  }
+}
+
+// ── Merged from views/wxview.js (9.80) ──
+// Weather & daylight on Today (one line: now, the walk window, sunset) and its Settings sheet.
+
+const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export function wxStrip(d = today()) {
+  if (!wxOn() || d !== today()) return '';
+  if (Date.now() - wxStamp() > 50 * 6e4) wxFetch();
+  const n = wxNow(d); if (!n) return '';
+  const [, ic] = wxIcon(n.c), win = walkWindow(d), lo = lowLight(d), M = minOfDay(Date.now());
+  const parts = [`${ic} <b>${Math.round(n.t)}°</b>${n.rain >= 30 ? ` · 🌧 ${Math.round(n.rain)}%` : ''}`];
+  if (n.sun) parts.push(M < n.sun.down ? `sunset ${hm(n.sun.down)}` : `sunrise ${hm(n.sun.up)}`);
+  const tip = lo && win ? `Little daylight on you today: ${dur(lo.left)} of sun left.` : '';
+  return `<div class="card wx-s" data-key="wx-s"><div class="hstack"><span class="grow small">${parts.join(' · ')}</span>
+    ${win ? `<button class="btn sm" data-act="wx-walk" data-a="${win.a}" data-b="${win.b}">🚶 Walk ${hm(win.a)}</button>` : ''}</div>
+    ${tip ? `<p class="hint" style="margin:6px 0 0">${tip}</p>` : ''}</div>`;
+}
+ACT['wx-walk'] = el => {
+  const a = +el.dataset.a, b = +el.dataset.b;
+  addTask(today(), 'Walk', b - a, moment('walk') ? 'walk' : null, { at: hhmm(a) });
+  haptic(); commit(); toast(`Walk at ${hm(a)}: on today's list`);
+};
+
+let found = null, wxWhy = '';
+export function wxView() {
+  const s = wxSet();
+  return `<div class="shead"><button class="navbtn" data-act="s-main">‹ Settings</button><h3>Weather & daylight</h3><span></span></div>
+    <div class="card">
+      <label class="toggle"><input type="checkbox" data-ch="s-wx" ${s.on ? 'checked' : ''}><span><b>Weather on Today</b><br><small class="faint">Now, sunset, and the best dry window for a walk or TT that fits around your day. Flags a day with little daylight on you.</small></span></label>
+      <p class="small" style="margin:10px 0 6px">Place: <b>${s.lat != null ? h(s.name || `${s.lat}, ${s.lon}`) : 'not set'}</b></p>
+      <div class="btns"><button class="btn sm" data-act="wx-here">📍 Where I am</button></div>
+      <input class="in" data-in="wx-q" placeholder="…or type a city" autocomplete="off" enterkeyhint="search" style="margin-top:10px">
+      ${found ? `<div class="chips flat" style="margin-top:8px">${found.map((x, i) => `<button class="chip" data-act="wx-pick" data-i="${i}">${h(x.n)}</button>`).join('') || '<span class="faint small">Nothing found</span>'}</div>` : ''}
+      ${wxWhy ? `<p class="hint">${h(wxWhy)}</p>` : ''}
+      <p class="hint">From Open-Meteo (free, no account). Only a rounded location (about 1 km) is sent; "Where I am" uses the hospital you set in Places if there is one.</p></div>`;
+}
+const setPlace = (lat, lon, name) => { S.settings.wx = { ...wxSet(), lat, lon, name, on: true }; touch('settings'); commit(); wxFetch(true); };
+ACT['wx-here'] = async () => {
+  haptic(); wxWhy = 'Finding where you are…'; refreshSheet();
+  const l = await wxHere();
+  if (!l) wxWhy = 'Open DayPulse in the DoctorMe app for this, or type a city.';
+  else if (l.err) wxWhy = l.err === 'denied' ? 'Location is off for DoctorMe: turn it on in iPhone Settings, or type a city.' : 'Couldn\'t find where you are. Type a city instead.';
+  else { wxWhy = ''; setPlace(l.lat, l.lon, l.src === 'hospital' ? 'Your hospital (Places)' : 'Where you were'); }
+  refreshSheet();
+};
+let qt = null;
+INPUT['wx-q'] = el => { clearTimeout(qt); const v = el.value.trim(); if (v.length < 3) { if (found || wxWhy) { found = null; wxWhy = ''; refreshSheet(); } return; } /* cleared: old results go */ qt = setTimeout(async () => { try { found = await wxCity(v); wxWhy = ''; } catch { wxWhy = 'No connection'; } refreshSheet(); }, 500); };
+ACT['wx-pick'] = el => { const x = found?.[+el.dataset.i]; if (!x) return; found = null; haptic(); setPlace(x.lat, x.lon, x.n); refreshSheet(); };
+CHANGE['s-wx'] = el => { S.settings.wx = { ...wxSet(), on: el.checked }; touch('settings'); haptic(); commit(); if (el.checked) wxFetch(true); };
