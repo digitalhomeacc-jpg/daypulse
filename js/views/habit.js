@@ -112,7 +112,7 @@ SCREENS.fitem = { title: p => { const f = item(p.id); return f ? h(f.name) : 'Ha
     ${timingCard(f)}
     ${group('Make it easy', [row({ act: 'fl-min', data: `data-id="${h(f.id)}"`, key: 'hs-min', icon: '🔋', title: 'Low-Battery version', sub: f.minVer ? `Counts instead on a Low-Battery or post-duty day${easyDay(d) ? ` · <b class="good-t">today (${h(easyDay(d))})</b>` : ''}` : 'The smallest version that still counts, e.g. 10m stretch', value: f.minVer ? h(f.minVer) : 'Add' }),
       row({ act: 'fl-anc', data: `data-id="${h(f.id)}"`, key: 'hs-anc', icon: '🔗', title: 'Anchor', sub: anchorOf(f) ? anchorLine(f, d) : 'Hang it off something you already do', value: anchorOf(f) ? h(anchorOf(f)[2]) : 'None' }),
-      row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Group', sub: tm ? 'Ticking it counts toward this group' : 'Pick the group this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
+      row({ act: 'fl-tmr', data: `data-id="${h(f.id)}"`, key: 'hs-tm', icon: '⏱', title: 'Category', sub: tm ? 'Ticking it counts toward this Category' : 'Pick the Category this belongs to', value: tm ? h(`${tm.icon || ''} ${showName(tm)}`) : 'None' }),
       u ? row({ key: 'hs-u', icon: '⌛', title: 'It usually takes you', value: dur(u), chev: false }) : ''], 'hs-ez')}
     ${!f.grad && st.cur >= 21 ? `<button class="btn block" data-key="hs-gr" data-act="hs-grad" data-id="${h(f.id)}">Make it a built habit</button>` : ''}
     ${note('Strength builds daily; one miss never resets it.')}

@@ -505,7 +505,7 @@ function pgSheetView() {
           <button class="btn sm" data-act="fl-pg-nextgap">Next gap</button>
         </div>
       </div>
-      <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>
+      <button class="row" data-act="grp-add-for" data-k="${h(key)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to a Focus Set</div></span><span class="faint">›</span></button>
       <button class="row" data-act="fl-pg-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>
       ${!isDone(d, key) ? `<button class="row" data-act="tm-pgmute-k" data-k="${h(it.k)}"><span class="em">🙈</span><span class="grow"><div class="t">Hide until done in PG27</div></span><span class="faint">›</span></button>` : ''}
       <a class="row" href="${pgUrl(it.k)}"><span class="em">↗</span><span class="grow"><div class="t">Open in PG27</div></span><span class="faint">›</span></a>
@@ -736,7 +736,7 @@ ACT['fl-more'] = () => {
       <div class="card flush" style="margin-top:12px">
         <button class="row" data-act="m-unplanned"><span class="em">📝</span><span class="grow"><div class="t">Log something unplanned</div><div class="s">Enter or edit past time</div></span><span class="faint">${ICON.chev}</span></button>
         <button class="row" data-act="fl-map24"><span class="em">🗺️</span><span class="grow"><div class="t">24h Map & gap guesses</div><div class="s">View unmapped gaps and fill your day</div></span><span class="faint">${ICON.chev}</span></button>
-        <button class="row" data-act="fl-med"><span class="em">✏️</span><span class="grow"><div class="t">Manage groups & timers</div></span><span class="faint">${ICON.chev}</span></button>
+        <button class="row" data-act="fl-med"><span class="em">✏️</span><span class="grow"><div class="t">Manage Categories & timers</div></span><span class="faint">${ICON.chev}</span></button>
       </div>`;
   });
 };

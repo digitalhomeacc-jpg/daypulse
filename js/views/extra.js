@@ -33,13 +33,13 @@ function results(q) {
   for (let i = 0; i < 90; i++) { const d = addDays(today(), -i); for (const t of peekDay(d)?.tasks || []) if (hit(t.name) && !seen.has(norm(t.name))) seen.set(norm(t.name), { t, d }); }
   for (let i = 1; i <= 14; i++) { const d = addDays(today(), i); for (const t of peekDay(d)?.tasks || []) if (hit(t.name) && !seen.has(norm(t.name))) seen.set(norm(t.name), { t, d }); }
   const tk = [...seen.values()].slice(0, 12).map(({ t, d }) => row({ id: 'task', p: { id: `n:${norm(t.name)}` }, icon: h(t.icon || '🗒️'), title: h(t.name), sub: `${d === today() ? 'Today' : d > today() ? fmtDay(d) : `Last: ${fmtDay(d)}`}${t.est ? ` · ${dur(t.est)}` : ''}${t.note ? ` · ${h(clip(t.note, 40))}` : ''}`, key: `sq-t-${norm(t.name)}` }));
-  const rp = (S.lists.repeats || []).filter(r => !r.archived && hit(r.name)).map(r => row({ act: 'rp-edit', data: `data-id="${r.id}"`, icon: h(r.icon || '🔁'), title: h(r.name), sub: 'Repeat', key: `sq-r-${r.id}` }));
+  const rp = (S.lists.repeats || []).filter(r => !r.archived && hit(r.name)).map(r => row({ act: 'rp-edit', data: `data-id="${r.id}"`, icon: h(r.icon || '🔁'), title: h(r.name), sub: 'Routine', key: `sq-r-${r.id}` }));
   const fl = active('floor').filter(f => hit(f.name)).map(f => row({ id: 'fitem', p: { id: f.id }, icon: h(f.icon || '🧱'), title: h(f.name), sub: 'The Floor', key: `sq-f-${f.id}` }));
   // habits and groups: matched and shown only by the name you see
   const hb = [...active('habits'), ...active('moments')].filter(x => hit(showName(x))).map(x => row({ act: 'sq-tab', data: `data-tab="${x.c != null || S.lists.moments.includes(x) ? 'flow' : 'control'}"`, icon: h(x.icon || '•'), title: h(showName(x)), sub: S.lists.moments.includes(x) ? 'Group' : 'Habit', key: `sq-h-${x.id}` }));
   const tp = (S.lists.tpl || []).filter(x => hit(x.name)).map(x => row({ act: 'tpl-open', data: `data-d="${today()}"`, icon: h(x.icon || '📋'), title: h(x.name), sub: `Template · ${plural(x.tasks.length, 'task')}`, key: `sq-tp-${x.id}` }));
   const jp = []; for (let i = 0; i < 400 && jp.length < 15; i++) { const d = addDays(today(), -i); if (d < S.settings.start) break; if (!written(d)) continue; const tx = textOf(d), k = norm(tx).indexOf(q); if (k < 0) continue; const raw = tx.replace(/\s+/g, ' '), j = Math.max(0, raw.toLowerCase().indexOf(Q.trim().toLowerCase().split(/\s+/)[0]) - 30); jp.push(row({ id: 'jday', p: { d }, icon: '📖', title: fmtDay(d), sub: veil(h(`${j > 0 ? '…' : ''}${clip(raw.slice(j), 90)}`)), key: `sq-j-${d}` })); }
-  out.push(group('Screens', pl, 'sq-pl'), group('Tasks', tk, 'sq-tk'), group('Repeats', rp, 'sq-rp'), group('The Floor', fl, 'sq-fl'), group('Habits & groups', hb, 'sq-hb'), group('Templates', tp, 'sq-tp'), group('Journal', jp, 'sq-jp'));
+  out.push(group('Screens', pl, 'sq-pl'), group('Tasks', tk, 'sq-tk'), group('Routines', rp, 'sq-rp'), group('The Floor', fl, 'sq-fl'), group('Habits & Categories', hb, 'sq-hb'), group('Templates', tp, 'sq-tp'), group('Journal', jp, 'sq-jp'));
   const r = out.filter(Boolean).join('');
   return r || `<p class="hint sq-none">Nothing for “${h(Q.trim())}”.</p>`;
 }

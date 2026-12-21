@@ -12,6 +12,7 @@ import { topMoves } from './views/now.js';
 import { hideBar } from './views/tag.js';
 import { morph, ICON, toast, haptic, refreshSheet, closeSheet, sheetOpen, toastLog, toastHooks } from './ui.js';
 import './views/undo.js';
+import { autoCarry } from './entity.js';
 import './views/goodbad.js';
 import './views/duty.js';
 import './views/life.js';
@@ -132,7 +133,7 @@ toastHooks.run = (fn, e) => {
 later.wrap = (label, fn) => withUndo('later', { getAttribute: () => label || null, querySelector: () => null, innerText: label || '', dataset: {} }, fn);
 // Only the circle ticks: a tap anywhere else on a to-do, PG27 lecture, Floor item, habit rep or
 // checklist step never marks it done. It opens the item instead (its menu), or says where to tap.
-const TICKS = /^(tk-tick|floor|rep|tm-sub|fo-sub|sh-have)$/;
+const TICKS = /^(tk-tick|floor|rep|tm-sub|fo-sub|sh-have|rt-step)$/;
 let tickHint = 0;
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
@@ -206,7 +207,7 @@ setInterval(() => {
   if (document.visibilityState !== 'visible') return;
   tick();
   const m = new Date().getMinutes();
-  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen() | builtBack()) save(); } autoGo(); app.render(); }
+  if (m !== lastMinute) { lastMinute = m; if (today() !== lastDay) { lastDay = today(); if (markSeen() | builtBack() | autoCarry()) save(); } autoGo(); app.render(); }
 }, 1000);
 
 // A task's time (or you getting up, for first-thing ones): its timer starts by itself and asks.
@@ -276,7 +277,7 @@ document.addEventListener('visibilitychange', () => {
     if (vault.open) { vault.open = false; }
     if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
     hideBar();
-  } else { if (markSeen() | autoTag() | screenSeen()) save(); autoGo(); app.render(); }
+  } else { if (markSeen() | autoTag() | screenSeen() | autoCarry()) save(); autoGo(); app.render(); }
 });
 
 /* ---------- sync events ---------- */
@@ -297,7 +298,7 @@ sync.setExtras(() => { const st = S.settings.stealth; S.settings.stealth = true;
 // A built habit missed 3 times in a week goes back on the Floor, with a word about it.
 function builtBack() { const back = reviewBuilt(); if (back.length) setTimeout(() => toast(`${back.map(f => f.name).join(', ')}: missed 3 times this week, so ${back.length === 1 ? "it's" : "they're"} back on the Floor.`, null, 6000), 900); return back.length; }
 try { backfillRoutineSteps(); } catch { /* ignore */ }
-{ const seen = markSeen() | screenSeen(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
+{ const seen = markSeen() | screenSeen() | autoCarry(), tagged = autoTag(), back = builtBack(); if (seen || tagged || back) save({ quiet: !(tagged || back) }); }
 if (S.settings.lockApp && S.settings.pinHash) flows.lockApp();
 autoGo();
 render();

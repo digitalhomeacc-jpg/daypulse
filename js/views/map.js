@@ -80,7 +80,7 @@ function blockSheet() {
     ${!B.id && !B.g ? `<div class="seg" style="margin-bottom:12px" data-key="b-mode"><button data-act="b-mode" data-v="past" aria-pressed="${B.mode !== 'now'}">Log past time</button><button data-act="b-mode" data-v="now" aria-pressed="${B.mode === 'now'}">Time it now</button></div>` : ''}
     <div class="lbl" style="margin-top:0">Group</div>
     <div class="chips" style="padding:4px 0 12px">${cats.map(c => `<button class="chip${B.c === c.id ? ' on' : ''}" data-act="b-cat" data-id="${c.id}">${h(c.icon)} ${h(showName(c))}</button>`).join('')}<button class="chip${B.newg ? ' on' : ''}" data-act="b-newg">＋ New group</button></div>
-    ${B.newg ? `<div class="card" data-key="b-newg" style="padding:10px 12px;margin:0 0 12px"><div class="lbl" style="margin-top:0">A new group</div>
+    ${B.newg ? `<div class="card" data-key="b-newg" style="padding:10px 12px;margin:0 0 12px"><div class="lbl" style="margin-top:0">A new Category</div>
       <div class="hstack" style="gap:8px"><input class="in sm em" style="width:48px;padding:0;text-align:center" data-in="b-gi" value="${h(B.newg.icon)}" aria-label="Icon"><input class="in" data-in="b-gn" value="${h(B.newg.name)}" placeholder="Name, e.g. Errands" aria-label="Group name"></div>
       <div class="chips flat" style="margin:8px 0">${[['good', 'Good'], ['bad', 'Leisure']].map(([k, l]) => `<button class="chip${B.newg.kind === k ? ' on' : ''}" data-act="b-gk" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="hstack" style="gap:8px"><button class="btn sm primary" data-act="b-gadd">Add group</button><button class="btn sm" data-act="b-newg">Cancel</button></div></div>` : ''}

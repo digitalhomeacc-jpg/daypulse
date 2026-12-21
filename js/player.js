@@ -83,7 +83,7 @@ const stepDone = (d, x) => {
 };
 const stepSkipped = (d, x) => !!x.g && !stepDone(d, x) && !!peekDay(d)?.c?.[stepSkip(x)];
 // For the Floor card's routine chips: the same answer the widgets and the player give.
-export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || null, n: s.n });
+export const routineStepDone = (d, t, s) => stepDone(d, { g: t.key, f: s.f || null, ref: s.ref || null, n: s.n });
 export const routineStepSkipped = (d, t, s) => isRoutineStepSkipped(d, t.key, s);
 // How far a routine is on day d: { done, skipped, left, total, partial, partialSettled, allSkipped,
 // settled, steps } or null when t isn't a routine. Same truth for Today, Flow, Block Sheet & widgets.
@@ -276,7 +276,7 @@ export function startGroup(d, group, quiet = false) {
     else steps.push({ n: it.name, icon: it.icon || '•', min: Math.max(1, Math.round(+it.len || 15)), k: it.key });
     if (restMin > 0 && idx < openItems.length - 1) steps.push({ n: 'Breathing rest', icon: '🌬', min: restMin, rest: 1 });
   });
-  const P = { id: uid(), name: group.name || 'Focus set', icon: '📦', src: `grp:${group.id}`, steps };
+  const P = { id: uid(), name: group.name || 'Focus Set', icon: '📦', src: `grp:${group.id}`, steps };
   if (!begin(d, P)) return null;
   haptic(2); commit(); if (!quiet) open(); return P;
 }

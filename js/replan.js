@@ -383,7 +383,7 @@ function slotView() {
     <div class="px-btns" style="margin-bottom:10px">
       ${best ? `<button class="btn primary" data-act="px-slotat" data-at="${best[0]}">⚡ Next free gap (${hm(best[0])})</button>` : ''}
       <label class="btn tpick">🕐 Pick exact time<input type="time" data-ch="px-slot-time" value="${defT}" aria-label="Pick exact time"></label>
-      <button class="btn" data-act="px-slot-grp">📦 Add to group</button>
+      <button class="btn" data-act="px-slot-grp">📦 Add to a Focus Set</button>
     </div>
     <div class="lbl">Free gaps</div>
     ${fit.length ? `<div class="px-gaps">${fit.map(g => `<button class="px-g num" data-act="px-slotat" data-at="${g[0]}">${gapTxt(g)}</button>`).join('')}</div>` : `<p class="hint">No gap ${dayLab(s.d)} is ${dur(need(x))} long${small.length ? `; the biggest is ${dur(Math.max(...small.map(([a, b]) => b - a)))}` : ''}.</p>`}

@@ -102,7 +102,7 @@ export function nativeSnap() {
       // Reminders for the app to put on this phone (it replaces its own, so nothing is set twice).
       alarms: [...alarmsAhead().slice(0, 40).map(a => ({ id: a.id, ms: a.ms, title: a.name, body: a.label,
         // Each reminder's button: start the to-do, or mark the food ordered.
-        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : a.id.includes('|dp|grp:') ? { l: 'Play set', k: 'grp_play', n: a.key.slice(4), fg: 1 } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
+        act: a.id.includes('|dp|o:') ? { l: 'Ordered', k: 'ordered', n: a.key } : a.id.includes('|dp|grp:') ? { l: 'Play Focus Set', k: 'grp_play', n: a.key.slice(4), fg: 1 } : { l: 'Start', k: 'task', n: a.key, fg: 1 } })), ...allowAlarm(r, rm), ...checkAlarms(), ...shieldAlarms()],
       live: liveList(t, r, rm, w),
       ...glance(t),
       health: healthList(t),

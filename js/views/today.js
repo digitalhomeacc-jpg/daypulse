@@ -6,7 +6,7 @@ import { slot, S, h, DEFAULT_NORTH_STAR, today, addDays, fmtDay, day, peekDay, t
 import { ring, bar, seg, CHECK, ICON, ii, haptic, toast, openSheet, closeSheet } from '../ui.js';
 import { confetti } from '../motion.js';
 import { dayParts, beforeTick, afterTick, tookOf, liveTask, timerOf, tasksOn, isDone, leftFrom, alarmRow, weightOf, impactOf, taskIcon, isPgMuted } from '../tasks.js';
-import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
+import { order, totals, awakeLeft, autoLine, pgDrop, tomorrowRow, weekCard, runRow, routineRow, routineDD, taskRow, tierOf, passedOf, doctorCard } from './plan.js';
 import { skippedOn } from '../menu.js';
 import { canCopy } from '../templates.js';
 import { pgDay, pgToday } from '../pg27.js';
@@ -41,6 +41,7 @@ import { VW, VH } from '../batcanvas.js';
 import { ritualPill } from '../ritual.js';
 import { renderBatWeekStrip } from '../charts.js';
 import { groupsOf, groupedKeysOf, resolveGroup, todayGroupCard } from '../groups.js';
+import { dd, ddAll } from '../dd.js';
 
 // Good morning / afternoon / evening, how much of the waking day is gone, and what's done.
 export const bedMin = () => { const o = lightsOutFor(tonight()); if (o != null) return o % 1440; const b = shutdownMin(); return b != null ? (b + 30) % 1440 : 23 * 60 + 30; };
@@ -170,7 +171,7 @@ function countOf(d, routines, loose, main, pg) {
   return { counted, doneAll };
 }
 export function dayCount(d = today()) {
-  const floor = floorOn(d), gKeys = groupedKeysOf(d);
+  const floor = floorOn(d).filter(f => !chk(d, `x:f:${f.id}`)), gKeys = groupedKeysOf(d);
   const all = tasksOn(d).filter(t => !chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`));
   const by = k => all.filter(t => tierOf(t) === k);
   const routines = by('routine'), inRt = new Set(routines.flatMap(t => t.it.items || []));
@@ -179,7 +180,7 @@ export function dayCount(d = today()) {
 }
 function dayCard(d) {
   const rec = peekDay(d), mode = modeOf(d), hour = new Date().getHours();
-  const floor = floorOn(d), built = builtOn(d), reps = active('reps'), edge = edgeFor(d);
+  const floor = floorOn(d).filter(f => !chk(d, `x:f:${f.id}`)), built = builtOn(d), reps = active('reps'), edge = edgeFor(d);
   const all = tasksOn(d).filter(t => !chk(d, `x:${t.key}`) && !chk(d, `ib:${t.key}`)), live = liveTask(), left = leftFrom(d), sk = d === today() ? skippedOn(d) : [];
   const gKeys = groupedKeysOf(d);
   const activeGroups = groupsOf(d).map(g => resolveGroup(d, g)).filter(rg => rg.items.length);
@@ -223,28 +224,39 @@ function dayCard(d) {
 
   const headRight = `<span class="end num">${fs ? `<button class="pill fs-pill" ${go('fscore')} aria-label="Focus score ${fs.score}">🎯 ${fs.score}</button> ` : ''}${counted.length && doneAll === counted.length ? '<b class="good-t">✓ All done</b>' : `${doneAll}/${counted.length}`}<button class="pill modepill" data-act="mode-flip" aria-label="Switch day mode">${mode === 'low' ? '🔋 Low' : '⚡ Full'}</button></span>`;
 
-  const card = `<div class="sec" data-key="day-h"><span class="sec-l">${ICON.check}Today's Day</span>${headRight}</div>${fit}${proHtml}${d === today() ? topStrip(d) : ''}
-  <div class="card flush" data-key="day">
-    ${sMain ? `${d === today() ? runRow(d) : ''}${dutyRow}` : ''}${A || f === 'floor' ? bundle : ''}
-    ${sFl ? `${openRt.map(t => routineRow(d, t, live)).join('')}${openFl.map(x => floorRow(d, x)).join('')}` : ''}${A ? `${empty}${quick}` : ''}${sMain ? `${activeGroups.map(rg => todayGroupCard(d, rg)).join('')}${openMain.map(t => taskRow(d, t, live)).join('')}` : ''}
-    ${f === 'pg' && pg.length ? order(d, pg).map(t => taskRow(d, t, live)).join('') : sPg ? drop : ''}
+  // Compact Today: every routine is one collapsed dropdown (title, steps done, time, ▶, ⋯); the rest sits in
+  // collapsible sections. Open/closed is remembered for this session (dd.js).
+  const SEC = [], sec = (k, title, sub, body, def = true) => { if (!body) return ''; SEC.push([`td:${k}`, def]); return dd(`td:${k}`, `<b class="dd-n">${title}</b>`, body, { def, cls: 'dd-sec', sub }); };
+  const rtHtml = sFl ? openRt.map(t => { SEC.push([`rt:${t.key}`, false]); return routineDD(d, t, live); }).join('') : '';
+  const flHtml = sFl ? sec('floor', 'Floor', `${doneFl.length}/${loose.length}`, `${A || f === 'floor' ? bundle : ''}${openFl.map(x => floorRow(d, x)).join('')}`) : '';
+  const gpHtml = sMain && activeGroups.length ? sec('sets', 'Focus Sets', `${activeGroups.filter(rg => rg.items.length && rg.doneCount === rg.items.length).length}/${activeGroups.length}`, activeGroups.map(rg => todayGroupCard(d, rg)).join('')) : '';
+  const tdHtml = sMain ? sec('todos', 'Standalone To-dos', `${doneMain.length}/${openMain.length + doneMain.length}`, openMain.map(t => taskRow(d, t, live)).join('')) : '';
+  const pgBody = f === 'pg' && pg.length ? order(d, pg).map(t => taskRow(d, t, live)).join('') : sPg ? drop : '';
+  const pgHtml = sec('pg', 'PG27', pg.length ? `${pg.filter(t => isDone(d, t.key)).length}/${pg.length}` : '', pgBody);
+  const moreBody = `<button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button>${A && d === today() ? alarmRow() : ''}${A && hour >= 17 ? tomorrowRow(d) : ''}`;
+  SEC.push(['td:more', false]);
+  const moreHtml = dd('td:more', '<span class="faint">More</span>', moreBody, { cls: 'dd-sec dd-more-sec' });
+  const allBtn = SEC.length > 1 ? ddAll('today', SEC) : '';
+
+  const card = `<div class="sec" data-key="day-h"><span class="sec-l">${ICON.check}Today's Day</span>${allBtn}${headRight}</div>${fit}${proHtml}${d === today() ? topStrip(d) : ''}
+  <div class="card flush td-dd" data-key="day">
+    ${sMain ? `${d === today() ? runRow(d) : ''}${dutyRow}` : ''}
+    ${rtHtml}${flHtml}${A ? `${empty}${quick}` : ''}${gpHtml}${tdHtml}${pgHtml}
     ${filterEmpty(d, f, { openRt, openFl, openMain, pg, drop })}
     ${A ? autoLine(d, autos) : ''}
     ${doneCount && (A || f === 'floor') ? `<button type="button" class="row day-done-tog${S.ui.dayDoneOpen ? ' on' : ''}" data-key="day-done-tog" data-act="day-done-tog" aria-expanded="${!!S.ui.dayDoneOpen}"><span class="em good-t">✓</span><span class="grow"><div class="t">Completed (${doneCount})</div></span><span class="pg-car">${ICON.chev}</span></button>
-      ${S.ui.dayDoneOpen ? `<div class="day-done-list" data-key="day-done">${doneRt.map(t => routineRow(d, t, live)).join('')}${doneFl.map(x => floorRow(d, x)).join('')}${A ? doneMain.map(t => taskRow(d, t, live)).join('') : ''}</div>` : ''}` : ''}
-    ${A && d === today() ? alarmRow() : ''}
+      ${S.ui.dayDoneOpen ? `<div class="day-done-list" data-key="day-done">${doneRt.map(t => routineDD(d, t, live)).join('')}${doneFl.map(x => floorRow(d, x)).join('')}${A ? doneMain.map(t => taskRow(d, t, live)).join('') : ''}</div>` : ''}` : ''}
     ${A && left.length ? `<button class="row tk-left" data-act="tk-carry"><span class="em">↪︎</span><span class="grow"><div class="t">${plural(left.length, 'task')} left from ${left[0].d === addDays(d, -1) ? 'yesterday' : fmtDay(left[0].d)}</div><div class="s">${h(left.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="btn sm">Move here</span></button>` : ''}
     ${A && sk.length ? `<button class="row tk-sk" data-key="tk-sk" data-act="tm-skipped"><span class="em faint">⏭</span><span class="grow"><div class="s">${plural(sk.length, 'thing')} skipped today: ${h(sk.slice(0, 3).map(t => t.name).join(' · '))}</div></span><span class="link small">Bring back</span></button>` : ''}
     <button class="row" data-act="tk-new"><span class="em faint">＋</span><span class="link">Add a to-do</span></button>
-    <button class="row" data-act="edit-floor"><span class="em faint">${ICON.edit}</span><span class="link">Customize the Floor</span></button>
-    ${A && hour >= 17 ? tomorrowRow(d) : ''}
+    ${moreHtml}
   </div>
   ${built.length ? `<div class="card built" data-key="built"><div class="hstack"><button class="grow sec-l sm" ${go('floor')}><b>Built habits</b><span class="faint">${ICON.chev}</span></button>${built.some(f => !floorDone(d, f)) ? '<button class="btn sm" data-act="built-all">All done</button>' : '<span class="pill good">✓ Today</span>'}</div>
     <div class="chips flat" style="margin-top:10px">${built.map(x => `<button class="chip${floorDone(d, x) ? ' on' : ''}" data-act="floor" data-id="${h(x.id)}">${h(x.icon || '•')} ${h(x.name)}</button>`).join('')}</div></div>` : ''}
   ${mode === 'full' ? group('', [row({ id: 'reps', icon: '🎸', title: 'Personality reps', sub: `${reps.filter(r => chk(d, `reps:${r.id}`)).length} of ${reps.length} today`, value: `${Math.round(repsPct(d) * 100)}%` }),
     edge ? `<div class="row lrow" data-key="edge"><span class="em">💡</span><span class="grow"><div class="t">${h(edge.name)}</div><div class="s"><button class="link small" data-act="edge-next">Another</button></div></span><button class="chip${chk(d, 'edge') ? ' on' : ''}" data-act="edge-done">${chk(d, 'edge') ? '✓ Done' : 'Done'}</button></div>` : ''], 'full') : ''}`;
   // Swipe a row right to tick it, left to move it (Today only; the duty row has no tick).
-  return d === today() ? card.replace(/<div class="frow(?! u-duty)/g, '<div data-swipe-row class="frow') : card;
+  return d === today() ? card.replace(/<div class="frow(?! u-duty| rt-st)/g, '<div data-swipe-row class="frow') : card;
 }
 // A filter that shows nothing says so.
 function filterEmpty(d, f, o) {

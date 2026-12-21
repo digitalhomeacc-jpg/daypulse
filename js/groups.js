@@ -9,6 +9,7 @@ import { pgToday, pgDay, pgFlow } from './pg27.js';
 import { startGroup } from './player.js';
 import { playSfx } from './sfx.js';
 import { daySlotsHtml } from './replan.js';
+import { dd, entSections, dangerZone } from './dd.js';
 
 const toMin = s => { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 const toHM = m => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((m % 1440) + 1440) % 1440 % 60).padStart(2, '0')}`;
@@ -171,7 +172,7 @@ export function groupRow(d, res, M, ovName = '') {
           <small class="num">${hm(at)}–${hm(end % 1440)} · ${dur(totalLen)}${restMin ? ` (incl. ${restMin}m rests)` : ''} · ${doneCount}/${items.length}${ovTag}</small>
         </button>
         <div class="grp-acts">
-          ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play set</button>` : ''}
+          ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play Focus Set</button>` : ''}
         </div>
       </div>
       <div class="grp-list">${body}</div>
@@ -196,6 +197,7 @@ export function todayGroupCard(d, res) {
       </button>
       <div class="grp-acts">
         ${!allDone && isT ? `<button class="btn sm primary" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play</button>` : ''}
+        <button type="button" class="dd-more" data-act="ent-open" data-type="set" data-id="${h(g.id)}" data-d="${d}" aria-label="${h(g.name)} settings">⋯</button>
       </div>
     </div>
     <div class="td-grp-chips">${chips}</div>
@@ -216,8 +218,8 @@ function createView() {
   const cands = groupCandidates(d, new Set([...existing].filter(k => !C.keys.has(k))));
   const sel = cands.filter(x => C.keys.has(x.key));
   const total = sel.reduce((s, x) => s + x.len, 0) + Math.max(0, sel.length - 1) * C.restMin;
-  return `<div class="shead"><h3>New movable group</h3><button class="navbtn" data-act="sheet-close">Cancel</button></div>
-    <p class="lead">Group 2+ items into one movable set with automatic breathing rests between them.</p>
+  return `<div class="shead"><h3>New Focus Set</h3><button class="navbtn" data-act="sheet-close">Cancel</button></div>
+    <p class="lead">Put 2+ items into one Focus Set that moves as one, with breathing rests between them.</p>
     <input class="in" data-in="grp-cname" value="${h(C.name)}" maxlength="48" placeholder="Group name (e.g. Evening study sprint)">
     <div class="lbl bl-lbl"><span>Pick items (${C.keys.size} selected)</span></div>
     ${cands.length ? `<div class="card flush bl-steps">${cands.map(x => {
@@ -248,36 +250,30 @@ function editView() {
   if (!g) return '';
   const res = resolveGroup(d, g), isT = d === today(), allDone = res.items.length > 0 && res.doneCount === res.items.length;
   const addCands = E.adding ? groupCandidates(d, groupedKeysOf(d)) : [];
-  return `<div class="tm-h"><span class="tm-ic">📦</span><div class="grow"><h3>${h(g.name)}</h3><p class="sh-sub num">${hm(res.at)}–${hm(res.end % 1440)} · ${dur(res.totalLen)}${res.restMin ? ` · ${res.restMin}m breathing rests` : ''} · ${res.doneCount}/${res.items.length} done</p></div></div>
-    ${isT && !allDone ? `<div class="bl-prim"><button class="btn primary grow" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play set</button></div>` : ''}
-    <div class="lbl bl-lbl"><span>Move group</span></div>
-    <div class="card flush tm-list">
-      <div class="row bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">Starts ${hm(res.at)}</div></span>
-        <div class="bl-sched-b">
-          <button class="btn sm" data-act="grp-nudge" data-v="-15">−15m</button>
-          <button class="btn sm" data-act="grp-nudge" data-v="15">+15m</button>
-          <label class="btn sm tpick">Pick<input type="time" data-ch="grp-eat" value="${toHM(res.at)}" aria-label="Group start time"></label>
-        </div>
-      </div>
-    </div>
-    <details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, res.totalLen, 'grp-slot', `grp:${g.id}`)}</details>
-    <div class="lbl bl-lbl"><span>Breathing rest between items</span></div>
-    <div class="chips scroll" style="margin-bottom:12px">${REST_OPTS.map(m => `<button class="chip${res.restMin === m ? ' on' : ''}" data-act="grp-erest" data-v="${m}">${m ? `🌬 ${m}m` : 'No rest'}</button>`).join('')}</div>
-    <div class="lbl bl-lbl"><span>Items (${res.items.length})</span><button class="link small" data-act="grp-eadd-tog">${E.adding ? 'Done' : '+ Add item'}</button></div>
+  const identity = `<div class="lbl">Title</div><input class="in" data-ch="grp-name" data-key="grp-name" maxlength="40" value="${h(g.name)}" aria-label="Focus Set title" enterkeyhint="done" style="margin:8px 0 10px">
+    ${dd('ent:gat', `<span>Starts</span>`, `<div class="chips flat"><button type="button" class="chip" data-act="grp-nudge" data-v="-15">−15m</button><button type="button" class="chip" data-act="grp-nudge" data-v="15">+15m</button><label class="chip tpick">🕐 Pick<input type="time" data-ch="grp-eat" value="${toHM(res.at)}" aria-label="Focus Set start time"></label></div>
+      <details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, res.totalLen, 'grp-slot', `grp:${g.id}`)}</details>`, { sub: `${hm(res.at)}–${hm(res.end % 1440)} · ${dur(res.totalLen)}` })}
+    ${dd('ent:grest', '<span>Breathing rest between items</span>', `<div class="chips flat">${REST_OPTS.map(m => `<button type="button" class="chip${res.restMin === m ? ' on' : ''}" data-act="grp-erest" data-v="${m}" aria-pressed="${res.restMin === m}">${m ? `🌬 ${m}m` : 'No rest'}</button>`).join('')}</div>`, { sub: res.restMin ? `${res.restMin}m` : 'None' })}`;
+  const membership = `<div class="lbl bl-lbl"><span>Items (${res.items.length})</span><button type="button" class="link small" data-act="grp-eadd-tog">${E.adding ? 'Done' : '+ Add item'}</button></div>
     <div class="card flush bl-steps">${res.items.map((it, i) => `<div class="frow bl-srow${it.done ? ' is-done' : ''}" data-key="ge-${h(it.key)}">
       <div class="row"><span class="em">${h(it.icon)}</span><span class="grow"><div class="t">${h(it.name)}</div><div class="s num">${hm(it.start)}–${hm(it.end % 1440)} · ${dur(it.len)}</div></span></div>
       <div class="bl-sacts">
         <button class="iconbtn sm" data-act="grp-move" data-i="${i}" data-v="-1"${i === 0 ? ' disabled' : ''} aria-label="Move up">↑</button>
         <button class="iconbtn sm" data-act="grp-move" data-i="${i}" data-v="1"${i === res.items.length - 1 ? ' disabled' : ''} aria-label="Move down">↓</button>
-        <button class="iconbtn sm bl-sdel" data-act="grp-rem" data-k="${h(it.key)}" aria-label="Remove from group">×</button>
+        <button class="iconbtn sm bl-sdel" data-act="grp-rem" data-k="${h(it.key)}" aria-label="Take ${h(it.name)} out of the Focus Set">×</button>
       </div>
     </div>`).join('')}</div>
-    ${E.adding ? `<div class="card flush bl-steps" style="margin-top:8px">${addCands.length ? addCands.map(x => `<button class="row" data-act="grp-eadd" data-k="${h(x.key)}"><span class="em">＋</span><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.name)}</div><div class="s num">${dur(x.len)}</div></span></button>`).join('') : '<p class="hint" style="padding:10px 14px">No more ungrouped open items today.</p>'}</div>` : ''}
-    <div class="card flush tm-list" style="margin-top:12px">
+    ${E.adding ? `<div class="card flush bl-steps" style="margin-top:8px">${addCands.length ? addCands.map(x => `<button class="row" data-act="grp-eadd" data-k="${h(x.key)}"><span class="em">＋</span><span class="em">${h(x.icon)}</span><span class="grow"><div class="t">${h(x.name)}</div><div class="s num">${dur(x.len)}</div></span></button>`).join('') : '<p class="hint" style="padding:10px 14px">No more open items today that aren\'t in a Focus Set.</p>'}</div>` : ''}
+    <p class="hint">× only takes an item out of this Focus Set; it stays on your day with its own time.</p>`;
+  const rules = `<div class="card flush tm-list">
       <button class="row" data-act="grp-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox (all items)</div></span><span class="faint">›</span></button>
-      <button class="row" data-act="grp-ungroup"><span class="em">🔓</span><span class="grow"><div class="t">Ungroup (keep items on Flow)</div></span><span class="faint">›</span></button>
     </div>`;
+  const danger = dangerZone('set', { id: g.id, d }, g.name, 'Removes this Focus Set only. Its items stay on your day at their own times. Undo brings the set back.');
+  return `<div class="tm-h"><span class="tm-ic">📦</span><div class="grow"><h3>${h(g.name)}</h3><p class="sh-sub num">Focus Set · ${hm(res.at)}–${hm(res.end % 1440)} · ${dur(res.totalLen)}${res.restMin ? ` · ${res.restMin}m breathing rests` : ''} · ${res.doneCount}/${res.items.length} done</p></div></div>
+    ${isT && !allDone ? `<div class="bl-prim"><button class="btn primary grow" data-act="grp-play" data-id="${h(g.id)}" data-d="${d}">▶︎ Play Focus Set</button></div>` : ''}
+    ${entSections({ identity, membership, rules, danger })}`;
 }
+CHANGE['grp-name'] = el => editGroup(g => { const v = el.value.trim(); if (v) g.name = v.slice(0, 40); });
 
 /* ---------- Add Single Item to Group Sheet ---------- */
 let A = null; // { d, key }
@@ -289,13 +285,13 @@ export function openAddToGroup(d, key) {
 function addToView() {
   if (!A) return '';
   const { d, key } = A, it = resolveItem(d, key), gs = groupsOf(d);
-  return `<div class="shead"><h3>Add to group</h3><button class="navbtn" data-act="sheet-close">Close</button></div>
+  return `<div class="shead"><h3>Add to a Focus Set</h3><button class="navbtn" data-act="sheet-close">Close</button></div>
     ${it ? `<p class="lead">${h(it.icon)} ${h(it.name)} · ${dur(it.len)}</p>` : ''}
-    ${gs.length ? `<div class="lbl">Existing groups</div><div class="card flush tm-list">${gs.map(g => {
+    ${gs.length ? `<div class="lbl">Your Focus Sets</div><div class="card flush tm-list">${gs.map(g => {
       const res = resolveGroup(d, g), has = g.keys.includes(key);
       return `<button class="row" data-act="grp-put" data-id="${h(g.id)}"${has ? ' disabled' : ''}><span class="em">📦</span><span class="grow"><div class="t">${h(g.name)}</div><div class="s num">${hm(res.at)} · ${res.items.length} items${has ? ' · already in' : ''}</div></span><span class="faint">${has ? '✓' : '＋'}</span></button>`;
     }).join('')}</div>` : ''}
-    <button class="btn primary block" style="margin-top:12px" data-act="grp-new-with">＋ Create new group with this item</button>`;
+    <button class="btn primary block" style="margin-top:12px" data-act="grp-new-with">＋ New Focus Set with this item</button>`;
 }
 
 /* ---------- Actions ---------- */
@@ -329,7 +325,7 @@ ACT['grp-ctog'] = el => {
 ACT['grp-csave'] = () => {
   if (!C || C.keys.size < 2) return;
   const { d, at, restMin, keys } = C;
-  const name = C.name.trim() || 'Focus set';
+  const name = C.name.trim() || 'Focus Set';
   const g = { id: uid(), name, at, restMin, keys: [...keys] };
   const r = day(d);
   r.groups = [...(r.groups || []), g];
@@ -371,9 +367,10 @@ ACT['grp-move'] = el => {
 ACT['grp-rem'] = el => {
   if (!E) return;
   const { d, id } = E, r = day(d), g = (r.groups || []).find(x => x.id === id); if (!g) return;
+  restoreGroupTimes(d, g, [el.dataset.k]);
   g.keys = g.keys.filter(k => k !== el.dataset.k);
-  if (!g.keys.length) { r.groups = (r.groups || []).filter(x => x.id !== id); stampDay(d); closeSheet(); haptic(); commit(); return; }
-  syncGroupTimes(d, g); haptic(); commit(); refreshSheet();
+  if (!g.keys.length) { r.groups = (r.groups || []).filter(x => x.id !== id); stampDay(d); closeSheet(); haptic(); commit(); toast('Out of the Focus Set · the item is kept (the set is empty, so it\'s gone)'); return; }
+  syncGroupTimes(d, g); haptic(); commit(); refreshSheet(); toast('Out of the Focus Set · the item is kept');
 };
 ACT['grp-eadd-tog'] = () => { if (!E) return; E.adding = !E.adding; haptic(); refreshSheet(); };
 ACT['grp-eadd'] = el => editGroup(g => { if (!g.keys.includes(el.dataset.k)) g.keys.push(el.dataset.k); E.adding = false; });
@@ -384,7 +381,7 @@ ACT['grp-ungroup'] = () => {
   r.groups = (r.groups || []).filter(x => x.id !== id);
   restoreGroupTimes(d, g);
   stampDay(d); closeSheet(); haptic(); commit();
-  toast(`Ungrouped · ${copy.name}`, () => { const R = day(d); R.groups = [...(R.groups || []), copy]; syncGroupTimes(d, copy); commit(); });
+  toast(`Focus Set removed · ${copy.name} · items kept`, () => { const R = day(d); R.groups = [...(R.groups || []), copy]; syncGroupTimes(d, copy); commit(); });
 };
 ACT['grp-inbox'] = () => {
   if (!E) return;

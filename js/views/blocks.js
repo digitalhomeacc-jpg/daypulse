@@ -266,11 +266,11 @@ function sheet() {
   const schedHtml = `<div class="lbl bl-lbl"><span>Schedule</span></div><div class="card flush tm-list" data-key="bl-acts">
     <div class="row bl-sched" data-key="bl-sched"><span class="em">${ICON.clock}</span><span class="grow"><div class="t num">${x.at != null ? `Starts ${hm(x.at)}` : 'No time set'}</div></span>
       <div class="bl-sched-b">${x.at != null ? `<button class="btn sm" data-act="bl-nudge" data-v="-15" aria-label="15 minutes earlier">−15m</button><button class="btn sm" data-act="bl-nudge" data-v="15" aria-label="15 minutes later">+15m</button>` : ''}<label class="btn sm tpick">Pick<input type="time" data-ch="bl-at" value="${x.at != null ? toHM(x.at) : ''}" aria-label="Time"></label></div></div>
-    ${!done && d >= T ? `<button class="row" data-act="grp-add-for" data-k="${h(k)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to group</div></span><span class="faint">›</span></button>` : ''}
+    ${!done && d >= T ? `<button class="row" data-act="grp-add-for" data-k="${h(k)}" data-d="${d}"><span class="em">📦</span><span class="grow"><div class="t">Add to a Focus Set</div></span><span class="faint">›</span></button>` : ''}
     ${x.at != null && !done && d >= T ? '<button class="row" data-act="bl-inbox"><span class="em">📥</span><span class="grow"><div class="t">Not today → Inbox</div></span><span class="faint">›</span></button>' : ''}
     ${t.kind === 'plan' && !done ? '<button class="row" data-act="bl-tmr"><span class="em">☀️</span><span class="grow"><div class="t">Move to tomorrow</div></span><span class="faint">›</span></button>' : ''}
     ${!hasSkipInStatus && t.kind === 'repeat' && d === T && !done && !prog?.settled ? '<button class="row" data-act="bl-skip-today"><span class="em">⏭</span><span class="grow"><div class="t">Skip today</div></span><span class="faint">›</span></button>' : ''}
-    <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Edit task / repeat settings</div></span><span class="faint">›</span></button>
+    <button class="row" data-act="bl-menu"><span class="em">⋯</span><span class="grow"><div class="t">Item settings</div></span><span class="faint">›</span></button>
   </div>${d >= T ? `<details class="bl-det" style="margin-top:8px"><summary class="link small">Free windows</summary>${daySlotsHtml(d, Math.max(10, x.est || 30), 'bl-slot', k)}</details>` : ''}`;
 
   return `${headerHtml}${primHtml}${impactBarHtml(d, t)}${stepsHtml}${statusHtml}${sessionsHtml}${schedHtml}`;

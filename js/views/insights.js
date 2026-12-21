@@ -274,7 +274,7 @@ SCREENS.hours = { title: () => 'Your week', render() {
     ${related([['day', { d: today() }, '🗺️', 'Today on the Map'], ['study', null, '📚', 'NEET PG study']])}`;
 } };
 
-SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Group'; }, render(p) {
+SCREENS.moment = { title: p => { const m = active('moments').find(x => x.id === p.id); return m ? h(showName(m)) : 'Category'; }, render(p) {
   const m = active('moments').find(x => x.id === p.id); if (!m) return '<div class="empty">Not a group any more.</div>';
   const L = days(14), v = L.map(d => tracked(d) || d === today() ? paint(d).totals[m.id] || 0 : null), a = avg(v.slice(0, -1).filter(x => x != null));
   const entries = m.vault ? [] : S.blocks.filter(b => b.c === m.id).sort((x, y) => y.a - x.a).slice(0, 30);
