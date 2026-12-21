@@ -3,7 +3,7 @@
 import { lightsOutFor } from './ideal.js';
 import { tasksOn, isDone, doctorWeek, widgetTasks, liveTask, taskBy, taskIcon, watchMenu } from './tasks.js';
 import { S, today, addDays, active, habit, moment, showName, countOn, spentOn, tracked, peekDay, chk, floorDone, floorPct, floorOn, hm, pad, dur, dayOf, minOfDay, eventsOn, parseD, running, tier, dayStart, uid as newId , screenModel, lastLog, iso } from './core.js';
-import { pgDay, pgLinked, pgCache, sleepHours, pgWeek } from './pg27.js';
+import { pgDay, pgLinked, pgCache, sleepHours, pgWeek, pgToday } from './pg27.js';
 import { paint } from './ledger.js';
 import { floorShort } from './shortcuts.js';
 import { playSnap } from './player.js';
@@ -210,8 +210,9 @@ export function studyCost(hid) {
 export const studyGoalSet = () => Math.max(1, +S.settings.studyWeek || 14) * 60;
 // "14h week goal" (your setting) or "7h 09m week min" (PG27's minimum for this week).
 export const weekTargetLabel = W => `${dur(W.goal)} week ${W.src === 'pg' ? 'min' : 'goal'}`;
-// Today against the pace so far, apart from the week's target: "0m of 1h 28m pace".
-export const todayPaceLabel = W => `${dur(W.todayM)} of ${dur(W.todayPace)} pace`;
+// Today against today's target, apart from the week's: "0m of 5h 23m today". The target is PG27's
+// own (its Today's goal ring) when it has sent today's; else the week's target ÷ 7.
+export const todayLabel = W => `${dur(W.dayDone)} of ${dur(W.dayGoal)} today`;
 export function studyWeek(d = today()) {
   const mon = mondayOf(d), pw = pgWeek(mon), goal = pw ? pw.min : studyGoalSet(), days = [];
   for (let i = 0; i < 7; i++) { const x = addDays(mon, i); days.push({ d: x, m: x > d ? null : paint(x).totals.study || 0 }); }
@@ -221,7 +222,10 @@ export function studyWeek(d = today()) {
   const pace = goal * elapsed / 7, todayM = d === today() ? days.find(x => x.d === d)?.m || 0 : 0;
   // Today's share of the pace: what today should have by now, if earlier days had done their share.
   const todayPace = Math.max(0, Math.round(pace - (done - todayM)));
-  return { mon, goal, src: pw ? 'pg' : 'set', need: pw?.need || 0, done, days, pace, todayM, todayPace };
+  // Today's target: PG27's TODAY'S GOAL (and what it counts as done) when its digest is for today.
+  const pt = d === today() ? pgToday(d) : null, pgGoal = +pt?.goal > 0 ? Math.round(+pt.goal) : 0;
+  const dayGoal = pgGoal || Math.round(goal / 7), dayDone = pgGoal ? Math.max(0, Math.round(+pt.done || 0)) : todayM;
+  return { mon, goal, src: pw ? 'pg' : 'set', need: pw?.need || 0, done, days, pace, todayM, todayPace, dayGoal, dayDone, daySrc: pgGoal ? 'pg' : 'avg' };
 }
 // What moves your study, from your own days: short nights, and each habit (only clear gaps).
 let smMemo = { key: '', v: [] };

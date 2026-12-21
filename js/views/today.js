@@ -22,7 +22,7 @@ import { openEditor } from './editor.js';
 import { routineProgress } from '../player.js';
 import { nowCard } from './now.js';
 import { setupCard } from './setup.js';
-import { studyWeek, studyMovers, mondayOf, shutdownMin, tonight, weekTargetLabel, todayPaceLabel } from '../coach.js';
+import { studyWeek, studyMovers, mondayOf, shutdownMin, tonight, weekTargetLabel, todayLabel } from '../coach.js';
 import { go, row, group } from './kit.js';
 import { weekStrip, daySummary } from './day.js';
 import { written, streak as jStreak } from '../journal.js';
@@ -269,7 +269,7 @@ ACT['td-filter'] = el => { S.ui.tdFilter = el.dataset.f === 'all' ? '' : el.data
 function bento(d) {
   const E = energyBudget(d), over = E.loadMins > E.capMins + 10, w = Math.round(Math.min(100, E.capMins ? E.loadMins / E.capMins * 100 : 0));
   const W = studyWeek(d), max = Math.max(60, ...W.days.map(x => x.m || 0)), gap = W.done - W.pace;
-  const pace = W.done >= W.goal ? ['good', 'Target hit'] : [gap <= -30 ? 'warn' : gap >= 30 ? 'good' : '', todayPaceLabel(W)];
+  const pace = W.dayDone >= W.dayGoal ? ['good', `✓ ${todayLabel(W)}`] : [gap <= -30 ? 'warn' : '', todayLabel(W)];
   return `<div class="bento" data-key="bento">
     <button class="bt bt-en${E.pct < 75 ? ' low' : ''}${over ? ' over' : ''}" data-act="go" data-v="flow" aria-label="Energy ${E.pct}%, ${h(E.label)}. Open Flow">
       <span class="bt-k">${ICON.bolt}Energy</span><b class="bt-n num"><span data-odo="bt-en">${E.pct}</span><small>%</small></b><span class="bt-s">${h(E.label)}</span>
