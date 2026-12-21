@@ -26,6 +26,11 @@ export function wakeOfDay(d = today()) {
   const ev = eventsOn(d, 'wake')[0];
   if (ev?.at) return minIn(d, ev.at);
 
+  // The end of the night's sleep (segments ending before noon, or begun before 6 am): never the
+  // end of an afternoon nap.
+  const night = (sleepSegs(d) || []).filter(([a, b]) => b <= 720 || a < 360);
+  if (night.length) { const m = Math.max(...night.map(x => x[1])); if (m > 0 && m < 16 * 60) return m; }
+
   const ns = nightSpan(d);
   const wMs = ns?.[1] ?? msOf(sleepHours(d)?.wake, d);
   if (wMs != null) {
@@ -35,7 +40,7 @@ export function wakeOfDay(d = today()) {
 
   const d0 = dayStart(d);
   const sl = (S.blocks || [])
-    .filter(b => b.c === 'sleep' && b.b && b.b >= d0 && b.b < d0 + 16 * 36e5)
+    .filter(b => b.c === 'sleep' && b.b && b.b >= d0 && b.b < d0 + 16 * 36e5 && (b.b - b.a >= 2 * 36e5 || b.a < d0 + 6 * 36e5)) // a nap is not the night
     .sort((a, b) => a.b - b.b)
     .pop();
   if (sl) return minIn(d, sl.b);

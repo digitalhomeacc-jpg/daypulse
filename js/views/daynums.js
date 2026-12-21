@@ -7,7 +7,7 @@ import { ACT } from '../act.js';
 import { pgUrl } from '../pg27.js';
 import { dayNumbers, DN_LABEL } from '../playbooks.js';
 
-const ORDER = ['duty', 'study', 'gym', 'routine', 'other', 'unlogged'];
+const ORDER = ['duty', 'study', 'gym', 'routine', 'nap', 'other', 'unlogged'];
 const span = (a, b) => `${hm(a)}–${hm(b)}`;
 export function dayNumsHtml(d) {
   if (d > today()) return '';
