@@ -467,7 +467,6 @@ ACT['nn-keep'] = () => {
   NN = null; closeSheet();
   if (fromPlayer) setTimeout(() => runner.open?.(), 180);
 };
-ACT['tk-notnow'] = () => notNowFlow();
 // Done by mistake: open again, within a few minutes of the tick (the minutes it ran stay logged).
 export function undoDone(key, at = Date.now()) {
   const d = today(), t = taskBy(d, key); if (!t || !isDone(d, key)) return null;
@@ -502,6 +501,8 @@ export function addTask(d, name, est, m, x = {}) {
   if (m) t.m = m; if (!t.est) delete t.est;
   if (x.at) t.at = x.at; if (x.when === 'wake') t.when = 'wake'; if (x.pg) t.pg = x.pg; if (x.icon) t.icon = x.icon;
   if (x.rem) t.rem = x.rem; if (x.note) t.note = String(x.note).slice(0, 600); if (x.star) t.star = 1; if (x.sub?.length) t.sub = x.sub.map(y => ({ ...y }));
+  // Its alarm (0 = at the time, -1 = none), order-ahead, priority and goal link come along too (a carried to-do keeps them).
+  if (x.alarm != null && x.alarm !== '') t.alarm = +x.alarm; if (+x.order) t.order = +x.order; if (x.pri != null) t.pri = x.pri; if (x.gp) t.gp = x.gp;
   if (d > today()) t.made = today(); // planned the day before: the morning brings it up
   r.tasks = [...(r.tasks || []), t]; stampDay(d); return t;
 }
@@ -513,7 +514,7 @@ export function dropTask(d, id) { const r = day(d), t0 = (r.tasks || []).find(t 
   const rb = running(); if (rb?.task === `t:${id}`) { delete rb.task; rb.u = Date.now(); }
   stampDay(d); }
 // Not done yesterday (or the day before): carried to today, keeping where it started.
-export const leftFrom = (d = today()) => [addDays(d, -1), addDays(d, -2)].flatMap(x => (peekDay(x)?.tasks || []).filter(t => !t.moved && !chk(x, `t:${t.id}`)).map(t => ({ ...t, d: x })));
+export const leftFrom = (d = today()) => [addDays(d, -1), addDays(d, -2)].flatMap(x => (peekDay(x)?.tasks || []).filter(t => !t.moved && !isDone(x, `t:${t.id}`)).map(t => ({ ...t, d: x })));
 export function carry(d = today()) {
   const L = leftFrom(d); if (!L.length) return 0;
   for (const t of L) { const n = addTask(d, t.name, t.est, t.m, t); n.from = t.from || t.d; n.moves = (t.moves || 0) + 1; const o = day(t.d).tasks.find(x => x.id === t.id); o.moved = d; stampDay(t.d); }
@@ -684,7 +685,7 @@ ACT['tk-slot'] = el => { if (!draft || !el.dataset.v) return; keepName(); draft.
 ACT['tk-alarm'] = el => { if (!draft) return; keepName(); draft.alarm = +el.dataset.v; haptic(); refreshSheet(); };
 ACT['tk-order'] = el => { if (!draft) return; keepName(); draft.order = +el.dataset.v || 0; haptic(); refreshSheet(); };
 ACT['tk-pgp'] = el => { if (!draft) return; const x = pgItems(today()).filter(y => !isDone(today(), y.key))[+el.dataset.i]; if (!x) return; draft.name = x.name; draft.est = x.est; draft.m = 'study'; draft.pg = x.pg.k; if (x.at) draft.at = x.at; haptic(); refreshSheet(); };
-ACT['tk-rep'] = () => { if (!draft) return; keepName(); const x = { name: draft.name, est: draft.est, m: draft.m || undefined, at: draft.at || '', when: draft.when === 'wake' ? 'wake' : undefined, alarm: draft.at ? draft.alarm : undefined, order: draft.at && +draft.order ? +draft.order : undefined }; closeSheet(); setTimeout(() => openRepeat(null, x), 280); };
+ACT['tk-rep'] = () => { if (!draft) return; keepName(); const x = { name: draft.name, est: draft.est, m: draft.m || undefined, at: draft.at || '', when: draft.when === 'wake' ? 'wake' : undefined, alarm: draft.at ? draft.alarm : undefined, order: draft.at && +draft.order ? +draft.order : undefined }; openRepeat(null, x); }; // replaces the task sheet in place (backdrop stays; the task sheet's onClose runs)
 ACT['tk-est'] = el => { if (!draft) return; keepName(); draft.est = draft.est === +el.dataset.v ? null : +el.dataset.v; haptic(); refreshSheet(); };
 CHANGE['tk-mins'] = el => { if (!draft) return; keepName(); const v = Math.round(+el.value); draft.est = v >= 1 ? Math.min(600, v) : null; haptic(); refreshSheet(); };
 ACT['tk-del'] = () => { if (!draft?.id) return; const d = draft.d0, id = draft.id; closeSheet(); ACT['tk-drop']({ dataset: { d, id } }); };
@@ -884,8 +885,9 @@ export function stepTimes(rp, d = today()) {
 // A step a minute longer or shorter (from the task menu or Edit repeat); the routine's length follows.
 export function bumpStep(rp, i, dv) {
   const L = ownSteps(rp), x = L[i]; if (!x) return false;
-  x.min = Math.max(1, Math.min(120, (+x.min || stepsOf(rp)[i]?.min || 5) + dv));
-  rp.est = routineMin(rp); rp.autoEst = 1; rp.items = L.filter(y => y.f).map(y => y.f);
+  x.min = Math.max(1, Math.min(600, (+x.min || stepsOf(rp)[i]?.min || 5) + dv));
+  // Off-the-Floor steps never go into the Floor items the routine ticks (same rule as stepsChanged).
+  rp.est = routineMin(rp); rp.autoEst = 1; rp.items = L.filter(y => y.f && (S.lists.floor || []).find(z => z.id === y.f)?.onFloor !== false).map(y => y.f);
   return true;
 }
 
@@ -1144,7 +1146,12 @@ ACT['rp-smin'] = el => { if (!rdraft) return; keepRName(); if (!bumpStep(rdraft,
 // Tapping + / − with the keyboard up must not blur the input first (the layout would jump before the click lands).
 document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-act="rp-smin"],[data-act="tm-smin"]') && document.activeElement?.matches?.('input,textarea')) e.preventDefault(); });
 ACT['rp-sup'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i; if (i < 1) return; [L[i - 1], L[i]] = [L[i], L[i - 1]]; stepsChanged(rdraft); haptic(); rr(); };
-ACT['rp-srm'] = el => { if (!rdraft) return; keepRName(); const L = ownSteps(rdraft); L.splice(+el.dataset.i, 1); stepsChanged(rdraft); haptic(); rr(); };
+ACT['rp-srm'] = el => {
+  if (!rdraft) return; keepRName(); const L = ownSteps(rdraft), i = +el.dataset.i; if (!L[i]) return;
+  if (L.length < 2) { toast('A routine needs at least one step'); return; }
+  const R = rdraft, [x] = L.splice(i, 1); stepsChanged(R); haptic(); rr();
+  toast(`Removed ${x.n || 'the step'}`, () => { const M = ownSteps(R); M.splice(Math.min(i, M.length), 0, x); stepsChanged(R); if (rdraft === R) rr(); });
+};
 ACT['rp-sadd'] = () => {
   if (!rdraft) return; keepRName(); const inp = document.querySelector('[data-in="rp-sn"]'), n = (inp?.value || '').trim(); if (!n) { inp?.focus(); return; }
   const f = active('floor').find(x => x.name.toLowerCase() === n.toLowerCase()) || floorTwin(n);
@@ -1188,7 +1195,6 @@ ACT['rp-est'] = el => { if (!rdraft) return; delete rdraft.autoEst; rdraft.est =
 CHANGE['rp-mins'] = el => { if (!rdraft) return; const v = Math.round(+el.value); rdraft.est = v >= 1 ? Math.min(600, v) : null; haptic(); rr(); };
 ACT['rp-gp'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v === 'next') delete rdraft.gp; else rdraft.gp = el.dataset.v; haptic(); rr(); };
 ACT['rp-m'] = el => { if (!rdraft) return; keepRName(); if (el.dataset.v) rdraft.m = el.dataset.v; else delete rdraft.m; haptic(); rr(); };
-ACT['rp-item'] = el => { if (!rdraft) return; const v = el.dataset.v, on = rdraft.items?.includes(v); rdraft.items = on ? rdraft.items.filter(x => x !== v) : [...(rdraft.items || []), v]; if (rdraft.steps) { rdraft.steps = on ? rdraft.steps.filter(x => x.f !== v) : [...rdraft.steps, { f: v }]; } rdraft.est = routineMin(rdraft); rdraft.autoEst = 1; haptic(); rr(); };
 CHANGE['rp-at'] = el => { if (!rdraft) return; keepRName(); rdraft.at = el.value || ''; if (rdraft.at) delete rdraft.when; haptic(); rr(); };
 ACT['rp-save'] = () => {
   if (!rdraft) return; const name = (document.querySelector('[data-in="rp-name"]')?.value || rdraft.name).trim(); if (!name) { toast('Name it first'); return; }
@@ -1640,6 +1646,8 @@ ACT['st-unlink'] = () => { if (!rdraft || SD?.i == null) return; const L = ownSt
 ACT['st-del'] = () => {
   const f = SD && libOf(SD.id); if (!f) return;
   if (!SD.sure) { SD.sure = true; refreshSheet(); setTimeout(() => { if (SD) { SD.sure = false; refreshSheet(); } }, 4000); return; }
-  f.archived = 1; if (rdraft) { rdraft.steps = (rdraft.steps || []).filter(x => (x.f || x.ref) !== f.id); if (rdraft.steps.length) stepsChanged(rdraft); }
+  // The routine open in the editor must keep at least one step.
+  if (rdraft && (rdraft.steps || []).length && (rdraft.steps || []).every(x => (x.f || x.ref) === f.id)) { SD.sure = false; refreshSheet(); toast('A routine needs at least one step'); return; }
+  f.archived = 1; if (rdraft) { rdraft.steps = (rdraft.steps || []).filter(x => (x.f || x.ref) !== f.id); stepsChanged(rdraft); }
   stSave(); haptic(); toast('Archived · gone from the picker'); if (rdraft) sheetBack(); else closeSheet();
 };

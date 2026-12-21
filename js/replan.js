@@ -36,7 +36,7 @@ const nightShift = d => dutySegs(d).some(([a, b]) => b > 1440 || a >= 18 * 60);
 // Your to-dos that a plan may touch: not the Floor, reps, auto-tracked ones, the vault or anything
 // private; not done, not skipped. Wake-up ones stay with the morning.
 export function pool(d) {
-  const r = peekDay(d), lt = liveTask(), out = [];
+  const r = peekDay(d), lt = liveTask(), out = [], gKeys = new Set((r?.groups || []).flatMap(g => g?.keys || []));
   for (const t of tasksOn(d)) {
     if (!['plan', 'repeat', 'pg'].includes(t.kind) || t.wake) continue;
     if (t.kind !== 'pg' && (autoOf(t.it) || timerOf(t.it)?.vault)) continue;
@@ -44,11 +44,12 @@ export function pool(d) {
     if (isPriv(t.name) || isDone(d, t.key) || (r?.c?.[`x:${t.key}`] && !r?.c?.[`ib:${t.key}`]) || routineStepCounts(d, t)?.settled) continue;
     const inInbox = !!r?.c?.[`ib:${t.key}`];
     const raw = inInbox ? null : (r?.c?.[`l:${t.key}`] || t.at), at = slot(toMin(raw));
-    const est = Math.max(5, Math.min(240, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
+    const est = Math.max(5, Math.min(600, Math.round(+t.est || usualOf(t.key, d) || guessMin(t.name) || 30)));
     const run = lt?.key === t.key && lt.d === d;
     const len = Math.max(5, est - Math.round(tookOf(d, t.key) || 0));
     const pg = t.kind === 'pg' || !!t.it.pg;
-    const fixed = inInbox ? '' : (MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '');
+    // In a focus set: it moves only with its set, so Replan and the Day draft keep it where the set has it.
+    const fixed = inInbox ? '' : gKeys.has(t.key) ? 'group' : (MEAL.test(t.name) ? 'meal' : NIGHT.test(t.name) ? 'night' : t.kind === 'repeat' && isRoutine(t.it) ? 'routine' : '');
     out.push({ t, key: t.key, name: t.name, icon: taskIcon(t), at, len, run, pg, pgk: t.kind === 'pg' ? t.pg.k : null, inInbox, star: !!(t.it.star || t.it.pin), fixed, tier: t.it.star || t.it.pin ? 0 : pg ? 1 : 2 });
   }
   return out;
@@ -336,7 +337,7 @@ function later(d, x) {
   const r = day(d), nx = addDays(d, 1); r.c ||= {};
   delete r.c[`ib:${x.key}`];
   if (x.key.startsWith('t:')) { const t = moveTask(d, x.key.slice(2), nx); if (t) { delete t.at; t.when = 'wake'; t.moves = (t.moves || 0) + 1; } }
-  else if (x.pgk) { r.c[`x:${x.key}`] = 1; addTask(nx, x.name, x.len, 'study', { when: 'wake' }); }
+  else if (x.pgk) { r.c[`x:${x.key}`] = 1; addTask(nx, x.name, x.len, 'study', { when: 'wake', pg: x.pgk }); }
   else r.c[`x:${x.key}`] = 1;
 }
 export function applyPlan(R) {

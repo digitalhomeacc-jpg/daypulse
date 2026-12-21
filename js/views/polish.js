@@ -2,8 +2,6 @@
 // • Text size: Standard, Large or Larger, for the whole app (pages and sheets).
 // • Backup: a copy of everything to Files, and a reminder when the last one is a week old (a month
 //   when cloud sync is on, since the cloud already keeps a copy).
-// • What helped: of the things you do on purpose (a top 3, the gym, a call, the shutdown, study),
-//   which ones your better days actually had, from your own days only.
 import { S, h, today, addDays, plural, touch } from '../core.js';
 import { haptic, toast } from '../ui.js';
 import { SCREENS } from '../nav.js';
@@ -40,29 +38,6 @@ export function backupNow() {
 ACT['backup-now'] = () => backupNow();
 export const backupLine = () => { const a = backupAge(); return a == null ? 'No backup yet' : a === 0 ? 'Last backup today' : `Last backup ${plural(a, 'day')} ago`; };
 
-/* ---------- what helped ---------- */
-// The metrics a better day shows up in, and the factors you can act on (not the weekend or duty).
-const HM = ['score', 'study', 'slips', 'mood', 'screen'];
-const CTL = new Set(['sleep', 'late', 'gym', 'gang', 'screen', 'study', 'fed', 'floor', 'pover', 'pscreen', 'pgang', 'top3', 'ppl', 'ifthen', 'pshut']);
-export function helped(n = 60) {
-  const out = [];
-  for (const m of HM) {
-    const M = metricOf(m); if (!M) continue;
-    for (const F of FACTORS) {
-      if (!CTL.has(F.id) || M.skip.includes(F.id)) continue;
-      const s = splitBy(M, F, n); if (!s.ok || s.a === s.b) continue;
-      const vals = [...s.A, ...s.B].map(p => p[1]), mu = vals.reduce((a, b) => a + b, 0) / vals.length;
-      const sd = Math.sqrt(vals.reduce((a, v) => a + (v - mu) ** 2, 0) / vals.length) || 1, eff = (s.a - s.b) / sd * M.good;
-      if (strength(eff) === 'none' || !strength(eff)) continue;
-      // The side that went better: the factor (yes) or its absence (no).
-      const yes = eff > 0;
-      out.push({ M, F, s, eff, yes, side: yes ? F.yes : F.no, good: yes ? s.a : s.b, bad: yes ? s.b : s.a, nGood: yes ? s.A.length : s.B.length, nBad: yes ? s.B.length : s.A.length });
-    }
-  }
-  // One line per factor: its clearest effect.
-  const best = new Map(); for (const x of out.sort((a, b) => Math.abs(b.eff) - Math.abs(a.eff))) if (!best.has(x.F.id)) best.set(x.F.id, x);
-  return [...best.values()];
-}
 /* ---------- NOW ---------- */
 export function polishMoves(add, d, H) {
   if (H >= 18 && H < 23 && backupDue() && !isSnz('backup')) {

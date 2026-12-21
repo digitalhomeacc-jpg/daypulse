@@ -251,16 +251,18 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; max-height: calc(100dvh - var(--sat) - 18px);
   display: flex; flex-direction: column; background: #1c1c1e; border: 0;
-  border-radius: 24px 24px 0 0; transform: translate3d(0, 105%, 0); transition: transform .48s var(--spring); will-change: transform;
+  border-radius: 24px 24px 0 0; transform: translate3d(0, 105%, 0); transition: transform .48s var(--spring);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, .5);
   --surface: #2c2c2e; --surface-2: #3a3a3c; --line: rgba(84, 84, 88, .65);
 }
-.sheet-root.shown .sheet { transform: translate3d(0, 0, 0); }
+.sheet-root.shown .sheet { transform: none; }
+/* will-change only while the sheet is moving (opening, closing or being dragged); a permanently promoted layer makes WKWebView hit-testing drift from what is drawn. */
+.sheet-root.on:not(.shown) .sheet, .sheet.drag, .sheet.moving { will-change: transform; }
 .sheet.drag { transition: none; }
 .sheet.tall { height: calc(100dvh - var(--sat) - 18px); }
 .grab { padding: 9px 0 4px; display: grid; place-items: center; flex: none; touch-action: none; }
 .grab i { width: 36px; height: 5px; border-radius: 9px; background: rgba(235, 235, 245, .3); }
-.sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 16px calc(var(--sab) + 22px); }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--sab) + 22px); }
 .sheet h3 { font: 700 22px/1.2 var(--display); margin: 4px 0 4px; letter-spacing: .01em; }
 .sheet .lead { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
 .sheet .card { background: var(--surface); }
@@ -343,7 +345,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .live .em { font-size: 24px; } .live b { display: block; font-size: 15px; } .live small { color: var(--c); font: 650 14px var(--round); }
 .divider { height: 1px; background: var(--line); margin: 14px 0; }
 .chips.flat { padding: 0; }
-.tabsx { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabsx { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px; scrollbar-width: none; }
 .tabsx::-webkit-scrollbar { display: none; }
 .tabsx .chip { flex: none; height: 34px; }
 .heat i.pre { background: repeating-linear-gradient(135deg, rgba(148, 170, 190, .10) 0 3px, transparent 3px 7px); }
@@ -689,7 +691,6 @@ button.g-row:active, a.g-row:active { transform: none; background: rgba(255, 255
 /* things in charts and grids you can tap */
 .heat i[data-act], .hgrid i[data-act], .sch-p > div[data-act] { cursor: pointer; }
 .lnk { text-align: left; color: inherit; min-width: 0; }
-.bars button.r { width: 100%; text-align: left; color: inherit; }
 .cal ~ .hlegend { flex-wrap: wrap; gap: 6px 14px; }
 
 /* ---------- tasks & timers (9.4) ---------- */
@@ -1359,8 +1360,9 @@ html.has-rest.has-play .toast { bottom: calc(var(--tabbar) + var(--sab) + 154px)
 @keyframes boot-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .upd-pill, #view.boot > * { animation: none; } }
 /* Text size (Settings): pages and sheets scale together; the tab bar stays put. */
-html[data-ts="1"] #app, html[data-ts="1"] .sheet-body { zoom: 1.08; }
-html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
+/* Larger text without CSS zoom: zoom scales WebKit hit-test coordinates. Font-size on the root plus iOS text-size-adjust (which also scales px text) keeps taps 1:1. */
+html[data-ts="1"] { font-size: 108%; -webkit-text-size-adjust: 108%; text-size-adjust: 108%; }
+html[data-ts="2"] { font-size: 116%; -webkit-text-size-adjust: 116%; text-size-adjust: 116%; }
 .ed .mv button:disabled { opacity: .3; }
 /* Apple Watch menu preview */
 .wpre { background: #000; border-radius: 22px; padding: 12px 12px 8px; margin: 0 auto 12px; max-width: 220px; border: 3px solid var(--surface-2); }
@@ -1707,7 +1709,7 @@ html[data-ts="2"] #app, html[data-ts="2"] .sheet-body { zoom: 1.16; }
 .row { min-height: 50px; }
 .chip { min-height: 32px; }
 /* A single-line chip strip that scrolls sideways instead of wrapping. */
-.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 4px 0; margin: -2px 0; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 0; margin: -2px 0; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll > * { flex: none; scroll-snap-align: start; }
 .chips.scroll .chip { height: 36px; padding: 0 14px; }
@@ -2129,7 +2131,7 @@ html.rt-on .toast { z-index: 100; bottom: calc(var(--sab) + 96px); }
 .rt-dots i.on { width: 18px; background: var(--text); }
 .rt-x { width: 36px; height: 36px; border-radius: 50%; background: #11151c; display: grid; place-items: center; color: var(--muted); flex: none; }
 .rt-x svg.ic { width: 18px; height: 18px; }
-.rt-deck { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.rt-deck { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .rt-deck::-webkit-scrollbar { display: none; }
 .rt-c { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; overflow-y: auto; padding: 18px 22px 12px; display: flex; flex-direction: column; gap: 14px; }
 .rt-kick { font: 650 12px/1 -apple-system, system-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -2474,7 +2476,7 @@ html.cmdk-on .toast { z-index: 100; }
   font-size: 12.5px; font-weight: 550; color: var(--muted);
 }
 .cmdk-list {
-  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  flex: 1; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px;
 }
 .cmdk-sec {
@@ -3032,3 +3034,13 @@ button, .chip, .iconbtn { -webkit-user-select: none; user-select: none; -webkit-
 .rp-pick{margin:10px 0 12px}.rp-pick summary{padding:12px 14px;cursor:pointer}
 .rp-pk{width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;gap:10px}.rp-pk.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .rp-ck{width:22px;text-align:center;font-weight:700}
+
+/* Tap accuracy: disabled controls never take a tap meant for a neighbour. */
+button:disabled, [disabled] { pointer-events: none; }
+/* Tap accuracy: adjacent hit areas (::after) never overlap; each stays >= 44px tall with >= 2px between neighbours. */
+.rp-mn .iconbtn.sm::after, .rp-mv .iconbtn.sm::after { inset: -6px 0; }
+.top .iconbtn::after { inset: -6px -4px; }
+.chips { row-gap: 14px; }
+.chips.tk-c { row-gap: 8px; }
+.sr-chips { row-gap: 14px; }
+.px-bar { row-gap: 14px; }

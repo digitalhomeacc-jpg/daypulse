@@ -540,7 +540,7 @@ const PART_COLOR = {
   gym: '#30D158', fuel: '#FF9F0A', clean: '#38BDF8', screen: '#F472B6', sink: '#94A3B8',
 };
 const PART_GO = {
-  duty: ['sa-duty', null], study: ['study', null], habits: ['caps', null], sleep: ['sleep', null],
+  duty: ['sa-duty', null], study: ['study', null], habits: ['triggers', null], sleep: ['sleep', null],
   gym: ['gym', null], fuel: ['fuel', null], clean: ['floor', null], screen: ['screen', null], sink: ['gb', null],
 };
 

@@ -402,10 +402,24 @@ export function undoEntry(e) {
     if (recJ(getP(c.p), c.p) !== recJ(c.a, c.p)) { skip++; continue; }
     const k = c.p[0], top = c.p.length === 2 && Array.isArray(S[k]) && c.p[1][0] === '@';
     const b = c.b === undefined ? undefined : JSON.parse(J(c.b));
-    if (top && c.a === undefined) S[k].push({ ...b, id: uid(), ...(STAMP[k] === 'u' ? { u: now } : {}) });
+    if (top && c.a === undefined) {
+      // Back with its own id (links to it, its private note, its Undo all still find it), unless its
+      // deletion already went up to the sync server: that one would delete it again, so it gets a new id.
+      const id0 = b?.id, sent = S.gone[id0] && S.sync?.lastPulled && S.gone[id0] <= Date.parse(S.sync.lastPulled);
+      const id = id0 && !sent && !S[k].some(x => x.id === id0) ? id0 : uid();
+      if (id === id0) delete S.gone[id0];
+      S[k].push({ ...b, id, ...(STAMP[k] === 'u' ? { u: now } : {}) });
+    }
     else if (top && b === undefined) { setP(c.p, undefined); S.gone[c.p[1].slice(1)] = now; }
     else if (k === 'days' && c.p.length === 2 && b === undefined) S.days[c.p[1]] = { t: now, mode: S.settings.mode, c: {} };
-    else if (c.p.length === 1) S[k] = b;
+    else if (c.p.length === 1) {
+      // A whole list put back (events are recorded this way): records it brings back keep their id and lose
+      // their tombstone, so the next sync doesn't delete them again; one whose deletion already went up gets a new id.
+      if (Array.isArray(b) && Array.isArray(S[k])) {
+        const have = new Set(S[k].map(x => x?.id)), lp = S.sync?.lastPulled ? Date.parse(S.sync.lastPulled) : null;
+        S[k] = b.map(x => { const id0 = x?.id; if (!id0 || have.has(id0) || !S.gone[id0]) return x; if (lp != null && S.gone[id0] <= lp) return { ...x, id: uid() }; delete S.gone[id0]; return x; });
+      } else S[k] = b;
+    }
     else if (!setP(c.p, b)) { skip++; continue; }
     n++; tops.add(k); if (c.p.length >= 2 && STAMP[k]) recs.add(J(c.p.slice(0, 2)));
   }

@@ -10,6 +10,7 @@ import { openEditor } from './editor.js';
 import { dayGuesses, guessedMins, guessAt } from '../guess.js';
 import { SCREENS } from '../nav.js';
 import { go } from './kit.js';
+import { fillNow } from './now.js';
 import { taskBy, recalcTaskMins } from '../tasks.js';
 
 const SRC = ['', 'PG27', '', 'Screen', 'Watch / iPhone'];

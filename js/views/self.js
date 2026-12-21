@@ -186,7 +186,7 @@ SCREENS['sa-trend'] = {
       ['protein', '🍗', 'Protein a day', w => w.protein, v => `${Math.round(v)} g`, 1, ['fuel', null]],
       ['floor', '🧼', 'The Floor', w => w.floor, pctOf, 1, ['floor', null]],
       ['screen', '📱', 'Screens a day', w => w.screen, dur, -1, ['screen', null]],
-      ['slips', '🎯', 'Slips a day', w => w.slips, f1, -1, ['caps', null]],
+      ['slips', '🎯', 'Slips a day', w => w.slips, f1, -1, ['triggers', null]],
       ['weight', '⚖️', 'Weight', w => w.weight, v => `${f1(v)} kg`, 1, ['weight', null]],
     ];
     const rows = M.map(([k, i, n, val, fmt, good, link]) => {

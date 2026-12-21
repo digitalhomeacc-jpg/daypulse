@@ -3,7 +3,7 @@
 // right shows when the timers really ran, and a red line is now. Tap a block to control everything
 // for it in one sheet: start/pause, steps, sessions, schedule & verdict.
 import { slot, S, h, today, addDays, dayOf, fmtDay, parseD, peekDay, day, stampDay, dur, hm, minOfDay, plural, DOW, nowMin, dayStart, removeBlock, uid, moment, running, iso } from '../core.js';
-import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, CHECK } from '../ui.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, CHECK, pushSheet } from '../ui.js';
 import { playSfx } from '../sfx.js';
 import { SCREENS, replace } from '../nav.js';
 import { ACT, CHANGE, INPUT, commit, app, later } from '../act.js';
@@ -308,12 +308,6 @@ function mark(v, late = null) {
 ACT['bl-open'] = el => openBlock(el.dataset.d || today(), el.dataset.k);
 ACT['bl-place'] = el => openBlock(el.dataset.d || today(), el.dataset.k);
 ACT['bl-cockpit'] = () => { closeSheet(); later('Cockpit', () => openCockpit(), 220); };
-ACT['bl-cockpit-start'] = () => {
-  const c = cur(); if (!c) return;
-  if (c.x.t.kind === 'repeat' && (c.x.t.it.steps?.length || c.x.t.it.items?.length)) startRoutine(c.key, true);
-  else startRun(c.key, { quiet: true });
-  closeSheet(); later('Cockpit', () => openCockpit(), 220);
-};
 ACT['bl-pause'] = () => { stopTask(false); haptic(); commit(); refreshSheet(); };
 ACT['bl-pl-pause'] = () => pauseRoutine();
 ACT['bl-finish'] = () => {
@@ -500,17 +494,6 @@ ACT['bl-slot'] = el => {
   playSfx('tick'); haptic(2); commit(); refreshSheet();
   toast(`${c.x.t.name} · ${hm(hhmm(el.dataset.v))}`, undo);
 };
-ACT['bl-shift'] = el => {
-  const c = cur(); if (!c || c.x.at == null) return;
-  const dir = +el.dataset.v, len = Math.max(10, c.x.est || 30);
-  import('../groups.js').then(m => {
-    const toM = m.shiftTimeRelative(c.d, c.key, dir, c.x.at, len);
-    const to = toHM(toM % 1440);
-    const undo = movePlannedTime(c, to);
-    playSfx('tick'); haptic(); commit(); refreshSheet();
-    toast(`${c.x.t.name} · ${hm(toM % 1440)}`, undo);
-  });
-};
 ACT['bl-inbox'] = () => {
   const c = cur(); if (!c) return;
   const { d, x, key } = c, r = day(d);
@@ -528,17 +511,6 @@ ACT['bl-inbox'] = () => {
     stampDay(d); commit();
   });
 };
-ACT['bl-nextgap'] = () => {
-  const c = cur(); if (!c) return;
-  const { d, x } = c;
-  const len = Math.max(10, x.est || 15);
-  const gaps = freeGaps(d, len); const alt = gaps.length ? gaps : freeGaps(d, 5);
-  if (!alt.length) { toast('No free gap left before lights out'); return; }
-  const atMin = alt[0][0], to = toHM(atMin);
-  const undo = movePlannedTime(c, to);
-  haptic(2); commit(); refreshSheet();
-  toast(`${x.t.name} → ${hm(atMin)}`, undo);
-};
 ACT['bl-skip-today'] = () => {
   const c = cur(); if (!c) return;
   const { d, x, key } = c;
@@ -547,9 +519,9 @@ ACT['bl-skip-today'] = () => {
   toast(`Skipped today · ${x.t.name}`, () => { delete day(d).c[`x:${key}`]; stampDay(d); commit(); });
 };
 ACT['bl-start'] = () => { const c = cur(); if (!c) return; closeSheet(); runner.run?.(c.key); };
-ACT['bl-edit-blk'] = el => { const id = el.dataset.id, dd = el.dataset.d; closeSheet(); later('Edit block', () => openBlockEdit(id, dd), 300); };
+ACT['bl-edit-blk'] = el => { const id = el.dataset.id, dd = el.dataset.d; pushSheet(() => openBlockEdit(id, dd), { opener: true, back: 'Block' }); };
 ACT['bl-tmr'] = () => { const c = cur(); if (!c) return; closeSheet(); laterTo(c.key, 'tmr'); commit(); };
-ACT['bl-menu'] = () => { const c = cur(); if (!c) return; closeSheet(); setTimeout(() => import('../menu.js').then(m => m.openMenu(c.d, c.key)), 300); };
+ACT['bl-menu'] = () => { const c = cur(); if (!c) return; import('../menu.js').then(m => pushSheet(() => m.openMenu(c.d, c.key), { opener: true, back: 'Block' })); };
 // One after another: every passed block without an answer, oldest first.
 function nextAsk(d) { const x = blocksOf(d).timed.find(y => y.v.s === 'ask'); if (x && !K) openBlock(d, x.t.key, true); }
 ACT['bl-next'] = el => nextAsk(el.dataset.d || today());

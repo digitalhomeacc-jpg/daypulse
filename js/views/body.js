@@ -145,7 +145,7 @@ SCREENS.gym = { title: () => 'Gym', render() {
     ${session(G, d, on ? r : null)}
     ${G.length ? `<div class="btns" data-key="gy-add" style="margin-top:4px"><button class="btn" data-act="gy-add">${ICON.plus} Add an exercise</button>${G.some(e => e.s?.length) && !planOf(peekDay(d)?.gymT || '')?.[3] ? '<button class="btn" data-act="rt-today">⭐ Save as a routine</button>' : ''}</div>` : ''}
     ${routinesGroup()}
-    ${sec('Sets per muscle · 7 days', 'gy-w', '10–20 grows it')}${card(`<div class="bars">${MUSCLES.map(mu => `<button class="r" data-key="wm-${mu}"><span>${mu}</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, (ws[mu] || 0) / wmax).toFixed(3)});background:${(ws[mu] || 0) >= 10 ? 'var(--accent-2)' : 'var(--warn)'}"></i></div><span class="num">${ws[mu] || 0}</span></button>`).join('')}</div>`, 'gy-wb')}
+    ${sec('Sets per muscle · 7 days', 'gy-w', '10–20 grows it')}${card(`<div class="bars">${MUSCLES.map(mu => `<div class="r" data-key="wm-${mu}"><span>${mu}</span><div class="pbar"><i style="transform:scaleX(${Math.min(1, (ws[mu] || 0) / wmax).toFixed(3)});background:${(ws[mu] || 0) >= 10 ? 'var(--accent-2)' : 'var(--warn)'}"></i></div><span class="num">${ws[mu] || 0}</span></div>`).join('')}</div>`, 'gy-wb')}
     ${recent(d)}
     ${note('Double progression: stay at a weight until every set reaches the top of its rep range, then add the smallest plate and start again at the bottom. Eat to the Fuel target on training days, or the weight doesn\'t go on.')}
     ${related([['ctx', { m: 'gym' }, '🧩', 'What gets you to the gym'], ['fuel', null, '🍛', 'Fuel'], ['weight', null, '⚖️', 'Weight'], m ? ['moment', { id: 'gym' }, h(m.icon || '⏱'), `${showName(m)} timer`] : null])}`;

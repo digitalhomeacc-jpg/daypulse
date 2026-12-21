@@ -1,7 +1,7 @@
 // Control: the watchlist (Stealth names by default), Urge Shield + SOS, the 24-hour slip radar,
 // money & hours reclaimed, Screen Time, and offline noise.
 import { S, screenOn, P, h, pad, iso, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct } from '../core.js';
-import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet, pushSheet } from '../ui.js';
 import { SCREENS, push } from '../nav.js';
 import { playSfx } from '../sfx.js';
 import { days, spanLabel, avg, f1, pct, go, tile, tiles, row, group, related, note, stats, bars, hours, mini, card, sec } from './kit.js';
@@ -137,19 +137,6 @@ function keptLine() {
   const up = rc.money >= 0 && rc.mins >= 0;
   return `<div class="kept${up ? '' : ' down'}" data-key="wl-kept"><span>${up ? '🌱' : '↗'}</span><span class="grow">${up ? 'Reclaimed' : 'Against your first week'} · ${rc.days} days</span>${rc.money ? `<b class="num">${rc.money >= 0 ? '' : '−'}${rupee(Math.abs(Math.round(rc.money)))}</b>` : ''}${rc.mins ? `<b class="num">${rc.mins >= 0 ? '+' : '−'}${dur(Math.abs(Math.round(rc.mins)))}</b>` : ''}</div>`;
 }
-// This week so far against last week up to the same weekday: the honest "am I better?".
-function weekVs() {
-  const d = today(), mon = mondayOf(d), k = Math.round((parseD(d) - parseD(mon)) / 864e5), lmon = addDays(mon, -7);
-  const sum = (id, a, n) => { let t = 0; for (let i = 0; i <= n; i++) t += countOn(addDays(a, i), id); return t; };
-  // Last week only counts if it was tracked; a habit with no logs before this Monday is new, not "0 last week".
-  const lastTracked = Array.from({ length: k + 1 }, (_, i) => addDays(lmon, i)).some(x => tracked(x));
-  const before = id => S.events.some(e => e.k === id && e.at < parseD(mon).getTime());
-  const L = active('habits').filter(hb => !(hb.vault && !vault.open)).map(hb => ({ hb, a: sum(hb.id, mon, k), b: sum(hb.id, lmon, k), fresh: !lastTracked || !before(hb.id) })).filter(x => x.a || x.b);
-  if (!L.length) return '';
-  const f = (hb, n) => hb.unit === 'min' ? dur(n) : qty(n);
-  return `${sec('This week vs last', 'wvs', `Mon–${DOWS[(parseD(d).getDay() + 6) % 7]}`)}<div class="card flush" data-key="wvs">${L.map(({ hb, a, b, fresh }) => { if (fresh) return `<button class="row wv" data-key="wv-${hb.id}" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><div class="t">${h(showName(hb))}</div><div class="s num">${f(hb, a)} this week · ${lastTracked ? 'new this week' : 'last week wasn\'t tracked'}</div></span><span class="num muted">new</span></button>`; const ch = b ? (a - b) / b : null, up = a > b;
-    return `<button class="row wv" data-key="wv-${hb.id}" ${go('watch', { id: hb.id })}><span class="em">${h(hb.icon)}</span><span class="grow"><div class="t">${h(showName(hb))}</div><div class="s num">${f(hb, a)} this week · ${f(hb, b)} last week by now</div></span><span class="num ${a === b ? 'muted' : up ? 'bad-t' : 'good-t'}">${a === b ? 'same' : `${up ? '▲' : '▼'} ${ch == null ? f(hb, a - b) : `${Math.abs(Math.round(ch * 100))}%`}`}</span></button>`; }).join('')}</div>`;
-}
 // The busiest hour when no two-hour window stands out: "10p".
 const peakHr = hs => { const i = hs.indexOf(Math.max(...hs)); return `${i % 12 || 12}${i < 12 ? 'a' : 'p'}`; };
 const DOWS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -161,7 +148,6 @@ const capOf = hb => +hb.cap || 0, fmtN = (hb, n) => hb.unit === 'min' ? dur(n) :
 // One habit on the watchlist, all on one page: the hero (today, the clean clock, pace, the buttons),
 // what it really costs you, a 24-hour clock where every hour is a tap, what sets it off and which good
 // habits crowd it out, and the trend with the latest logs (each a bottom sheet: tag it, delete it).
-const deepChips = hb => `<div class="tabsx dchips" data-key="w-more">${[['hwhen', 'When'], ['htrig', 'Why'], ['ctx', 'Context'], ['heff', 'Costs'], ['hgaps', 'Gaps'], ['hprog', 'Progress'], ['hcal', 'Calendar'], ['hreduce', 'Reduce']].map(([s, l]) => `<button class="chip" ${go(s, s === 'ctx' ? { m: `h:${hb.id}` } : { id: hb.id })}>${l}</button>`).join('')}</div>`;
 function hero(hb, d) {
   const n = countOn(d, hb.id), cap = capOf(hb), over = n > cap, e = lastLog(hb.id), p = pace(hb), st = capStreak(hb), isMin = hb.unit === 'min';
   const clean = !isMin && e ? `<span class="num good-t" data-clean="${e.at}">${cleanTxt(e.at)}</span>` : !isMin ? '<span class="good-t">Nothing logged yet</span>' : e ? `last <span class="num" data-ago="${e.at}"></span>` : '';
@@ -220,7 +206,7 @@ SCREENS.watch = { title: p => { const hb = habit(p.id); return hb ? h(showName(h
     ${whyCard(hb)}
     ${group('', [row({ id: 'hwhen', p: { id: hb.id }, icon: '🔍', title: 'Full deep dive', sub: 'When, why, costs, gaps, progress & calendar' })], 'w-ld')}
     <div class="btns" data-key="w-act"><button class="btn" data-act="hb-taper" data-id="${hb.id}">−1 cap (taper)</button><button class="btn" data-act="hb-edit">Edit</button></div>
-    ${related([['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['studylink', null, '📚', 'Habits vs NEET PG study'], ['gb', null, '⚖️', 'Good vs bad balance']])}`;
+    ${related([['danger', null, '⏰', 'Danger hours'], ['triggers', null, '🎯', 'Triggers'], ['gb', null, '⚖️', 'Good vs bad balance']])}`;
 } };
 ACT['c-shield-id'] = el => openShield(el.dataset.id);
 // Alone or with people, 30 days: sessions each way, the usual group, and the alone trend.
@@ -284,7 +270,7 @@ function studyImpact(cap) {
   const m = X => X.reduce((a, d) => a + (fx(d).study || 0), 0) / X.length;
   if (A.length < 3 || B.length < 3) return card(`<div class="impact"><span>📚</span><div><b>Screen Time vs NEET PG study</b><div style="margin-top:6px">${collecting(Math.min(A.length, B.length), 3, 'days each side')}</div><small>Needs days over and under your limit.</small></div></div>`, 's-imp');
   const a = m(A), b = m(B), diff = b - a;
-  return card(`<div class="impact ${diff >= 15 ? 'bad' : diff <= -15 ? 'good' : ''}"><span>📚</span><div><b>${Math.abs(diff) < 15 ? 'Study holds either way' : diff > 0 ? `${dur(diff)} less study on days over the limit` : `${dur(-diff)} more study on days over the limit`}</b><small>${dur(a)} a day over ${dur(cap)} (${A.length} days) vs ${dur(b)} within it (${B.length} days)</small></div></div>`, 's-imp', 'tap');
+  return card(`<div class="impact ${diff >= 15 ? 'bad' : diff <= -15 ? 'good' : ''}"><span>📚</span><div><b>${Math.abs(diff) < 15 ? 'Study holds either way' : diff > 0 ? `${dur(diff)} less study on days over the limit` : `${dur(-diff)} more study on days over the limit`}</b><small>${dur(a)} a day over ${dur(cap)} (${A.length} days) vs ${dur(b)} within it (${B.length} days)</small></div></div>`, 's-imp');
 }
 SCREENS.screen = { title: () => 'Screen Time', action: () => '<button class="link" data-act="c-screen">Set up</button>', render(p = {}) {
   const d = p.d && p.d <= today() ? p.d : today(), sc = screenMins(d), cap = +S.settings.screenCap || 90, L = days(14), v = L.map(x => screenMins(x).total || null), ss = screenSessions(d).slice().reverse();
@@ -335,7 +321,7 @@ ACT['dg-shield'] = () => {
   hb.hourPlan = { ...(hb.hourPlan || {}), [DG]: tt?.t?.plan || swapChoices()[0] }; touch('lists'); haptic(2); commit(); refreshSheet();
   toast(`Shield on: ${hm(((DG * 60 - 30) + 1440) % 1440)} every day`);
 };
-ACT['dg-swap'] = () => { const hb = dgTop(), hr = DG; closeSheet(); if (hb) setTimeout(() => openHour(hb.id, hr), 350); };
+ACT['dg-swap'] = () => { const hb = dgTop(), hr = DG; if (hb) pushSheet(() => openHour(hb.id, hr), { opener: true, back: 'Danger hour' }); };
 ACT['dg-open'] = el => { closeSheet(); push('watch', { id: el.dataset.id }); };
 
 /* ---------- Triggers: Trigger → Habit → 2-minute swap ---------- */
@@ -352,7 +338,7 @@ SCREENS.triggers = { title: () => 'Triggers', action: () => '<button class="link
     <button class="btn block" data-key="tf-add" data-act="c-trig-edit">＋ Add a trigger</button>
     ${tc.tagged < 3 ? `<div style="margin-top:10px">${collecting(tc.tagged, 3, 'tagged logs')}</div>` : ''}
     ${note('A swap is what you do instead, for two minutes, the moment the trigger shows up. It appears in the Shield and on the hour you set it for.')}
-    ${related([['exp', null, '🧪', 'Experiments', 'Test one plan for 7 days'], ['danger', null, '⏰', 'Danger hours']])}`;
+    ${related([['danger', null, '⏰', 'Danger hours']])}`;
 } };
 let TS = null, TOWN = '';
 function trigSwapView() {
@@ -538,9 +524,11 @@ ACT['hb-minus'] = el => {
   const last = eventsOn(today(), el.dataset.id).pop(); if (!last) return toast('Nothing logged today');
   const hb = habit(el.dataset.id); removeEvent(last.id); haptic(); commit();
   // Say what went, and what's left: the Undo on this toast puts it back.
-  if (hb) { const n = countOn(today(), hb.id); toast(`Removed the ${clock(last.at)} one · ${showName(hb)} · ${hb.unit === 'min' ? dur(n) : qty(n)} today`); }
+  // Its Undo puts the same log back (same time, amount, price and note).
+  const back = () => { const { id, ...rest } = last; addEvent(last.k, last.v, rest); commit(); };
+  if (hb) { const n = countOn(today(), hb.id); toast(`Removed the ${clock(last.at)} one · ${showName(hb)} · ${hb.unit === 'min' ? dur(n) : qty(n)} today`, back); }
+  else toast(`Removed the ${clock(last.at)} one`, back);
 };
-INPUT['c-vol'] = el => { S.settings.noiseVol = +el.value; audio.setVol(+el.value); touch('settings'); clearTimeout(INPUT._vt); INPUT._vt = setTimeout(() => commit(), 500); };
 ACT['c-screen-total'] = el => {
   const dev = +el.dataset.v, m = prompt(`${DEVICES[dev]} Screen Time today, in minutes (Settings → Screen Time)`);
   const v = parseInt(m, 10); if (!(v >= 0 && v < 1440)) return;

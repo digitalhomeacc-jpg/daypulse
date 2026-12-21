@@ -129,13 +129,26 @@ export const currentSheet = () => current ? { render: current, opts: curOpts } :
 // opts.back ('Settings'): opened from another sheet; it gets a ‹ back button to that sheet.
 // The sheets under this one, each with its way back (a step in from a step in goes back one at a time).
 let backTo = [];
-export function sheetBack() { const b = backTo.pop(); if (b) openSheet(b.render, { ...b.opts, restore: true }); else closeSheet(); }
+export function sheetBack() { const b = backTo.pop(); if (b) openSheet(b.render, { ...b.opts, restore: true, scroll: b.scroll || 0 }); else closeSheet(); }
+// A sheet on top of the open one, in the same panel: the backdrop stays, the one underneath keeps its place
+// (scroll included) and popSheet() returns to it exactly as it was. content: HTML, a render function, or,
+// with opts.opener, a function that opens its own sheet (openX(...)), which then opens as the step in.
+let pushLabel = null;
+export function pushSheet(content, opts = {}) {
+  const back = opts.back || 'Back';
+  if (!current) { if (opts.opener) content(); else openSheet(typeof content === 'string' ? () => content : content, { ...opts, back: undefined }); return; }
+  if (opts.opener) { pushLabel = back; try { content(); } finally { pushLabel = null; } return; }
+  openSheet(typeof content === 'string' ? () => content : content, { ...opts, back });
+}
+export const popSheet = () => sheetBack();
 export function openSheet(render, opts = {}) {
   if (!root) build();
+  if (pushLabel && current && !opts.back && !opts.restore) opts = { ...opts, back: pushLabel };
+  pushLabel = null;
   const was = !!current, prev = current;
   if (opts.restore) { /* going back: the sheet as it was, back button and all */ }
   else if (opts.back && current && current.r0 === render) render = current; // the same sheet again: keep its way back
-  else if (opts.back && current && current !== render) { const r0 = render; backTo.push({ render: current, opts: curOpts }); render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
+  else if (opts.back && current && current !== render) { const r0 = render; backTo.push({ render: current, opts: curOpts, scroll: body.scrollTop }); render = () => `<button class="navback sheet-back" data-act="sheet-back">${ICON.back}<span>${opts.back}</span></button>${r0()}`; render.r0 = r0; }
   else if (!opts.back) backTo = [];
   // Another sheet in its place (not a step in that keeps a way back), or a step back out of one: the
   // one it replaces is closed properly.
@@ -144,7 +157,7 @@ export function openSheet(render, opts = {}) {
   panel.className = `sheet ${opts.cls || ''}`;
   morph(body, render());
   if (!was) { body.scrollTop = 0; root.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => { if (current) root.classList.add('shown'); })); document.documentElement.classList.add('locked'); }
-  else body.scrollTop = 0;
+  else body.scrollTop = opts.restore ? (+opts.scroll || 0) : 0;
   document.dispatchEvent(new Event('dp:sheet'));
 }
 export function refreshSheet() { if (current) morph(body, current()); }

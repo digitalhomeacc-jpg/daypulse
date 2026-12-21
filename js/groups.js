@@ -2,7 +2,7 @@
 // Stored per day in day(d).groups = [{ id, name, at: '19:30', restMin: 5, keys: ['pg:...', 't:...'] }].
 // Moving a group or changing its rest timer cascades l:<key> onto every member so Flow and widgets stay in sync.
 import { slot, S, h, today, peekDay, day, stampDay, nowMin, dur, hm, uid } from './core.js';
-import { openSheet, closeSheet, refreshSheet, toast, haptic, ICON, CHECK } from './ui.js';
+import { openSheet, closeSheet, refreshSheet, toast, haptic, ICON, CHECK, pushSheet } from './ui.js';
 import { ACT, CHANGE, INPUT, commit, app } from './act.js';
 import { tasksOn, taskBy, isDone, taskIcon, autoOf, timerOf, usualOf, guessMin } from './tasks.js';
 import { pgToday, pgDay, pgFlow } from './pg27.js';
@@ -53,18 +53,30 @@ export function resolveGroup(d, g) {
 export function syncGroupTimes(d, g) {
   const r = day(d); r.c ||= {};
   const res = resolveGroup(d, g);
+  // The first time an item is set by its set, what it had is kept (g.orig), so Ungroup can put it back.
+  g.orig ||= {};
   for (const it of res.items) {
     const hmStr = toHM(it.start);
+    const tk = it.key.startsWith('t:') ? (r.tasks || []).find(x => `t:${x.id}` === it.key) : null;
+    if (!(it.key in g.orig)) g.orig[it.key] = { l: r.c[`l:${it.key}`] ?? null, at: tk ? (tk.at ?? null) : null };
     r.c[`l:${it.key}`] = hmStr;
-    delete r.c[`ib:${it.key}`];
-    delete r.c[`x:${it.key}`];
-    if (it.key.startsWith('t:')) {
-      const tk = (r.tasks || []).find(x => `t:${x.id}` === it.key);
-      if (tk) { tk.at = hmStr; delete tk.when; }
-    }
+    // Only its time changes: "first thing" (when: 'wake'), skipped (x:) and Inbox (ib:) are left as they are.
+    if (tk) tk.at = hmStr;
   }
   stampDay(d);
   return res;
+}
+// Put back the times the items had before they went into set g (all of them, or only `keys`).
+export function restoreGroupTimes(d, g, keys = null) {
+  const r = day(d); r.c ||= {};
+  for (const [k, o] of Object.entries(g.orig || {})) {
+    if (keys && !keys.includes(k)) continue;
+    if (o.l == null) delete r.c[`l:${k}`]; else r.c[`l:${k}`] = o.l;
+    const tk = k.startsWith('t:') ? (r.tasks || []).find(x => `t:${x.id}` === k) : null;
+    if (tk) { if (o.at == null) delete tk.at; else tk.at = o.at; }
+    if (g.orig) delete g.orig[k];
+  }
+  stampDay(d);
 }
 
 // Compute a clean new start minute when tapping ↑ Earlier or ↓ Later relative to adjacent blocks in Flow.
@@ -296,7 +308,7 @@ ACT['grp-item-tap'] = el => {
   if (key.startsWith('pg:') && ACT['fl-pg-open']) { ACT['fl-pg-open']({ dataset: { d, k: key } }); return; }
   import('./menu.js').then(m => m.openMenu(d, key));
 };
-ACT['grp-add-for'] = el => { const d = el.dataset.d || today(), k = el.dataset.k; closeSheet(); setTimeout(() => openAddToGroup(d, k), 220); };
+ACT['grp-add-for'] = el => { const d = el.dataset.d || today(), k = el.dataset.k; pushSheet(() => openAddToGroup(d, k), { opener: true, back: 'Back' }); };
 ACT['grp-play'] = el => {
   const d = el.dataset.d || today(), g = groupsOf(d).find(x => x.id === el.dataset.id);
   if (!g) return;
@@ -347,13 +359,6 @@ ACT['grp-nudge'] = el => {
   const res = resolveGroup(d, g), to = toHM(res.at + +el.dataset.v);
   editGroup(x => { x.at = to; }, x => `📦 ${x.name} · ${hm(toMin(x.at))}`);
 };
-ACT['grp-shift'] = el => {
-  if (!E) return;
-  const { d, id } = E, g = (peekDay(d)?.groups || []).find(x => x.id === id); if (!g) return;
-  const res = resolveGroup(d, g);
-  const toM = shiftTimeRelative(d, g.keys, +el.dataset.v, res.at, res.totalLen);
-  editGroup(x => { x.at = toHM(toM); }, x => `📦 ${x.name} · ${hm(toM % 1440)}`);
-};
 ACT['grp-erest'] = el => editGroup(g => { g.restMin = +el.dataset.v; });
 ACT['grp-move'] = el => {
   const i = +el.dataset.i, dv = +el.dataset.v;
@@ -377,6 +382,7 @@ ACT['grp-ungroup'] = () => {
   const { d, id } = E, r = day(d), g = (r.groups || []).find(x => x.id === id); if (!g) return;
   const copy = JSON.parse(JSON.stringify(g));
   r.groups = (r.groups || []).filter(x => x.id !== id);
+  restoreGroupTimes(d, g);
   stampDay(d); closeSheet(); haptic(); commit();
   toast(`Ungrouped · ${copy.name}`, () => { const R = day(d); R.groups = [...(R.groups || []), copy]; syncGroupTimes(d, copy); commit(); });
 };
@@ -397,7 +403,7 @@ ACT['grp-inbox'] = () => {
 export function toggleInGroup(d, gid, key) {
   const r = day(d), g = (r.groups || []).find(x => x.id === gid); if (!g) return null;
   const had = g.keys.includes(key);
-  if (had) g.keys = g.keys.filter(k => k !== key); else g.keys.push(key);
+  if (had) { g.keys = g.keys.filter(k => k !== key); restoreGroupTimes(d, g, [key]); } else g.keys.push(key);
   if (!g.keys.length) r.groups = r.groups.filter(x => x.id !== gid); else syncGroupTimes(d, g);
   stampDay(d); return !had;
 }
@@ -411,6 +417,5 @@ ACT['grp-put'] = el => {
 ACT['grp-new-with'] = () => {
   if (!A) return;
   const { d, key } = A;
-  closeSheet();
-  setTimeout(() => openGroupCreate(d, key), 220);
+  pushSheet(() => openGroupCreate(d, key), { opener: true, back: 'Groups' });
 };

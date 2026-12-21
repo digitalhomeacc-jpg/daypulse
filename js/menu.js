@@ -160,7 +160,6 @@ ACT['tm-tick'] = () => then(({ d, key, t }) => {
   else ACT['tk-tick']?.(fake({ k: key, d }));
 }, 'Done');
 ACT['tm-later'] = () => then(({ key }) => openLater(key));
-ACT['tm-tmr'] = () => then(({ key }) => laterTo(key, 'tmr'), 'Moved to tomorrow');
 ACT['tm-skip'] = () => {
   const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d), k = `x:${key}`, was = !!r.c[k];
   if (was) delete r.c[k]; else r.c[k] = 1; stampDay(d); haptic(); commit(); closeSheet();
@@ -174,17 +173,6 @@ export function hidePg(pk, it, then) {
 }
 ACT['tm-pgmute'] = () => { const c = cur(); if (!c?.t || c.t.kind !== 'pg') return; const pk = c.t.pg?.k || c.t.it?.pg; closeSheet(); hidePg(pk, { t: c.t.name }); };
 ACT['pg-unmute'] = el => { unmutePg(el.dataset.k); haptic(); commit(); refreshSheet(); toast('Back on your lists'); };
-ACT['tm-inbox'] = () => {
-  const c = cur(); if (!c?.t) return; const { d, key, t } = c, r = day(d);
-  const snap = JSON.parse(JSON.stringify(r));
-  r.c[`ib:${key}`] = 1;
-  delete r.c[`l:${key}`];
-  delete r.c[`x:${key}`];
-  if (t.kind === 'plan') { const it = (r.tasks || []).find(x => x.id === t.it.id); if (it) { delete it.at; delete it.when; } }
-  if (Array.isArray(r.groups)) r.groups = r.groups.map(g => ({ ...g, keys: (g.keys || []).filter(k => k !== key) })).filter(g => g.keys.length);
-  stampDay(d); closeSheet(); haptic(); commit();
-  toast(`Moved to Inbox · ${t.name}`, () => { S.days[d] = snap; stampDay(d); commit(); });
-};
 function setEst(v) {
   const c = cur(); if (!c?.t) return; const hd = holder(c.d, c.t); if (!hd) return;
   if (v) hd.est = v; else delete hd.est;
@@ -216,8 +204,6 @@ ACT['tm-edit'] = () => then(({ d, t }) => {
 const planIt = () => { const c = cur(); return c?.t?.kind === 'plan' ? { ...c, it: (peekDay(c.d)?.tasks || []).find(x => x.id === c.t.it.id) } : null; };
 ACT['tm-star'] = () => { const c = cur(); if (!c?.t) return; const it = c.t.kind === 'plan' ? planIt()?.it : (S.lists.repeats || []).find(x => x.id === c.t.it.id); if (!it) return; if (it.star) delete it.star; else it.star = 1; if (c.t.kind === 'plan') stampDay(c.d); else touch('lists'); haptic(2); commit(); refreshSheet(); toast(it.star ? `⭐ ${c.t.name} · to the top` : `${c.t.name} · back in its place`); };
 ACT['tm-dup'] = () => then(({ d, t }) => { const n = addTask(d, t.name, t.est, t.it.m, { ...t.it, sub: (t.it.sub || []).map(x => ({ id: uid(), n: x.n })) }); if (t.it.alarm != null) n.alarm = t.it.alarm; haptic(2); commit(); toast(`Duplicated · ${n.name}`, () => { day(d).tasks = day(d).tasks.filter(x => x !== n); stampDay(d); commit(); }); }, 'Duplicated');
-ACT['tm-addnote'] = () => { if (!M) return; M.note = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-note"]')?.focus(), 80); };
-ACT['tm-addsub'] = () => { if (!M) return; M.sub = 1; refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 80); };
 CHANGE['tm-note'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (v) c.it.note = v.slice(0, 600); else delete c.it.note; stampDay(c.d); commit(); };
 CHANGE['tm-subadd'] = el => { const c = planIt(); if (!c?.it) return; const v = el.value.trim(); if (!v) return; el.value = ''; c.it.sub = [...(c.it.sub || []), { id: uid(), n: v.slice(0, 80) }]; stampDay(c.d); haptic(); commit(); refreshSheet(); setTimeout(() => document.querySelector('.sheet [data-ch="tm-subadd"]')?.focus(), 60); };
 ACT['tm-sub'] = el => {
@@ -229,7 +215,6 @@ ACT['tm-subdel'] = el => { const c = planIt(); if (!c?.it?.sub) return; c.it.sub
 CHANGE['tm-move'] = el => { const c = planIt(); const to = el.value; if (!c?.it || !to || to === c.d) return; const from = c.d; closeSheet(); moveTask(from, c.it.id, to < today() ? today() : to); haptic(2); commit(); toast(`Moved to ${to === addDays(today(), 1) ? 'tomorrow' : fmtDay(to)} · ${c.t.name}`, () => { moveTask(to, c.it.id, from); commit(); }); };
 ACT['tm-today'] = () => { const c = planIt(); if (!c?.it) return; closeSheet(); moveTask(c.d, c.it.id, today()); haptic(2); commit(); toast(`On today · ${c.t.name}`); };
 ACT['tm-focus'] = () => then(({ key }) => openFocus(key), 'Focus');
-ACT['tm-two'] = () => then(({ key }) => openFocus(key, true), '2-minute start');
 ACT['tm-hist'] = () => then(({ t }) => push('task', { id: histId(t) }));
 ACT['tm-streak'] = () => then(({ t }) => push('fitem', { id: t.it.id }));
 ACT['tm-drop'] = () => then(({ d, t }) => ACT['tk-drop']?.(fake({ d, id: t.it.id })), 'Dropped');

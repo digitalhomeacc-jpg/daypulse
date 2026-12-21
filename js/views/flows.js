@@ -2,7 +2,7 @@
 // Hard Moment SOS, Shutdown, and the 4-digit PIN for the vault.
 import { S, screenOn, P, savePriv, h, today, addDays, day, peekDay, stampDay, active, addEvent, removeEvent, habit, showName, vault, touch, clock, hm, dur, running, stopMoment, typicalCost, rupee, dayStart, eventsOn, thisDev, typedScreen, screenMins, DEVICES, iso } from '../core.js';
 import { applyQuick } from '../quick.js';
-import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph } from '../ui.js';
+import { openSheet, closeSheet, refreshSheet, haptic, toast, ICON, morph, pushSheet } from '../ui.js';
 import { ACT, INPUT, app, commit } from '../act.js';
 import * as audio from '../audio.js';
 import { askTrigger } from './tag.js';
@@ -304,7 +304,7 @@ ACT['sd-go'] = el => {
   commit(); haptic(2); closeSheet(); toast(msg ? `${msg} Good night.` : 'Good night.');
 };
 ACT['sd-rule'] = () => { const L = rulesOn(tomorrowOf()).filter(r => !r.virt); openRule(L.length === 1 ? L[0].id : null, { back: 'Shutdown' }); };
-ACT['sd-debrief'] = () => { closeSheet(); setTimeout(openDebrief, 380); };
+ACT['sd-debrief'] = () => pushSheet(openDebrief, { opener: true, back: 'Shutdown' });
 
 /* ---------- PIN ---------- */
 async function hashPin(pin) {

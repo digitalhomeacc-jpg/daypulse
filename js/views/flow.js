@@ -12,7 +12,7 @@ import { blocksOf } from './blocks.js';
 import { pgDay, dutyAttend, internBalance, pgUrl, pgFlow, pgToday, pgLive, sleepHours } from '../pg27.js';
 import { chainFrom, playing, markStart, startRun, routineOwns, routineProgress } from '../player.js';
 import { topBar, setVibe, dayCount } from './today.js';
-import { dayMore, dayName } from './day.js';
+import { dayName } from './day.js';
 import { callOf, kitOf, rotOn } from './duty.js';
 import { openBlockEdit } from './map.js';
 import { hidePg } from '../menu.js';
@@ -82,7 +82,6 @@ document.addEventListener('touchend', e => {
   const s = touchScale; touchDist0 = 0; touchScale = 1;
   if (!pinching) stepZoom(s);
 }, { passive: true });
-ACT['fl-zoom'] = el => { S.ui.flZoom = Math.max(0, Math.min(3, zoomI() + +el.dataset.v)); haptic(); commit(); };
 const colorOf = t => timerOf(t.it)?.color || 'var(--accent)';
 // "2h late", "1h 20m late", "25m late".
 const lateW = m => { m = Math.round(m); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`; };
@@ -359,6 +358,7 @@ function renderFlowBody(d) {
       const bedTag = bedAutoExt ? ' · auto (last block)' : bedI.override ? ' · custom' : '';
       out.push(`<button type="button" class="fl-end fl-bed-btn" data-key="fl-end" data-act="fl-bed" data-d="${d}" data-last="${flowLastEnd ?? ''}"><span class="fl-tm num">${hm(bedM % 1440)}</span><i>${ii('moon')}</i><span class="fl-bed-lbl">🌙 Lights out · <b class="num">${hm(bedM % 1440)}</b><small class="faint">${bedTag}</small></span></button>`);
     }
+    setTimeout(bindFlowDrag, 0);
     if ((jump || !document.querySelector('#view .fl-list')) && isT) setTimeout(() => document.querySelector('#view .fl-cur, #view .fl-now')?.scrollIntoView({ block: 'center', behavior: 'instant' }), 90);
     jump = false;
     const nav = (x, lab) => `<button class="btn sm" data-act="fl-day" data-d="${x}">${lab}</button>`;
@@ -427,10 +427,6 @@ ACT['fl-inbox'] = el => {
   const n = d < today() ? 0 : inboxOf(d).length;
   const cur = S.ui.flInbox === undefined ? n > 0 : !!S.ui.flInbox;
   S.ui.flInbox = !cur; haptic(); app.render();
-};
-ACT['fl-inbox-add'] = el => {
-  const d = el.dataset.d || today();
-  import('../tasks.js').then(m => m.openAdd(d, { keep: 1, d, when: '' }));
 };
 // Floor habits hung off an anchor (after the morning routine, off duty, dinner): waiting, due now, done.
 function ancLine(d) {
@@ -927,31 +923,47 @@ function endDrag(cancel = false) {
   toast(`${cur.name} → ${hm(cur.curAt % 1440)}`, undo);
 }
 let armX = 0, armY = 0;
-document.addEventListener('touchstart', e => {
-  if (e.touches.length !== 1) { endDrag(true); return; }
-  const t = e.touches[0], handle = e.target?.closest?.('.fl-drag'), row = e.target?.closest?.('[data-drag-k]');
-  if (!row) return;
-  armX = t.clientX; armY = t.clientY;
-  if (handle) {
-    e.preventDefault();
-    startDrag(row, armX, armY);
-  } else {
-    clearTimeout(drTimer);
-    drTimer = setTimeout(() => startDrag(row, armX, armY), 250);
-  }
-}, { passive: false });
-document.addEventListener('touchmove', e => {
-  if (e.touches.length !== 1) { endDrag(true); return; }
-  const t = e.touches[0];
+// Touch drag is scoped to the Flow list itself (bound once per list element after each render), never the
+// whole document. touchstart is passive, so scrolling is never held up; the only non-passive listener is
+// touchmove, and it is attached only while a drag is armed (drag handle touched, or a long-press pending)
+// and removed again on touchend/cancel. A long-press is cancelled the moment the finger moves vertically.
+const BOUND = new WeakSet();
+const onDragMove = e => {
+  if (e.touches.length !== 1) { endDrag(true); disarm(); return; }
+  const t = e.touches[0], dx = Math.abs(t.clientX - armX), dy = Math.abs(t.clientY - armY);
   if (DR) {
     e.preventDefault();
     moveDrag(t.clientY);
-  } else if (drTimer && (Math.abs(t.clientY - armY) > 8 || Math.abs(t.clientX - armX) > 8)) {
-    clearTimeout(drTimer); drTimer = null;
+  } else if (drTimer && (dy > 3 || dx > 10)) {
+    clearTimeout(drTimer); drTimer = null; disarm(); // vertical scroll (or a sideways swipe) wins
+  } else if (armHandle && dy > 10) {
+    e.preventDefault();
+    const row = armHandle; armHandle = null; startDrag(row, armX, armY); moveDrag(t.clientY);
   }
-}, { passive: false });
-document.addEventListener('touchend', () => endDrag(false), { passive: true });
-document.addEventListener('touchcancel', () => endDrag(true), { passive: true });
+};
+let armedEl = null, armHandle = null;
+function arm(el) { if (armedEl === el) return; disarm(); armedEl = el; el.addEventListener('touchmove', onDragMove, { passive: false }); }
+function disarm() { if (armedEl) armedEl.removeEventListener('touchmove', onDragMove, { passive: false }); armedEl = null; armHandle = null; }
+function bindFlowDrag() {
+  const listEl = document.querySelector('#view .fl-list');
+  if (!listEl || BOUND.has(listEl)) return;
+  BOUND.add(listEl);
+  listEl.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { endDrag(true); disarm(); return; }
+    const t = e.touches[0], handle = e.target?.closest?.('.fl-drag'), row = e.target?.closest?.('[data-drag-k]');
+    if (!row) return;
+    armX = t.clientX; armY = t.clientY;
+    arm(listEl);
+    if (handle) {
+      armHandle = row; // the drag engages on the first >10px vertical move of the handle
+    } else {
+      clearTimeout(drTimer);
+      drTimer = setTimeout(() => { drTimer = null; startDrag(row, armX, armY); }, 250);
+    }
+  }, { passive: true });
+  listEl.addEventListener('touchend', () => { endDrag(false); disarm(); }, { passive: true });
+  listEl.addEventListener('touchcancel', () => { endDrag(true); disarm(); }, { passive: true });
+}
 // Mouse support for desktop / iPad trackpad drag on the handle.
 document.addEventListener('mousedown', e => {
   const handle = e.target?.closest?.('.fl-drag'), row = handle?.closest?.('[data-drag-k]');

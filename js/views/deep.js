@@ -132,7 +132,7 @@ SCREENS.htrig = {
       ${tc.list.length ? `${sec('Then and now', 'htn', 'last 14 days vs the 14 before')}${card(`<div class="kv small">${tc.list.slice(0, 6).map(x => { const a = then[x.t.id] || 0, b = now[x.t.id] || 0; return `<span class="muted">${h(x.t.icon)} ${h(x.t.name)}</span><span class="num ${b < a ? 'good-t' : b > a ? 'bad-t' : ''}">${a} → ${b}</span>`; }).join('')}</div>`, 'ht-tn')}` : ''}
       ${dg.list.length ? group('What you were doing', [...dg.list.map(x => row({ id: x.c.id === 'inbed' ? null : 'moment', p: { id: x.c.id }, key: `hdg-${x.c.id}`, icon: h(x.c.icon || '•'), title: `During ${h(showName(x.c))}`, value: x.n, chev: x.c.id !== 'inbed' })), dg.none ? row({ key: 'hdg-none', icon: '◌', title: 'Nothing on the map', sub: 'Unmapped time: the gaps in a day are where most of these live', value: dg.none, chev: false }) : ''], 'ht-dg') : ''}
       ${hb.share ? shareCard(hb) : ''}
-      ${related([['triggers', null, '🎯', 'All triggers'], ['exp', null, '🧪', 'Test a plan for 7 days']])}`;
+      ${related([['triggers', null, '🎯', 'All triggers']])}`;
   },
 };
 
@@ -156,7 +156,7 @@ SCREENS.ctx = {
       ${flat.length ? group('No clear difference', flat.map(r), 'cx-flat') : ''}
       ${D.wait.length ? group('Not enough days yet', D.wait.map(s => row({ id: 'factor', p: { m: M.id, f: s.F.id }, key: `cxw-${s.F.id}`, icon: s.F.i, title: `${h(s.F.n)}${toneTag(s.F)}`, sub: driverLine(M, s) })), 'cx-wait') : ''}
       ${note('From your last 60 finished days. Days in between (a 6½-hour night, say) count on neither side, so each comparison stays clean. A gap here is a lead, not proof: test it with a 7-day experiment.')}
-      ${related([M.hb ? ['heff', { id: M.hb.id }, '📉', 'What it costs you'] : null, M.id !== 'score' ? ['ctx', { m: 'score' }, '⭐', 'What makes a good day'] : ['sa-best', null, '🏆', 'Best days vs worst days'], ['gb', null, '⚖️', 'Good and bad habits', 'Choose which timers are time sinks'], ['exp', null, '🧪', 'Experiments']])}`;
+      ${related([M.hb ? ['heff', { id: M.hb.id }, '📉', 'What it costs you'] : null, M.id !== 'score' ? ['ctx', { m: 'score' }, '⭐', 'What makes a good day'] : ['sa-best', null, '🏆', 'Best days vs worst days'], ['gb', null, '⚖️', 'Good and bad habits', 'Choose which timers are time sinks']])}`;
   },
 };
 SCREENS.factor = {
@@ -195,7 +195,7 @@ SCREENS.heff = {
       ${m30 || all ? `${sec('Money')}${card(`<div class="kv small"><span class="muted">Last 30 days</span><span class="num">${rupee(m30)}</span><span class="muted">At that rate, a year</span><span class="num">${rupee(m30 * 365 / 30)}</span><span class="muted">Since you started</span><span class="num">${rupee(all)}</span></div>${hb.share ? '<p class="hint" style="margin:10px 0 0">Shared ones count your share of the price.</p>' : ''}`, 'ef-m')}` : ''}
       ${sc ? say(`📚 Study: ${dur(sc.a)} ${sc.next ? 'the next day' : 'that day'} after ${sc.mode === 'any' ? 'days with it' : 'over-cap days'}, vs ${dur(sc.b)} otherwise.`) : ''}
       ${note('Only what your own days show. A row stays in "not enough days" until each side has 3.')}
-      ${related([['studylink', null, '📚', 'Habits vs NEET PG study'], ['money', null, '₹', 'Money and time'], ['hreduce', { id: hb.id }, '🛠️', 'Reduce it']])}`;
+      ${related([['money', null, '₹', 'Money and time'], ['hreduce', { id: hb.id }, '🛠️', 'Reduce it']])}`;
   },
 };
 
@@ -237,7 +237,7 @@ SCREENS.hprog = {
       ${say(verdict)}
       ${sec('12 weeks', 'hp12', 'a day on average')}${card(bars(per, { goal: cap || null, over: true, color: hb.color, label: i => `Week of ${fmtDay(W[i].mon)}`, tip: v => `${fmtA(hb, v)} a day` }), 'hp-b')}
       ${card(`<div class="kv small"><span class="muted">Days at zero, 30 days</span><span class="num">${zero}</span><span class="muted">Best week</span><span class="num">${best ? `${fmtA(hb, best.per)} a day · ${fmtDay(best.mon)}` : '–'}</span>${pc != null ? `<span class="muted">Taper, this week</span><span class="num">cap ${fmtH(hb, pc)} · week ${planWeek(hb) + 1} of ${hb.plan.caps.length}</span>` : ''}</div>`, 'hp-k')}
-      ${related([['hreduce', { id: hb.id }, '🛠️', 'Reduce it'], ['caps', null, '🎯', 'Under cap, all habits']])}`;
+      ${related([['hreduce', { id: hb.id }, '🛠️', 'Reduce it']])}`;
   },
 };
 
@@ -280,7 +280,7 @@ SCREENS.hreduce = {
       ${sec('Your rules', 'rdr', 'if-then, for this habit')}${card(`${rules.length ? `<div class="rules">${rules.map(r => `<div class="hstack" data-key="rl-${h(r.id)}" style="padding:6px 0"><span class="grow small">${h(r.t)}</span><button class="minus sm" data-act="dp-rule-del" data-id="${h(hb.id)}" data-r="${h(r.id)}" aria-label="Remove">${ICON.x}</button></div>`).join('')}</div>` : '<p class="hint" style="margin:0 0 6px">One line each: "When I finish dinner, I walk for 10 minutes first."</p>'}<button class="btn sm" style="margin-top:8px" data-act="dp-rule" data-id="${h(hb.id)}">+ Add a rule</button>`, 'rd-r')}
       ${!x && (triggerCounts([hb.id], 30).list[0]) ? `<button class="btn block" data-key="rd-x" data-act="dp-exp" data-id="${h(hb.id)}" data-t="${h(triggerCounts([hb.id], 30).list[0].t.id)}">🧪 Test the plan for ${h(triggerCounts([hb.id], 30).list[0].t.name.toLowerCase())} for 7 days</button>` : ''}
       ${note('Three changes, not thirty: a cap that comes down each week, a plan for the hour it hits, and a rule for what sets it off.')}
-      ${related([['hprog', { id: hb.id }, '📈', 'Progress'], ['htrig', { id: hb.id }, '🎯', 'What sets it off'], ['exp', null, '🧪', 'Experiments']])}`;
+      ${related([['hprog', { id: hb.id }, '📈', 'Progress'], ['htrig', { id: hb.id }, '🎯', 'What sets it off']])}`;
   },
 };
 ACT['dp-plan'] = el => { const hb = habit(el.dataset.id); if (!hb) return; const T = taperPlan(hb); hb.plan = { mon: mondayOf(today()), caps: T.caps }; hb.cap = T.caps[0]; touch('lists'); haptic(2); commit(); toast(`Taper on. Cap ${fmtH(hb, hb.cap)} this week.`); };

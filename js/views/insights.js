@@ -69,39 +69,6 @@ export function insights() {
     text: D.length >= 14 && rates[worst] > 0 ? `<b>${WDAYS[worst]}</b> average ${f1(rates[worst])} slips. Pre-plan that evening: gym, the gang, or the guitar.` : 'Two weeks of tracked days show which weekday is hardest.' });
   return out;
 }
-function calibCard(c) {
-  if (c.done) return '';
-  const slips = S.events.filter(e => habit(e.k) && habit(e.k).unit !== 'min').length, tagged = S.events.filter(e => e.tr).length;
-  const row = (ok, t, s2) => `<div class="hstack small" style="padding:5px 0"><span style="width:22px">${ok ? '✅' : '⏳'}</span><span class="grow"><b>${t}</b> <span class="muted">${s2}</span></span></div>`;
-  return `<div class="card glow" data-key="calib"><h2>Week 1 · calibration <span class="end num">${c.days.length} of 7 days done</span></h2>
-    ${bar(c.days.length / 7)}
-    <p class="hint">Every number on this screen comes from your own logs. Nothing is estimated, so some cards wait for data:</p>
-    ${row(c.done, 'Your baseline', '7 tracked days. Then "reclaimed" counts against your own average.')}
-    ${row(windows().length > 0, 'Danger hours', `5+ logs in 3 weeks (${slips} so far).`)}
-    ${row(!!suggestExp() || !!S.exp, 'First experiment', `4+ tagged logs with the same trigger (${tagged} tagged so far).`)}
-    ${row(false, 'Patterns', 'about 3 days on each side of a comparison.')}</div>`;
-}
-function expCard() {
-  const x = expStatus();
-  if (x) {
-    const b = x.before, d = x.during, per = (r, k) => r.days ? (r[k] / r.days) : null;
-    const pb = per(b, 'total'), pd = per(d, 'total'), f1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toString();
-    return `<div class="card glow" data-key="exp"><h2>🧪 Experiment · day ${Math.min(7, x.day)} of 7</h2>
-      <div style="font-weight:650;font-size:16px;line-height:1.4">When it's "${h(x.t?.name?.toLowerCase() || '')}": ${h(S.exp.plan)}</div>
-      <div class="kv small" style="margin-top:12px"><span class="muted">${h(showName(x.hb))} per day, 7 days before</span><span class="num">${f1(pb)}${b.days ? ` (${b.days} days)` : ' (no data)'}</span>
-        <span class="muted">Per day since</span><span class="num">${f1(pd)}${d.days ? ` (${d.days} days)` : ''}</span>
-        <span class="muted">Logs tagged "${h(x.t?.name?.toLowerCase() || '')}"</span><span class="num">${b.trig} before · ${d.trig} since</span>
-        <span class="muted">Tagging rate</span><span class="num">${b.logs ? Math.round(b.tagged / b.logs * 100) : 0}% · ${d.logs ? Math.round(d.tagged / d.logs * 100) : 0}%</span></div>
-      ${x.done ? `<p class="hint"><b>7 days done.</b> ${pb != null && pd != null ? (pd < pb ? `Down ${Math.round((1 - pd / pb) * 100)}% per day. Worth keeping.` : pd > pb ? 'Not lower. Try a different plan for this trigger.' : 'No change.') : 'Not enough tracked days to compare.'}</p>
-        <div class="btns"><button class="btn primary" data-act="i-exp-end" data-v="1">Keep it as a rule</button><button class="btn" data-act="i-exp-end" data-v="0">Drop it</button></div>`
-        : `<p class="hint">Do the plan every time the trigger hits, and tag your logs so the result can be measured.</p><button class="link small" data-act="i-exp-end" data-v="0">Stop the experiment</button>`}</div>`;
-  }
-  const sx = suggestExp(), past = (S.exps || []).slice(-3).reverse();
-  return `<div class="card" data-key="exp"><h2>🧪 Experiments</h2>
-    ${sx ? `<p style="margin:0 0 8px;font-weight:600">${sx.n} of your ${h(showName(sx.hb))} logs in 2 weeks came "${h(sx.t.name.toLowerCase())}".</p><p class="hint" style="margin-top:0">For 7 days, every time: <b>${h(sx.t.plan.replace(/[.\s]+$/, ''))}</b>. DayPulse compares the week before with the week of.</p><div class="btns"><button class="btn primary" data-act="i-exp-start" data-h="${h(sx.hb.id)}" data-t="${h(sx.t.id)}">Start the 7 days</button><button class="btn" data-act="i-trig-edit">Edit the plan</button></div>`
-      : `<p class="hint" style="margin:0">One change at a time, measured. The first one appears once 4 tagged logs share a trigger (tag them after each log).</p>`}
-    ${past.length ? `<div class="divider"></div>${past.map(p => { const hb = habit(p.hb), a = p.before?.days ? p.before.total / p.before.days : null, b = p.during?.days ? p.during.total / p.during.days : null; return `<div class="small" style="padding:4px 0">${p.keep ? '✅' : '✖️'} ${h(p.plan)} <span class="muted">· ${h(showName(hb))} ${a == null ? '—' : a.toFixed(1)} → ${b == null ? '—' : b.toFixed(1)}/day</span></div>`; }).join('')}` : ''}</div>`;
-}
 // Does each habit cost you study? Next-day study (same day for drift), days with vs without.
 // The week review: due on Sunday evening and Monday; any other day it shows the week so far.
 function insightsDriversCard(t) {
