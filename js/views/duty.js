@@ -8,7 +8,7 @@
 //   in each.
 // Duty itself (the plan and your answers) lives in PG27; this reads it and never writes to it.
 import { S, h, today, addDays, fmtDay, parseD, plural, dur, hm, uid, touch, day, peekDay, stampDay, startMoment, running } from '../core.js';
-import { haptic, toast, openSheet, closeSheet, refreshSheet } from '../ui.js';
+import { haptic, toast, openSheet, closeSheet, refreshSheet, askConfirm } from '../ui.js';
 import { SECTIONS, push } from '../nav.js';
 import { ACT, INPUT, CHANGE, commit } from '../act.js';
 import { card, sec, note, group, row, stats, go } from './kit.js';
@@ -207,8 +207,8 @@ ACT['rot-save'] = () => {
   S.lists.rot = [...(S.lists.rot || []).filter(x => x.id !== R.id), o]; touch('lists'); closeSheet(); haptic(2); commit();
   toast(`${o.i} ${o.n}: ${fmtDay(o.a)} – ${fmtDay(o.b)}${clash ? ` · overlaps ${clash.n}` : ''}`);
 };
-ACT['rot-del'] = el => {
-  const x = S.lists.rot?.find(r => r.id === el.dataset.id); if (!x || !confirm(`Delete ${x.n}?`)) return;
+ACT['rot-del'] = async el => {
+  const x = S.lists.rot?.find(r => r.id === el.dataset.id); if (!x || !(await askConfirm({ title: `Delete ${x.n}?`, confirmLabel: 'Delete', danger: true }))) return;
   S.lists.rot = S.lists.rot.filter(r => r !== x); touch('lists'); closeSheet(); commit(); toast(`Deleted ${x.n}`);
 };
 SECTIONS.rot = {

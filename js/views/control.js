@@ -5,7 +5,7 @@
 // The Clean Clock: time since the last one, ticking ("14h 22m clean"). Under 10 minutes it says "last
 // 3 min ago" instead, so a second tap of the same one is never a guess. Not for a locked vault.
 import { S, screenOn, P, h, pad, iso, plural, parseD, today, addDays, fmtDay, dur, clock, hm, rupee, active, habit, showName, countOn, sumOn, capStreak, lastSlip, addEvent, removeEvent, eventsOn, vault, touch, dayOf, minOfDay, screenMins, screenModel, screenSessions, DEVICES, pricesOf, spentOn, typicalCost, costOf, paidOf, withOf, qty, shareTxt, tracked, lastLog, chk, floorDone, floorStats, floorOn, builtOn, repsPct, moment, kindOf, allowOf, ownCap, floorPct, modeOf, DOW, peekDay } from '../core.js';
-import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet, pushSheet, CHECK } from '../ui.js';
+import { bar, seg, ICON, ii, haptic, toast, openSheet, closeSheet, refreshSheet, pushSheet, CHECK, askInput } from '../ui.js';
 import { SECTIONS, push, SCREENS } from '../nav.js';
 import { dd } from '../dd.js';
 import { playSfx } from '../sfx.js';
@@ -531,8 +531,8 @@ ACT['hb-minus'] = el => {
   if (hb) { const n = countOn(today(), hb.id); toast(`Removed the ${clock(last.at)} one · ${showName(hb)} · ${hb.unit === 'min' ? dur(n) : qty(n)} today`, back); }
   else toast(`Removed the ${clock(last.at)} one`, back);
 };
-ACT['c-screen-total'] = el => {
-  const dev = +el.dataset.v, m = prompt(`${DEVICES[dev]} Screen Time today, in minutes (Settings → Screen Time)`);
+ACT['c-screen-total'] = async el => {
+  const dev = +el.dataset.v, m = (await askInput({ title: `${DEVICES[dev]} Screen Time today, in minutes (Settings → Screen Time)` }));
   const v = parseInt(m, 10); if (!(v >= 0 && v < 1440)) return;
   for (const e of eventsOn(today(), 'screen_total').filter(e => (+e.dev || 1) === dev)) removeEvent(e.id);
   addEvent('screen_total', v, { dev }); commit(); toast(`${DEVICES[dev]} ${dur(v)} saved`);
@@ -692,9 +692,9 @@ function timingCard(f) {
   return `${sec('Timing', 'hs-tmg', T.n ? `${T.n} ticks, 60 days` : '')}${card(when, 'hs-when')}
     ${sec('How long it takes', 'hs-len', plan ? `plan ${dur(plan)}` : '30 days')}${card(`${len}<button class="link small" style="margin-top:8px" data-act="fl-plan" data-id="${h(f.id)}">${plan ? 'Change the plan' : 'Set a planned length'}</button>`, 'hs-lenc')}`;
 }
-ACT['fl-plan'] = el => {
+ACT['fl-plan'] = async el => {
   const f = item(el.dataset.id); if (!f) return;
-  const v = prompt('Planned length in minutes (empty to remove).', f.mins || ''); if (v == null) return;
+  const v = (await askInput({ title: 'Planned length in minutes (empty to remove).', value: f.mins || '' })); if (v == null) return;
   const n = Math.round(+v); if (n > 0 && n <= 240) f.mins = n; else delete f.mins; touch('lists'); haptic(); commit();
 };
 // Never miss twice: whatever was missed yesterday and isn't done yet today.
@@ -704,9 +704,9 @@ export function bounceCard(d = today(), key = 'f-bb') {
     <div class="chips flat">${L.map(f => `<button class="chip big" data-act="hs-tick" data-id="${h(f.id)}">✓ ${h(f.icon || '•')} ${h(smallOf(f, d) || f.name)}</button>`).join('')}</div>`, key, 'bb');
 }
 // The Low-Battery version and the anchor, set from the item's screen.
-ACT['fl-min'] = el => {
+ACT['fl-min'] = async el => {
   const f = item(el.dataset.id); if (!f) return;
-  const v = prompt('The smallest version that still counts on a hard day (e.g. 10m stretch, 15 Anki cards). Empty to remove.', f.minVer || '');
+  const v = (await askInput({ title: 'The smallest version that still counts on a hard day (e.g. 10m stretch, 15 Anki cards). Empty to remove.', value: f.minVer || '' }));
   if (v == null) return; const t = v.trim().slice(0, 60);
   if (t) f.minVer = t; else delete f.minVer; touch('lists'); haptic(); commit();
 };

@@ -3,7 +3,7 @@
 // stay inside the habit: a day opens that habit's day, never the whole day. Also one Floor item on
 // one day, and "what moves it" for anything (habits, the Floor, study, sleep, the day score).
 import { S, P, h, today, addDays, fmtDay, dur, clock, rupee, plural, hm, habit, showName, countOn, dayOf, minOfDay, vault, active, withOf, shareTxt, paidOf, spentOn, capStreak, touch, uid, floorDone, day, stampDay, peekDay, sumOn, eventsOn, parseD, DOW, dayStart, tracked, qty, moment, startMoment, addEvent, removeEvent } from '../core.js';
-import { ICON, haptic, toast, openSheet, closeSheet, refreshSheet, toast as toast0, bar } from '../ui.js';
+import { ICON, haptic, toast, openSheet, closeSheet, refreshSheet, toast as toast0, bar, askConfirm, askInput } from '../ui.js';
 import { ACT, commit, INPUT, CHANGE } from '../act.js';
 import { SECTIONS, push, replace } from '../nav.js';
 import { days, avg, pct, go, row, group, related, note, stats, bars, line, hours, card, sec, versus } from './kit.js';
@@ -288,15 +288,15 @@ SECTIONS.hreduce = {
 };
 ACT['dp-plan'] = el => { const hb = habit(el.dataset.id); if (!hb) return; const T = taperPlan(hb); hb.plan = { mon: mondayOf(today()), caps: T.caps }; hb.cap = T.caps[0]; touch('lists'); haptic(2); commit(); toast(`Taper on. Cap ${fmtH(hb, hb.cap)} this week.`); };
 ACT['dp-plan-step'] = el => { const hb = habit(el.dataset.id), d = hb && planDue(hb); if (!d) return; hb.cap = d.cap; touch('lists'); haptic(2); commit(); toast(`Week ${d.week}: cap ${fmtH(hb, d.cap)}. One step down.`); };
-ACT['dp-plan-stop'] = el => { const hb = habit(el.dataset.id); if (!hb || !confirm('Stop the taper? The cap stays where it is.')) return; delete hb.plan; touch('lists'); commit(); };
-ACT['dp-goal'] = el => {
+ACT['dp-plan-stop'] = async el => { const hb = habit(el.dataset.id); if (!hb || !(await askConfirm({ title: 'Stop the taper? The cap stays where it is.', confirmLabel: 'Stop', danger: true }))) return; delete hb.plan; touch('lists'); commit(); };
+ACT['dp-goal'] = async el => {
   const hb = habit(el.dataset.id); if (!hb) return;
-  const v = prompt(`Where should it end up? ${hb.unit === 'min' ? 'Minutes a day' : 'A day'} (0 = none at all)`, String(+(hb.goal ?? 0) || 0)); if (v == null) return;
+  const v = (await askInput({ title: `Where should it end up? ${hb.unit === 'min' ? 'Minutes a day' : 'A day'} (0 = none at all)`, value: String(+(hb.goal ?? 0) || 0) })); if (v == null) return;
   const n = Math.max(0, Math.round(+v || 0)); hb.goal = n;
   if (hb.plan) { const T = taperPlan({ ...hb, plan: null, cap: planCap(hb) ?? hb.cap }); hb.plan = { mon: hb.plan.mon, caps: [...hb.plan.caps.slice(0, Math.max(0, planWeek(hb))), ...T.caps] }; }
   touch('lists'); commit();
 };
-ACT['dp-rule'] = el => { const hb = habit(el.dataset.id); if (!hb) return; const t = (prompt('When ___, I will ___') || '').trim(); if (!t) return; hb.rules = [...(hb.rules || []), { id: uid(), t: t.slice(0, 160) }]; touch('lists'); haptic(); commit(); };
+ACT['dp-rule'] = async el => { const hb = habit(el.dataset.id); if (!hb) return; const t = ((await askInput({ title: 'When ___, I will ___' })) || '').trim(); if (!t) return; hb.rules = [...(hb.rules || []), { id: uid(), t: t.slice(0, 160) }]; touch('lists'); haptic(); commit(); };
 ACT['dp-rule-del'] = el => { const hb = habit(el.dataset.id); if (!hb) return; hb.rules = (hb.rules || []).filter(r => r.id !== el.dataset.r); touch('lists'); commit(); };
 ACT['dp-exp'] = el => { if (expStatus()) return toast('An experiment is already running.'); startExp(el.dataset.id, el.dataset.t); haptic(2); commit(); toast('7-day experiment started. Insights tracks it.'); };
 
@@ -498,7 +498,7 @@ ACT['jar-save'] = () => {
   delete S.ui.jarCarry;
   touch('lists'); closeSheet(); haptic(2); commit(); toast(`Jar: ${S.lists.jar.name}. Every rupee under your usual day goes in.`);
 };
-ACT['jar-del'] = () => { if (!confirm('Empty the jar? What it held is forgotten.')) return; delete S.lists.jar; touch('lists'); closeSheet(); commit(); };
+ACT['jar-del'] = async () => { if (!(await askConfirm({ title: 'Empty the jar? What it held is forgotten.', confirmLabel: 'Delete', danger: true }))) return; delete S.lists.jar; touch('lists'); closeSheet(); commit(); };
 ACT['jar-bought'] = () => {
   const J = jar(); if (!J) return;
   S.lists.jars = [...(S.lists.jars || []), { name: J.name, icon: J.icon, amt: J.amt, from: J.at, on: today() }];
@@ -766,7 +766,7 @@ ACT['sw-new'] = el => {
   else to.swFor = hb.id;
   startSwitch(hb, to);
 };
-ACT['sw-stop'] = el => { const hb = habit(el.dataset.id); if (!hb?.sw || !confirm('Stop the switch? Logs stay; the weekly allowance goes.')) return; delete hb.sw; touch('lists'); commit(); };
+ACT['sw-stop'] = async el => { const hb = habit(el.dataset.id); if (!hb?.sw || !(await askConfirm({ title: 'Stop the switch? Logs stay; the weekly allowance goes.', confirmLabel: 'Stop', danger: true }))) return; delete hb.sw; touch('lists'); commit(); };
 // A swap logged in one tap: the lighter one, marked as in place of the heavier.
 ACT['sw-log'] = el => {
   const hb = habit(el.dataset.id), s = swState(hb); if (!s) return;
@@ -896,13 +896,13 @@ function move(hb, j) {
   ladToast(`Stage ${W.n} of ${W.of}: ${stName(W.s)} · ${W.per === 'day' ? `${qty(W.cap)} a day` : `${W.cap} a week`}${W.gcap != null ? ` · gum up to ${W.gcap}` : ''}`);
 }
 const hold = hb => { const L = ladOf(hb); if (!L) return; L.mon = addDays(L.mon, 7); apply(hb); commit(); ladToast('Held a week. Same allowance until next Monday.'); };
-ACT['lad-start'] = el => { const hb = habit(el.dataset.id); if (!eligible(hb)) return; const T = templates(hb).find(x => x.id === el.dataset.t); if (!T) return; if (ladOf(hb) && !confirm('Replace your current plan with this one?')) return; closeSheet(); start(hb, T); push('quitplan', { id: hb.id }); };
+ACT['lad-start'] = async el => { const hb = habit(el.dataset.id); if (!eligible(hb)) return; const T = templates(hb).find(x => x.id === el.dataset.t); if (!T) return; if (ladOf(hb) && !(await askConfirm({ title: 'Replace your current plan with this one?', confirmLabel: 'Yes' }))) return; closeSheet(); start(hb, T); push('quitplan', { id: hb.id }); };
 ACT['lad-pick'] = el => openPick(el.dataset.id);
 ACT['lad-next'] = el => { const hb = habit(el.dataset.id), W = where(hb); if (W) move(hb, W.nextI); };
 ACT['lad-prev'] = el => { const hb = habit(el.dataset.id), W = where(hb); if (W) move(hb, W.prevI); };
 ACT['lad-hold'] = el => hold(habit(el.dataset.id));
 ACT['lad-step'] = el => { const hb = habit(el.dataset.id), W = where(hb); if (!W) return; apply(hb); haptic(2); commit(); ladToast(`${quiet(hb) ? 'Your plan' : showName(hb)}: ${W.per === 'day' ? `${qty(W.cap)} a day` : `${W.cap} a week`} from now.`); };
-ACT['lad-stop'] = el => { const hb = habit(el.dataset.id); if (!ladOf(hb) || !confirm('Stop this plan? Your logs stay; the cap stays where it is now.')) return; delete hb.lad; touch('lists'); commit(); ladToast('Plan stopped.'); };
+ACT['lad-stop'] = async el => { const hb = habit(el.dataset.id); if (!ladOf(hb) || !(await askConfirm({ title: 'Stop this plan? Your logs stay; the cap stays where it is now.', confirmLabel: 'Stop', danger: true }))) return; delete hb.lad; touch('lists'); commit(); ladToast('Plan stopped.'); };
 ACT['lad-per'] = el => { const hb = habit(el.dataset.id), L = ladOf(hb); if (!L) return; L.per = L.per === 'week' ? 'day' : 'week'; apply(hb); commit(); ladToast(`Counted per ${L.per}. Check each stage's numbers.`); };
 ACT['lad-mg'] = el => { const L = ladOf(habit(el.dataset.id)); if (!L) return; L.mg = +el.dataset.v; touch('lists'); commit(); };
 ACT['lad-quiet'] = el => { const hb = habit(el.dataset.id); if (!hb) return; hb.quiet = !hb.quiet; if (hb.quiet && hb.lad && !hb.lad.said) hb.lad.said = today(); touch('lists'); haptic(); commit(); ladToast(hb.quiet ? 'Quiet: off the widget, the Watch and the weekly image.' : 'Quiet off.'); };
@@ -910,9 +910,9 @@ CHANGE['lad-said'] = el => { const L = ladOf(habit(el.dataset.id)); if (!L) retu
 CHANGE['lad-gc'] = el => { const L = ladOf(habit(el.dataset.id)); if (!L) return; L.gc = Math.max(0, +el.value || 0); touch('lists'); commit(); };
 
 /* ---------- logging: gum, and the lighter one instead ---------- */
-ACT['gum-log'] = el => {
+ACT['gum-log'] = async el => {
   const hb = habit(el.dataset.id); if (!hb) return; const L = ladOf(hb), W = where(hb), d = today(), n0 = gumsOn(d, hb.id);
-  if (n0 >= 24 && !confirm('That would be over 24 pieces today, the most the packet allows. Log it anyway?')) return;
+  if (n0 >= 24 && !(await askConfirm({ title: 'That would be over 24 pieces today, the most the packet allows. Log it anyway?', confirmLabel: 'Yes' }))) return;
   const e = addEvent('urge_resisted', 1, { on: hb.id, sw: 'nrt', mg: L?.mg || 2, ...(L?.gc ? { gc: L.gc } : {}) }); haptic(2); commit();
   const n = gumsOn(d, hb.id), cap = W?.gcap;
   ladToast(`🫧 Nicotine gum ${L?.mg || 2} mg · ${n}${cap != null ? ` of ${cap}` : ''} today${cap != null && n > cap ? ' (over the plan)' : ''}`, () => { if (e) removeEvent(e.id); commit(); });
@@ -1025,7 +1025,7 @@ ACT['ls-save'] = () => {
 };
 ACT['ls-move'] = el => { const hb = habit(E.id), L = ladOf(hb), i = E.i, j = i + +el.dataset.d; if (!L || j < 0 || j >= L.stages.length) return; const a = L.stages; [a[i], a[j]] = [a[j], a[i]]; if (L.i === i) L.i = j; else if (L.i === j) L.i = i; E.i = j; touch('lists'); commit(); refreshSheet(); };
 ACT['ls-on'] = () => { const hb = habit(E.id), L = ladOf(hb); if (!L) return; const s = L.stages[E.i]; if (s.on === false) delete s.on; else { if (L.stages.filter(x => x.on !== false).length <= 1) return ladToast('A plan needs one stage.'); s.on = false; if (L.i === E.i) { const j = onIdx(L, E.i, 1) ?? onIdx(L, E.i, -1); L.i = j; L.mon = mondayOf(today()); L.since = today(); } } editDone(hb, s.on === false ? `Skipping ${stName(s)}` : `Using ${stName(s)} again`); };
-ACT['ls-del'] = () => { const hb = habit(E.id), L = ladOf(hb); if (!L) return; if (L.stages.length <= 1) return ladToast('A plan needs one stage. Stop the plan instead.'); if (!confirm('Delete this stage?')) return; const [s] = L.stages.splice(E.i, 1); if (L.i > E.i) L.i--; else if (L.i === E.i) { L.i = Math.min(E.i, L.stages.length - 1); if (L.stages[L.i]?.on === false) L.i = onIdx(L, L.i - 1, 1) ?? onIdx(L, L.i + 1, -1) ?? L.i; /* never onto a skipped stage */ L.mon = mondayOf(today()); L.since = today(); } editDone(hb, `Deleted: ${stName(s)}`); };
+ACT['ls-del'] = async () => { const hb = habit(E.id), L = ladOf(hb); if (!L) return; if (L.stages.length <= 1) return ladToast('A plan needs one stage. Stop the plan instead.'); if (!(await askConfirm({ title: 'Delete this stage?', confirmLabel: 'Delete', danger: true }))) return; const [s] = L.stages.splice(E.i, 1); if (L.i > E.i) L.i--; else if (L.i === E.i) { L.i = Math.min(E.i, L.stages.length - 1); if (L.stages[L.i]?.on === false) L.i = onIdx(L, L.i - 1, 1) ?? onIdx(L, L.i + 1, -1) ?? L.i; /* never onto a skipped stage */ L.mon = mondayOf(today()); L.since = today(); } editDone(hb, `Deleted: ${stName(s)}`); };
 
 /* ---------- the plan screen ---------- */
 SECTIONS.quitplan = {

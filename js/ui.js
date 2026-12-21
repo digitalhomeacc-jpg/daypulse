@@ -161,14 +161,14 @@ export function openSheet(render, opts = {}) {
   document.dispatchEvent(new Event('dp:sheet'));
 }
 export function refreshSheet() { if (current) morph(body, current()); }
-export function closeSheet() {
+export async function closeSheet() {
   if (!current) return;
   const under = backTo.map(x => x.opts?.onClose).filter(Boolean).reverse(); backTo = []; // the sheets it was opened from close too
   const cb = onClose; current = null; onClose = null;
   // Closing (its 380 ms slide): a tap on it does nothing, so no button acts on a sheet that's gone.
   body.inert = true; root.classList.remove('shown'); document.documentElement.classList.remove('locked');
   document.dispatchEvent(new Event('dp:sheet'));
-  setTimeout(() => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
+  setTimeout(async () => { if (!current) { root.classList.remove('on'); body.textContent = ''; } }, 380);
   if (cb) cb();
   for (const f of under) if (f !== cb) { try { f(); } catch (e) { console.warn(e); } }
 }
@@ -188,6 +188,36 @@ export const CHECK = '<svg viewBox="0 0 24 24" class="ck"><path d="M5 12.5l4.5 4
 const sv = d => `<svg viewBox="0 0 24 24" class="ic">${d}</svg>`;
 // An icon inline with text (headers, sublines): 1em, sitting on the baseline.
 export const ii = k => (ICON[k] || '').replace('class="ic"', 'class="ic ii"');
+/* ---------- askConfirm / askInput: bottom-sheet stand-ins for the browser's yes/no and text dialogs ---------- */
+// Their own layer, above any open sheet (z-index 120), so the sheet underneath keeps its state.
+let askEl = null;
+function askLayer(html, wire) {
+  return new Promise(resolve => {
+    askEl?.remove();
+    const el = askEl = document.createElement('div'); el.className = 'ask-root';
+    el.innerHTML = `<div class="ask-scrim"></div><section class="ask-sheet" role="dialog" aria-modal="true">${html}</section>`;
+    document.body.append(el);
+    let done = false;
+    const close = v => { if (done) return; done = true; el.classList.remove('on'); setTimeout(() => el.remove(), 260); if (askEl === el) askEl = null; resolve(v); };
+    el.querySelector('.ask-scrim').addEventListener('click', () => close(wire.cancel));
+    el.addEventListener('click', e => { const b = e.target.closest('[data-ask]'); if (b) close(wire.pick(b.dataset.ask, el)); });
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') close(wire.cancel); else if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); close(wire.pick('ok', el)); } });
+    requestAnimationFrame(() => { el.classList.add('on'); el.querySelector('input')?.focus(); el.querySelector('input')?.select?.(); });
+  });
+}
+export function askConfirm(o = {}) {
+  if (typeof o === 'string') o = { title: o };
+  const { title = 'Are you sure?', body = '', confirmLabel = 'Yes', danger = false } = o;
+  return askLayer(`<h3>${esc(title)}</h3>${body ? `<p class="lead">${esc(body)}</p>` : ''}<div class="tk-2"><button class="btn" data-ask="no">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ask="ok">${esc(confirmLabel)}</button></div>`, { cancel: false, pick: v => v === 'ok' });
+}
+export function askInput(o = {}) {
+  if (typeof o === 'string') o = { title: o };
+  const { title = '', label = '', value = '', placeholder = '', type = 'text', confirmLabel = 'OK' } = o;
+  const num = type === 'number';
+  return askLayer(`<h3>${esc(title)}</h3>${label ? `<p class="lead">${esc(label)}</p>` : ''}<input class="in" type="${num ? 'text' : esc(type)}"${num ? ' inputmode="decimal"' : ''} value="${esc(String(value ?? ''))}" placeholder="${esc(placeholder)}" autocomplete="off" enterkeyhint="done" aria-label="${esc(title)}"><div class="tk-2" style="margin-top:12px"><button class="btn" data-ask="no">Cancel</button><button class="btn primary" data-ask="ok">${esc(confirmLabel)}</button></div>`, { cancel: null, pick: (v, el) => v === 'ok' ? el.querySelector('input').value : null });
+}
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
 export const ICON = {
   today: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   map: sv('<path d="M3.5 12h3l2-5 3.5 10 2.5-7 1.5 2h4.5"/>'),

@@ -2,7 +2,7 @@
 // people, only darts") is written down, shown first thing the next day, checked against what
 // you actually log, and counted. The private habit can never be picked or named here.
 import { S, h, today, addDays, fmtDay, parseD, plural, dur, clock, uid, touch, day, peekDay, stampDay, dayStart, running, active, showName, habit, moment, eventsOn, withOf, shareTxt, tracked, lateNight, slot, hm, startMoment, countOn, floorPct, screenMins, DOW, DEFAULT_NORTH_STAR, addEvent, removeEvent } from '../core.js';
-import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen, sheetBack, bar, ICON } from '../ui.js';
+import { haptic, toast, openSheet, closeSheet, refreshSheet, sheetOpen, sheetBack, bar, ICON, askConfirm } from '../ui.js';
 import { SECTIONS, push } from '../nav.js';
 import { ACT, INPUT, app, commit, CHANGE } from '../act.js';
 import { card, note, group, row, go, pct, sec, bars, related } from './kit.js';
@@ -156,7 +156,7 @@ ACT['rl-save'] = () => {
   toast(o.from <= today() ? `📌 Rule for today: ${o.text}` : `📌 ${o.from === addDays(today(), 1) ? 'From tomorrow' : `From ${fmtDay(o.from)}`}: ${o.text}. It'll be at the top of Today.`);
 };
 ACT['rl-stop'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r) return; S.lists.rules = rules().map(x => x.id === r.id ? { ...x, to: today() } : x); touch('lists'); const back = viaBack; R = null; if (back) sheetBack(); else closeSheet(); commit(); toast(`Stopped after today: ${r.text}`); };
-ACT['rl-del'] = el => { const r = rules().find(x => x.id === el.dataset.id); if (!r || !confirm('Delete this rule and its record?')) return; S.lists.rules = rules().filter(x => x.id !== r.id); touch('lists'); const back = viaBack; R = null; if (back) sheetBack(); else closeSheet(); commit(); toast(`Deleted: ${r.text}`); };
+ACT['rl-del'] = async el => { const r = rules().find(x => x.id === el.dataset.id); if (!r || !(await askConfirm({ title: 'Delete this rule and its record?', confirmLabel: 'Delete', danger: true }))) return; S.lists.rules = rules().filter(x => x.id !== r.id); touch('lists'); const back = viaBack; R = null; if (back) sheetBack(); else closeSheet(); commit(); toast(`Deleted: ${r.text}`); };
 ACT['rl-v'] = el => { const d = el.dataset.d || today(), r = findRule(el.dataset.id, d); if (!r) return; day(d).c[`rl:${r.id}`] = +el.dataset.v; stampDay(d); haptic(+el.dataset.v ? 2 : 1); commit(); toast(+el.dataset.v ? `Kept: ${r.text}` : `Noted. ${r.to && r.to > d ? 'Tomorrow counts too.' : 'Write tomorrow\'s rule tonight.'}`); };
 ACT['rl-noask'] = () => { const d = tonightOf(); day(d).c.rlask = 1; stampDay(d); commit(); };
 
@@ -330,7 +330,7 @@ ACT['if-save'] = () => {
   const o = { id: X.id, w: X.w, then: X.then.trim().slice(0, 80), ...(X.w === 'at' ? { at: X.at || '21:30' } : { ev: X.ev }) };
   S.lists.ifs = [...ifs().filter(x => x.id !== o.id), o]; touch('lists'); closeSheet(); haptic(2); commit(); toast(`If ${ifText(o)}, then ${o.then.charAt(0).toLowerCase() + o.then.slice(1)}`);
 };
-ACT['if-del'] = el => { const x = ifs().find(y => y.id === el.dataset.id); if (!x || !confirm('Delete this plan?')) return; S.lists.ifs = ifs().filter(y => y !== x); touch('lists'); closeSheet(); commit(); toast(`Deleted: ${x.then}`); };
+ACT['if-del'] = async el => { const x = ifs().find(y => y.id === el.dataset.id); if (!x || !(await askConfirm({ title: 'Delete this plan?', confirmLabel: 'Delete', danger: true }))) return; S.lists.ifs = ifs().filter(y => y !== x); touch('lists'); closeSheet(); commit(); toast(`Deleted: ${x.then}`); };
 SECTIONS.ifs = {
   title: () => 'If-then plans',
   action: () => '<button class="link" data-act="if-add">Add</button>',

@@ -3091,3 +3091,15 @@ button:disabled, [disabled] { pointer-events: none; }
 /* A Control section opened from an old link lands below the sticky top bar, not under it. */
 .ctl-dd { scroll-margin-top: 104px; margin: 12px 0; }
 .ctl-dd .ctl-act { display: flex; justify-content: flex-end; padding: 0 14px 6px; }
+
+/* askConfirm / askInput: their own bottom-sheet layer above everything */
+.ask-root { position: fixed; inset: 0; z-index: 120; visibility: hidden; }
+.ask-root.on { visibility: visible; }
+.ask-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .25s; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ask-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; padding: 18px 16px calc(var(--sab, 0px) + 18px); background: #1c1c1e; border-radius: 24px 24px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .5); transform: translate3d(0, 105%, 0); transition: transform .35s var(--spring); }
+.ask-root.on .ask-scrim { opacity: 1; }
+.ask-root.on .ask-sheet { transform: none; }
+.ask-sheet h3 { margin: 0 0 6px; font-size: 17px; line-height: 1.3; }
+.ask-sheet .lead { margin: 0 0 14px; }
+.ask-sheet h3 + .tk-2 { margin-top: 14px; }
+.ask-sheet .in { width: 100%; box-sizing: border-box; }

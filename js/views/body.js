@@ -1,7 +1,7 @@
 // Fuel, weight and the gym: what to eat for a lean bulk (targets from your own body, an Indian food
 // library with macros, a send to Apple Health), whether the scale agrees, and what to lift next.
 import { S, h, today, addDays, fmtDay, dur, clock, plural, meals, protein, kcal, hkFood, addEvent, removeEvent, day, stampDay, active, peekDay, touch, moment, showName, running, startMoment, stopMoment, uid, parseD } from '../core.js';
-import { bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet, seg, CHECK } from '../ui.js';
+import { bar, ICON, haptic, toast, openSheet, closeSheet, refreshSheet, seg, CHECK, askConfirm, askInput } from '../ui.js';
 import { SECTIONS, push } from '../nav.js';
 import { days, avg, f1, go, row, group, related, note, stats, bars, line, xrange, card, sec } from './kit.js';
 import { ACT, CHANGE, INPUT, commit } from '../act.js';
@@ -193,9 +193,9 @@ ACT['gy-set'] = el => {
   logSet(el.dataset.x, +el.dataset.kg, +el.dataset.r);
 };
 // "40 8" or "40x8" or "40 × 8"; bodyweight: "0 12" or just "12".
-ACT['gy-edit'] = el => {
+ACT['gy-edit'] = async el => {
   const x = el.dataset.x, N = nextSet(x), E = exOf(x);
-  const v = prompt(`${E?.n || 'Set'}: kg × reps${E?.bw ? ' (bodyweight: 0 × reps)' : ''}`, N.kg != null ? `${fmtKg(N.kg)} x ${N.reps}` : `x ${N.reps}`); if (v == null) return;
+  const v = (await askInput({ title: `${E?.n || 'Set'}: kg × reps${E?.bw ? ' (bodyweight: 0 × reps)' : ''}`, value: N.kg != null ? `${fmtKg(N.kg)} x ${N.reps}` : `x ${N.reps}` })); if (v == null) return;
   const m = String(v).replace(',', '.').match(/^\s*(\d+(?:\.\d+)?)?\s*[x×*\s]\s*(\d{1,3})\s*$/i) || String(v).match(/^\s*()(\d{1,3})\s*$/);
   if (!m) return toast('Type it like 40 x 8');
   logSet(x, +(m[1] || 0), +m[2]);
@@ -221,7 +221,7 @@ function pickView() {
 }
 ACT['gy-pick-done'] = () => closeSheet();
 ACT['gy-pick'] = el => { addExercise(el.dataset.x); haptic(); commit(); refreshSheet(); };
-ACT['gy-custom'] = () => { const n = prompt('Exercise name'); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); addExercise(id); haptic(); commit(); refreshSheet(); };
+ACT['gy-custom'] = async () => { const n = (await askInput({ title: 'Exercise name' })); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); addExercise(id); haptic(); commit(); refreshSheet(); };
 
 /* ---------- your routines ---------- */
 // A routine: a name and its exercises, each with sets × reps (and a starting weight if you know it).
@@ -263,7 +263,7 @@ ACT['rt-rm'] = el => { RT.items.splice(+el.dataset.i, 1); haptic(); refreshSheet
 ACT['rt-add'] = () => { rtPicking = true; refreshSheet(); };
 ACT['rt-pick-done'] = () => { rtPicking = false; refreshSheet(); };
 ACT['rt-pick'] = el => { const x = el.dataset.x, i = RT.items.findIndex(z => z.x === x); if (i >= 0) RT.items.splice(i, 1); else RT.items.push(rtDefaults(x)); haptic(); refreshSheet(); };
-ACT['rt-custom'] = () => { const n = prompt('Exercise name'); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); if (!RT.items.some(z => z.x === id)) RT.items.push(rtDefaults(id)); haptic(); commit(); refreshSheet(); };
+ACT['rt-custom'] = async () => { const n = (await askInput({ title: 'Exercise name' })); if (!n || !n.trim()) return; const id = addCustomLift(n.trim()); if (!RT.items.some(z => z.x === id)) RT.items.push(rtDefaults(id)); haptic(); commit(); refreshSheet(); };
 ACT['rt-save'] = () => {
   if (!RT?.items.length) return;
   if (!RT.name.trim()) RT.name = `Routine ${routines().length + 1}`;
@@ -271,7 +271,7 @@ ACT['rt-save'] = () => {
   toast(`⭐ ${r.name} saved: ${plural(r.items.length, 'exercise')}, ${r.items.reduce((a, i) => a + i.sets, 0)} sets`);
 };
 ACT['rt-start'] = () => { if (!RT) return; const r = saveRoutine(RT); RT = null; closeSheet(); ACT['gy-plan']({ dataset: { v: `u:${r.id}` } }); };
-ACT['rt-del'] = () => { if (!RT || !confirm(`Delete ${RT.name || 'this routine'}? Sessions you already did stay.`)) return; deleteRoutine(RT.id); RT = null; closeSheet(); haptic(); commit(); toast('Routine deleted'); };
+ACT['rt-del'] = async () => { if (!RT || !(await askConfirm({ title: `Delete ${RT.name || 'this routine'}? Sessions you already did stay.`, confirmLabel: 'Delete', danger: true }))) return; deleteRoutine(RT.id); RT = null; closeSheet(); haptic(); commit(); toast('Routine deleted'); };
 
 // One exercise over time: the estimated one-rep max, best set, every session.
 SECTIONS.lift = { title: p => h(exOf(p.x)?.n || 'Exercise'), render(p) {
@@ -437,5 +437,5 @@ CHANGE['ph-add'] = async el => {
   catch { toast('Couldn\'t read that photo'); }
 };
 let phOpen = null;
-ACT['ph-open'] = el => { phOpen = el.dataset.id; openSheet(() => { const p = photos?.find(x => x.id === phOpen); return p ? `<h3>${fmtDay(p.d)}</h3><img class="ph-big" src="${p.url}" alt="Progress photo"><button class="btn danger block" data-act="ph-del" data-id="${p.id}">Delete it</button>` : ''; }, { onClose: () => { phOpen = null; } }); };
-ACT['ph-del'] = async el => { if (!confirm('Delete this photo? It only exists on this phone.')) return; await tx('readwrite', s => s.delete(el.dataset.id)); closeSheet(); await loadPhotos(); toast('Deleted'); };
+ACT['ph-open'] = async el => { phOpen = el.dataset.id; openSheet(() => { const p = photos?.find(x => x.id === phOpen); return p ? `<h3>${fmtDay(p.d)}</h3><img class="ph-big" src="${p.url}" alt="Progress photo"><button class="btn danger block" data-act="ph-del" data-id="${p.id}">Delete it</button>` : ''; }, { onClose: () => { phOpen = null; } }); };
+ACT['ph-del'] = async el => { if (!(await askConfirm({ title: 'Delete this photo? It only exists on this phone.', confirmLabel: 'Delete', danger: true }))) return; await tx('readwrite', s => s.delete(el.dataset.id)); closeSheet(); await loadPhotos(); toast('Deleted'); };
