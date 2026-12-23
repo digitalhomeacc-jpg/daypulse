@@ -235,7 +235,7 @@ export const liveTask = () => { const r = running(); if (r?.task) return { key: 
 function tick(d, key, on = true, at = Date.now()) {
   const r = day(d);
   if (on) { const pk = pgOfKey(d, key); if (pk) delete r.c[`un:pg:${pk}`]; }
-  if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
+  if (on) { if (!r.c[key]) r.c[`dt:${key}`] = Math.round(at); r.c[key] = 1; delete r.c[`nt:${key}`]; } else { delete r.c[key]; delete r.c[`dt:${key}`]; }
   if (key.startsWith('f:')) { const f = active('floor').find(x => `f:${x.id}` === key); if (f?.sub) for (const s of active(f.sub)) { if (on) r.c[`${f.sub}:${s.id}`] = 1; else delete r.c[`${f.sub}:${s.id}`]; } }
   // A routine (brush + shower + skincare) done = each of its steps & Floor items done (marked rtw: so untick restores cleanly).
   if (on && key.startsWith('r:')) {
@@ -279,6 +279,7 @@ export function setDone(d, key, on = true, at = Date.now()) { if (on) tick(d, ke
 export function doneAt(d, key) { const v = +peekDay(d)?.c?.[`dt:${key}`] || 0; return v > 0 ? v : null; }
 export function untick(d, key) {
   const r = day(d); tick(d, key, false);
+  r.c[`nt:${key}`] = 1; // you took the tick off: a finished timer doesn't put it back by itself
   { const pk = pgOfKey(d, key); if (pk) r.c[`un:pg:${pk}`] = 1; }
   if (r.c) {
     delete r.c[`v:${key}`]; delete r.c[`vm:${key}`]; delete r.c[`va:${key}`]; delete r.c[`vt:${key}`]; delete r.c[`vo:${key}`]; delete r.c[`dt:${key}`];
@@ -932,6 +933,18 @@ export function autoTicks(d = today()) {
     if (!['plan', 'repeat'].includes(t.kind) || timerOf(t.it)?.vault || !autoOf(t.it)) continue;
     if (peekDay(d)?.c?.[`dt:${t.key}`] || peekDay(d)?.c?.[`x:${t.key}`] || !autoProg(t.it, d)?.done) continue;
     r = r || day(d); r.c[`dt:${t.key}`] = Date.now(); out.push(t);
+  }
+  // A plain to-do (Breakfast - Shake) whose timer ran its full planned length and stopped is done:
+  // ticked here, once, at the timer's end, so isDone (the check, the strikethrough, ✓ done, X/Y) says so.
+  // Routines finish by their steps, never by the clock; a tick you took off stays off.
+  const lt = liveTask();
+  for (const t of tasksOn(d)) {
+    if (!['plan', 'repeat'].includes(t.kind) || isRoutine(t.it) || timerOf(t.it)?.vault || autoOf(t.it)) continue;
+    const c = peekDay(d)?.c || {}, est = +t.est || 0;
+    if (!(est > 0) || c[t.key] || c[`x:${t.key}`] || c[`nt:${t.key}`] || (lt?.key === t.key && lt.d === d) || runOf()?.k === t.key) continue;
+    if (isDone(d, t.key) || tookOf(d, t.key) < est) continue;
+    const end = Math.max(0, ...S.blocks.filter(b => b.task === t.key && b.b != null && dayOf(b.a) === d).map(b => b.b));
+    tick(d, t.key, true, end || Date.now()); r = r || day(d); out.push(t);
   }
   if (r) stampDay(d);
   return out;
