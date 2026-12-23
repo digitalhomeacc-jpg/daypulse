@@ -685,7 +685,7 @@ function item(d, x, M, cur, lt, P, ovName = '') {
   const prog = routineProgress(d, t), settledPart = !!prog?.partialSettled, allSk = !!prog?.allSkipped;
   const partial = !done && !!(prog && prog.done > 0 && prog.done < prog.total), playingHere = live || (d === today() && routineOwns(k));
   const early = x.plan != null && x.plan - at > 10 ? x.plan - at : 0;
-  const vl = settledPart ? '' : allSk ? '⏭ skipped' : v === 'late' && x.v.late ? `${lateW(x.v.late)} late` : early && (done || playingHere || partial || took) ? `${lateW(early)} early` : x.v?.partial && v === 'ok' ? '◐ started on time' : x.real ? '' : VLAB[v] || '';
+  const vl = settledPart ? '' : allSk ? '⏭ skipped' : v === 'late' && x.v.late ? `${lateW(x.v.late)} late` : early && (done || playingHere || partial || took) ? `${lateW(early)} early` : !done && x.v?.partial && x.v.early > 10 ? `◐ started ${lateW(x.v.early)} early` : x.v?.partial && v === 'ok' && !(x.v.early > 10) ? '◐ started on time' : x.real ? '' : VLAB[v] || '';
   const tk = took ? ` · <span class="${done ? vsCls(took, len) : ''}">${playingHere && !done ? `${dur(took)} so far` : `took ${dur(took)}`}${done ? (Math.abs(took - len) < 3 ? ' (on plan)' : took > len ? ` (+${dur(took - len)})` : ` (−${dur(len - took)})`) : ''}</span>` : '';
   // Moved to when it really happened: that time, and the plan it was meant for. Done items show actual from–till when timed.
   const runL = done && took > 0 ? took : (x.plan != null || x.real ? (x.span || len) : len), endM = at != null ? at + runL : null;
@@ -725,7 +725,7 @@ function ordBox(d, t, at, done, M) {
 // The open block: how far in, time left, and the one button that keeps the day moving.
 function curBox(d, x, M, lt, P, len) {
   const k = x.t.key, live = lt?.key === k;
-  if (P && P.steps.some(s => (s.g || s.k) === k)) { const s = P.steps[P.i]; return `<div class="fl-c"><button class="btn sm primary block" data-act="pl-open">▶︎ ${h(s.n)} · step ${P.i + 1} of ${P.steps.length}</button></div>`; }
+  if (P && P.steps.some(s => (s.g || s.k) === k)) { const s = P.steps[P.i]; return `<div class="fl-c"><button class="btn sm primary block fl-stepbtn" data-act="pl-open" aria-label="${h(`${s.n}, step ${P.i + 1} of ${P.steps.length}`)}"><span class="fl-stepn">▶︎ ${h(s.n)}</span><small>Step ${P.i + 1} of ${P.steps.length}</small></button></div>`; }
   if (live) {
     const took = tookOf(d, k), f = Math.min(1, took / len);
     return `<div class="fl-c"><i class="fl-pr"><i style="width:${(f * 100).toFixed(0)}%"></i></i><p class="small muted"><span class="num" data-since="${lt.a}"></span> · ${took >= len ? `${dur(took - len)} over` : `${dur(len - took)} left`}</p>

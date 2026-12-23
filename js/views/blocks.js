@@ -76,7 +76,7 @@ export function verdict(d, x) {
 export const labOf = v => {
   if (v.allSkipped) return '⏭ Skipped';
   if (v.settled && v.partial) return `◐ ${v.done}/${v.total} done`;
-  if (v.partial && v.s !== 'part') return v.s === 'late' ? '◐ Started late' : '◐ Started';
+  if (v.partial && v.s !== 'part') return v.s === 'late' ? '◐ Started late' : v.early > 10 ? '◐ Started early' : '◐ Started';
   return LAB[v.s];
 };
 const LAB = { part: '◐ In progress', ok: '✓ On time', late: '⏰ Late', miss: '✗ Missed', done: '✓ Done', now: 'Now', ask: 'How did it go?', next: '' };
