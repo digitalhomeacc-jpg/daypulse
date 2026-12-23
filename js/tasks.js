@@ -332,6 +332,7 @@ export function startTask(key, at = Date.now()) {
 function endRun(done, at = Date.now()) {
   const x = runOf(); if (!x) return;
   const r = day(x.d); delete r.run; addTook(x.d, x.k, (Math.max(at, x.a + 6e4) - x.a) / 6e4);
+  (r.c ||= {})[`re:${x.k}`] = Math.round(Math.max(at, x.a + 6e4)); // when its own timer last stopped
   if (done) tick(x.d, x.k, true, at);
   stampDay(x.d);
 }
@@ -934,16 +935,26 @@ export function autoTicks(d = today()) {
     if (peekDay(d)?.c?.[`dt:${t.key}`] || peekDay(d)?.c?.[`x:${t.key}`] || !autoProg(t.it, d)?.done) continue;
     r = r || day(d); r.c[`dt:${t.key}`] = Date.now(); out.push(t);
   }
-  // A plain to-do (Breakfast - Shake) whose timer ran its full planned length and stopped is done:
-  // ticked here, once, at the timer's end, so isDone (the check, the strikethrough, ✓ done, X/Y) says so.
-  // Routines finish by their steps, never by the clock; a tick you took off stays off.
-  const lt = liveTask();
+  // A to-do's own timer (day.run) cut off by a Map timer started after it (a tile, Duty, a routine
+  // step on a Map timer) was left "live" forever, so nothing below could tick it. It ends there, as a pause.
+  { const x = runOf(), rb = running(); if (x && rb && !rb.task && rb.a > x.a) { endRun(false, rb.a); r = r || day(x.d); } }
+  // A plain to-do (Breakfast - Shake) is done, ticked here once at its timer's end, so isDone (the
+  // check, the strikethrough, ✓ done, X/Y) says so, when its timer started and either
+  //  (a) ran its full planned length, or
+  //  (b) isn't running any more, has a stopped block, and its planned end (at + est) has passed:
+  //      you moved on to the next thing (a routine's next step, another to-do) without the tick.
+  // Routines finish by their steps, never by the clock; a tick you took off (nt:) stays off.
+  const lt = liveTask(), nowS = d === today() ? slot(nowMin()) : d < today() ? 1e5 : -1;
   for (const t of tasksOn(d)) {
     if (!['plan', 'repeat'].includes(t.kind) || isRoutine(t.it) || timerOf(t.it)?.vault || autoOf(t.it)) continue;
     const c = peekDay(d)?.c || {}, est = +t.est || 0;
     if (!(est > 0) || c[t.key] || c[`x:${t.key}`] || c[`nt:${t.key}`] || (lt?.key === t.key && lt.d === d) || runOf()?.k === t.key) continue;
-    if (isDone(d, t.key) || tookOf(d, t.key) < est) continue;
-    const end = Math.max(0, ...S.blocks.filter(b => b.task === t.key && b.b != null && dayOf(b.a) === d).map(b => b.b));
+    if (isDone(d, t.key)) continue;
+    const took = tookOf(d, t.key), stopped = S.blocks.filter(b => b.task === t.key && b.b != null && dayOf(b.a) === d);
+    const m0 = /^(\d{1,2}):(\d{2})/.exec(String(c[`l:${t.key}`] || t.at || '')), at = m0 ? slot(+m0[1] * 60 + +m0[2]) : null;
+    const full = took >= est, movedOn = took > 0 && (stopped.length > 0 || c[`re:${t.key}`]) && at != null && nowS >= at + est;
+    if (!full && !movedOn) continue;
+    const end = Math.max(0, +c[`re:${t.key}`] || 0, ...stopped.map(b => b.b));
     tick(d, t.key, true, end || Date.now()); r = r || day(d); out.push(t);
   }
   if (r) stampDay(d);

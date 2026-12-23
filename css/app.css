@@ -3168,3 +3168,11 @@ button:disabled, [disabled] { pointer-events: none; }
 .fl-late .dnum-late { margin-top: 0; }
 /* Only done strikes through: part-done (1/3 steps, a timer that ran) never does, whatever else it carries. */
 .fl-i.s-part:not(.s-done) .fl-n b { text-decoration: none; color: var(--text); }
+/* The step button inside Now's card never runs past the card (402pt iPhone): it shrinks, the name ellipsizes. */
+.fl-b, .fl-cur .fl-c { min-width: 0; }
+.fl-cur .fl-c { overflow: hidden; max-width: 100%; box-sizing: border-box; }
+.fl-c .btn.block { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-c .fl-stepbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.2; height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
+.fl-c .fl-stepbtn > * { flex-shrink: 0; }
+.fl-c .fl-stepbtn .fl-stepn { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-c .fl-stepbtn small { font-size: 11px; font-weight: 600; color: inherit; opacity: .75; }
