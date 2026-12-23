@@ -261,7 +261,7 @@ export function lateOf(d, F = flowList(d)) {
     if (x.grp) { if (x.grp.items.length && x.grp.doneCount === x.grp.items.length) continue; out.push({ n: x.grp.g.name || 'Focus set', k: 'grp', key: x.grp.g.id, a, b, m: len }); }
     else if (x.pgItem) { if (x.pgItem.done) continue; out.push({ n: x.pgItem.t || 'Study', k: 'pg', key: `pg:${x.pgItem.k}`, a, b, m: len }); }
     else if (x.pg) { if ((+x.pg.got || 0) >= (+x.pg.m || 0) * 0.8) continue; out.push({ n: `Study: ${String(x.pg.t || 'block').slice(0, 40)}`, k: 'pgb', key: `pgb:${x.pg.id}`, a, b, m: len }); }
-    else if (x.t) { if (isDone(d, x.t.key) || routineProgress(d, x.t)?.settled || ['miss', 'done', 'ok'].includes(x.v?.s)) continue; out.push({ n: timerOf(x.t.it)?.vault ? 'Other plans' : String(x.t.name).slice(0, 40), k: 'task', key: x.t.key, a, b, m: len }); }
+    else if (x.t) { if (isDone(d, x.t.key) || routineProgress(d, x.t)?.settled || x.v?.s === 'miss') continue; out.push({ n: timerOf(x.t.it)?.vault ? 'Other plans' : String(x.t.name).slice(0, 40), k: 'task', key: x.t.key, a, b, m: len }); }
   }
   return out;
 }
@@ -679,7 +679,8 @@ function dutyRow(d, x, M, cur) {
 ACT['fl-duty-in'] = () => { startMoment('duty'); commit(); haptic(2); toast('Duty timer on. Say yes in PG27 so it counts.'); };
 function item(d, x, M, cur, lt, P, ovName = '') {
   const { t } = x, k = t.key, done = isDone(d, k), at = x.at, len = x.len || Math.max(10, x.est || 30), isCur = cur && cur.t?.key === k, live = lt?.key === k && lt.d === d;
-  const v = x.v?.s, took = Math.round(tookOf(d, k) || 0);
+  // isDone is the one truth: a verdict never says done (✓, strikethrough) while the tick says not.
+  const v = !done && x.v?.s === 'done' ? 'part' : x.v?.s, took = Math.round(tookOf(d, k) || 0);
   // A routine part-done (1 of 2 steps), or open in the player, is in progress, not undone.
   const prog = routineProgress(d, t), settledPart = !!prog?.partialSettled, allSk = !!prog?.allSkipped;
   const partial = !done && !!(prog && prog.done > 0 && prog.done < prog.total), playingHere = live || (d === today() && routineOwns(k));
@@ -693,6 +694,7 @@ function item(d, x, M, cur, lt, P, ovName = '') {
   const stDiff = x.st != null && Math.round(x.st) !== Math.round(at ?? -1);
   const stTxt = x.st != null && x.plan == null && !x.real && (settledPart || stDiff) ? ` · started ${hm(x.st)}` : '';
   const when = at == null ? `${dur(len)}` : x.plan != null ? `${settledPart && x.st != null && !stDiff ? 'started ' : ''}${hm(at)}–${hm(endM % 1440)} · planned ${hm(x.plan)}${x.st != null && stDiff ? ` · started ${hm(x.st)}` : ''}${how}` : x.real ? `${hm(at)}–${hm(endM % 1440)}${how}` : `${hm(at)}–${hm(endM % 1440)} · ${done && took > 0 ? `planned ${dur(len)}` : dur(len)}${stTxt}`;
+  // Only done strikes through and fills the check; part-done (1/3 steps, a timer that ran) stays s-part.
   const st = done ? 's-done' : settledPart ? 's-part s-settled' : allSk ? 's-miss s-sk' : partial || x.v?.partial ? `s-part${v && v !== 'part' ? ` s-${v}` : ''}` : v ? `s-${v}` : '';
   const partPill = settledPart ? ` · <span class="part-pill">◐ ${prog.done}/${prog.total} done</span>` : '';
   const steps = settledPart ? '' : isRoutine(t) ? ` · ${prog && prog.done > 0 ? `${prog.done}/${prog.total} steps` : `${stepsOf(t.it, d).length} steps`}` : '';

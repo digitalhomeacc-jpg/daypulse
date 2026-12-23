@@ -50,13 +50,15 @@ export function verdict(d, x) {
       late: v === 'late' ? +c[`vm:${k}`] || null : null,
       by: 'you',
       ...(vo ? { override: true } : {}),
-      ...(!x.done && (partial || active) ? { partial: true } : {}),
+      // A verdict answered but not ticked (a part-done routine) is in progress, never done.
+      ...(!x.done && v !== 'miss' ? { partial: true } : {}),
     };
   }
 
   if ((x.done || active || partial || ran) && x.st != null && x.at != null && !auto) {
-    const L = Math.round(slot(x.st) - x.at), p = !x.done && (partial || active) ? { partial: true } : {};
-    return Math.abs(L) <= 10 ? { s: 'ok', by: 'timer', ...p } : L > 10 ? { s: 'late', late: L, by: 'timer', ...p } : { s: 'done', early: -L, by: 'timer', ...p };
+    // Started early is 'done' only once it's ticked (isDone): a timer that ran but isn't done is in progress.
+    const L = Math.round(slot(x.st) - x.at), p = !x.done ? { partial: true } : {};
+    return Math.abs(L) <= 10 ? { s: 'ok', by: 'timer', ...p } : L > 10 ? { s: 'late', late: L, by: 'timer', ...p } : { s: x.done ? 'done' : 'ok', early: -L, by: 'timer', ...p };
   }
   // Ticked with no timer: it ended at the tick, so it started about its length before.
   if (x.done && x.dt != null && x.at != null) {
